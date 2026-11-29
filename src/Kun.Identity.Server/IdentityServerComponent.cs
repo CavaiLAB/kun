@@ -8,7 +8,7 @@ using Kun.Tenancy;
 namespace Kun.Identity.Server;
 
 /// <summary>清单分发的稳定入口；程序化适配模式由 IdentityServerPlugin 保留。</summary>
-[KunPlugin("qian.identity.server", MetadataTypes = [typeof(IdentityRuntimeEvents), typeof(DirectoryDisableCapability), typeof(DirectoryAddCapability)])]
+[KunPlugin("qian.identity.server", MetadataTypes = [typeof(IdentityRuntimeEvents), typeof(DirectoryDisableCapability), typeof(DirectoryAddCapability), typeof(DeliveryIntegrations)])]
 [KunConfigSchema(ComponentConfiguration.Schema)]
 [CapabilitySource(typeof(DirectoryDisableCapability), nameof(DirectoryDisableCapability.Definition))]
 [CapabilitySource(typeof(DirectoryAddCapability), nameof(DirectoryAddCapability.Definition))]

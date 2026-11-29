@@ -18,7 +18,7 @@ namespace Kun.Identity.Server.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("plugin_qian_identity")
-                .HasAnnotation("ProductVersion", "10.0.11")
+                .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -664,6 +664,36 @@ namespace Kun.Identity.Server.Migrations
                         });
 
                     b.HasAnnotation("Qian:MultiTenant", true);
+                });
+
+            modelBuilder.Entity("Kun.Identity.Server.DeliveryConfigRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Document")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("document");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.HasKey("Id")
+                        .HasName("pk_delivery_config");
+
+                    b.ToTable("delivery_config", "plugin_qian_identity");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Document = "{}",
+                            Revision = 0L
+                        });
                 });
 
             modelBuilder.Entity("Kun.Identity.Server.ExternalIdentityRow", b =>

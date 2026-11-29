@@ -253,3 +253,11 @@ S1-IDP-017 的用例同样跑在真实环境里：
 `plugins/qian.identity.server/.qian-plugin/plugin.json` 的稳定入口是 `IdentityServerComponent`，允许 global scope，依赖 `Data` 与 `Tenancy`，提供 身份服务、账号、登录流水线、因子、成员开户与用户计数及组织目录七个 Definition 服务键。固定使用内置账号模型 `new IdentityServerPlugin()`；接收外部账号实现的构造器仍是宿主适配构件，其不同依赖与输出不混入此清单。
 
 入口的 `Inject`、独立服务声明与 `ComponentConfiguration.Schema` 是清单代码字段及配置 Schema 的来源；通过 `qian-plugin sync` 更新组件目录，再用 `check` 验证漂移。元数据补齐不替代真实安装验收；清单去掉 `x-skeleton` 只依据平台宿主预装这一条路径（R150 ①），`qian add` 独立安装另行验收。
+
+## 集成中心
+
+平台宿主在身份分支中装配集成中心，管理端经网关的运营受众访问 `/api/integrations/`。读写均要求平台超级管理员，网关会话写入需附防伪令牌。连接、模板与场景绑定带修订号存入身份数据库。写冲突返回 409，读取最新修订后再提交。
+
+短信模板选择一个标为短信用途的云账号。阿里云填写签名、审核模板编号和变量名，腾讯云填写签名、应用 SDK AppID、地域、模板编号和参数顺序。邮件模板选择一个发件邮箱，可设置主题、HTML 正文与纯文本正文。验证码变量是 `{{ .Token }}`，收件人和有效分钟数分别为 `{{ .Email }}`、`{{ .ExpiryMinutes }}`。
+
+已有部署提供的短信和邮件连接在集成中心以只读来源显示，仍从部署挂载的文件读取凭据。管理端新增的凭据经 ASP.NET Core Data Protection 加密后保存。各副本应共享并持久化 `Identity:DataProtectionKeysDirectory`，备份和还原数据库时一并保留密钥环。升级先运行迁移，再启动新版本。登录和注册的模板分别配置；注册仍须开启部署的自助注册开关。

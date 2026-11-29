@@ -59,6 +59,7 @@ public sealed class DeliveryIntegrationTests(PostgresFixture postgres) : IClassF
         Assert.Equal("验证 reader@example.test", message.Subject);
         Assert.Equal("<b>654321</b>", message.HtmlBody);
         Assert.Equal("验证码 654321", message.TextBody);
+        DeliveryMail.Validate("<style>@media screen{p{color:black}}</style>{{ .Token }}", true);
         Assert.Throws<ErrorException>(() => DeliveryMail.Validate("{{ .Other }} {{ .Token }}", true));
         Assert.Throws<ErrorException>(() => DeliveryMail.Validate("缺少验证码", true));
     }

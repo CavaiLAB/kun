@@ -80,7 +80,7 @@ internal static partial class DeliveryMail
     internal static void Validate(string source, bool requiresToken)
     {
         var remainder = Variable().Replace(source, "");
-        if (remainder.Contains("{{", StringComparison.Ordinal) || remainder.Contains("}}", StringComparison.Ordinal) ||
+        if (remainder.Contains("{{", StringComparison.Ordinal) ||
             requiresToken && !Variable().Matches(source).Any(m => m.Groups[1].Value == "Token")) throw DeliveryDocument.Invalid("variables");
     }
 

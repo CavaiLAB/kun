@@ -1,0 +1,26 @@
+[
+  {
+    "resource": "upstream",
+    "actions": [
+      "read",
+      "write",
+      "test"
+    ],
+    "risk": {
+      "write": "critical",
+      "test": "medium"
+    }
+  },
+  {
+    "resource": "model",
+    "actions": [
+      "read",
+      "write",
+      "publish"
+    ],
+    "risk": {
+      "write": "high",
+      "publish": "high"
+    }
+  }
+]

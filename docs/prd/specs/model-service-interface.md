@@ -778,6 +778,8 @@ public sealed record ModelUpstreamUsage(DateOnly Day, string UpstreamModel, long
 
 ### 8.1 接口
 
+管理面的首批接口已交付，见[组件管理面](../../../src/Kun.ModelGateway/README.md)与 [S1-MGW-012](../../../pm/tasks/S1-MGW-012.md)。下表保留完整设计范围。
+
 | 资源 | 方法与路径 | 做什么 | 副作用 |
 |---|---|---|---|
 | 适配 | `GET /providers` | 列出装了哪些适配，各自的上游要填什么 | 读 |

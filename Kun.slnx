@@ -76,6 +76,7 @@
     <Project Path="src/Kun.Lifecycle.AspNetCore/Kun.Lifecycle.AspNetCore.csproj" />
     <Project Path="src/Kun.Lifecycle/Kun.Lifecycle.csproj" />
     <Project Path="src/Kun.Mediator/Kun.Mediator.csproj" />
+    <Project Path="src/Kun.ModelGateway/Kun.ModelGateway.csproj" />
     <Project Path="src/Kun.MultiTenancy/Kun.MultiTenancy.csproj" />
     <Project Path="src/Kun.Observability/Kun.Observability.csproj" />
     <Project Path="src/Kun.Plugin.Sdk.AspNetCore/Kun.Plugin.Sdk.AspNetCore.csproj" />

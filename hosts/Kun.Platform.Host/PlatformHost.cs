@@ -1,3 +1,4 @@
+using Kun.ModelGateway;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
@@ -111,6 +112,13 @@ public static class PlatformHost
     {
         ArgumentNullException.ThrowIfNull(builder); ArgumentNullException.ThrowIfNull(args);
         var composition = new PlatformHostComposition(builder, PlatformHostSettings.Read(builder.Configuration, args));
+        composition.AddOperations("/api/model-gateway", (routes, runtime) =>
+        {
+            if (runtime.Profile.Entries.Any(e => e.Id == "model-gateway")) routes.MapModelOperations(() => runtime.Global("model-gateway"));
+        }).MapEndpoints((routes, runtime) =>
+        {
+            if (runtime.Profile.Entries.Any(e => e.Id == "model-gateway")) routes.MapAvailableModels(() => runtime.Global("model-gateway"));
+        });
         extend?.Invoke(composition);
         composition.Compose();
         return composition;

@@ -179,11 +179,17 @@ public sealed class PlatformHostComposition
         {
             // 平台信任根：公钥 PEM 在 K8s Secret 里，Trust:PlatformKeys 经 secretRef 引用；每次解析写平台审计链。
             services.AddSingleton<ISecretAccessObserver>(sp => new PlatformSecretAudit(() => sp.GetRequiredService<PlatformRuntime>().Global("config")));
+            // 只有部署配置能够绑定凭据；模型进程只读固定目录，授权精确到现场登记的名称。
+            var modelKeys = Builder.Configuration.GetSection("ModelGateway:SecretKeys").GetChildren()
+                .Select(item => item.Value ?? throw new InvalidOperationException("模型凭据绑定缺少名称。")).ToArray();
+            var modelBindings = modelKeys.Select(key => new SecretBinding("secretRef://platform/models/" + key,
+                new KubernetesSecretLocation("qian", "model-upstreams", key))).ToArray();
             services.AddKunSecrets(new SecretResolverOptions
             {
                 MountRoot = mount,
-                Bindings = [new SecretBinding("secretRef://platform/trust/platform", new KubernetesSecretLocation("qian", "trust-platform", "public-key"))],
-                Policies = [new SecretAccessPolicy("qian.lifecycle", [new("trust/*", "platform")], [new("trust/*", "platform")])]
+                Bindings = [new SecretBinding("secretRef://platform/trust/platform", new KubernetesSecretLocation("qian", "trust-platform", "public-key")), .. modelBindings],
+                Policies = [new SecretAccessPolicy("qian.lifecycle", [new("trust/*", "platform")], [new("trust/*", "platform")]),
+                    new SecretAccessPolicy("qian.model-gateway", [new("models/*", "platform")], modelKeys.Select(key => new Kun.Configuration.SecretGrant("models/" + key, "platform")).ToArray())]
             });
         }
         GatewayS2s.Add(services, settings, _operations);

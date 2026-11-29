@@ -56,7 +56,8 @@ public static class PlatformIdentity
             .AddMediator(mediator => mediator.AddKunIdentityEvents())
             // 运营端点组：列表、详情、通过、驳回、重试与状态机元数据，经 Authz 超管旁路放行并写平台审计链；MapKunTenancySignupOperations 一次映射两个前缀下的端点。
             .AddOperations(OperationPrefixes[0], (endpoints, runtime) => endpoints.MapKunTenancySignupOperations(_ => runtime.Global("tenancy.signup")))
-            .AddOperations(OperationPrefixes[1]);
+            .AddOperations(OperationPrefixes[1])
+            .AddOperations("/api/integrations", (endpoints, runtime) => endpoints.MapDeliveryIntegrations(() => runtime.Global("identity")));
     }
 
     /// <summary>身份分支的中间件与端点（<see cref="PlatformHost.RunAsync"/> 的 <c>configure</c>）：排在平台管线之前，按路径接手身份请求。</summary>
@@ -93,10 +94,9 @@ public static class PlatformIdentity
     {
         services.AddAppData<IdentityDbContext>(IdentityDbContext.Schema);
         var configuration = services.Configuration;
-        services.Services.TryAddSingleton<IIdentityCodeDelivery, PlatformCodeDelivery>();
-        var channels = configuration.GetSection("Identity:Channels");
-        if (!services.Settings.MigrateOnly && services.Settings.ConnectionFiles.ContainsKey("Redis") &&
-            LoginChannels.Any(name => channels.GetValue<bool>(name + ":Enabled")))
+        services.Services.AddDeliveryIntegrations();
+        if (!services.Settings.MigrateOnly && services.Settings.ConnectionFiles.TryGetValue("Redis", out var redisFile) &&
+            (File.Exists(redisFile) || LoginChannels.Any(name => configuration.GetValue<bool>("Identity:Channels:" + name + ":Enabled"))))
         {
             services.Services.TryAddSingleton<IConnectionMultiplexer>(_ =>
             {

@@ -18,9 +18,10 @@ internal sealed partial class IdentityAccountService
             _factors.Seed(new CodeFactor(this, channel));
     }
 
-    internal bool CodesAvailable(string channel)
+    internal async Task<bool> CodesAvailableAsync(string channel, string purpose, CancellationToken ct)
     {
-        if (channel is not ("email" or "sms") || _ctx.Services.GetService<IIdentityCodeDelivery>()?.IsAvailable(channel) != true) return false;
+        if (channel is not ("email" or "sms") || _ctx.Services.GetService<IIdentityCodeDelivery>() is not { } delivery ||
+            !await delivery.IsAvailableAsync(channel, purpose, ct).ConfigureAwait(false)) return false;
         try { return _ctx.Services.GetService<IConnectionMultiplexer>()?.IsConnected == true; }
         catch (RedisException) { return false; }
     }
@@ -57,14 +58,14 @@ internal sealed partial class IdentityAccountService
         if (!IsInteractiveChannelClient(clientId) || purpose is not ("login" or "register") || channel is not ("email" or "sms") ||
             purpose == "register" && channel != "email" || CodeDestination(channel, identifier) is not { } destination)
             throw Error(PlatformErrors.InputInvalid);
-        if (purpose == "register" && !SelfRegistrationEnabled || !CodesAvailable(channel)) throw Error(PlatformErrors.Unavailable);
+        if (purpose == "register" && !SelfRegistrationEnabled || !await CodesAvailableAsync(channel, purpose, ct).ConfigureAwait(false)) throw Error(PlatformErrors.Unavailable);
         var delivery = _ctx.Services.GetRequiredService<IIdentityCodeDelivery>();
         var scope = new IdentityCodeScope(clientId!, purpose, channel, destination);
         async Task<string> Owner(CancellationToken token) => purpose == "register" ? "registration" :
             await VerifiedCodeOwnerAsync(scope, null, token).ConfigureAwait(false) ?? "unbound";
         async Task Send(string code, CancellationToken token)
         {
-            try { await delivery.SendAsync(channel, destination, code, token).ConfigureAwait(false); }
+            try { await delivery.SendAsync(channel, purpose, destination, code, token).ConfigureAwait(false); }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             // 投递端口可能由不同宿主实现。厂商的异常常带目的地或服务端凭证，不能交给 HTTP 层记录或显示。
             catch (Exception failure) when (failure is not OutOfMemoryException) { throw Error(PlatformErrors.Unavailable); }
@@ -81,7 +82,7 @@ internal sealed partial class IdentityAccountService
 
     internal async Task<bool> ConsumeRegistrationCodeAsync(string clientId, string email, string challengeId, string code, CancellationToken ct)
     {
-        if (!SelfRegistrationEnabled || !CodesAvailable("email")) throw Error(PlatformErrors.Unavailable);
+        if (!SelfRegistrationEnabled || !await CodesAvailableAsync("email", "register", ct).ConfigureAwait(false)) throw Error(PlatformErrors.Unavailable);
         if (!IsInteractiveChannelClient(clientId) || CodeDestination("email", email) is not { } normalized) return false;
         try { return await CodeStore().ConsumeAsync(new(clientId, "register", "email", normalized), "registration", challengeId, code, ct).ConfigureAwait(false); }
         catch (RedisException) { throw Error(PlatformErrors.Unavailable); }
@@ -92,7 +93,7 @@ internal sealed partial class IdentityAccountService
         CaptchaAnswer? captcha, LoginContext context, CancellationToken ct)
     {
         if (!IsInteractiveChannelClient(clientId) || channel is not ("email" or "sms")) return SignInResult.Failure(new Error(PlatformErrors.InputInvalid));
-        if (!CodesAvailable(channel)) return SignInResult.Failure(new Error(PlatformErrors.Unavailable));
+        if (!await CodesAvailableAsync(channel, "login", ct).ConfigureAwait(false)) return SignInResult.Failure(new Error(PlatformErrors.Unavailable));
         var destination = CodeDestination(channel, identifier) ?? "";
         // 分隔符不会出现在规范化标识、Base64url 挑战标识与六位答案里；校验失败的输入仍走统一失败审计。
         using var proof = new AuthenticationProof(IdentityCodeStore.ValidAnswer(challengeId, code)
@@ -110,7 +111,7 @@ internal sealed partial class IdentityAccountService
 
         public async Task<AuthenticationResult> VerifyAsync(AuthenticationProof proof, AuthenticationFactorContext context, CancellationToken cancellationToken = default)
         {
-            if (!owner.CodesAvailable(channel)) return new AuthenticationResult(false, new Error(PlatformErrors.Unavailable), [], null);
+            if (!await owner.CodesAvailableAsync(channel, "login", cancellationToken).ConfigureAwait(false)) return new AuthenticationResult(false, new Error(PlatformErrors.Unavailable), [], null);
             var invalid = new AuthenticationResult(false, new Error(IdentityErrors.InvalidCredentials), [], null);
             if (proof.Data.Length is 0 or > 2048) return invalid;
             var parts = Encoding.UTF8.GetString(proof.Data.Span).Split('\0', 3);

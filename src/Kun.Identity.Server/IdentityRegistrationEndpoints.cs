@@ -27,15 +27,15 @@ internal static class IdentityRegistrationEndpoints
         public override string ToString() => "RegistrationBody(redacted)";
     }
 
-    private static IResult Methods(HttpContext http)
+    private static async Task<IResult> Methods(HttpContext http)
     {
         var accounts = IdentityAccountEndpoints.Service(http);
-        var email = accounts.CodesAvailable("email");
+        var email = await accounts.CodesAvailableAsync("email", "login", http.RequestAborted).ConfigureAwait(false);
         return Results.Json(new
         {
-            registration = accounts.SelfRegistrationEnabled && email,
+            registration = accounts.SelfRegistrationEnabled && await accounts.CodesAvailableAsync("email", "register", http.RequestAborted).ConfigureAwait(false),
             email,
-            sms = accounts.CodesAvailable("sms"),
+            sms = await accounts.CodesAvailableAsync("sms", "login", http.RequestAborted).ConfigureAwait(false),
             wechat = WechatSignInHosting.Available(http.RequestServices)
         });
     }
@@ -68,7 +68,7 @@ internal sealed partial class IdentityAccountService
     internal async Task RegisterVerifiedEmailAsync(string clientId, string email, string username, AuthenticationProof password,
         string challengeId, string code, CancellationToken ct)
     {
-        if (!SelfRegistrationEnabled || !CodesAvailable("email")) throw Error(PlatformErrors.Unavailable);
+        if (!SelfRegistrationEnabled || !await CodesAvailableAsync("email", "register", ct).ConfigureAwait(false)) throw Error(PlatformErrors.Unavailable);
         if (!IsInteractiveChannelClient(clientId)) throw new ErrorException(Field(PlatformErrors.ValueNotAllowed, "#/client_id"));
         var address = IdentifierRules.Normalize(IdentifierKind.Email, email, _account.DefaultPhoneCountryCode) ?? throw IdentifierRules.Invalid("#/email");
         var name = IdentifierRules.Normalize(IdentifierKind.Username, username, _account.DefaultPhoneCountryCode) ?? throw IdentifierRules.Invalid("#/username");

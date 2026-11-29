@@ -159,6 +159,35 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : IClass
 
             // 六、运营开户（经网关的运营簇）：新建管理员账号 → 开户（开通编排第 05 步经同进程的身份端口建管理员成员，第 07 步授 tenant.owner）→ 激活。甲乙两个租户。
             var operatorCsrf = await Csrf(operatorBrowser, shell);
+            // 集成中心与真实 BFF 共用会话、运营受众与防伪检查。密钥在写入、读回与权限拒绝时均不回显。
+            var integration = JsonNode.Parse(await Text(operatorBrowser, shell, "api/integrations/"))!;
+            var cloudId = Guid.NewGuid();
+            var credential = Guid.NewGuid().ToString("N");
+            var cloudBody = new
+            {
+                revision = (long)integration["revision"]!,
+                connection = new
+                {
+                    id = cloudId,
+                    name = "登录短信",
+                    kind = "aliyun",
+                    usage = "sms",
+                    purpose = "账号登录"
+                },
+                accessId = Guid.NewGuid().ToString("N"),
+                secret = credential
+            };
+            using (var noCsrf = await operatorBrowser.PutAsJsonAsync(new Uri(shell, $"api/integrations/connections/{cloudId}"), cloudBody, Ct))
+                Assert.False(noCsrf.IsSuccessStatusCode);
+            using (var write = new HttpRequestMessage(HttpMethod.Put, new Uri(shell, $"api/integrations/connections/{cloudId}")) { Content = JsonContent.Create(cloudBody) })
+            {
+                write.Headers.Add(operatorCsrf.Header, operatorCsrf.Token);
+                using var saved = await operatorBrowser.SendAsync(write, Ct);
+                Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+            }
+            var configured = await Text(operatorBrowser, shell, "api/integrations/");
+            Assert.Contains(cloudId.ToString(), configured, StringComparison.Ordinal);
+            Assert.DoesNotContain(credential, configured, StringComparison.Ordinal);
             var adminA = await NewAdmin(operatorBrowser, shell, operatorCsrf, "甲方管理员", "acmeadmin");
             var adminB = await NewAdmin(operatorBrowser, shell, operatorCsrf, "乙方管理员", "betaadmin");
             var tenantA = await OpenTenant(operatorBrowser, shell, operatorCsrf, runtime, "acme", "甲方科技", adminA);
@@ -169,6 +198,8 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : IClass
             var (adminBrowser, _) = GatewayTestHost.Browser(tls); using var _2 = adminBrowser;
             Assert.Equal("password_change_required", await SignIn(adminBrowser, issuer, "acmeadmin", AdminInitial, tenantA, AdminPassword));
             await gateway.CompleteLogin(adminBrowser);
+            using (var restricted = await adminBrowser.GetAsync(new Uri(shell, "api/integrations/"), Ct))
+                Assert.Equal(HttpStatusCode.Forbidden, restricted.StatusCode);
             var workbench = await Bootstrap(adminBrowser, shell);
             Assert.False((bool)workbench["managed"]!);
             Assert.Equal(tenantA.ToString("D"), (string?)workbench["context"]!["tenant"]!["id"]);

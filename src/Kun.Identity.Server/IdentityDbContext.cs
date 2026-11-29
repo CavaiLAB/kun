@@ -21,12 +21,22 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     internal DbSet<LoginTicketRow> LoginTickets => Set<LoginTicketRow>();
     internal DbSet<CaptchaRow> Captchas => Set<CaptchaRow>();
     internal DbSet<ConnectorFlowRow> ConnectorFlows => Set<ConnectorFlowRow>();
+    internal DbSet<DeliveryConfigRow> DeliveryConfig => Set<DeliveryConfigRow>();
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.UseOpenIddict();
         DirectoryModel.Configure(modelBuilder);
+        modelBuilder.Entity<DeliveryConfigRow>(entity =>
+        {
+            entity.ToTable("delivery_config");
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.Id).ValueGeneratedNever();
+            entity.Property(row => row.Document).HasColumnType("jsonb");
+            entity.Property(row => row.Revision).IsConcurrencyToken();
+            entity.HasData(new DeliveryConfigRow { Id = 1 });
+        });
         modelBuilder.Entity<LogoutDelivery>(entity =>
         {
             entity.ToTable("logout_deliveries"); entity.HasKey(row => row.Id);
@@ -192,4 +202,11 @@ internal sealed class LogoutDelivery
     public DateTimeOffset NextAttemptAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? DeliveredAt { get; set; }
     public int Attempts { get; set; }
+}
+
+internal sealed class DeliveryConfigRow
+{
+    public int Id { get; set; }
+    public long Revision { get; set; }
+    public string Document { get; set; } = "{}";
 }

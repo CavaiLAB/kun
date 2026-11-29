@@ -1,5 +1,31 @@
 [
   {
+    "resource": "integration",
+    "actions": [
+      "read"
+    ],
+    "risk": {
+      "read": "low"
+    },
+    "stepUp": [],
+    "terminals": {
+      "read": []
+    }
+  },
+  {
+    "resource": "integration",
+    "actions": [
+      "write"
+    ],
+    "risk": {
+      "write": "high"
+    },
+    "stepUp": [],
+    "terminals": {
+      "write": []
+    }
+  },
+  {
     "resource": "member",
     "actions": [
       "create"

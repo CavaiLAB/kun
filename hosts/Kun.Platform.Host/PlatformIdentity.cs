@@ -121,6 +121,8 @@ public static class PlatformIdentity
             DisplayName = section["DisplayName"] is { Length: > 0 } name ? name : id
         };
         descriptor.RedirectUris.Add(new Uri(Required(section, "RedirectUri"), UriKind.Absolute));
+        if (section["PostLogoutRedirectUri"] is { Length: > 0 } postLogout)
+            descriptor.PostLogoutRedirectUris.Add(new Uri(postLogout, UriKind.Absolute));
         descriptor.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.Endpoints.EndSession, Permissions.Endpoints.Revocation,
             Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "qian.api",
             .. section.GetSection("Scopes").GetChildren().Select(scope => scope.Value).OfType<string>().Select(scope => Permissions.Prefixes.Scope + scope)]);

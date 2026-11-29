@@ -15,13 +15,15 @@ const control = String.fromCharCode(1);
 
 describe('运行时配置 /app-config.json', () => {
   it('缺省值与合法覆盖', () => {
+    expect(parseAppConfig({ endSessionPath: '/auth/end-session' }).endSessionPath).toBe('/auth/end-session');
+    expect(parseAppConfig({}).endSessionPath).toBeUndefined();
     expect(parseAppConfig(undefined)).toEqual({ apiBase: '/api', authBase: '/auth', bootstrapUrl: '/api/shell/bootstrap', auditUrl: '/api/shell/audit/remote-rejected' });
     expect(parseAppConfig({ apiBase: '/api-alt', authBase: '/bff', bootstrapUrl: '/bff/bootstrap', auditUrl: '/api/audit', brand: 'Qian 乾', locale: 'en-US', managed: true }))
       .toEqual({ apiBase: '/api-alt', authBase: '/bff', bootstrapUrl: '/bff/bootstrap', auditUrl: '/api/audit', brand: 'Qian 乾', locale: 'en-US', managed: true });
   });
-  it('四个地址统一同源路径校验：绝对源、协议相对、结尾斜杠、查询串、片段、反斜杠、空白、控制字符、点段一律拒绝；未知字段与其它非法字段同样拒绝', () => {
+  it('各地址统一同源路径校验：绝对源、协议相对、结尾斜杠、查询串、片段、反斜杠、空白、控制字符、点段一律拒绝；未知字段与其它非法字段同样拒绝', () => {
     const paths = ['https://evil.test/api', 'http://localhost/api', '//evil.test', '/api/', '/api?x=1', '/api#x', '/a b', '/a\\b', '', 'api', '/', '/api/../x', '/./api', '/api' + control, '/' + 'a'.repeat(256)];
-    for (const key of ['apiBase', 'authBase', 'bootstrapUrl', 'auditUrl'])
+    for (const key of ['apiBase', 'authBase', 'bootstrapUrl', 'auditUrl', 'endSessionPath'])
       for (const value of [...paths, 42, null, true]) expect(() => parseAppConfig({ [key]: value }), `${key}=${JSON.stringify(value)}`).toThrow('shell.error.config');
     for (const bad of [{ apibase: '/api' }, { apiBase: '/api', extra: 1 }, { locale: 'fr-FR' }, { brand: '' }, { brand: '   ' }, { brand: 'x'.repeat(65) }, { brand: 'a' + control }, { managed: 'yes' }, [], 'text', 42])
       expect(() => parseAppConfig(bad), JSON.stringify(bad)).toThrow('shell.error.config');

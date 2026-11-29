@@ -144,8 +144,10 @@ public sealed class SessionAdminTests(PostgresFixture postgres) : IClassFixture<
         Assert.Null((await Revoked(host, platformSession))!.TenantId);
     }
 
-    [Fact]
-    public async Task 登出走logout事件而不是session_revoked_RP收到后通道登出_refresh被拒()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task 登出走logout事件而不是session_revoked_RP收到后通道登出_refresh被拒(bool withIdTokenHint)
     {
         await using var host = await AccountsHost.Start(postgres);
         var tenant = host.Tenants.Add("acme");
@@ -153,7 +155,7 @@ public sealed class SessionAdminTests(PostgresFixture postgres) : IClassFixture<
         await Join(host, tenant, person.Id);
         var browser = host.NewBrowser();
         var (session, tokens) = await SignIn(host, browser, phone, tenant.Id);
-        Assert.Equal(HttpStatusCode.Redirect, await Logout(host, browser, tokens.IdToken!));
+        Assert.Equal(HttpStatusCode.Redirect, await Logout(host, browser, withIdTokenHint ? tokens.IdToken! : null));
         Assert.Equal(HttpStatusCode.BadRequest, await Refresh(browser, "web", tokens.RefreshToken!));
         Assert.Equal("logout", await host.Text("SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = @s::uuid", ("s", Id(session))));
 

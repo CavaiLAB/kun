@@ -22,10 +22,20 @@ internal sealed class ModelCatalog(IPluginContext context, IDataService data, IR
         {
             var active = approved.GetValueOrDefault(row.Id);
             var currentCheck = active != null && Digest(active) == row.CheckedBinding;
-            return new { row.Id, row.Label, row.Provider, row.BaseUrl, row.CredentialRef, row.Revision, Active = active,
+            return new
+            {
+                row.Id,
+                row.Label,
+                row.Provider,
+                row.BaseUrl,
+                row.CredentialRef,
+                row.Revision,
+                Active = active,
                 Reviewed = active == new Binding(row.Provider, row.BaseUrl, row.CredentialRef),
-                Health = currentCheck ? row.Health : "unknown", CheckedAt = currentCheck ? row.CheckedAt : null,
-                Discovered = currentCheck ? row.Discovered : [] };
+                Health = currentCheck ? row.Health : "unknown",
+                CheckedAt = currentCheck ? row.CheckedAt : null,
+                Discovered = currentCheck ? row.Discovered : []
+            };
         }).ToArray();
     }
 

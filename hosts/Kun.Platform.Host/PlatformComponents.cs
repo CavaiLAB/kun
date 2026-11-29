@@ -1,4 +1,3 @@
-using Kun.ModelGateway;
 using System.Text.Json;
 using Kun.Audit;
 using Kun.Authorization.Rbac;
@@ -12,6 +11,7 @@ using Kun.EventBus;
 using Kun.EventBus.EntityFrameworkCore;
 using Kun.EventBus.RabbitMQ;
 using Kun.Lifecycle;
+using Kun.ModelGateway;
 using Kun.Profiles.Abstractions;
 using Kun.Registry;
 using Kun.Runtime;

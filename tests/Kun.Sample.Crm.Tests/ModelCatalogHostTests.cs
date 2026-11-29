@@ -60,8 +60,18 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : CustomerCo
             var sources = JsonNode.Parse(await PlatformText(client, Prefix + "/upstreams", root))!.AsArray();
             Assert.Equal("healthy", (string?)sources.Single()!["health"]);
             Assert.Equal("fixture-chat", (string?)sources.Single()!["discovered"]![0]);
-            var model = new { name = "chat", label = "测试模型", upstreamId = "fixture", remoteName = "fixture-chat", kind = "chat", capacity = 1024,
-                allTenants = false, tenants = new[] { A }, revision = 0 };
+            var model = new
+            {
+                name = "chat",
+                label = "测试模型",
+                upstreamId = "fixture",
+                remoteName = "fixture-chat",
+                kind = "chat",
+                capacity = 1024,
+                allTenants = false,
+                tenants = new[] { A },
+                revision = 0
+            };
             await Send("models", model);
             await Send("models/chat:enable", new { revision = 1 });
             await Send("models/chat:disable", new { revision = 1 }, HttpStatusCode.Conflict);

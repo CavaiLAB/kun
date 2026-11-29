@@ -14,6 +14,8 @@ export interface AppConfig {
   bootstrapUrl: string;
   /** 远程被拒（版本不符）的审计上报端点，缺省 `/api/shell/audit/remote-rejected`（规范路径，随 apiBase 映射）。 */
   auditUrl: string;
+  /** 本地会话退出后顶层访问的同源入口，部署可将它重定向到身份服务的退出确认页。 */
+  endSessionPath?: string;
   /** 顶栏品牌文字。 */
   brand?: string;
   /** 缺省语言：只在用户没有保存过语言偏好时生效，不写进偏好存储。 */
@@ -25,7 +27,7 @@ export interface AppConfig {
 /** 运行时配置的同源地址。 */
 export const APP_CONFIG_PATH = '/app-config.json';
 const LOCALES: readonly Locale[] = ['zh-CN', 'zh-TW', 'en-US'];
-const KEYS = new Set(['apiBase', 'authBase', 'bootstrapUrl', 'auditUrl', 'brand', 'locale', 'managed']);
+const KEYS = new Set(['apiBase', 'authBase', 'bootstrapUrl', 'auditUrl', 'endSessionPath', 'brand', 'locale', 'managed']);
 const DEFAULTS: AppConfig = Object.freeze({ apiBase: '/api', authBase: '/auth', bootstrapUrl: '/api/shell/bootstrap', auditUrl: '/api/shell/audit/remote-rejected' });
 
 /**
@@ -45,7 +47,7 @@ export function parseAppConfig(source: unknown): AppConfig {
   const raw = source as Record<string, unknown>;
   if (Object.keys(raw).some(key => !KEYS.has(key))) throw new TypeError('shell.error.config');
   const config: AppConfig = { ...DEFAULTS };
-  for (const key of ['apiBase', 'authBase', 'bootstrapUrl', 'auditUrl'] as const) {
+  for (const key of ['apiBase', 'authBase', 'bootstrapUrl', 'auditUrl', 'endSessionPath'] as const) {
     if (raw[key] === undefined) continue;
     if (!isSameOriginPath(raw[key])) throw new TypeError('shell.error.config');
     config[key] = raw[key];

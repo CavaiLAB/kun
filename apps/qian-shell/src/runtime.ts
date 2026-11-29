@@ -142,7 +142,14 @@ export function createShellRuntime(config: AppConfig) {
     },
     async signOut() {
       ended = true;
-      try { await bff.signOut(); } finally { set({ signedOut: true }); }
+      try {
+        await bff.signOut();
+        if (config.endSessionPath) location.assign(config.endSessionPath);
+        else set({ signedOut: true });
+      } catch {
+        ended = false;
+        set({ status: 500 });
+      }
     },
     /** 切换租户：顶层跳到依赖方登录端点并带 prompt=select_account，由身份服务的同源选择页换会话，回调后整页回到工作台。 */
     switchTenant() { location.assign(bff.loginUrl('/', { prompt: 'select_account' })); },

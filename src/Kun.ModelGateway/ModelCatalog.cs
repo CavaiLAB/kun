@@ -2,10 +2,12 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Kun.Configuration;
+using Kun.Core.MultiTenancy;
 using Kun.EntityFrameworkCore;
 using Kun.Errors;
 using Kun.Runtime;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Kun.ModelGateway;
@@ -45,13 +47,34 @@ internal sealed class ModelCatalog(IPluginContext context, IDataService data, IR
         return await session.Context.Models.AsNoTracking().OrderBy(x => x.Name).ToListAsync(ct).ConfigureAwait(false);
     }
 
-    internal async Task<object> VisibleAsync(Guid tenant, CancellationToken ct)
+    private IQueryable<CatalogModel> Visible(ModelCatalogDbContext db, Guid tenant)
     {
-        var available = approved.Keys.ToArray();
+        var ids = approved.Keys.ToArray();
+        return db.Models.AsNoTracking().Where(x => x.Enabled && ids.Contains(x.UpstreamId) && (x.AllTenants || x.Tenants.Contains(tenant)));
+    }
+
+    internal async Task<List<PublishedModel>> VisibleAsync(Guid tenant, CancellationToken ct)
+    {
         await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
-        return await session.Context.Models.AsNoTracking()
-            .Where(x => x.Enabled && available.Contains(x.UpstreamId) && (x.AllTenants || x.Tenants.Contains(tenant)))
-            .OrderBy(x => x.Name).Select(x => new PublishedModel(x.Name, x.Label, x.Kind, x.Capacity)).ToListAsync(ct).ConfigureAwait(false);
+        return await Visible(session.Context, tenant).OrderBy(x => x.Name)
+            .Select(x => new PublishedModel(x.Name, x.Label, x.Kind, x.Capacity)).ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    internal async Task<(Binding Binding, string Remote)> ChatRouteAsync(Guid tenant, string name, CancellationToken ct)
+    {
+        await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
+        var row = await Visible(session.Context, tenant).Where(x => x.Kind == "chat" && x.Name == name)
+            .Select(x => new { x.UpstreamId, x.RemoteName }).SingleOrDefaultAsync(ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
+        return (approved[row.UpstreamId], row.RemoteName);
+    }
+
+    internal async Task AuthorizeUpstreamAsync(HttpRequestMessage request, Binding binding, CancellationToken ct)
+    {
+        if (binding.CredentialRef is null) return;
+        // 按真实租户完成路由查找后，由平台组件解析该评审出口的凭据，秘密访问写入平台审计。
+        using var platform = context.Services.GetRequiredService<ITenantContext>().BeginScope(null);
+        using var secret = await context.ResolveSecretAsync(binding.CredentialRef, ct).ConfigureAwait(false);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret.RevealUtf8().TrimEnd('\r', '\n'));
     }
 
     internal static async Task SaveUpstreamAsync(ModelCatalogDbContext db, string? id, UpstreamInput input, CancellationToken ct)
@@ -131,11 +154,7 @@ internal sealed class ModelCatalog(IPluginContext context, IDataService data, IR
         using var request = new HttpRequestMessage(HttpMethod.Get, binding.BaseUrl + "/models");
         try
         {
-            if (binding.CredentialRef != null)
-            {
-                using var secret = await context.ResolveSecretAsync(binding.CredentialRef, ct).ConfigureAwait(false);
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret.RevealUtf8().TrimEnd('\r', '\n'));
-            }
+            await AuthorizeUpstreamAsync(request, binding, ct).ConfigureAwait(false);
             using var client = clients.CreateClient("kun-model-discovery");
             using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();

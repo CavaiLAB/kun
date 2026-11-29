@@ -129,6 +129,12 @@ public static class PlatformComponents
                 client.Timeout = TimeSpan.FromSeconds(8);
                 client.MaxResponseContentBufferSize = 1024 * 1024;
             }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+            services.Services.AddHttpClient("kun-model-chat", client => client.Timeout = Timeout.InfiniteTimeSpan)
+                .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+                {
+                    AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(10),
+                    ActivityHeadersPropagator = null
+                });
         }),
         new("qian.tenancy", "Kun.Tenancy.TenancyComponent, Kun.Tenancy", _ => new TenancyComponent(),
             services => services.AddAppData<TenancyDbContext>(TenancyDbContext.Schema)),

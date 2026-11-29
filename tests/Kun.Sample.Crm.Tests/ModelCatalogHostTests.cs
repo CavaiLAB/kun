@@ -10,6 +10,7 @@ using Kun.Platform.Host;
 using Kun.Testing.Containers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -29,6 +30,20 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : CustomerCo
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         await using var upstream = builder.Build();
         upstream.MapGet("/v1/models", () => new { data = new[] { new { id = "fixture-chat" } } });
+        var calls = 0;
+        upstream.MapPost("/v1/chat/completions", async (HttpContext http) =>
+        {
+            var body = (await JsonNode.ParseAsync(http.Request.Body, cancellationToken: http.RequestAborted))!;
+            Assert.Equal("fixture-chat", (string?)body["model"]);
+            Assert.False(http.Request.Headers.ContainsKey("Authorization"));
+            Interlocked.Increment(ref calls);
+            if ((bool?)body["stream"] == true)
+            {
+                http.Response.ContentType = "text/event-stream";
+                await http.Response.WriteAsync("data: {\"model\":\"fixture-chat\",\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}\n\ndata: [DONE]\n\n", http.RequestAborted);
+            }
+            else await http.Response.WriteAsJsonAsync(new { model = "fixture-chat", choices = new[] { new { message = new { content = "你好" } } }, provider_private = "not-public" }, http.RequestAborted);
+        });
         await upstream.StartAsync(Ct);
         var address = upstream.Urls.Single() + "/v1";
         var patch = Path.GetTempFileName();
@@ -80,9 +95,33 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : CustomerCo
             Assert.Equal("chat", (string?)single["name"]);
             Assert.Equal(VisibleFields, single.Select(x => x.Key).Order(StringComparer.Ordinal));
             Assert.Empty(JsonNode.Parse(await PlatformText(client, Visible, PlatformS2s(signing, B, "member")))!.AsArray());
+            const string Models = "/api/models/v1/models";
+            var listed = JsonNode.Parse(await PlatformText(client, Models, PlatformS2s(signing, A, "member")))!["data"]!.AsArray();
+            Assert.Equal("chat", (string?)Assert.Single(listed)!["id"]);
+            Assert.Empty(JsonNode.Parse(await PlatformText(client, Models, PlatformS2s(signing, B, "member")))!["data"]!.AsArray());
+            using var excluded = await Chat(B, "chat");
+            using var unpublished = await Chat(A, "no-such-model");
+            Assert.Equal(HttpStatusCode.NotFound, excluded.StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, unpublished.StatusCode);
+            Assert.Equal(0, calls);
+            using var message = await Chat(A, "chat");
+            Assert.Equal(HttpStatusCode.OK, message.StatusCode);
+            var reply = JsonNode.Parse(await message.Content.ReadAsStringAsync(Ct))!;
+            Assert.Equal("chat", (string?)reply["model"]);
+            Assert.Equal("你好", (string?)reply["choices"]![0]!["message"]!["content"]);
+            Assert.Null(reply["provider_private"]);
+            using var stream = await Chat(A, "chat", true);
+            Assert.Equal("text/event-stream", stream.Content.Headers.ContentType?.MediaType);
+            var events = await stream.Content.ReadAsStringAsync(Ct);
+            Assert.Contains("data: [DONE]", events, StringComparison.Ordinal);
+            Assert.DoesNotContain("fixture-chat", events, StringComparison.Ordinal);
+            Assert.Equal("chat", (string?)JsonNode.Parse(events.Split('\n')[0][6..])!["model"]);
             await Send("models/chat", new { revision = 2 }, HttpStatusCode.Conflict, method: HttpMethod.Delete);
             await Send("models/chat:disable", new { revision = 2 });
             Assert.Empty(JsonNode.Parse(await PlatformText(client, Visible, PlatformS2s(signing, A, "member")))!.AsArray());
+            using var revoked = await Chat(A, "chat");
+            Assert.Equal(HttpStatusCode.NotFound, revoked.StatusCode);
+            Assert.Equal(2, calls);
             await Send("upstreams", provider with { id = "pending" });
             await Send("upstreams/pending:sync", new { revision = 1 }, HttpStatusCode.Conflict);
             await Send("models", model with { name = "draft", upstreamId = "pending" });
@@ -93,6 +132,16 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : CustomerCo
             await Send("models/chat", new { revision = 3 }, key: deletion, method: HttpMethod.Delete);
             await Send("models/chat", new { revision = 3 }, key: deletion, method: HttpMethod.Delete);
             await Send("upstreams/fixture", new { revision = 2 }, method: HttpMethod.Delete);
+
+            async Task<HttpResponseMessage> Chat(string tenant, string name, bool stream = false)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, "/api/models/v1/chat/completions")
+                {
+                    Content = JsonContent.Create(new { model = name, messages = new[] { new { role = "user", content = "你好" } }, stream })
+                };
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", PlatformS2s(signing, tenant, "member"));
+                return await client.SendAsync(request, Ct);
+            }
 
             async Task Send(string path, object value, HttpStatusCode expected = HttpStatusCode.NoContent, Guid? key = null, string? token = null, HttpMethod? method = null)
             {

@@ -90,7 +90,7 @@ test('验收 1 / 3 / 4：真实 OIDC 登录、多租户选择、远程页面真�
   // 1. 匿名进入外壳 → BFF 没有会话 → 顶层跳到身份服务的同源认证页（账号 Cookie 挑战把授权请求放进 ReturnUrl）。
   await page.goto('/');
   await expect(page).toHaveURL(loginPage);
-  await expect(page.getByRole('heading', { name: '登录', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(登录|欢迎登录匠心)$/ })).toBeVisible();
   await accessible(page, '登录页');
   await fillLogin(page);
   // 2. demo 同时属于两个租户：二次选择。

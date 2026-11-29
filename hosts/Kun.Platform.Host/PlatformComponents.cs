@@ -19,6 +19,7 @@ using Kun.Surfaces;
 using Kun.Surfaces.Abstractions;
 using Kun.Tenancy;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using StackExchange.Redis;
 
 namespace Kun.Platform.Host;
@@ -184,7 +185,7 @@ public static class PlatformComponents
         if (mode == "redis")
         {
             var settings = services.Settings;
-            services.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(settings.Connection("Redis")));
+            services.Services.TryAddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(settings.Connection("Redis")));
         }
         services.Services.AddKunEvents(options => options.OutboxLock = mode == "redis" ? OutboxLockMode.Redis : OutboxLockMode.SkipLocked);
         if (services.ConfigString("broker") is { } broker)

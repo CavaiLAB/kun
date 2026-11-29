@@ -38,6 +38,8 @@ internal sealed partial class IdentityAccountService : IIdentityService, IIdenti
         _index = ctx.Services.GetRequiredService<ISessionIndex>();
         _signal = ctx.Services.GetRequiredService<SessionSignal>();
         _factors.Seed(new PasswordFactor(this));
+        SeedCodeFactors();
+        SeedWechatFactor();
     }
 
     /// <summary>认证因子注册表：内置 password，其他因子由对应组件注册。</summary>

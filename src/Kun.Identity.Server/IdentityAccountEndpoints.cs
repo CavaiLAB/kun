@@ -42,6 +42,9 @@ public static class IdentityAccountEndpoints
         IdentitySessionEndpoints.Map(endpoints);
         IdentityDirectoryEndpoints.Map(endpoints);
         IdentityConnectorEndpoints.Map(endpoints);
+        IdentityRegistrationEndpoints.Map(endpoints);
+        IdentityCodeEndpoints.Map(endpoints);
+        WechatSignInEndpoints.Map(endpoints);
         return endpoints;
     }
 
@@ -204,7 +207,7 @@ public static class IdentityAccountEndpoints
 
     internal static LoginContext ContextOf(HttpContext http) => new(http.Connection.RemoteIpAddress?.ToString(), http.Request.Headers.UserAgent.ToString());
 
-    private static async Task<IResult> Complete(HttpContext http, SignInResult result)
+    internal static async Task<IResult> Complete(HttpContext http, SignInResult result)
     {
         switch (result.Status)
         {

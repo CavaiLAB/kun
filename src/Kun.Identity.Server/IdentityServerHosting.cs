@@ -29,6 +29,7 @@ public static class IdentityServerHosting
         ArgumentNullException.ThrowIfNull(services); ArgumentNullException.ThrowIfNull(options); ArgumentNullException.ThrowIfNull(environment);
         Validate(options, environment);
         services.AddSingleton(options); services.AddSingleton<IdentityProtocolGate>(); services.AddSingleton<IdentityAccountGate>();
+        WechatSignInHosting.Add(services);
         services.AddHostedService<IdentityBackchannelWorker>();
         // 会话中心：Redis 索引可选——宿主登记了 IConnectionMultiplexer 才启用，否则完全由 PostgreSQL 承担；后台处理器负责吊销旁路与租户状态对账。
         services.AddSingleton<SessionSignal>();

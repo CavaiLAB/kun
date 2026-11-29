@@ -47,10 +47,11 @@ internal static class AccountsHost
     // 发行方带端口，构建宿主前就要确定：端口在建表、挂载期间被占时换端口从头启动（S1-QA-014）。
     // identityEvents: false 模拟宿主漏装 AddKunIdentityEvents（没有把身份与目录事件写进 Outbox 的处理器）。
     internal static Task<Running> Start(PostgresFixture postgres, IdentityAccountOptions? accounts = null, string flavor = "default", string? redis = null, LogLevel logLevel = LogLevel.Warning,
-        bool identityEvents = true) =>
-        LoopbackPort.StartAsync(port => StartOn(port, postgres, accounts, redis, logLevel, identityEvents));
+        bool identityEvents = true, Action<WebApplicationBuilder>? configure = null) =>
+        LoopbackPort.StartAsync(port => StartOn(port, postgres, accounts, redis, logLevel, identityEvents, configure));
 
-    private static async Task<Running> StartOn(int port, PostgresFixture postgres, IdentityAccountOptions? accounts, string? redis, LogLevel logLevel, bool identityEvents)
+    private static async Task<Running> StartOn(int port, PostgresFixture postgres, IdentityAccountOptions? accounts, string? redis, LogLevel logLevel, bool identityEvents,
+        Action<WebApplicationBuilder>? configure)
     {
         var issuer = $"http://127.0.0.1:{port}/";
         using var rsa = RSA.Create(2048);
@@ -90,6 +91,7 @@ internal static class AccountsHost
             Accounts = accounts ?? new IdentityAccountOptions(),
             Clients = [new() { Application = web, Resources = [Resource], BackchannelLogoutUri = new Uri(issuer + "_test/backchannel") }, new() { Application = mobile, Resources = [Resource], DeviceType = "mobile" }, new() { Application = machine, Resources = [Resource] }]
         }, builder.Environment);
+        configure?.Invoke(builder);
         var app = builder.Build(); app.UseKunIdentityServer(); app.UseAuthentication(); app.MapKunIdentityServer(); app.MapKunIdentityAccounts();
         // 依赖方（RP）的后通道登出接收端：只收集身份服务发来的 logout_token。
         var logoutTokens = new System.Collections.Concurrent.ConcurrentQueue<string>();

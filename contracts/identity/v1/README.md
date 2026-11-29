@@ -1,5 +1,9 @@
 # 身份契约 v1
 
+## 个人注册与登录
+
+[注册与登录渠道 OpenAPI](login-channels.openapi.json) 描述登录方式发现、邮件与短信验证码、邮箱注册，以及微信桌面扫码和小程序确认。登录接口复用既有工作空间选择、强制改密和会话结果。
+
 ## 身份事件 payload
 
 五份 `identity.*.v1` Schema 对应 `IdentityEventIds` 和类型上的稳定 `[IntegrationEventId]`，由 `Kun.Identity.Abstractions` 嵌入分发。外层信封沿用 `contracts/v0/event-envelope.schema.json`；UUID 直接引用冻结 S2S Schema 的定义，不再抄写另一份规则。

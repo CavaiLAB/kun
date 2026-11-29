@@ -1,8 +1,8 @@
 {
   "$schema": "https://qian.dev/schemas/plugin/v2",
   "id": "qian.model-gateway",
-  "version": "1.0.1",
-  "description": "组件配置骨架，真实 Provider 由后续组件任务实现：qian.model-gateway",
+  "version": "1.1.0",
+  "description": "管理模型上游、经评审的出口与已开放的模型目录。",
   "author": {
     "name": "Qian"
   },
@@ -11,17 +11,55 @@
     "displayName": "model-gateway",
     "category": "platform"
   },
-  "inject": [],
-  "provides": [],
+  "inject": [
+    "Config",
+    "Data"
+  ],
+  "provides": [
+    "ModelCatalog"
+  ],
   "policy": {
     "tier": "system",
     "sandbox": "none",
     "authentication": "ON_INSTALL",
-    "required": false
+    "required": false,
+    "permissions": {
+      "secrets": [
+        {
+          "name": "models/*",
+          "scope": "platform"
+        }
+      ]
+    }
   },
   "scopes": [
-    "global",
-    "tenant"
+    "global"
   ],
-  "x-skeleton": true
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.ModelGateway.ModelGatewayComponent, Kun.ModelGateway",
+    "configSchema": "./schemas/config.schema.json"
+  },
+  "x-qian-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [],
+    "metadata": {
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "qian.model-gateway",
+        "source": "Kun.ModelGateway.ModelGatewayComponent, Kun.ModelGateway",
+        "sha256": "91b7a29e804cd2112336c6b357fe974fa95e6c23220f299d0fc48401af42b8dc",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
 }

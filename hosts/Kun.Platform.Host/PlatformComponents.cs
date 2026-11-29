@@ -11,6 +11,7 @@ using Kun.EventBus;
 using Kun.EventBus.EntityFrameworkCore;
 using Kun.EventBus.RabbitMQ;
 using Kun.Lifecycle;
+using Kun.ModelGateway;
 using Kun.Profiles.Abstractions;
 using Kun.Registry;
 using Kun.Runtime;
@@ -120,6 +121,15 @@ public static class PlatformComponents
                 throw new InvalidOperationException("platform 宿主按登录分别绑定数据上下文，data 条目不能指定 connection；用宿主 overlay 的 data 配置。");
         }),
         new("qian.events", "Kun.EventBus.EntityFrameworkCore.EventsPlugin, Kun.EventBus.EntityFrameworkCore", _ => new EventsPlugin(), RegisterEvents),
+        new("qian.model-gateway", "Kun.ModelGateway.ModelGatewayComponent, Kun.ModelGateway", _ => new ModelGatewayComponent(), services =>
+        {
+            services.AddAppData<ModelCatalogDbContext>(ModelCatalogDbContext.Schema);
+            services.Services.AddHttpClient("kun-model-discovery", client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(8);
+                client.MaxResponseContentBufferSize = 1024 * 1024;
+            }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        }),
         new("qian.tenancy", "Kun.Tenancy.TenancyComponent, Kun.Tenancy", _ => new TenancyComponent(),
             services => services.AddAppData<TenancyDbContext>(TenancyDbContext.Schema)),
         new("qian.authz", "Kun.Authorization.Rbac.AuthzComponent, Kun.Authorization.Rbac", activation => new AuthzPlugin(activation.Permissions), services =>

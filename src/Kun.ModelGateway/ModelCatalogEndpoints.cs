@@ -1,0 +1,99 @@
+using Kun.Authorization;
+using Kun.Authorization.Rbac.Abstractions;
+using Kun.Core.MultiTenancy;
+using Kun.Errors;
+using Kun.Identity.Abstractions;
+using Kun.Runtime;
+using Kun.Security;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Kun.ModelGateway;
+
+/// <summary>模型管理面与用户可见的只读投影，均由网关提供已验证的主体。</summary>
+public static class ModelCatalogEndpoints
+{
+    /// <summary>仅在运营受众的路由组内挂载。</summary>
+    public static void MapModelOperations(this IEndpointRouteBuilder endpoints, Func<IPluginContext> source)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        ArgumentNullException.ThrowIfNull(source);
+        var group = endpoints.MapGroup("/api/model-gateway").RequireAuthorization();
+        group.AddEndpointFilter(async (call, next) =>
+        {
+            var http = call.HttpContext;
+            var principal = User(http);
+            if (principal.TenantId != null || http.RequestServices.GetRequiredService<ITenantContext>().TenantId != null ||
+                http.User.FindAll("tenant_id").Any(x => !string.IsNullOrEmpty(x.Value))) throw Denied();
+            var ctx = source();
+            var access = http.GetEndpoint()!.Metadata.GetRequiredMetadata<Operation>();
+            var subject = new AuthorizationSubject(principal.Subject, null, "user");
+            var allowed = await ctx.Inject<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey)
+                .AuthorizeAsync(new SuperadminAccess(subject, "qian.model-gateway:" + access.Permission, null, http.Request.Path, "api"), http.RequestAborted).ConfigureAwait(false);
+            if (!allowed.Allow) throw Denied();
+            http.Response.Headers.CacheControl = "no-store";
+            return await next(call).ConfigureAwait(false);
+        });
+
+        group.MapGet("/upstreams", (CancellationToken ct) => Catalog().UpstreamsAsync(ct)).WithMetadata(new Operation("upstream:read"));
+        group.MapGet("/models", (CancellationToken ct) => Catalog().ModelsAsync(ct)).WithMetadata(new Operation("model:read"));
+        group.MapPost("/upstreams", (HttpContext h, UpstreamInput input) =>
+            Write(h, "upstream.create", input.Id, input, (db, ct) => ModelCatalog.SaveUpstreamAsync(db, null, input, ct))).WithMetadata(new Operation("upstream:write"));
+        group.MapPut("/upstreams/{id}", (HttpContext h, string id, UpstreamInput input) =>
+            Write(h, "upstream.update", id, input, (db, ct) => ModelCatalog.SaveUpstreamAsync(db, id, input, ct))).WithMetadata(new Operation("upstream:write"));
+        group.MapPost("/upstreams/{id}:sync", (HttpContext h, string id, RevisionInput input) =>
+            Write(h, "upstream.sync", id, input, (db, ct) => Catalog().DiscoverAsync(db, id, input, ct))).WithMetadata(new Operation("upstream:test"));
+        group.MapPost("/models", (HttpContext h, ModelInput input) =>
+            Write(h, "model.create", input.Name, input, (db, ct) => ModelCatalog.SaveModelAsync(db, null, input, ct))).WithMetadata(new Operation("model:write"));
+        group.MapPut("/models/{name}", (HttpContext h, string name, ModelInput input) =>
+            Write(h, "model.update", name, input, (db, ct) => ModelCatalog.SaveModelAsync(db, name, input, ct))).WithMetadata(new Operation("model:write"));
+        group.MapDelete("/models/{name}", (HttpContext h, string name, [Microsoft.AspNetCore.Mvc.FromBody] RevisionInput input) =>
+            Write(h, "model.delete", name, input, (db, ct) => ModelCatalog.RemoveAsync(db, name, input, true, ct))).WithMetadata(new Operation("model:write"));
+        group.MapDelete("/upstreams/{id}", (HttpContext h, string id, [Microsoft.AspNetCore.Mvc.FromBody] RevisionInput input) =>
+            Write(h, "upstream.delete", id, input, (db, ct) => ModelCatalog.RemoveAsync(db, id, input, false, ct))).WithMetadata(new Operation("upstream:write"));
+        foreach (var enable in new[] { true, false })
+        {
+            var verb = enable ? "enable" : "disable";
+            group.MapPost("/models/{name}:" + verb, (HttpContext h, string name, RevisionInput input) =>
+                Write(h, "model." + verb, name, input, (db, ct) => Catalog().PublishAsync(db, name, input, enable, ct))).WithMetadata(new Operation("model:publish"));
+        }
+
+        ModelCatalog Catalog() => source().Inject<ModelCatalog>(ModelGatewayComponent.CatalogKey);
+        async Task<IResult> Write<T>(HttpContext http, string action, string name, T input, Func<ModelCatalogDbContext, CancellationToken, Task> change)
+        {
+            if (!Guid.TryParseExact(http.Request.Headers["Idempotency-Key"], "D", out var key) || key == Guid.Empty)
+                throw CatalogRules.Invalid("idempotencyKey");
+            await Catalog().WriteAsync(User(http).Subject, key, action, CatalogRules.Id(name), input, change, http.RequestAborted).ConfigureAwait(false);
+            return Results.NoContent();
+        }
+    }
+
+    /// <summary>工作区可选模型，按已验证的租户投影。</summary>
+    public static void MapAvailableModels(this IEndpointRouteBuilder endpoints, Func<IPluginContext> source)
+    {
+        ArgumentNullException.ThrowIfNull(endpoints);
+        ArgumentNullException.ThrowIfNull(source);
+        endpoints.MapGet("/api/models/available", (HttpContext http, CancellationToken ct) =>
+        {
+            var principal = User(http);
+            if (!Guid.TryParse(principal.TenantId, out var tenant) || tenant == Guid.Empty ||
+                http.RequestServices.GetRequiredService<ITenantContext>().TenantId != tenant) throw Denied();
+            http.Response.Headers.CacheControl = "no-store";
+            return source().Inject<ModelCatalog>(ModelGatewayComponent.CatalogKey).VisibleAsync(tenant, ct);
+        }).RequireAuthorization();
+    }
+
+    private sealed record Operation(string Permission);
+    private static ErrorException Denied() => new(new Error(PlatformErrors.AuthzDenied));
+    private static Principal User(HttpContext http)
+    {
+        var current = http.RequestServices.GetRequiredService<ICurrentUser>();
+        if (http.User.Identity?.IsAuthenticated != true || !current.IsAuthenticated || current.Principal is not { } principal ||
+            principal.Subject != http.User.FindFirst("sub")?.Value || current.UserId != principal.Subject)
+            throw new ErrorException(new Error(PlatformErrors.Unauthenticated));
+        if (principal.Kind != PrincipalKind.User || principal.Actor != null) throw Denied();
+        return principal;
+    }
+}

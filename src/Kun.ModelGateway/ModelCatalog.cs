@@ -1,0 +1,199 @@
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Kun.Configuration;
+using Kun.EntityFrameworkCore;
+using Kun.Errors;
+using Kun.Runtime;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace Kun.ModelGateway;
+
+internal sealed class ModelCatalog(IPluginContext context, IDataService data, IReadOnlyDictionary<string, Binding> approved, IHttpClientFactory clients)
+{
+    private static string Digest<T>(T value) => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
+
+    internal async Task<object> UpstreamsAsync(CancellationToken ct)
+    {
+        await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
+        var rows = await session.Context.Upstreams.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct).ConfigureAwait(false);
+        return rows.Select(row =>
+        {
+            var active = approved.GetValueOrDefault(row.Id);
+            var currentCheck = active != null && Digest(active) == row.CheckedBinding;
+            return new
+            {
+                row.Id,
+                row.Label,
+                row.Provider,
+                row.BaseUrl,
+                row.CredentialRef,
+                row.Revision,
+                Active = active,
+                Reviewed = active == new Binding(row.Provider, row.BaseUrl, row.CredentialRef),
+                Health = currentCheck ? row.Health : "unknown",
+                CheckedAt = currentCheck ? row.CheckedAt : null,
+                Discovered = currentCheck ? row.Discovered : []
+            };
+        }).ToArray();
+    }
+
+    internal async Task<object> ModelsAsync(CancellationToken ct)
+    {
+        await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
+        return await session.Context.Models.AsNoTracking().OrderBy(x => x.Name).ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    internal async Task<object> VisibleAsync(Guid tenant, CancellationToken ct)
+    {
+        var available = approved.Keys.ToArray();
+        await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
+        return await session.Context.Models.AsNoTracking()
+            .Where(x => x.Enabled && available.Contains(x.UpstreamId) && (x.AllTenants || x.Tenants.Contains(tenant)))
+            .OrderBy(x => x.Name).Select(x => new PublishedModel(x.Name, x.Label, x.Kind, x.Capacity)).ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    internal static async Task SaveUpstreamAsync(ModelCatalogDbContext db, string? id, UpstreamInput input, CancellationToken ct)
+    {
+        var key = CatalogRules.Id(input.Id);
+        if (id != null && id != key) throw CatalogRules.Invalid("id");
+        var row = await db.Upstreams.FindAsync([key], ct).ConfigureAwait(false);
+        CheckRevision(id != null, row?.Revision, input.Revision);
+        var binding = CatalogRules.Binding(input.Provider, input.BaseUrl, input.CredentialRef);
+        if (row == null) { row = new Upstream { Id = key }; db.Upstreams.Add(row); }
+        row.Label = CatalogRules.Label(input.Label);
+        row.Provider = binding.Provider;
+        row.BaseUrl = binding.BaseUrl;
+        row.CredentialRef = binding.CredentialRef;
+        row.Revision++;
+    }
+
+    internal static async Task SaveModelAsync(ModelCatalogDbContext db, string? id, ModelInput input, CancellationToken ct)
+    {
+        var key = CatalogRules.Id(input.Name);
+        if (id != null && id != key) throw CatalogRules.Invalid("name");
+        var row = await db.Models.FindAsync([key], ct).ConfigureAwait(false);
+        CheckRevision(id != null, row?.Revision, input.Revision);
+        var upstream = CatalogRules.Id(input.UpstreamId);
+        var remote = CatalogRules.Remote(input.RemoteName);
+        if (!await db.Upstreams.AnyAsync(x => x.Id == upstream, ct).ConfigureAwait(false)) throw CatalogRules.Invalid("upstreamId");
+        if (row == null)
+        {
+            row = new CatalogModel { Name = key, UpstreamId = upstream, RemoteName = remote };
+            db.Models.Add(row);
+        }
+        if (row.UpstreamId != upstream || row.RemoteName != remote) throw CatalogRules.Conflict("routing");
+        if (input.Kind is not ("chat" or "embedding") || (row.Enabled && row.Kind != input.Kind)) throw CatalogRules.Invalid("kind");
+        if (input.Capacity is < 1 or > 100000000) throw CatalogRules.Invalid("capacity");
+        if (input.Tenants is not { Length: <= 256 } || input.Tenants.Contains(Guid.Empty) ||
+            (input.AllTenants ? input.Tenants.Length != 0 : input.Tenants.Length == 0)) throw CatalogRules.Invalid("tenants");
+        row.Label = CatalogRules.Label(input.Label);
+        row.Kind = input.Kind;
+        row.Capacity = input.Capacity;
+        row.AllTenants = input.AllTenants;
+        row.Tenants = input.Tenants.Distinct().Order().ToArray();
+        row.Revision++;
+    }
+
+    internal async Task PublishAsync(ModelCatalogDbContext db, string name, RevisionInput input, bool enable, CancellationToken ct)
+    {
+        var row = await db.Models.FindAsync([name], ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
+        CheckRevision(true, row.Revision, input.Revision);
+        if (enable && !approved.ContainsKey(row.UpstreamId)) throw CatalogRules.Conflict("approval");
+        row.Enabled = enable;
+        row.Revision++;
+    }
+
+    internal static async Task RemoveAsync(ModelCatalogDbContext db, string id, RevisionInput input, bool model, CancellationToken ct)
+    {
+        if (model)
+        {
+            var row = await db.Models.FindAsync([id], ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
+            CheckRevision(true, row.Revision, input.Revision);
+            if (row.Enabled) throw CatalogRules.Conflict("enabled");
+            db.Models.Remove(row);
+        }
+        else
+        {
+            var row = await db.Upstreams.FindAsync([id], ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
+            CheckRevision(true, row.Revision, input.Revision);
+            if (await db.Models.AnyAsync(x => x.UpstreamId == id, ct).ConfigureAwait(false)) throw CatalogRules.Conflict("inUse");
+            db.Upstreams.Remove(row);
+        }
+    }
+
+    internal async Task DiscoverAsync(ModelCatalogDbContext db, string id, RevisionInput input, CancellationToken ct)
+    {
+        var row = await db.Upstreams.FindAsync([id], ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
+        CheckRevision(true, row.Revision, input.Revision);
+        if (!approved.TryGetValue(id, out var binding)) throw CatalogRules.Conflict("approval");
+        using var request = new HttpRequestMessage(HttpMethod.Get, binding.BaseUrl + "/models");
+        try
+        {
+            if (binding.CredentialRef != null)
+            {
+                using var secret = await context.ResolveSecretAsync(binding.CredentialRef, ct).ConfigureAwait(false);
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret.RevealUtf8().TrimEnd('\r', '\n'));
+            }
+            using var client = clients.CreateClient("kun-model-discovery");
+            using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            using var document = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false));
+            if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("data", out var models) || models.ValueKind != JsonValueKind.Array || models.GetArrayLength() > 4096)
+                throw new JsonException();
+            var ids = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (var model in models.EnumerateArray())
+            {
+                if (model.ValueKind != JsonValueKind.Object || !model.TryGetProperty("id", out var value) ||
+                    value.ValueKind != JsonValueKind.String || !CatalogRules.IsRemote(value.GetString())) throw new JsonException();
+                ids.Add(value.GetString()!);
+            }
+            row.Discovered = [.. ids];
+            row.Health = "healthy";
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or OperationCanceledException or JsonException or ErrorException or FormatException)
+        {
+            row.Discovered = [];
+            row.Health = "unavailable";
+        }
+        row.CheckedBinding = Digest(binding);
+        row.CheckedAt = DateTimeOffset.UtcNow;
+        row.Revision++;
+    }
+
+    // 版本与幂等键是两道独立的保护：重放已成功的请求仍成功，旧表单与复用键的不同请求返回冲突。
+    internal async Task WriteAsync<T>(string actor, Guid key, string action, string resource, T input,
+        Func<ModelCatalogDbContext, CancellationToken, Task> edit, CancellationToken ct)
+    {
+        var digest = Digest(new { action, resource, input });
+        await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
+        var db = session.Context;
+        async Task<bool> ReplayedAsync()
+        {
+            var saved = await db.Changes.AsNoTracking().SingleOrDefaultAsync(x => x.Actor == actor && x.Key == key, ct).ConfigureAwait(false);
+            if (saved != null && saved.Digest != digest) throw CatalogRules.Conflict("idempotencyKey");
+            return saved != null;
+        }
+        if (await ReplayedAsync().ConfigureAwait(false)) return;
+        try
+        {
+            await edit(db, ct).ConfigureAwait(false);
+            db.Changes.Add(new CatalogChange { Actor = actor, Key = key, Action = action, Resource = resource, Digest = digest, At = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is DbUpdateConcurrencyException or DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.ForeignKeyViolation } }
+            || e is ErrorException protocol && (protocol.Error.Code.Equals(PlatformErrors.Conflict) || protocol.Error.Code.Equals(PlatformErrors.NotFound)))
+        {
+            if (await ReplayedAsync().ConfigureAwait(false)) return;
+            if (e is ErrorException) throw;
+            throw CatalogRules.Conflict("revision");
+        }
+    }
+
+    private static void CheckRevision(bool update, int? current, int requested)
+    {
+        if (update && current == null) throw CatalogRules.Missing();
+        if (requested != (current ?? 0) || update != current.HasValue) throw CatalogRules.Conflict("revision");
+    }
+}

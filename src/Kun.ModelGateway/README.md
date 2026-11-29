@@ -1,0 +1,32 @@
+# 模型服务管理面
+
+平台 profile 按需挂载 `qian.model-gateway`。组件依赖 Data 和 Config，提供 `ModelCatalog`。平台宿主负责绑定独立 PostgreSQL schema 与 HTTP 客户端。组件清单及权限点在 [插件目录](../../plugins/qian.model-gateway/README.md)。
+
+部署的环境 overlay 可启用组件并登记经评审的出口。数组里的每一项固定上游编号、适配类型、规范化基础地址和可选的凭据引用。配置受部署方控制。修改表单会保存提案；重新装配后使用部署已批准的绑定。替换提案期间，已获批的旧绑定继续工作。撤销部署绑定会立即从重新装配后的用户目录撤下该上游的所有模型。
+
+```yaml
+- id: model-gateway
+  disabled: false
+  config:
+    approvedUpstreams:
+      - id: enterprise
+        provider: openai-compatible
+        baseUrl: https://models.example.com/v1
+        credentialRef: secretRef://platform/models/enterprise-key
+```
+
+需要凭据时，在平台宿主设置 `ModelGateway:SecretKeys` 为批准的键名数组，凭据文件以只读方式挂至 `<Secrets:MountRoot>/qian/model-upstreams/<键名>`。凭据只在发往已批准 HTTPS 地址时由 Kun 解析。无凭据的内网上游也可使用 HTTP。GPUStack 的 OpenAI 兼容地址使用 `provider: gpustack`。
+
+首次启用时运行平台的离线迁移与签名修订安装。浏览器经网关调用 `/api/model-gateway`，该前缀应签给 `qian-operations`。所有写入携带 GUID 格式的 `Idempotency-Key`，修改已有记录还需带当前 `revision`。重复请求、版本冲突和发布操作均由服务器处理，成功变更与其审计记录在同一事务保存。每次管理操作还须通过 Kun 的平台超管旁路。
+
+| 用途 | 接口 |
+|---|---|
+| 管理目录 | `GET /api/model-gateway/upstreams` 与 `GET /api/model-gateway/models` |
+| 新增、修改上游 | `POST /api/model-gateway/upstreams` 与 `PUT /api/model-gateway/upstreams/{id}` |
+| 检查并发现模型 | `POST /api/model-gateway/upstreams/{id}:sync`，读取已评审出口的 `GET /models` |
+| 新增、修改逻辑模型 | `POST /api/model-gateway/models` 与 `PUT /api/model-gateway/models/{name}` |
+| 上线、下线 | `POST /api/model-gateway/models/{name}:enable` 与 `:disable` |
+| 移除 | `DELETE /api/model-gateway/models/{name}` 与 `DELETE /api/model-gateway/upstreams/{id}`，先下线模型并解除引用 |
+| 用户可选目录 | `GET /api/models/available`，平台受众，从已认证租户上下文选择已上线模型，仅返回名称、用途和容量 |
+
+此次管理面支持全部租户和指定租户。模型推理、计量以及工作区调用方的接入由后续任务交付。

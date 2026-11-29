@@ -23,7 +23,8 @@ internal sealed partial class ModelCatalog
         {
             var payload = new Dictionary<string, object>
             {
-                ["model"] = remote, ["messages"] = new[] { new { role = "user", content = "Reply with only the number: 17 + 26." } },
+                ["model"] = remote,
+                ["messages"] = new[] { new { role = "user", content = "Reply with only the number: 17 + 26." } },
                 ["stream"] = false
             };
             var host = request.RequestUri!.Host;

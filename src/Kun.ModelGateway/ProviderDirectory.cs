@@ -44,8 +44,14 @@ internal sealed class ProviderDirectory(IHttpClientFactory clients) : IDisposabl
                 providers = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(gzip)!;
             }
             JsonElement? models = providers.TryGetValue(provider, out var entry) && entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("models", out var list) && list.ValueKind == JsonValueKind.Object ? list : null;
-            return new { source = "Models.dev", fetchedAt, stale, models = models?.EnumerateObject().Where(x => CatalogRules.IsRemote(x.Name) && x.Value.ValueKind == JsonValueKind.Object)
-                .Select(x => Project(x.Name, x.Value)).ToArray() ?? [] };
+            return new
+            {
+                source = "Models.dev",
+                fetchedAt,
+                stale,
+                models = models?.EnumerateObject().Where(x => CatalogRules.IsRemote(x.Name) && x.Value.ValueKind == JsonValueKind.Object)
+                .Select(x => Project(x.Name, x.Value)).ToArray() ?? []
+            };
         }
         finally { refresh.Release(); }
     }
@@ -57,8 +63,15 @@ internal sealed class ProviderDirectory(IHttpClientFactory clients) : IDisposabl
     private static JsonElement? Get(JsonElement obj, string name) => obj.TryGetProperty(name, out var prop) ? prop : null;
     private static object Project(string id, JsonElement model) => new
     {
-        id, name = Get(model, "name"), modalities = Get(model, "modalities"), limit = Get(model, "limit"),
-        reasoning = Get(model, "reasoning"), reasoningOptions = Get(model, "reasoning_options"), toolCalling = Get(model, "tool_call"),
-        structuredOutput = Get(model, "structured_output"), cost = Get(model, "cost"), family = Get(model, "family")
+        id,
+        name = Get(model, "name"),
+        modalities = Get(model, "modalities"),
+        limit = Get(model, "limit"),
+        reasoning = Get(model, "reasoning"),
+        reasoningOptions = Get(model, "reasoning_options"),
+        toolCalling = Get(model, "tool_call"),
+        structuredOutput = Get(model, "structured_output"),
+        cost = Get(model, "cost"),
+        family = Get(model, "family")
     };
 }

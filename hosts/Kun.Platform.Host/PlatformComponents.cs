@@ -131,9 +131,9 @@ public static class PlatformComponents
             }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
             services.Services.AddHttpClient("kun-provider-directory", client =>
             {
-                client.Timeout = TimeSpan.FromSeconds(8);
+                client.Timeout = TimeSpan.FromSeconds(90);
                 client.MaxResponseContentBufferSize = 32 * 1024 * 1024;
-            }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+            }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, AutomaticDecompression = System.Net.DecompressionMethods.Brotli | System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate });
             services.Services.AddHttpClient("kun-model-probe", client =>
             {
                 client.Timeout = TimeSpan.FromSeconds(60);

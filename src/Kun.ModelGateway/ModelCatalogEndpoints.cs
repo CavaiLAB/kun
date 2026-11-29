@@ -75,14 +75,30 @@ public static class ModelCatalogEndpoints
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(source);
-        endpoints.MapGet("/api/models/available", (HttpContext http, CancellationToken ct) =>
+        ModelCatalog Catalog() => source().Inject<ModelCatalog>(ModelGatewayComponent.CatalogKey);
+        var group = endpoints.MapGroup("/api/models").RequireAuthorization();
+        group.MapGet("/available", (HttpContext http, CancellationToken ct) => Catalog().VisibleAsync(WorkspaceTenant(http), ct));
+        group.MapGet("/v1/models", async (HttpContext http, CancellationToken ct) =>
         {
-            var principal = User(http);
-            if (!Guid.TryParse(principal.TenantId, out var tenant) || tenant == Guid.Empty ||
-                http.RequestServices.GetRequiredService<ITenantContext>().TenantId != tenant) throw Denied();
-            http.Response.Headers.CacheControl = "no-store";
-            return source().Inject<ModelCatalog>(ModelGatewayComponent.CatalogKey).VisibleAsync(tenant, ct);
-        }).RequireAuthorization();
+            var models = await Catalog().VisibleAsync(WorkspaceTenant(http), ct).ConfigureAwait(false);
+            return Results.Ok(new
+            {
+                @object = "list",
+                data = models.Where(x => x.Kind == "chat")
+                .Select(x => new { id = x.Name, @object = "model", owned_by = "platform" })
+            });
+        });
+        group.MapPost("/v1/chat/completions", (HttpContext http) =>
+            WorkspaceChat.ForwardAsync(http, WorkspaceTenant(http), Catalog()));
+    }
+
+    private static Guid WorkspaceTenant(HttpContext http)
+    {
+        var principal = User(http);
+        if (!Guid.TryParse(principal.TenantId, out var tenant) || tenant == Guid.Empty ||
+            http.RequestServices.GetRequiredService<ITenantContext>().TenantId != tenant) throw Denied();
+        http.Response.Headers.CacheControl = "no-store";
+        return tenant;
     }
 
     private sealed record Operation(string Permission);

@@ -73,11 +73,15 @@ profile 的合成顺序是：platform profile 的组合包（base / shell / mode
 | `ConnectionFiles:App` | 应用登录（受限角色，按租户 RLS）的连接串 Secret 文件；Tenancy、Authz、Audit、Registry、Capabilities、Lifecycle 与 module 应用都用它。 |
 | `ConnectionFiles:PlatformAuthz` / `ConnectionFiles:PlatformAudit` | authz 条目配置了 `platformRole`、audit 条目配置了 `chain.platformRole` 时，两个平台登录的连接串文件。 |
 | `ConnectionFiles:Migrations` | 迁移属主的连接串文件，只在 `--migrate-only` 时读。 |
-| `ConnectionFiles:Redis` / `ConnectionFiles:EventsBroker` | events 条目用 Redis 领取 Outbox、配置了 broker 时才读。platform profile 缺省两者都要：base 组合包给 events 配了 `outbox.lock: redis` 与 `broker`，环境 overlay 改成 `skip-locked`、去掉 broker 时才不需要。 |
+| `ConnectionFiles:Redis` / `ConnectionFiles:EventsBroker` | events 按 Outbox、broker 配置读取。身份服务启用验证码或微信扫码时也使用 `ConnectionFiles:Redis` 共享挑战和限流状态。 |
 | `Secrets:MountRoot`、`Trust:PlatformKeys` | 平台信任根公钥的 Secret 挂载点与引用（Lifecycle 核验系统制品签名时解析，每次解析写平台审计链）。宿主固定把 `secretRef://platform/trust/platform` 绑到 `<MountRoot>/qian/trust-platform/public-key`，配置写 `Trust:PlatformKeys:0:PublicKey: secretRef://platform/trust/platform`。 |
 | `Profile:Patches`、`Profile:ComponentDirectories`、`Profile:HostOverlay` | 环境 overlay、额外组件目录、宿主 overlay 路径（缺省为程序目录下的 `platform.overlay.yml`）。 |
 | `ConnectionFiles:MigrationAdmin`、`Migrations:AppRole`、`Migrations:AuditWriterRole`、`Migrations:GatewayAudit:{TenantRole,PlatformRole,FunctionOwner}` | 只在 `--migrate-only` 时读：数据库管理员连接（离线 DDL 与授权，见下文「Job」）、应用登录的角色名、审计同事务函数属主（独立 NOLOGIN 角色）、网关原生审计的三个角色。不给 `MigrationAdmin` 时只执行包内迁移。 |
 | `Identity:InProcess` | 为 `true` 时并入身份分支（S1-DEP-011）。 |
+| `Identity:Channels:Registration` | 设为 `true` 并开通邮箱渠道后，允许使用邮箱验证码注册个人账号。企业成员和平台身份另行授权。 |
+| `Identity:Channels:Email` | 配置 `Enabled`、`Host`、`From`。默认 `Security=StartTls`、端口 587；隐式 TLS 用 `SslOnConnect`，默认端口 465。需要认证时同时配置 `Username` 和 `PasswordFile`。本地 SMTP 收件箱可在 Development 使用 `Security=Local`、回环地址和显式端口。 |
+| `Identity:Channels:Sms` | 配置 `Enabled`、`AccessKeyIdFile`、`AccessKeySecretFile`、`SignName` 和 `TemplateCode`，通过阿里云发送短信。模板验证码变量由 `CodeParameter` 指定，默认 `code`。 |
+| `Identity:Channels:Wechat` | 配置 `Enabled`、`AppId` 和 `AppSecretFile`。小程序配置与发布说明见产品仓库，`EnvironmentVersion` 默认 `release`。 |
 | `Identity:PagesRoot`、`Identity:SignupPagesRoot` | 认证页族与开通申请公开页的构建产物目录（必须带 `index.html`；镜像里在 `/app/web` 下）。认证页族必填，公开页可省。 |
 | `Identity:SigningCertificate` / `Identity:SigningKey`、`Identity:EncryptionCertificate` / `Identity:EncryptionKey` | 身份服务签名与加密证书、私钥的 PEM Secret 文件（RSA，绝对路径）。 |
 | `Identity:Clients:N:{ClientId,SecretFile,RedirectUri,Resource,DisplayName,Scopes}` | 官方客户端（网关 BFF）：机密客户端，授权码 + PKCE 与 refresh，密钥只从 Secret 文件读，回调与 resource 精确登记。可选的同级字段 `PostLogoutRedirectUri` 精确登记退出后的回跳地址。 |
@@ -86,6 +90,8 @@ profile 的合成顺序是：platform profile 的组合包（base / shell / mode
 | `Identity:Overlay` | 替换内置扩展 overlay 的路径（缺省为程序目录下的 `identity.overlay.yml`）。 |
 | `Bootstrap:Username`、`Bootstrap:DisplayName`、`Bootstrap:PasswordFile` | 只在 `--bootstrap-operator` 时读：首个平台运营账号的用户名、显示名与初始密码 Secret 文件。 |
 | `SystemRevisions:SignaturesFile` | 只在 `--install-system-revisions` 时读：系统组件修订的签名清单（ConfigMap 挂载）。 |
+
+上述渠道默认关闭。凭据项以 `File` 结尾时填写 Secret 文件的绝对路径。多副本须共用 Redis 与数据保护密钥目录。部署后可用 `GET /api/identity/login-methods` 检查渠道配置，实际投递和微信授权需分别联调。
 
 连接串只从 Secret 文件读，每次建上下文时现读，便于轮换。角色名（authz 的 `platformRole`、audit 的 `chain.platformRole`）与 events 的 broker、Outbox 领取方式写在环境 overlay，例如：
 

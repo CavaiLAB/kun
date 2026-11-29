@@ -185,11 +185,11 @@ internal static class IdentityConnectorEndpoints
     private static string Landing(HttpContext http, IdentityAccountService accounts, string connectorId, Guid flow) =>
         http.Request.PathBase + accounts.ConnectorLanding.Replace("{connectorId}", connectorId, StringComparison.Ordinal) + "?flow=" + flow.ToString("D");
 
-    private static string? BrowserSecret(HttpContext http) =>
+    internal static string? BrowserSecret(HttpContext http) =>
         http.Request.Cookies.TryGetValue(BrowserCookie, out var value) && value is { Length: 43 } && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? value : null;
 
     // 同一浏览器的多个流程共用一个浏览器密钥；每个流程只存它的哈希。
-    private static string EnsureBrowser(HttpContext http)
+    internal static string EnsureBrowser(HttpContext http)
     {
         if (BrowserSecret(http) is { } existing) return existing;
         var secret = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');

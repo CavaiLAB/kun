@@ -5,7 +5,9 @@ using Kun.Identity.Server;
 using Kun.Tenancy.Signup;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using OpenIddict.Abstractions;
+using StackExchange.Redis;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Kun.Platform.Host;
@@ -22,6 +24,7 @@ namespace Kun.Platform.Host;
 /// </summary>
 public static class PlatformIdentity
 {
+    private static readonly string[] LoginChannels = ["Email", "Sms", "Wechat"];
     /// <summary>内置扩展 overlay 的文件名，随发布产物放在程序目录。</summary>
     public const string OverlayFile = "identity.overlay.yml";
     /// <summary>开关：为 true 时并入身份分支。</summary>
@@ -90,6 +93,18 @@ public static class PlatformIdentity
     {
         services.AddAppData<IdentityDbContext>(IdentityDbContext.Schema);
         var configuration = services.Configuration;
+        services.Services.TryAddSingleton<IIdentityCodeDelivery, PlatformCodeDelivery>();
+        var channels = configuration.GetSection("Identity:Channels");
+        if (!services.Settings.MigrateOnly && services.Settings.ConnectionFiles.ContainsKey("Redis") &&
+            LoginChannels.Any(name => channels.GetValue<bool>(name + ":Enabled")))
+        {
+            services.Services.TryAddSingleton<IConnectionMultiplexer>(_ =>
+            {
+                var options = ConfigurationOptions.Parse(services.Settings.Connection("Redis"));
+                options.AbortOnConnectFail = false;
+                return ConnectionMultiplexer.Connect(options);
+            });
+        }
         var issuer = services.ConfigString("issuer") is { } value && Uri.TryCreate(value, UriKind.Absolute, out var parsed) ? parsed
             : throw new InvalidOperationException("identity 条目的配置缺少合法的 issuer（环境 overlay 给出身份发行方地址）。");
         var protection = services.Services.AddDataProtection().SetApplicationName("qian.identity");

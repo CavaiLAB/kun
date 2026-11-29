@@ -5,8 +5,8 @@ using Kun.Errors;
 namespace Kun.ModelGateway;
 
 internal sealed record Binding(string Provider, string BaseUrl, string? CredentialRef);
-internal sealed record UpstreamInput(string Id, string Label, string Provider, string BaseUrl, string? CredentialRef, int Revision);
-internal sealed record ModelInput(string Name, string Label, string UpstreamId, string RemoteName, string Kind, int Capacity, bool AllTenants, Guid[] Tenants, int Revision);
+internal sealed record UpstreamInput(string Id, string Label, string Provider, string BaseUrl, string? CredentialRef, int Revision, string? CatalogId = null);
+internal sealed record ModelInput(string Name, string Label, string UpstreamId, string RemoteName, string Kind, int Capacity, bool AllTenants, Guid[] Tenants, int Revision, ModelCapabilities? Capabilities = null);
 internal sealed record RevisionInput(int Revision);
 internal sealed record PublishedModel(string Name, string Label, string Kind, int Capacity);
 
@@ -31,6 +31,6 @@ internal static partial class CatalogRules
     internal static ErrorException Missing() => new(new Error(PlatformErrors.NotFound));
     [GeneratedRegex(@"\A[a-z0-9][a-z0-9._-]{0,95}\z", RegexOptions.CultureInvariant)]
     private static partial Regex Identifier();
-    [GeneratedRegex(@"\A[A-Za-z0-9][A-Za-z0-9_./:-]{0,199}\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[A-Za-z0-9~][A-Za-z0-9_./:@~+-]{0,199}\z", RegexOptions.CultureInvariant)]
     private static partial Regex RemoteIdentifier();
 }

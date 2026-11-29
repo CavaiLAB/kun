@@ -24,12 +24,14 @@
 | 管理目录 | `GET /api/model-gateway/upstreams` 与 `GET /api/model-gateway/models` |
 | 新增、修改上游 | `POST /api/model-gateway/upstreams` 与 `PUT /api/model-gateway/upstreams/{id}` |
 | 检查并发现模型 | `POST /api/model-gateway/upstreams/{id}:sync`，读取已评审出口的 `GET /models` |
+| 查询供应商参考目录 | `GET /api/model-gateway/provider-catalog/{provider}`，封装 Models.dev，返回规格、价格、缓存来源时间和过期状态。公共目录与账号权限分开。 |
+| 测试指定模型 | `POST /api/model-gateway/upstreams/{id}:test-model`，提交 remoteName、kind 和 revision，读取供应商记录的 probe 得到耗时及结果。请求通过已批准的凭据发送。 |
 | 新增、修改逻辑模型 | `POST /api/model-gateway/models` 与 `PUT /api/model-gateway/models/{name}` |
 | 上线、下线 | `POST /api/model-gateway/models/{name}:enable` 与 `:disable` |
 | 移除 | `DELETE /api/model-gateway/models/{name}` 与 `DELETE /api/model-gateway/upstreams/{id}`，先下线模型并解除引用 |
 | 用户可选目录 | `GET /api/models/available`，平台受众，从已认证租户上下文选择已上线模型，仅返回名称、用途和容量 |
 
-此次管理面支持全部租户和指定租户。模型推理、计量以及工作区调用方的接入由后续任务交付。
+管理面支持全部租户和指定租户。模型可附带输入输出模态、Token 上限、工具调用和思考能力等元数据。
 
 ## 工作区对话
 

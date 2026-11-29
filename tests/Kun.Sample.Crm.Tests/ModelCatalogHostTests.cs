@@ -83,11 +83,14 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : CustomerCo
                 remoteName = "fixture-chat",
                 kind = "chat",
                 capacity = 1024,
+                capabilities = new { input = new[] { "text" }, contextTokens = 1024, reasoning = false },
                 allTenants = false,
                 tenants = new[] { A },
                 revision = 0
             };
             await Send("models", model);
+            var saved = JsonNode.Parse(await PlatformText(client, Prefix + "/models", root))!.AsArray().Single()!;
+            Assert.Equal(1024, (int?)saved["capabilities"]!["contextTokens"]);
             await Send("models/chat:enable", new { revision = 1 });
             await Send("models/chat:disable", new { revision = 1 }, HttpStatusCode.Conflict);
             var visible = JsonNode.Parse(await PlatformText(client, Visible, PlatformS2s(signing, A, "member")))!.AsArray();
@@ -128,10 +131,19 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : CustomerCo
             await Send("models/draft:enable", new { revision = 1 }, HttpStatusCode.Conflict);
 
             await Send("upstreams/fixture", new { revision = 2 }, HttpStatusCode.Conflict, method: HttpMethod.Delete);
+            var probe = new { remoteName = "fixture-chat", kind = "chat", revision = 2 };
+            var probeKey = Guid.NewGuid();
+            await Send("upstreams/fixture:test-model", probe, key: probeKey);
+            await Send("upstreams/fixture:test-model", probe, key: probeKey);
+            Assert.Equal(3, calls);
+            var tested = JsonNode.Parse(await PlatformText(client, Prefix + "/upstreams", root))!.AsArray().Single(x => (string?)x!["id"] == "fixture")!["probe"];
+            Assert.Equal("ok", (string?)tested!["outcome"]);
+            Assert.Equal("你好", (string?)tested["answer"]);
+            await Send("upstreams/pending:test-model", probe with { revision = 1 }, HttpStatusCode.Conflict);
             var deletion = Guid.NewGuid();
             await Send("models/chat", new { revision = 3 }, key: deletion, method: HttpMethod.Delete);
             await Send("models/chat", new { revision = 3 }, key: deletion, method: HttpMethod.Delete);
-            await Send("upstreams/fixture", new { revision = 2 }, method: HttpMethod.Delete);
+            await Send("upstreams/fixture", new { revision = 3 }, method: HttpMethod.Delete);
 
             async Task<HttpResponseMessage> Chat(string tenant, string name, bool stream = false)
             {

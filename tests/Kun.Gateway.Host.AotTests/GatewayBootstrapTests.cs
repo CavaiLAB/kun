@@ -8,6 +8,22 @@ namespace Kun.Gateway.Host.AotTests;
 [Collection(GatewayHostGroup.Name)]
 public sealed class GatewayBootstrapTests(ApolloFixture apollo) : IClassFixture<ApolloFixture>
 {
+    [Fact]
+    public async Task 下游空闲时间只作用于指定集群并拒绝无效值()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["clusters:0:Id"] = "platform", ["clusters:0:ActivityTimeoutSeconds"] = "610"
+        }).Build();
+        var filter = new GatewayProxyTimeouts(config.GetSection("clusters"));
+        var other = new Yarp.ReverseProxy.Configuration.ClusterConfig { ClusterId = "other" };
+        Assert.Same(other, await filter.ConfigureClusterAsync(other, TestContext.Current.CancellationToken));
+        var adjusted = await filter.ConfigureClusterAsync(other with { ClusterId = "platform" }, TestContext.Current.CancellationToken);
+        Assert.Equal(TimeSpan.FromSeconds(610), adjusted.HttpRequest?.ActivityTimeout);
+        config["clusters:0:ActivityTimeoutSeconds"] = "0";
+        Assert.Throws<InvalidOperationException>(() => new GatewayProxyTimeouts(config.GetSection("clusters")));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

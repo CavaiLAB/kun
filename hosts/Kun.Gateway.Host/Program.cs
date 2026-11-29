@@ -24,6 +24,7 @@ using Kun.Plugin.Sdk;
 using Kun.Runtime;
 using Microsoft.AspNetCore.DataProtection;
 using StackExchange.Redis;
+using Yarp.ReverseProxy.Configuration;
 
 var builder = WebApplication.CreateSlimBuilder(args);
 builder.WebHost.UseKestrelHttpsConfiguration();
@@ -60,6 +61,7 @@ builder.Services.AddKunNativeData(new("audit_tenant", auditRoles.TenantLogin, Na
     _ => ValueTask.FromResult(ReadCredential(Required("ConnectionFiles:Audit"))), auditTables));
 builder.Services.AddKunNativeData(new("audit_platform", auditRoles.PlatformLogin!, NativeDataAccess.Platform,
     _ => ValueTask.FromResult(ReadCredential(Required("ConnectionFiles:PlatformAudit"))), auditTables));
+builder.Services.AddSingleton<IProxyConfigFilter>(new GatewayProxyTimeouts(builder.Configuration.GetSection("Gateway:Clusters")));
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(ReadCredential(Required("ConnectionFiles:Redis"))));
 builder.Services.AddDataProtection().SetApplicationName("qian.gateway")
     .PersistKeysToFileSystem(new DirectoryInfo(Required("Identity:DataProtectionKeysDirectory")));

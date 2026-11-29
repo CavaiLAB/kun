@@ -181,17 +181,25 @@ public static class IdentityProtocolEndpoints
         var antiforgery = http.RequestServices.GetRequiredService<IAntiforgery>();
         if (HttpMethods.IsGet(http.Request.Method))
         {
+            var request = http.GetOpenIddictServerRequest()!;
+            // 浏览器在表单 POST 的回跳上也检查 form-action。仅给这次已校验、已登记的退出回跳地址增加源。
+            var landing = options.Clients.Where(client => request.ClientId is null || client.Application.ClientId == request.ClientId)
+                .SelectMany(client => client.Application.PostLogoutRedirectUris)
+                .FirstOrDefault(uri => uri.OriginalString == request.PostLogoutRedirectUri && uri.Scheme is "http" or "https" && uri.UserInfo.Length == 0);
+            if (landing is not null)
+                http.Response.Headers.ContentSecurityPolicy = $"default-src 'none'; form-action 'self' {landing.GetLeftPart(UriPartial.Authority)}; frame-ancestors 'none'";
             var tokens = antiforgery.GetAndStoreTokens(http);
             // 动作 URL 保留已经过 OpenIddict 校验的 id_token_hint / redirect / state；所有值经 HTML 编码。
             var action = HtmlEncoder.Default.Encode(http.Request.PathBase + http.Request.Path);
             var token = HtmlEncoder.Default.Encode(tokens.RequestToken!); var name = HtmlEncoder.Default.Encode(tokens.FormFieldName);
-            var fields = string.Concat(http.GetOpenIddictServerRequest()!.GetParameters().Select(parameter =>
+            var fields = string.Concat(request.GetParameters().Select(parameter =>
                 $"<input type=\"hidden\" name=\"{HtmlEncoder.Default.Encode(parameter.Key)}\" value=\"{HtmlEncoder.Default.Encode(parameter.Value.ToString() ?? "")}\">"));
             return Results.Content($"<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><title>退出登录</title><form method=\"post\" action=\"{action}\">{fields}<input type=\"hidden\" name=\"{name}\" value=\"{token}\"><button type=\"submit\">确认退出登录</button></form></html>", "text/html; charset=utf-8");
         }
         if (!await antiforgery.IsRequestValidAsync(http).ConfigureAwait(false)) return KunResults.Error(new Error(PlatformErrors.InputInvalid));
-        var ticket = await http.AuthenticateAsync(Server).ConfigureAwait(false);
-        var principal = ticket.Principal ?? (await http.AuthenticateAsync(options.SignInScheme).ConfigureAwait(false)).Principal;
+        // 只带 client_id 时，当前浏览器的账号 Cookie 标识要结束的真实会话。带提示时则取协议层已校验的身份。
+        var scheme = string.IsNullOrEmpty(http.GetOpenIddictServerRequest()!.IdTokenHint) ? options.SignInScheme : Server;
+        var principal = (await http.AuthenticateAsync(scheme).ConfigureAwait(false)).Principal;
         if (principal?.GetClaim(Claims.Subject) is { } subject && principal.GetClaim("sid") is { } sid)
         {
             if (http.RequestServices.GetRequiredService<IdentityAccountGate>().Service is { } accounts && Guid.TryParseExact(subject, "D", out var person) && Guid.TryParseExact(sid, "D", out var sessionId))

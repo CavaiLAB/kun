@@ -64,12 +64,15 @@ internal static partial class SessionSupport
     }
 
     /// <summary>走完 OIDC 登出：先取确认页拿到防伪字段，再提交；返回提交的状态码（成功是 302 跳回登出后地址）。</summary>
-    internal static async Task<HttpStatusCode> Logout(AccountsHost.Running host, AccountsHost.Browser browser, string idToken)
+    internal static async Task<HttpStatusCode> Logout(AccountsHost.Running host, AccountsHost.Browser browser, string? idToken)
     {
-        var form = new Dictionary<string, string> { ["id_token_hint"] = idToken, ["post_logout_redirect_uri"] = host.Issuer + "signed-out" };
+        var form = new Dictionary<string, string> { ["post_logout_redirect_uri"] = "https://rp.example.org/signed-out" };
+        if (idToken is null) form["client_id"] = "web";
+        else form["id_token_hint"] = idToken;
         using (var confirmation = await browser.Http.GetAsync(QueryHelpers.AddQueryString("connect/logout", form.Select(pair => new KeyValuePair<string, string?>(pair.Key, pair.Value))), Ct))
         {
             Assert.Equal(HttpStatusCode.OK, confirmation.StatusCode);
+            Assert.Equal("default-src 'none'; form-action 'self' https://rp.example.org; frame-ancestors 'none'", confirmation.Headers.GetValues("Content-Security-Policy").Single());
             foreach (Match field in HiddenInputs().Matches(await confirmation.Content.ReadAsStringAsync(Ct))) form[WebUtility.HtmlDecode(field.Groups[1].Value)] = WebUtility.HtmlDecode(field.Groups[2].Value);
         }
         using var accepted = await browser.Http.PostAsync("connect/logout", new FormUrlEncodedContent(form), Ct);

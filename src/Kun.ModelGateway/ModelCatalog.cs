@@ -12,8 +12,10 @@ using Npgsql;
 
 namespace Kun.ModelGateway;
 
-internal sealed class ModelCatalog(IPluginContext context, IDataService data, IReadOnlyDictionary<string, Binding> approved, IHttpClientFactory clients)
+internal sealed partial class ModelCatalog(IPluginContext context, IDataService data, IReadOnlyDictionary<string, Binding> approved, IHttpClientFactory clients, ProviderDirectory directory)
 {
+    internal ProviderDirectory Directory { get; } = directory;
+
     private static string Digest<T>(T value) => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
 
     internal async Task<object> UpstreamsAsync(CancellationToken ct)
@@ -31,7 +33,10 @@ internal sealed class ModelCatalog(IPluginContext context, IDataService data, IR
                 row.Provider,
                 row.BaseUrl,
                 row.CredentialRef,
+                row.CatalogId,
                 row.Revision,
+                Probe = active != null && active == new Binding(row.Provider, row.BaseUrl, row.CredentialRef) && Digest(active) == row.ProbeBinding && row.ProbeJson != null
+                    ? JsonSerializer.Deserialize<ProbeResult>(row.ProbeJson, JsonSerializerOptions.Web) : null,
                 Active = active,
                 Reviewed = active == new Binding(row.Provider, row.BaseUrl, row.CredentialRef),
                 Health = currentCheck ? row.Health : "unknown",
@@ -74,7 +79,13 @@ internal sealed class ModelCatalog(IPluginContext context, IDataService data, IR
         // 按真实租户完成路由查找后，由平台组件解析该评审出口的凭据，秘密访问写入平台审计。
         using var platform = context.Services.GetRequiredService<ITenantContext>().BeginScope(null);
         using var secret = await context.ResolveSecretAsync(binding.CredentialRef, ct).ConfigureAwait(false);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secret.RevealUtf8().TrimEnd('\r', '\n'));
+        var token = secret.RevealUtf8().TrimEnd('\r', '\n');
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (request.RequestUri?.Host.Equals("api.anthropic.com", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            request.Headers.Add("anthropic-version", "2023-06-01");
+            request.Headers.Add("x-api-key", token);
+        }
     }
 
     internal static async Task SaveUpstreamAsync(ModelCatalogDbContext db, string? id, UpstreamInput input, CancellationToken ct)
@@ -85,6 +96,7 @@ internal sealed class ModelCatalog(IPluginContext context, IDataService data, IR
         CheckRevision(id != null, row?.Revision, input.Revision);
         var binding = CatalogRules.Binding(input.Provider, input.BaseUrl, input.CredentialRef);
         if (row == null) { row = new Upstream { Id = key }; db.Upstreams.Add(row); }
+        if (input.CatalogId is not null) row.CatalogId = CatalogRules.Id(input.CatalogId);
         row.Label = CatalogRules.Label(input.Label);
         row.Provider = binding.Provider;
         row.BaseUrl = binding.BaseUrl;
@@ -112,6 +124,12 @@ internal sealed class ModelCatalog(IPluginContext context, IDataService data, IR
         if (input.Tenants is not { Length: <= 256 } || input.Tenants.Contains(Guid.Empty) ||
             (input.AllTenants ? input.Tenants.Length != 0 : input.Tenants.Length == 0)) throw CatalogRules.Invalid("tenants");
         row.Label = CatalogRules.Label(input.Label);
+        if (input.Capabilities is { } capabilities)
+        {
+            capabilities.Validate();
+            if (input.Kind == "chat" && capabilities.ContextTokens.HasValue && input.Capacity != capabilities.ContextTokens) throw CatalogRules.Invalid("capacity");
+            row.CapabilityJson = JsonSerializer.Serialize(capabilities, JsonSerializerOptions.Web);
+        }
         row.Kind = input.Kind;
         row.Capacity = input.Capacity;
         row.AllTenants = input.AllTenants;
@@ -150,7 +168,7 @@ internal sealed class ModelCatalog(IPluginContext context, IDataService data, IR
     {
         var row = await db.Upstreams.FindAsync([id], ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
         CheckRevision(true, row.Revision, input.Revision);
-        if (!approved.TryGetValue(id, out var binding)) throw CatalogRules.Conflict("approval");
+        var binding = CurrentBinding(row);
         using var request = new HttpRequestMessage(HttpMethod.Get, binding.BaseUrl + "/models");
         try
         {

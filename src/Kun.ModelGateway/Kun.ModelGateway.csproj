@@ -6,6 +6,8 @@
     <Description>模型服务管理面：上游登记、出口评审与开放目录。</Description>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="provider-catalog.json.gz" LogicalName="Kun.ModelGateway.provider-catalog.json.gz" />
+    <None Update="models-dev.LICENSE" Pack="true" PackagePath="licenses/models-dev.LICENSE" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../Kun.EntityFrameworkCore/Kun.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../Kun.Authorization.Rbac.Abstractions/Kun.Authorization.Rbac.Abstractions.csproj" />

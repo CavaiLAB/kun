@@ -1,3 +1,6 @@
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Kun.Core.MultiTenancy;
 using Kun.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -18,9 +21,13 @@ public sealed class ModelCatalogDbContext(DbContextOptions<ModelCatalogDbContext
     {
         var upstream = modelBuilder.Entity<Upstream>();
         upstream.ToTable("upstreams").HasKey(x => x.Id);
+        upstream.Property(x => x.CatalogId).HasColumnName("catalog_id");
+        upstream.Property(x => x.ProbeJson).HasColumnName("probe").HasColumnType("jsonb");
+        upstream.Property(x => x.ProbeBinding).HasColumnName("probe_binding");
         upstream.Property(x => x.Revision).IsConcurrencyToken();
         var model = modelBuilder.Entity<CatalogModel>();
         model.ToTable("models").HasKey(x => x.Name);
+        model.Property(x => x.CapabilityJson).HasColumnName("capabilities").HasColumnType("jsonb");
         model.Property(x => x.Revision).IsConcurrencyToken();
         model.HasOne<Upstream>().WithMany().HasForeignKey(x => x.UpstreamId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<CatalogChange>().ToTable("changes").HasKey(x => new { x.Actor, x.Key });
@@ -31,6 +38,9 @@ internal sealed class Upstream
 {
     public string Id { get; set; } = "";
     public string Label { get; set; } = "";
+    public string? CatalogId { get; set; }
+    public string? ProbeJson { get; set; }
+    public string? ProbeBinding { get; set; }
     public string Provider { get; set; } = "";
     public string BaseUrl { get; set; } = "";
     public string? CredentialRef { get; set; }
@@ -46,6 +56,8 @@ internal sealed class CatalogModel
     public string Name { get; set; } = "";
     public string Label { get; set; } = "";
     public string UpstreamId { get; set; } = "";
+    [JsonIgnore] public string? CapabilityJson { get; set; }
+    [NotMapped] public ModelCapabilities? Capabilities => CapabilityJson is null ? null : JsonSerializer.Deserialize<ModelCapabilities>(CapabilityJson, JsonSerializerOptions.Web);
     public string RemoteName { get; set; } = "";
     public string Kind { get; set; } = "";
     public int Capacity { get; set; }

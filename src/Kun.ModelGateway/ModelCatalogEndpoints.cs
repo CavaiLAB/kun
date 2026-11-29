@@ -38,6 +38,9 @@ public static class ModelCatalogEndpoints
         });
 
         group.MapGet("/upstreams", (CancellationToken ct) => Catalog().UpstreamsAsync(ct)).WithMetadata(new Operation("upstream:read"));
+        group.MapGet("/provider-catalog/{provider}", (string provider, CancellationToken ct) => Catalog().Directory.ReadAsync(provider, ct)).WithMetadata(new Operation("model:read"));
+        group.MapPost("/upstreams/{id}:test-model", (HttpContext h, string id, ProbeInput input) =>
+            Write(h, "upstream.test-model", id, input, (db, ct) => Catalog().ProbeAsync(db, id, input, ct))).WithMetadata(new Operation("upstream:test"));
         group.MapGet("/models", (CancellationToken ct) => Catalog().ModelsAsync(ct)).WithMetadata(new Operation("model:read"));
         group.MapPost("/upstreams", (HttpContext h, UpstreamInput input) =>
             Write(h, "upstream.create", input.Id, input, (db, ct) => ModelCatalog.SaveUpstreamAsync(db, null, input, ct))).WithMetadata(new Operation("upstream:write"));

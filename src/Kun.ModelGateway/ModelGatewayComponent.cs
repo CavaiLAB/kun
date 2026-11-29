@@ -43,7 +43,10 @@ internal sealed class ModelGatewayImplementation : IKunPlugin
                     item.TryGetProperty("credentialRef", out var secret) ? secret.GetString() : null);
                 approved.Add(id, binding);
             }
-        ctx.Provide(ModelGatewayComponent.CatalogKey, new ModelCatalog(ctx, ctx.Data(), approved, ctx.Services.GetRequiredService<IHttpClientFactory>()));
+        var clients = ctx.Services.GetRequiredService<IHttpClientFactory>();
+        var directory = new ProviderDirectory(clients);
+        ctx.Effect(directory.Dispose);
+        ctx.Provide(ModelGatewayComponent.CatalogKey, new ModelCatalog(ctx, ctx.Data(), approved, clients, directory));
         return ValueTask.CompletedTask;
     }
 }

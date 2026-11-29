@@ -2,6 +2,15 @@
 
 身份 seam 的 Provider：基于 OpenIddict 7.7.2 的协议面（S1-IDP-002）加内置的 Person / Membership 账号模型与统一登录流水线（S1-IDP-003）、会话中心（S1-IDP-004）、连接器登录（S1-IDP-007：统一回调、确认绑定、JIT）与组织目录（S1-IDP-009）。可嵌入独立 ASP.NET Core 宿主，拥有 discovery、JWKS、授权码、token、userinfo、revocation、introspection 和 end_session 协议面，以及账号、凭据、会话与登录审计的持久存储。OpenIddict 是唯一的令牌发行者；Kun 只提供 OIDC 依赖方与 Cookie 原语，不持有业务用户与租户。
 
+## 个人注册和多渠道登录
+
+认证页先请求 `GET /api/identity/login-methods`，读取邮箱注册、邮箱验证码、短信验证码和微信扫码的可用状态。默认使用现有的账号密码登录。接口使用的字段与返回值见[登录渠道契约](../../contracts/identity/v1/login-channels.openapi.json)，SMTP、短信和小程序凭据配置见[平台宿主说明](../../hosts/Kun.Platform.Host/README.md)。
+
+- **个人注册**。先向邮箱发出注册验证码，再提交用户名、密码、邮箱和验证码。成功后可返回登录。企业成员资格与平台访问权由管理员单独授予。
+- **邮件和短信**。验证码发到用户已验证的标识。每次发码绑定客户端、用途和目的地。有效期与重发间隔取响应中的秒数。多副本共享 Redis 和数据保护密钥。
+- **微信**。电脑取得小程序码后保留当前浏览器会话。小程序使用 `wx.login` 和用户授权取得的手机号凭证在服务端确认。随后只有发起浏览器能领取结果。微信手机号必须与已有账号的已验证手机号匹配。
+- **会话与授权**。各渠道共用账号状态、租户选择、强制改密与审计。桌面写请求均需带防伪令牌；小程序的确认接口独立核验两份微信凭证。浏览器仅在当前流程内存中保留验证码和登录票据。
+
 ## 两种装配方式
 
 - **内置账号模型（默认）**：`new IdentityServerPlugin()`，需要 Data 与 Tenancy 两个组件。身份组件自己提供 `IIdentityAccounts`（账号管理）、`IIdentityDirectory`（组织目录）、`ISignInPipeline`（统一登录流水线）、`IAuthenticatorFactorRegistry`（认证因子注册表），并向 Tenancy 提供 `ITenantMembershipProvisioner`（开通编排第 5 步）与 `ITenantUserCounter`（配额用量）。

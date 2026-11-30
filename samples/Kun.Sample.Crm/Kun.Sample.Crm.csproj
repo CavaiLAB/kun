@@ -24,7 +24,7 @@
     <ProjectReference Include="../../src/Kun.Surfaces/Kun.Surfaces.csproj" />
     <EmbeddedResource Include="metadata/*.json" LogicalName="crm.metadata.%(Filename)%(Extension)" />
   </ItemGroup>
-  <ItemGroup><InternalsVisibleTo Include="Kun.Sample.Crm.Tests" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Kun.Sample.Crm.Tests" /><InternalsVisibleTo Include="Kun.Testing.CrmHost" /><InternalsVisibleTo Include="Kun.Platform.AcceptanceTests" /><InternalsVisibleTo Include="Kun.Platform.Host.Tests" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../../src/Kun.Plugin.Sdk.AspNetCore/Kun.Plugin.Sdk.AspNetCore.csproj" /><ProjectReference Include="../../src/Kun.Plugin.Sdk.Commands/Kun.Plugin.Sdk.Commands.csproj" /></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Kun.Tenancy.AspNetCore/Kun.Tenancy.AspNetCore.csproj" />

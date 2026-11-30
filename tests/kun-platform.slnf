@@ -22,6 +22,8 @@
       "tests/Kun.Profiles.Tests/Kun.Profiles.Tests.csproj",
       "tests/Kun.Registry.Tests/Kun.Registry.Tests.csproj",
       "tests/Kun.ModelGateway.Tests/Kun.ModelGateway.Tests.csproj",
+      "tests/Kun.Platform.Host.Tests/Kun.Platform.Host.Tests.csproj",
+      "tests/Kun.Platform.AcceptanceTests/Kun.Platform.AcceptanceTests.csproj",
       "tests/Kun.Sample.Crm.Tests/Kun.Sample.Crm.Tests.csproj",
       "tests/Kun.Scheduler.Tests/Kun.Scheduler.Tests.csproj",
       "tests/Kun.Surfaces.Tests/Kun.Surfaces.Tests.csproj",

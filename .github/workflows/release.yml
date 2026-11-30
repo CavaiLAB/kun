@@ -100,7 +100,7 @@ jobs:
           python3 "${installers[0]}" --destination "$RUNNER_TEMP/contract-tools"
           export QIAN_OASDIFF_PATH="$RUNNER_TEMP/contract-tools/oasdiff" QIAN_BUF_PATH="$RUNNER_TEMP/contract-tools/buf"
           dotnet test --project tests/Kun.Registry.Tests -c Release --no-build --minimum-expected-tests 1 --filter-class Kun.Registry.Tests.ScopeWriteContractTests
-          dotnet test --project tests/Kun.Sample.Crm.Tests -c Release --no-build --minimum-expected-tests 1 --filter-class Kun.Sample.Crm.Tests.TenantOperationsTests
+          dotnet test --project tests/Kun.Platform.AcceptanceTests -c Release --no-build --minimum-expected-tests 1 --filter-class Kun.Platform.AcceptanceTests.TenantOperationsTests
           dotnet test --project tests/Kun.Tenancy.Signup.Tests -c Release --no-build --minimum-expected-tests 1 --filter-class Kun.Tenancy.Signup.Tests.SignupContractTests
           git diff --exit-code
           dotnet pack Kun.slnx -c Release --no-build -p:Version="$VERSION" -p:ContinuousIntegrationBuild=true -o "$BUNDLE/packages"

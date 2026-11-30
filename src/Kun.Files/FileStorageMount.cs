@@ -2,22 +2,18 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Kun.Errors;
 using Kun.Storage;
-using Kun.Storage.Local;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 
 namespace Kun.Files;
 
-internal sealed class FileStorageMount(IFileStorage storage, LocalSignedTransfers transfers, Uri endpoint) : IFileTransferGateway
+internal sealed class FileStorageMount(ISignedStorageMount transfers, Uri endpoint) : IFileTransferGateway
 {
     internal const string Local = "local";
     internal const string UploadSuffix = ".upload";
     private static readonly Lazy<byte[]> DevelopmentKey = new(() => RandomNumberGenerator.GetBytes(32));
 
-    internal IFileStorage Storage { get; } = storage;
+    internal IFileStorage Storage => transfers.Storage;
 
     internal static FileStorageMount Create(string kind, JsonElement settings, TimeProvider clock, IServiceProvider services, ReadOnlyMemory<byte> signingKey)
     {
@@ -47,14 +43,9 @@ internal sealed class FileStorageMount(IFileStorage storage, LocalSignedTransfer
                 throw new InvalidOperationException("非开发环境须配置 KunFilesOptions.LocalSigningKey。");
             signingKey = DevelopmentKey.Value;
         }
-        var logger = services.GetService<ILoggerFactory>()?.CreateLogger<LocalFileSystemStorage>() ?? NullLogger<LocalFileSystemStorage>.Instance;
-        var storage = new LocalFileSystemStorage(Options.Create(new LocalFileStorageOptions
-        {
-            RootPath = root,
-            PublicBaseUrl = endpoint,
-            DefaultPresignedUrlLifetime = FilesRuntime.UploadLifetime
-        }), logger, clock);
-        return new FileStorageMount(storage, new LocalSignedTransfers(storage, signingKey, clock,
+        var factory = services.GetServices<ISignedStorageMountFactory>().SingleOrDefault(candidate => candidate.Kind == kind)
+            ?? throw new InvalidOperationException("文件宿主缺少存储后端登记：" + kind);
+        return new FileStorageMount(factory.Create(root, endpoint, FilesRuntime.UploadLifetime, signingKey, clock,
             key => ValidKey(key) && key.EndsWith(UploadSuffix, StringComparison.Ordinal),
             key => ValidKey(key) && !key.EndsWith(UploadSuffix, StringComparison.Ordinal)), endpoint);
     }
@@ -67,20 +58,20 @@ internal sealed class FileStorageMount(IFileStorage storage, LocalSignedTransfer
 
     public async ValueTask<FileTransferResult> ReceiveAsync(FileTransferRequest request, Stream content, CancellationToken cancellationToken = default)
     {
-        var result = await transfers.ReceiveAsync(new LocalTransferRequest(request.ObjectKey, request.Query, request.Headers), content, cancellationToken).ConfigureAwait(false);
+        var result = await transfers.ReceiveAsync(new StorageTransferRequest(request.ObjectKey, request.Query, request.Headers), content, cancellationToken).ConfigureAwait(false);
         return result switch
         {
-            LocalTransferWriteResult.Stored => FileTransferResult.Stored,
-            LocalTransferWriteResult.Rejected => FileTransferResult.Rejected,
-            LocalTransferWriteResult.Conflict => FileTransferResult.Conflict,
-            LocalTransferWriteResult.TooLarge => FileTransferResult.TooLarge,
+            StorageTransferResult.Stored => FileTransferResult.Stored,
+            StorageTransferResult.Rejected => FileTransferResult.Rejected,
+            StorageTransferResult.Conflict => FileTransferResult.Conflict,
+            StorageTransferResult.TooLarge => FileTransferResult.TooLarge,
             _ => throw new InvalidOperationException("未识别的本地传输结果。")
         };
     }
 
     public async ValueTask<FileTransferDownload?> OpenAsync(FileTransferRequest request, CancellationToken cancellationToken = default)
     {
-        var read = await transfers.OpenAsync(new LocalTransferRequest(request.ObjectKey, request.Query, request.Headers), cancellationToken).ConfigureAwait(false);
+        var read = await transfers.OpenAsync(new StorageTransferRequest(request.ObjectKey, request.Query, request.Headers), cancellationToken).ConfigureAwait(false);
         return read is null ? null : new FileTransferDownload(read.Content, read.Length, read.ContentType, read.ContentDisposition);
     }
 

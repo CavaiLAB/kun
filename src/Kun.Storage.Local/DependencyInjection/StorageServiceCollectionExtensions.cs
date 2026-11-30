@@ -18,8 +18,17 @@ public static class StorageServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configure);
 
+        services.AddKunLocalStorageMounts();
         services.Configure(configure);
         services.TryAddSingleton<IFileStorage, LocalFileSystemStorage>();
+        return services;
+    }
+
+    /// <summary>按宿主选择登记 local 签名传输工厂。每个挂载独立使用自己的路径、时钟与密钥。</summary>
+    public static IServiceCollection AddKunLocalStorageMounts(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISignedStorageMountFactory, LocalStorageMountFactory>());
         return services;
     }
 }

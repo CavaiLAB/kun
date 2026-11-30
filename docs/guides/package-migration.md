@@ -35,7 +35,7 @@
 | `Qian.Docs.Abstractions` | `Kun.Docs.Abstractions` | 更新包引用与对应的命名空间。 |
 | `Qian.Events` | `Kun.EventBus`、`Kun.EventBus.EntityFrameworkCore`、`Kun.EventBus.RabbitMQ` | 按写入信封、投递 Outbox、接入消息代理三项职责选包。 |
 | `Qian.Events.Abstractions` | `Kun.EventBus.Abstractions` | 事件信封、来源作用域及拓扑契约。 |
-| `Qian.Files` | `Kun.Files`、`Kun.Storage.Local` | 文件服务使用前者，本地传输与签名实现使用后者。 |
+| `Qian.Files` | `Kun.Files`、`Kun.Storage.Local` | 文件宿主引用本地后端并调用 `AddKunLocalStorageMounts()`。已有的 `AddKunLocalFileStorage(...)` 登记也提供挂载工厂。 |
 | `Qian.Files.Abstractions` | `Kun.Files.Abstractions`、`Kun.Storage.Abstractions` | 文件领域契约与底层存储端口分别引用。 |
 | `Qian.Files.AspNetCore` | `Kun.Files.AspNetCore` | 更新包引用与对应的命名空间。 |
 | `Qian.Gateway` | `Kun.Gateway`、`Kun.Gateway.Shell`、`Kun.RateLimit` | 代理与网络配置、平台外壳、限流实现分别引用。 |

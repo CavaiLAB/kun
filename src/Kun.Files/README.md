@@ -9,6 +9,7 @@
 ```csharp
 builder.Services.AddKunEventBus(registrar => registrar.RegisterFilesEvents() /* 以及其他组件的事件 */);
 builder.Services.AddKunData<FilesDbContext>((_, options) => options.UseNpgsql(business).UseKunSchema(FilesDbContext.Schema));
+builder.Services.AddKunLocalStorageMounts(); // 宿主引用 Kun.Storage.Local，并导入 Kun.Storage.Local.DependencyInjection
 builder.Services.AddKunMediator(registry => registry.AddKunFiles(sp => /* 按请求租户收窄的 qian.files 上下文 */, options =>
 {
     options.LocalSigningKey = signingKey; // 多实例共用同一把 ≥32 字节密钥；开发环境可使用进程共享的临时密钥
@@ -52,7 +53,7 @@ builder.Services.AddKunMediator(registry => registry.AddKunFiles(sp => /* 按请
 
 ## 依赖边界
 
-依赖 `Kun.Files.Abstractions`、`Kun.Data.Abstractions`、`Kun.Tenancy.Abstractions`、`Kun.Plugin.Sdk` 与 Kun.Storage.Local；不引用其他 Provider（Authz、Audit、Tenancy 的实现由宿主组合）。本地文件后端使用 `Kun.Storage.Local` 的对象存储接口。
+依赖 `Kun.Files.Abstractions`、`Kun.Data.Abstractions`、`Kun.Tenancy.Abstractions`、`Kun.Plugin.Sdk` 与 `Kun.Storage.Abstractions`；不引用其他 Provider（Authz、Audit、Tenancy 的实现由宿主组合）。宿主引用 `Kun.Storage.Local` 并登记本地签名传输工厂；每个租户挂载独立使用其配置。
 
 ## 验证
 

@@ -70,7 +70,7 @@ internal static class DevHost
             builder.Services.AddKunPluginEndpoints(_ => assembly.Loader.GetContext("registry", ScopeKey.Global));
             builder.Services.AddKunData<CapabilitiesDbContext>((_, options) => options.UseNpgsql(database.Business).UseKunSchema(CapabilitiesDbContext.Schema));
             builder.Services.AddKunDataMigrations(options => options.ResolveConnection = (_, type) =>
-                type == typeof(CapabilitiesDbContext) || type == typeof(LifecycleDbContext) ? database.Migrations : null);
+                DevDatabase.MigratedContexts.Contains(type) ? database.Migrations : null);
             builder.Services.AddKunData<RegistryDbContext>((_, options) => options.UseNpgsql(database.App).UseKunSchema(RegistryDbContext.Schema));
             builder.Services.AddSingleton<ISurfaceReader, SurfaceValidator>();
             builder.Services.AddSingleton<IToolContractHasher, ToolContractHasher>();

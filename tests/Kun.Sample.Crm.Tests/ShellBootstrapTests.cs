@@ -26,7 +26,7 @@ namespace Kun.Sample.Crm.Tests;
 
 public abstract partial class CustomerCommandTests
 {
-    private protected const string ShellGatewayIssuer = "https://gateway.qian.test/s2s";
+    private protected const string ShellGatewayIssuer = Kun.Testing.PlatformHttp.Issuer;
     // JWT 的头与载荷段都以 base64url 编码的 "{" 开头；任何令牌样式串（访问令牌、S2S、id_token）都会命中。
     private protected static readonly Regex TokenLike = new(@"eyJ[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}", RegexOptions.CultureInvariant);
 }

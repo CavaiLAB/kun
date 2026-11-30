@@ -292,12 +292,6 @@ public abstract partial class CustomerCommandTests
         }
     }
 
-    private protected static async Task AssertHttp(HttpResponseMessage response, HttpStatusCode status, string code)
-    {
-        using (response)
-        { var body = await response.Content.ReadAsStringAsync(Ct); Assert.True(response.StatusCode == status, body); Assert.Equal(code, ErrorDetailJson.Deserialize(body)!.Code); }
-    }
-
     // 平台链上的全部记录：分页读到末尾（每页 200）。只读第一页时，链上记录一多，Assert.All 与「没有新增」恒真，Assert.Contains 与条数误报失败（S1-QA-024）。
     // CRM 测试读平台链只用这一个实现；PlatformIdentityHostTests 不在本类之下也要用，所以是 internal（S1-QA-025）。
     internal static async Task<List<AuditChainEntry>> ReadPlatformChain(IPluginContext source)

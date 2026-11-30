@@ -35,4 +35,8 @@
     <Compile Include="../Shared/GatewayTestHost.cs" Link="GatewayTestHost.cs" />
     <Compile Include="../Kun.Identity.Client.Tests/IdentityServerHost.cs" Link="IdentityAccountHost.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/PlatformHttp.cs" Link="PlatformHttp.cs" />
+    <Using Include="Kun.Testing.PlatformHttp" Static="true" />
+  </ItemGroup>
 </Project>

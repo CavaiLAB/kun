@@ -1,33 +1,34 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kun.Authorization.Rbac;
-using Kun.Core.MultiTenancy;
-using Kun.EntityFrameworkCore;
-using Kun.ModelGateway;
 using Kun.Platform.Host;
 using Kun.Testing.Containers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
 
-namespace Kun.Sample.Crm.Tests;
+namespace Kun.ModelGateway.Tests;
 
-public sealed class ModelCatalogHostTests(PostgresFixture postgres) : CustomerCommandTests(postgres), IClassFixture<PostgresFixture>
+public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
+    private const string A = "01900000-0000-7000-8000-000000000001";
+    private const string B = "01900000-0000-7000-8000-000000000002";
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static readonly string[] VisibleFields = ["capacity", "kind", "label", "name"];
 
     [Fact]
     public async Task 管理操作按平台角色授权_出口经评审_开放目录按租户投影_重试与过期更新不覆盖()
     {
-        await using var business = await Start(identity: true, relyingParty: new Uri("https://localhost/auth/callback"));
-        var signing = business.ManagementSigningKey;
+        using var rsa = RSA.Create(2048);
+        var signing = new RsaSecurityKey(rsa) { KeyId = Guid.NewGuid().ToString("N") };
         await using var jwks = await JwksServer(signing);
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -49,20 +50,15 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : CustomerCo
         });
         await upstream.StartAsync(Ct);
         var address = upstream.Urls.Single() + "/v1";
-        var patch = Path.GetTempFileName();
+        var directory = Directory.CreateTempSubdirectory("kun-model-host-");
         try
         {
-            await File.WriteAllTextAsync(patch, $$$"""
-            [{"id":"model-gateway","disabled":false,"config":{"approvedUpstreams":[{"id":"fixture","provider":"openai-compatible","baseUrl":"{{{address}}}"}]}}]
-            """, Ct);
-            await using var platform = await StartPlatformHost(business, new Uri(new Uri(jwks.Urls.Single()), ".well-known/jwks.json"),
-                extend: composition => composition.AddPatch(patch));
-            using var scope = platform.Services.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<ModelCatalogDbContext>();
-            await Admin(db.Database.GenerateCreateScript() + $"GRANT USAGE ON SCHEMA {ModelCatalogDbContext.Schema} TO \"{platform.AppRole}\"; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA {ModelCatalogDbContext.Schema} TO \"{platform.AppRole}\";");
-            await new PostgresPlatformRoleStore(platform.Services.GetRequiredService<IDataService>(), platform.Services.GetRequiredService<ITenantContext>(), platform.AuthzRole)
-                .AssignSuperadminAsync("catalog-root", "operator", Ct);
-            using var client = new HttpClient { BaseAddress = platform.Address };
+            var fixture = await ModelGatewayHost.CreateAsync(postgres, directory.FullName, new Uri(new Uri(jwks.Urls.Single()), ".well-known/jwks.json"), address, Ct);
+            Assert.Equal(0, await fixture.MigrateAsync());
+            await using var platform = fixture.Build();
+            await platform.StartAsync(Ct);
+            Assert.True(await PlatformSuperadminBootstrap.InitializeAsync(platform.Services, ModelGatewayHost.AuthzRole, _ => Task.FromResult("catalog-root"), "operator", Ct));
+            using var client = new HttpClient { BaseAddress = new Uri(platform.Urls.Single()) };
             string Operations(string subject, string? tenant = null) => PlatformS2s(signing, tenant, subject, audience: PlatformHostSettings.OperationsAudience);
             var root = Operations("catalog-root");
             const string Prefix = "/api/model-gateway", Visible = "/api/models/available";
@@ -264,6 +260,6 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : CustomerCo
                 Assert.True(result.StatusCode == expected, path + " " + result.StatusCode + " " + await result.Content.ReadAsStringAsync(Ct));
             }
         }
-        finally { File.Delete(patch); }
+        finally { directory.Delete(recursive: true); }
     }
 }

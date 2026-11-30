@@ -159,6 +159,7 @@
     <Project Path="tests/Kun.RateLimit.Tests/Kun.RateLimit.Tests.csproj" />
     <Project Path="tests/Kun.Registry.Tests/Kun.Registry.Tests.csproj" />
     <Project Path="tests/Kun.Runtime.Tests/Kun.Runtime.Tests.csproj" />
+    <Project Path="tests/Kun.ModelGateway.Tests/Kun.ModelGateway.Tests.csproj" />
     <Project Path="tests/Kun.Sample.Crm.Tests/Kun.Sample.Crm.Tests.csproj" />
     <Project Path="tests/Kun.Scheduler.TestHost/Kun.Scheduler.TestHost.csproj" />
     <Project Path="tests/Kun.Scheduler.Tests/Kun.Scheduler.Tests.csproj" />

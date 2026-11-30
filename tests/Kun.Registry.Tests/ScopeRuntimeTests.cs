@@ -1,7 +1,7 @@
-using Kun.Audit;
-using Kun.Authorization.Rbac;
 using System.Reflection;
 using System.Text.Json;
+using Kun.Audit;
+using Kun.Authorization.Rbac;
 using Kun.Data;
 using Kun.EntityFrameworkCore;
 using Kun.Errors;

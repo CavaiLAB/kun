@@ -34,12 +34,14 @@ internal sealed class ProviderDirectory(IHttpClientFactory clients) : IDisposabl
             when = fetchedAt;
             cached = stale;
         }
-        JsonElement? models = snapshot.TryGetValue(provider, out var entry) && entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("models", out var list) && list.ValueKind == JsonValueKind.Object ? list : null;
+        var known = snapshot.TryGetValue(provider, out var entry) && entry.ValueKind == JsonValueKind.Object;
+        JsonElement? models = known && entry.TryGetProperty("models", out var list) && list.ValueKind == JsonValueKind.Object ? list : null;
         return new
         {
             source = "Models.dev",
             fetchedAt = when,
             stale = cached,
+            baseUrl = known ? CompatibleBaseUrl(entry) : null,
             models = models?.EnumerateObject().Where(x => CatalogRules.IsRemote(x.Name) && x.Value.ValueKind == JsonValueKind.Object)
                 .Select(x => Project(x.Name, x.Value)).ToArray() ?? []
         };
@@ -78,6 +80,18 @@ internal sealed class ProviderDirectory(IHttpClientFactory clients) : IDisposabl
     }
 
     private static Dictionary<string, JsonElement> Parse(byte[] data) => JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(data) ?? throw new JsonException();
+
+    private static string? CompatibleBaseUrl(JsonElement provider)
+    {
+        if (Get(provider, "npm") is not { ValueKind: JsonValueKind.String } npm ||
+            npm.GetString() is not ("@ai-sdk/openai-compatible" or "@ai-sdk/openai" or "@openrouter/ai-sdk-provider") ||
+            Get(provider, "api") is not { ValueKind: JsonValueKind.String } api ||
+            api.GetString() is not { Length: > 0 and <= 1024 } address ||
+            !Uri.TryCreate(address, UriKind.Absolute, out var uri) || !uri.IsWellFormedOriginalString() ||
+            uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)
+            return null;
+        return uri.AbsoluteUri.TrimEnd('/');
+    }
 
     private static JsonElement? Get(JsonElement obj, string name) => obj.TryGetProperty(name, out var prop) ? prop : null;
     private static object Project(string id, JsonElement model) => new

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Kun.Configuration;
 using Kun.Errors;
@@ -5,13 +6,16 @@ using Kun.Errors;
 namespace Kun.ModelGateway;
 
 internal sealed record Binding(string Provider, string BaseUrl, string? CredentialRef);
-internal sealed record UpstreamInput(string Id, string Label, string Provider, string BaseUrl, string? CredentialRef, int Revision, string? CatalogId = null);
+internal sealed record UpstreamInput(string Id, string Label, string Provider, string BaseUrl, string? CredentialRef, int Revision, string? CatalogId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? CandidateModels = null);
 internal sealed record ModelInput(string Name, string Label, string UpstreamId, string RemoteName, string Kind, int Capacity, bool AllTenants, Guid[] Tenants, int Revision, ModelCapabilities? Capabilities = null);
 internal sealed record RevisionInput(int Revision);
 internal sealed record PublishedModel(string Name, string Label, string Kind, int Capacity);
 
 internal static partial class CatalogRules
 {
+    internal const int MaxModelIds = 4096;
+
     internal static string Id(string? value) => value is not null && Identifier().IsMatch(value) ? value : throw Invalid("id");
     internal static string Remote(string? value) => value is not null && RemoteIdentifier().IsMatch(value) ? value : throw Invalid("remoteName");
     internal static string Label(string? value) => value?.Trim() is { Length: > 0 and <= 100 } label && !label.Any(char.IsControl) ? label : throw Invalid("label");
@@ -26,6 +30,11 @@ internal static partial class CatalogRules
         return new Binding(provider, uri.AbsoluteUri.TrimEnd('/'), credential);
     }
     internal static bool IsRemote(string? value) => value is not null && RemoteIdentifier().IsMatch(value);
+    internal static string[] Candidates(string[] values)
+    {
+        if (values.Length > MaxModelIds || values.Any(id => !IsRemote(id))) throw Invalid("candidateModels");
+        return values.Distinct(StringComparer.Ordinal).ToArray();
+    }
     internal static ErrorException Invalid(string field) => new(new Error(PlatformErrors.InputInvalid) { Pointer = "#/" + field });
     internal static ErrorException Conflict(string field) => new(new Error(PlatformErrors.Conflict) { Pointer = "#/" + field });
     internal static ErrorException Missing() => new(new Error(PlatformErrors.NotFound));

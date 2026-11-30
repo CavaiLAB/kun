@@ -72,6 +72,7 @@ internal static class PlatformMigrations
         if (contexts.Any(context => context is ModelCatalogDbContext))
             await ExecuteAsync(admin, """
                 ALTER TABLE plugin_qian_model_gateway.upstreams ADD COLUMN IF NOT EXISTS catalog_id text;
+                ALTER TABLE plugin_qian_model_gateway.upstreams ADD COLUMN IF NOT EXISTS candidate_models text[] NOT NULL DEFAULT '{}';
                 ALTER TABLE plugin_qian_model_gateway.upstreams ADD COLUMN IF NOT EXISTS probe jsonb;
                 ALTER TABLE plugin_qian_model_gateway.upstreams ADD COLUMN IF NOT EXISTS probe_binding text;
                 ALTER TABLE plugin_qian_model_gateway.models ADD COLUMN IF NOT EXISTS capabilities jsonb;

@@ -52,6 +52,7 @@ public static class IdentityClientHosting
         services.AddHealthChecks().AddCheck<IdentityClientHealthCheck>("qian.identity.client", tags: ["ready"]);
         AddCurrentUser(services);
         if (options.RedirectUri is null) return services;
+        services.AddSingleton<BrowserLoginRecovery>();
         // Kun 的登录事务按发行方名称读取 ClientId；密钥不进选项，只在挂载后的 Kun 客户端内部持有。
         services.Configure<KunOidcClientOptions>(IdentityClientDefaults.ProviderName, kun =>
         {

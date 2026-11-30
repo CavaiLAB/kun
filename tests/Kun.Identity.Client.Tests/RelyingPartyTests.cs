@@ -70,6 +70,49 @@ public sealed class RelyingPartyTests(PostgresFixture postgres, RedisFixture red
     }
 
     [Fact]
+    public async Task 浏览器停留超过五分钟_以全新授权恢复原页面_迟到的回调不会清掉新事务()
+    {
+        var address = RelyingParty.ReserveAddress();
+        await using var identity = await IdentityServerHost.Start(postgres, new Uri(address, "auth/callback"));
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        await using var rp = await RelyingParty.Start(identity, redis.ConnectionString, address, _tls, clock);
+        var (browser, cookies) = RelyingParty.Browser(_tls);
+        using var _ = browser;
+        browser.DefaultRequestHeaders.Accept.ParseAdd("text/html");
+        await identity.SignInAsync(browser);
+        const string landing = "/app/?section=integrations";
+        var (oldCallback, original) = await Authorize(browser, address, landing);
+        clock.Set(clock.GetUtcNow().AddMinutes(6));
+
+        using var apiRequest = new HttpRequestMessage(HttpMethod.Get, oldCallback);
+        apiRequest.Headers.Accept.ParseAdd("application/json");
+        using var apiError = await browser.SendAsync(apiRequest, Ct);
+        await AssertError(apiError, HttpStatusCode.UnprocessableEntity, "AUTH_CONNECTOR_STATE_INVALID");
+        using var restart = await browser.GetAsync(oldCallback, Ct);
+        Assert.Equal(HttpStatusCode.Redirect, restart.StatusCode);
+        var authorize = restart.Headers.Location!;
+        Assert.Equal("/connect/authorize", authorize.AbsolutePath);
+        var fresh = QueryHelpers.ParseQuery(authorize.Query);
+        foreach (var key in new[] { "state", "nonce", "code_challenge" }) Assert.NotEqual(original[key].ToString(), fresh[key].ToString());
+        Assert.Null(cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]);
+
+        // 即使浏览器再次从历史进入同一条回调，也只能手动重开。正在进行的新授权仍可完成。
+        using var late = await browser.GetAsync(oldCallback, Ct);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, late.StatusCode);
+        Assert.Equal("text/html", late.Content.Headers.ContentType!.MediaType);
+        var page = await late.Content.ReadAsStringAsync(Ct);
+        Assert.Contains("href=\"/auth/login\"", page);
+        Assert.DoesNotContain(original["state"].ToString(), page);
+        Assert.Equal("no-referrer", late.Headers.GetValues("Referrer-Policy").Single());
+        using var callback = await browser.GetAsync(authorize, Ct);
+        Assert.Equal(HttpStatusCode.Redirect, callback.StatusCode);
+        using var signedIn = await browser.GetAsync(callback.Headers.Location!, Ct);
+        Assert.Equal(landing, signedIn.Headers.Location?.OriginalString);
+        using var session = await browser.GetAsync(new Uri(address, "auth/session"), Ct);
+        Assert.Equal(HttpStatusCode.OK, session.StatusCode);
+    }
+
+    [Fact]
     public async Task 授权请求带resource_客户端登记两个资源时访问令牌只有Resource一个受众()
     {
         var address = RelyingParty.ReserveAddress();

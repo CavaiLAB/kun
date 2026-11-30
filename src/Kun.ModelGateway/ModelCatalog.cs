@@ -114,7 +114,7 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         CheckRevision(id != null, row?.Revision, input.Revision);
         var upstream = CatalogRules.Id(input.UpstreamId);
         var remote = CatalogRules.Remote(input.RemoteName);
-        if (!await db.Upstreams.AnyAsync(x => x.Id == upstream, ct).ConfigureAwait(false)) throw CatalogRules.Invalid("upstreamId");
+        if (db.Upstreams.Local.All(x => x.Id != upstream) && !await db.Upstreams.AnyAsync(x => x.Id == upstream, ct).ConfigureAwait(false)) throw CatalogRules.Invalid("upstreamId");
         if (row == null)
         {
             row = new CatalogModel { Name = key, UpstreamId = upstream, RemoteName = remote };
@@ -126,9 +126,11 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         if (input.Tenants is not { Length: <= 256 } || input.Tenants.Contains(Guid.Empty) ||
             (input.AllTenants ? input.Tenants.Length != 0 : input.Tenants.Length == 0)) throw CatalogRules.Invalid("tenants");
         row.Label = CatalogRules.Label(input.Label);
-        if (input.Capabilities is { } capabilities)
+        if (input.Capabilities is { } raw)
         {
+            var capabilities = raw.Normalize();
             capabilities.Validate();
+            if (capabilities.Fallback == key) throw CatalogRules.Invalid("capabilities");
             if (input.Kind == "chat" && capabilities.ContextTokens.HasValue && input.Capacity != capabilities.ContextTokens) throw CatalogRules.Invalid("capacity");
             row.CapabilityJson = JsonSerializer.Serialize(capabilities, JsonSerializerOptions.Web);
         }
@@ -137,6 +139,84 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         row.AllTenants = input.AllTenants;
         row.Tenants = input.Tenants.Distinct().Order().ToArray();
         row.Revision++;
+    }
+
+    internal static async Task SaveBundleAsync(ModelCatalogDbContext db, string? id, UpstreamBundle input, CancellationToken ct)
+    {
+        if (input.Models is not { Length: > 0 and <= 64 }) throw CatalogRules.Invalid("models");
+        var upstreamId = CatalogRules.Id(input.Upstream.Id);
+        if (id != null && id != upstreamId) throw CatalogRules.Invalid("id");
+        await SaveUpstreamAsync(db, id, input.Upstream, ct).ConfigureAwait(false);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var remotes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var model in input.Models)
+        {
+            var name = CatalogRules.Id(model.Name);
+            var remote = CatalogRules.Remote(model.RemoteName);
+            if (model.UpstreamId != upstreamId || !names.Add(name) || !remotes.Add(remote)) throw CatalogRules.Invalid("models");
+            await SaveModelAsync(db, model.Revision == 0 ? null : name, model, ct).ConfigureAwait(false);
+        }
+    }
+
+    internal static async Task SaveBatchAsync(ModelCatalogDbContext db, ModelBatchInput input, CancellationToken ct)
+    {
+        if (input.Models is not { Length: > 0 and <= 256 }) throw CatalogRules.Invalid("models");
+        string[] allowed = ["metadata", "credits", "tpm", "access"];
+        var modules = input.Modules ?? throw CatalogRules.Invalid("modules");
+        if (modules.Length is < 1 or > 4 || modules.Distinct(StringComparer.Ordinal).Count() != modules.Length ||
+            modules.Any(x => !allowed.Contains(x, StringComparer.Ordinal))) throw CatalogRules.Invalid("modules");
+        var metadata = modules.Contains("metadata", StringComparer.Ordinal);
+        var credits = modules.Contains("credits", StringComparer.Ordinal);
+        var tpm = modules.Contains("tpm", StringComparer.Ordinal);
+        var access = modules.Contains("access", StringComparer.Ordinal);
+        if ((metadata || credits || tpm) && input.Capabilities is null) throw CatalogRules.Invalid("capabilities");
+        var patch = (input.Capabilities ?? new ModelCapabilities()).Normalize();
+        if (metadata) new ModelCapabilities(patch.Input, patch.Output, patch.ContextTokens, patch.MaxInputTokens, patch.MaxOutputTokens, patch.Streaming, patch.ToolCalling, patch.Reasoning, patch.StructuredOutput, patch.Gui, patch.Efforts).Validate();
+        if (credits) new ModelCapabilities(Credits: patch.Credits).Validate();
+        if (tpm) new ModelCapabilities(Tpm: patch.Tpm).Validate();
+        Guid[] tenants = [];
+        var allTenants = false;
+        if (access)
+        {
+            if (input.AllTenants is not bool scope || input.Tenants is not { Length: <= 256 } specified || specified.Contains(Guid.Empty) ||
+                (scope ? specified.Length != 0 : specified.Length == 0)) throw CatalogRules.Invalid("tenants");
+            allTenants = scope;
+            tenants = specified.Distinct().Order().ToArray();
+        }
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var rows = new List<CatalogModel>(input.Models.Length);
+        foreach (var target in input.Models)
+        {
+            var key = CatalogRules.Id(target.Name);
+            if (!seen.Add(key)) throw CatalogRules.Invalid("models");
+            var row = await db.Models.FindAsync([key], ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
+            CheckRevision(true, row.Revision, target.Revision);
+            rows.Add(row);
+        }
+        foreach (var row in rows)
+        {
+            var current = row.Capabilities ?? new ModelCapabilities();
+            if (metadata) current = current with
+            {
+                Input = patch.Input, Output = patch.Output, ContextTokens = patch.ContextTokens,
+                MaxInputTokens = patch.MaxInputTokens, MaxOutputTokens = patch.MaxOutputTokens,
+                Streaming = patch.Streaming, ToolCalling = patch.ToolCalling, Reasoning = patch.Reasoning,
+                StructuredOutput = patch.StructuredOutput, Gui = patch.Gui, Efforts = patch.Efforts
+            };
+            if (credits) current = current with { Credits = patch.Credits };
+            if (tpm) current = current with { Tpm = patch.Tpm };
+            current = current.Normalize();
+            current.Validate();
+            if (current.Fallback == row.Name) throw CatalogRules.Invalid("capabilities");
+            if (metadata && row.Kind == "chat" && current.ContextTokens is int tokens) row.Capacity = tokens;
+            row.CapabilityJson = JsonSerializer.Serialize(current, JsonSerializerOptions.Web);
+            if (access)
+            {
+                row.AllTenants = allTenants;
+                row.Tenants = tenants;
+            }
+            row.Revision++;
+        }
     }
 
     internal async Task PublishAsync(ModelCatalogDbContext db, string name, RevisionInput input, bool enable, CancellationToken ct)

@@ -161,8 +161,8 @@ public sealed class DirectoryEventTests(PostgresFixture postgres) : IClassFixtur
         using (host.Tenant.BeginScope(Guid.ParseExact(scopeId, "D")))
         {
             // 组织类型字典不发事件，照常写入；建组织要发 directory.org.created.v1，整体回滚。
-            await host.Service.SetOrganizationTypeAsync(new("dept", "部门"), Ct);
-            await Assert.ThrowsAsync<InvalidOperationException>(() => host.Service.CreateOrganizationAsync(new("总部", "dept"), Ct).AsTask());
+            await host.Service.Directory.SetOrganizationTypeAsync(new("dept", "部门"), Ct);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => host.Service.Directory.CreateOrganizationAsync(new("总部", "dept"), Ct).AsTask());
         }
         Assert.Equal(("1", "0"), (await Count("org_types"), await Count("organizations")));
         // 这个宿主上建立入口走不通，成员行由超级用户直接写入，再走状态变更与重新启用。

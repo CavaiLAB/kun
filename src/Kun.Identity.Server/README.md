@@ -1,5 +1,7 @@
 # Kun.Identity.Server
 
+身份端口按职责装配。账号与成员开户位于 `Accounts/`，组织与人员目录位于 `Directory/`，连接器登录流程位于 `Connectors/`，会话校验与吊销位于 `Sessions/`。协议处理、HTTP 端点、宿主装配和数据库模型分别位于 `Protocol/`、`Endpoints/`、`Hosting/` 与 `Persistence/`。组件每次挂载独立创建这些服务。
+
 身份 seam 的 Provider：基于 OpenIddict 7.7.2 的协议面（S1-IDP-002）加内置的 Person / Membership 账号模型与统一登录流水线（S1-IDP-003）、会话中心（S1-IDP-004）、连接器登录（S1-IDP-007：统一回调、确认绑定、JIT）与组织目录（S1-IDP-009）。可嵌入独立 ASP.NET Core 宿主，拥有 discovery、JWKS、授权码、token、userinfo、revocation、introspection 和 end_session 协议面，以及账号、凭据、会话与登录审计的持久存储。OpenIddict 是唯一的令牌发行者；Kun 只提供 OIDC 依赖方与 Cookie 原语，不持有业务用户与租户。
 
 ## 个人注册和多渠道登录

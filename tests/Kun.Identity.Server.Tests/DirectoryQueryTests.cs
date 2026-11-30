@@ -31,28 +31,28 @@ public sealed class DirectoryQueryTests(PostgresFixture postgres) : IClassFixtur
             members[key] = await Join(host, tenant, person.Id, name, admin: key == "zhangsan", account: key); phones[key] = phone;
         }
         using var scope = host.Tenant.BeginScope(tenant.Id); var d = host.Service;
-        foreach (var (type, label) in new[] { ("company", "公司"), ("dept", "部门"), ("team", "小组") }) await d.SetOrganizationTypeAsync(new(type, label), Ct);
-        var hq = await d.CreateOrganizationAsync(new("总部", "company"), Ct);
-        var rd = await d.CreateOrganizationAsync(new("研发中心", "dept", hq.Id), Ct);
-        var fe = await d.CreateOrganizationAsync(new("前端组", "team", rd.Id), Ct);
-        var sales = await d.CreateOrganizationAsync(new("销售部", "dept", hq.Id), Ct);
-        var ceo = await d.CreatePositionAsync(new("总经理", hq.Id, IsResponsible: true, ResponsibleMembershipId: members["zhangsan"].Id), Ct);
-        var director = await d.CreatePositionAsync(new("研发总监", rd.Id, ceo.Id, IsResponsible: true, ResponsibleMembershipId: members["lisi"].Id), Ct);
-        var lead = await d.CreatePositionAsync(new("前端组长", fe.Id, director.Id, IsResponsible: true), Ct);
-        var engineer = await d.CreatePositionAsync(new("前端工程师", fe.Id, lead.Id), Ct);
-        var salesManager = await d.CreatePositionAsync(new("销售经理", sales.Id, IsResponsible: true, ResponsibleMembershipId: members["qianqi"].Id), Ct);
-        var salesStaff = await d.CreatePositionAsync(new("销售专员", sales.Id), Ct);
-        await d.UpdateOrganizationAsync(hq.Id, new("总部", "company", ManagerMembershipId: members["zhangsan"].Id, ResponsiblePositionId: ceo.Id), Ct);
-        await d.UpdateOrganizationAsync(rd.Id, new("研发中心", "dept", hq.Id, ManagerMembershipId: members["lisi"].Id, ResponsiblePositionId: director.Id), Ct);
-        await d.UpdateOrganizationAsync(fe.Id, new("前端组", "team", rd.Id, ResponsiblePositionId: lead.Id), Ct);
-        await d.UpdateOrganizationAsync(sales.Id, new("销售部", "dept", hq.Id, ManagerMembershipId: members["qianqi"].Id, ResponsiblePositionId: salesManager.Id), Ct);
-        await d.SetRelationsAsync(members["zhangsan"].Id, [new("organization", hq.Id, true), new("position", ceo.Id, true)], Ct);
-        await d.SetRelationsAsync(members["lisi"].Id, [new("organization", rd.Id, true), new("position", director.Id, true)], Ct);
-        await d.SetRelationsAsync(members["zhaoliu"].Id, [new("organization", fe.Id, true), new("position", engineer.Id, true), new("position", salesStaff.Id)], Ct);
-        await d.SetRelationsAsync(members["qianqi"].Id, [new("organization", sales.Id, true), new("position", salesManager.Id, true)], Ct);
-        await d.SetRelationsAsync(members["sunba"].Id, [new("organization", rd.Id, true)], Ct);
-        await d.SetRelationsAsync(members["zhoujiu"].Id, [new("position", salesStaff.Id, true)], Ct);
-        await d.SetRelationsAsync(members["wangwu"].Id, [new("organization", fe.Id, true)], Ct);
+        foreach (var (type, label) in new[] { ("company", "公司"), ("dept", "部门"), ("team", "小组") }) await d.Directory.SetOrganizationTypeAsync(new(type, label), Ct);
+        var hq = await d.Directory.CreateOrganizationAsync(new("总部", "company"), Ct);
+        var rd = await d.Directory.CreateOrganizationAsync(new("研发中心", "dept", hq.Id), Ct);
+        var fe = await d.Directory.CreateOrganizationAsync(new("前端组", "team", rd.Id), Ct);
+        var sales = await d.Directory.CreateOrganizationAsync(new("销售部", "dept", hq.Id), Ct);
+        var ceo = await d.Directory.CreatePositionAsync(new("总经理", hq.Id, IsResponsible: true, ResponsibleMembershipId: members["zhangsan"].Id), Ct);
+        var director = await d.Directory.CreatePositionAsync(new("研发总监", rd.Id, ceo.Id, IsResponsible: true, ResponsibleMembershipId: members["lisi"].Id), Ct);
+        var lead = await d.Directory.CreatePositionAsync(new("前端组长", fe.Id, director.Id, IsResponsible: true), Ct);
+        var engineer = await d.Directory.CreatePositionAsync(new("前端工程师", fe.Id, lead.Id), Ct);
+        var salesManager = await d.Directory.CreatePositionAsync(new("销售经理", sales.Id, IsResponsible: true, ResponsibleMembershipId: members["qianqi"].Id), Ct);
+        var salesStaff = await d.Directory.CreatePositionAsync(new("销售专员", sales.Id), Ct);
+        await d.Directory.UpdateOrganizationAsync(hq.Id, new("总部", "company", ManagerMembershipId: members["zhangsan"].Id, ResponsiblePositionId: ceo.Id), Ct);
+        await d.Directory.UpdateOrganizationAsync(rd.Id, new("研发中心", "dept", hq.Id, ManagerMembershipId: members["lisi"].Id, ResponsiblePositionId: director.Id), Ct);
+        await d.Directory.UpdateOrganizationAsync(fe.Id, new("前端组", "team", rd.Id, ResponsiblePositionId: lead.Id), Ct);
+        await d.Directory.UpdateOrganizationAsync(sales.Id, new("销售部", "dept", hq.Id, ManagerMembershipId: members["qianqi"].Id, ResponsiblePositionId: salesManager.Id), Ct);
+        await d.Directory.SetRelationsAsync(members["zhangsan"].Id, [new("organization", hq.Id, true), new("position", ceo.Id, true)], Ct);
+        await d.Directory.SetRelationsAsync(members["lisi"].Id, [new("organization", rd.Id, true), new("position", director.Id, true)], Ct);
+        await d.Directory.SetRelationsAsync(members["zhaoliu"].Id, [new("organization", fe.Id, true), new("position", engineer.Id, true), new("position", salesStaff.Id)], Ct);
+        await d.Directory.SetRelationsAsync(members["qianqi"].Id, [new("organization", sales.Id, true), new("position", salesManager.Id, true)], Ct);
+        await d.Directory.SetRelationsAsync(members["sunba"].Id, [new("organization", rd.Id, true)], Ct);
+        await d.Directory.SetRelationsAsync(members["zhoujiu"].Id, [new("position", salesStaff.Id, true)], Ct);
+        await d.Directory.SetRelationsAsync(members["wangwu"].Id, [new("organization", fe.Id, true)], Ct);
         return new World(host, tenant,
             new Dictionary<string, Guid> { ["hq"] = hq.Id, ["rd"] = rd.Id, ["fe"] = fe.Id, ["sales"] = sales.Id },
             new Dictionary<string, Guid> { ["ceo"] = ceo.Id, ["director"] = director.Id, ["lead"] = lead.Id, ["engineer"] = engineer.Id, ["salesManager"] = salesManager.Id, ["salesStaff"] = salesStaff.Id },
@@ -68,48 +68,48 @@ public sealed class DirectoryQueryTests(PostgresFixture postgres) : IClassFixtur
         await using var host = await AccountsHost.Start(postgres); var w = await Build(host, "superiors");
         using var scope = host.Tenant.BeginScope(w.Tenant.Id); var d = host.Service;
         // 赵六的主岗位是前端工程师：前端组长（空缺）→ 研发总监（父岗位在研发中心）→ 总经理；总部的责任岗位已在链上，不重复。
-        var chain = await d.GetSuperiorsAsync(w.M("zhaoliu"), cancellationToken: Ct);
+        var chain = await d.Directory.GetSuperiorsAsync(w.M("zhaoliu"), cancellationToken: Ct);
         Assert.Equal((w.Positions["engineer"], w.Orgs["fe"]), (chain.StartPositionId!.Value, chain.StartOrganizationId!.Value));
         Assert.Equal([(w.Positions["lead"], w.Orgs["fe"], null, DirectoryVacancies.Unassigned), (w.Positions["director"], w.Orgs["rd"], w.M("lisi"), null),
             (w.Positions["ceo"], w.Orgs["hq"], w.M("zhangsan"), null)], Levels(chain));
         // 指定本人担任的另一个岗位：销售专员没有父岗位，从销售部的责任岗位回溯，再到总部。
-        var other = await d.GetSuperiorsAsync(w.M("zhaoliu"), w.Positions["salesStaff"], Ct);
+        var other = await d.Directory.GetSuperiorsAsync(w.M("zhaoliu"), w.Positions["salesStaff"], Ct);
         Assert.Equal([(w.Positions["salesManager"], w.Orgs["sales"], w.M("qianqi"), null), (w.Positions["ceo"], w.Orgs["hq"], w.M("zhangsan"), null)], Levels(other));
-        await Rejected("NOT_FOUND", () => d.GetSuperiorsAsync(w.M("zhaoliu"), w.Positions["ceo"], Ct).AsTask());
-        await Rejected("NOT_FOUND", () => d.GetSuperiorsAsync(w.M("zhaoliu"), Guid.NewGuid(), Ct).AsTask());
+        await Rejected("NOT_FOUND", () => d.Directory.GetSuperiorsAsync(w.M("zhaoliu"), w.Positions["ceo"], Ct).AsTask());
+        await Rejected("NOT_FOUND", () => d.Directory.GetSuperiorsAsync(w.M("zhaoliu"), Guid.NewGuid(), Ct).AsTask());
         // 验收 1 后半句：主归属（主岗位）变了，结果随之变化。
-        await d.SetRelationsAsync(w.M("zhaoliu"), [new("organization", w.Orgs["fe"], true), new("position", w.Positions["engineer"]), new("position", w.Positions["salesStaff"], true)], Ct);
-        Assert.Equal(Levels(other), Levels(await d.GetSuperiorsAsync(w.M("zhaoliu"), cancellationToken: Ct)));
-        Assert.Equal(w.Positions["salesStaff"], (await d.GetSuperiorsAsync(w.M("zhaoliu"), cancellationToken: Ct)).StartPositionId);
+        await d.Directory.SetRelationsAsync(w.M("zhaoliu"), [new("organization", w.Orgs["fe"], true), new("position", w.Positions["engineer"]), new("position", w.Positions["salesStaff"], true)], Ct);
+        Assert.Equal(Levels(other), Levels(await d.Directory.GetSuperiorsAsync(w.M("zhaoliu"), cancellationToken: Ct)));
+        Assert.Equal(w.Positions["salesStaff"], (await d.Directory.GetSuperiorsAsync(w.M("zhaoliu"), cancellationToken: Ct)).StartPositionId);
         // 责任人停用 → inactive 空缺且不返回其信息；恢复后照常出现。
-        await d.UpdatePositionAsync(w.Positions["lead"], new("前端组长", w.Orgs["fe"], w.Positions["director"], IsResponsible: true, ResponsibleMembershipId: w.M("wangwu")), Ct);
-        await d.SetDirectoryMemberStatusAsync(w.M("wangwu"), AccountStatuses.Disabled, "superiors", Ct);
-        var inactive = await d.GetSuperiorsAsync(w.M("zhaoliu"), w.Positions["engineer"], Ct);
+        await d.Directory.UpdatePositionAsync(w.Positions["lead"], new("前端组长", w.Orgs["fe"], w.Positions["director"], IsResponsible: true, ResponsibleMembershipId: w.M("wangwu")), Ct);
+        await d.Directory.SetDirectoryMemberStatusAsync(w.M("wangwu"), AccountStatuses.Disabled, "superiors", Ct);
+        var inactive = await d.Directory.GetSuperiorsAsync(w.M("zhaoliu"), w.Positions["engineer"], Ct);
         Assert.Equal((w.Positions["lead"], (Guid?)null, DirectoryVacancies.Inactive), (inactive.Items[0].PositionId, inactive.Items[0].Responsible?.Id, inactive.Items[0].Vacancy));
-        await d.SetDirectoryMemberStatusAsync(w.M("wangwu"), AccountStatuses.Active, "superiors", Ct);
-        Assert.Equal(w.M("wangwu"), (await d.GetSuperiorsAsync(w.M("zhaoliu"), w.Positions["engineer"], Ct)).Items[0].Responsible!.Id);
+        await d.Directory.SetDirectoryMemberStatusAsync(w.M("wangwu"), AccountStatuses.Active, "superiors", Ct);
+        Assert.Equal(w.M("wangwu"), (await d.Directory.GetSuperiorsAsync(w.M("zhaoliu"), w.Positions["engineer"], Ct)).Items[0].Responsible!.Id);
         // 没有岗位、只有主组织：从主组织的责任岗位起算。没有任何归属：空序列。
-        var direct = await d.GetSuperiorsAsync(w.M("sunba"), cancellationToken: Ct);
+        var direct = await d.Directory.GetSuperiorsAsync(w.M("sunba"), cancellationToken: Ct);
         Assert.Equal(((Guid?)null, (Guid?)w.Orgs["rd"]), (direct.StartPositionId, direct.StartOrganizationId));
         Assert.Equal([(w.Positions["director"], w.Orgs["rd"], w.M("lisi"), null), (w.Positions["ceo"], w.Orgs["hq"], w.M("zhangsan"), null)], Levels(direct));
-        var empty = await d.GetSuperiorsAsync(w.M("nobody"), cancellationToken: Ct);
+        var empty = await d.Directory.GetSuperiorsAsync(w.M("nobody"), cancellationToken: Ct);
         Assert.Equal(((Guid?)null, (Guid?)null, 0), (empty.StartPositionId, empty.StartOrganizationId, empty.Items.Count));
         // 本人担任责任岗位：链从父岗位起，不含本人那一级；平铺岗位回溯时跳过本组织（自己就是那个责任岗位）。
-        Assert.Equal([(w.Positions["ceo"], w.Orgs["hq"], w.M("zhangsan"), null)], Levels(await d.GetSuperiorsAsync(w.M("lisi"), cancellationToken: Ct)));
-        Assert.Equal([(w.Positions["ceo"], w.Orgs["hq"], w.M("zhangsan"), null)], Levels(await d.GetSuperiorsAsync(w.M("qianqi"), cancellationToken: Ct)));
-        Assert.Empty((await d.GetSuperiorsAsync(w.M("zhangsan"), cancellationToken: Ct)).Items);
-        await Rejected("NOT_FOUND", () => d.GetSuperiorsAsync(Guid.NewGuid(), cancellationToken: Ct).AsTask());
+        Assert.Equal([(w.Positions["ceo"], w.Orgs["hq"], w.M("zhangsan"), null)], Levels(await d.Directory.GetSuperiorsAsync(w.M("lisi"), cancellationToken: Ct)));
+        Assert.Equal([(w.Positions["ceo"], w.Orgs["hq"], w.M("zhangsan"), null)], Levels(await d.Directory.GetSuperiorsAsync(w.M("qianqi"), cancellationToken: Ct)));
+        Assert.Empty((await d.Directory.GetSuperiorsAsync(w.M("zhangsan"), cancellationToken: Ct)).Items);
+        await Rejected("NOT_FOUND", () => d.Directory.GetSuperiorsAsync(Guid.NewGuid(), cancellationToken: Ct).AsTask());
         // 父链上的非责任岗位不算一级：销售实习生 → 销售专员（非责任）→ 到顶，从销售部的责任岗位回溯。
-        var intern = await d.CreatePositionAsync(new("销售实习生", w.Orgs["sales"], w.Positions["salesStaff"]), Ct);
-        await d.SetRelationsAsync(w.M("nobody"), [new("position", intern.Id, true)], Ct);
+        var intern = await d.Directory.CreatePositionAsync(new("销售实习生", w.Orgs["sales"], w.Positions["salesStaff"]), Ct);
+        await d.Directory.SetRelationsAsync(w.M("nobody"), [new("position", intern.Id, true)], Ct);
         Assert.Equal([(w.Positions["salesManager"], w.Orgs["sales"], w.M("qianqi"), null), (w.Positions["ceo"], w.Orgs["hq"], w.M("zhangsan"), null)],
-            Levels(await d.GetSuperiorsAsync(w.M("nobody"), cancellationToken: Ct)));
+            Levels(await d.Directory.GetSuperiorsAsync(w.M("nobody"), cancellationToken: Ct)));
         // 起点只认主岗位标记，不看行的先后：分两条语句先插非主岗位、后插主岗位，读回时非主岗位在前。
-        await d.SetRelationsAsync(w.M("nobody"), [], Ct);
+        await d.Directory.SetRelationsAsync(w.M("nobody"), [], Ct);
         foreach (var (position, primary) in new[] { (w.Positions["engineer"], false), (w.Positions["salesStaff"], true) })
             await host.Exec("INSERT INTO plugin_qian_identity.member_relations (id, tenant_id, membership_id, target_type, position_id, is_primary) VALUES (@id, @tenant, @member, 'position', @position, @primary)",
                 ("id", Guid.CreateVersion7()), ("tenant", w.Tenant.Id.ToString("D")), ("member", w.M("nobody")), ("position", position), ("primary", primary));
-        Assert.Equal(w.Positions["salesStaff"], (await d.GetSuperiorsAsync(w.M("nobody"), cancellationToken: Ct)).StartPositionId);
+        Assert.Equal(w.Positions["salesStaff"], (await d.Directory.GetSuperiorsAsync(w.M("nobody"), cancellationToken: Ct)).StartPositionId);
     }
 
     [Fact]
@@ -118,74 +118,74 @@ public sealed class DirectoryQueryTests(PostgresFixture postgres) : IClassFixtur
         await using var host = await AccountsHost.Start(postgres); var w = await Build(host, "managers");
         using var scope = host.Tenant.BeginScope(w.Tenant.Id); var d = host.Service;
         // 前端组未设主管 → 研发中心的李四；李四本人是研发中心主管 → 总部的张三；张三在顶层 → 没有；只有主岗位的周九 → 销售部（岗位所属组织）的钱七。
-        Assert.Equal((w.M("lisi"), w.Orgs["rd"]), Manager(await d.GetManagerAsync(w.M("zhaoliu"), Ct)));
-        Assert.Equal((w.M("zhangsan"), w.Orgs["hq"]), Manager(await d.GetManagerAsync(w.M("lisi"), Ct)));
-        Assert.Equal(((Guid?)null, (Guid?)null), ManagerOrNone(await d.GetManagerAsync(w.M("zhangsan"), Ct)));
-        Assert.Equal((w.M("qianqi"), w.Orgs["sales"]), Manager(await d.GetManagerAsync(w.M("zhoujiu"), Ct)));
-        Assert.Equal(((Guid?)null, (Guid?)null), ManagerOrNone(await d.GetManagerAsync(w.M("nobody"), Ct)));
+        Assert.Equal((w.M("lisi"), w.Orgs["rd"]), Manager(await d.Directory.GetManagerAsync(w.M("zhaoliu"), Ct)));
+        Assert.Equal((w.M("zhangsan"), w.Orgs["hq"]), Manager(await d.Directory.GetManagerAsync(w.M("lisi"), Ct)));
+        Assert.Equal(((Guid?)null, (Guid?)null), ManagerOrNone(await d.Directory.GetManagerAsync(w.M("zhangsan"), Ct)));
+        Assert.Equal((w.M("qianqi"), w.Orgs["sales"]), Manager(await d.Directory.GetManagerAsync(w.M("zhoujiu"), Ct)));
+        Assert.Equal(((Guid?)null, (Guid?)null), ManagerOrNone(await d.Directory.GetManagerAsync(w.M("nobody"), Ct)));
         // 部门负责人：责任岗位的现任责任人与主管字段；空缺给原因；没设责任岗位时两项都没有。
-        var rd = await d.GetOrganizationHeadAsync(w.Orgs["rd"], Ct);
+        var rd = await d.Directory.GetOrganizationHeadAsync(w.Orgs["rd"], Ct);
         Assert.Equal((w.Positions["director"], w.M("lisi"), (string?)null, w.M("lisi")), (rd.ResponsiblePositionId!.Value, rd.Responsible!.Id, rd.Vacancy, rd.Manager!.Id));
-        var fe = await d.GetOrganizationHeadAsync(w.Orgs["fe"], Ct);
+        var fe = await d.Directory.GetOrganizationHeadAsync(w.Orgs["fe"], Ct);
         Assert.Equal((w.Positions["lead"], (Guid?)null, DirectoryVacancies.Unassigned, (Guid?)null), (fe.ResponsiblePositionId!.Value, fe.Responsible?.Id, fe.Vacancy, fe.Manager?.Id));
-        var team = await d.CreateOrganizationAsync(new("测试组", "team", w.Orgs["rd"]), Ct);
-        var bare = await d.GetOrganizationHeadAsync(team.Id, Ct);
+        var team = await d.Directory.CreateOrganizationAsync(new("测试组", "team", w.Orgs["rd"]), Ct);
+        var bare = await d.Directory.GetOrganizationHeadAsync(team.Id, Ct);
         Assert.Equal(((Guid?)null, (Guid?)null, (string?)null, (Guid?)null), (bare.ResponsiblePositionId, bare.Responsible?.Id, bare.Vacancy, bare.Manager?.Id));
-        await Rejected("NOT_FOUND", () => d.GetOrganizationHeadAsync(Guid.NewGuid(), Ct).AsTask());
+        await Rejected("NOT_FOUND", () => d.Directory.GetOrganizationHeadAsync(Guid.NewGuid(), Ct).AsTask());
         // @下属 / @子孙：张三在李四、钱七的第 1 级，孙八、周九的第 2 级，赵六与王五（直属前端组、没有岗位）的第 3 级；不含本人。
-        Assert.Equal(Ids(w, "lisi", "qianqi"), Ids(await d.GetSubordinatesAsync(w.M("zhangsan"), 1, cancellationToken: Ct)));
-        Assert.Equal(Ids(w, "lisi", "qianqi", "sunba", "zhoujiu"), Ids(await d.GetSubordinatesAsync(w.M("zhangsan"), 2, cancellationToken: Ct)));
-        Assert.Equal(Ids(w, "lisi", "qianqi", "sunba", "zhoujiu", "zhaoliu", "wangwu"), Ids(await d.GetSubordinatesAsync(w.M("zhangsan"), cancellationToken: Ct)));
+        Assert.Equal(Ids(w, "lisi", "qianqi"), Ids(await d.Directory.GetSubordinatesAsync(w.M("zhangsan"), 1, cancellationToken: Ct)));
+        Assert.Equal(Ids(w, "lisi", "qianqi", "sunba", "zhoujiu"), Ids(await d.Directory.GetSubordinatesAsync(w.M("zhangsan"), 2, cancellationToken: Ct)));
+        Assert.Equal(Ids(w, "lisi", "qianqi", "sunba", "zhoujiu", "zhaoliu", "wangwu"), Ids(await d.Directory.GetSubordinatesAsync(w.M("zhangsan"), cancellationToken: Ct)));
         // 赵六、王五的第 1 级是空缺的前端组长，所以只在李四的子孙里，不在李四的直属下属里。
-        Assert.Equal(Ids(w, "sunba"), Ids(await d.GetSubordinatesAsync(w.M("lisi"), 1, cancellationToken: Ct)));
-        Assert.Equal(Ids(w, "sunba", "zhaoliu", "wangwu"), Ids(await d.GetSubordinatesAsync(w.M("lisi"), cancellationToken: Ct)));
-        Assert.Empty(await d.GetSubordinatesAsync(w.M("zhaoliu"), cancellationToken: Ct));
+        Assert.Equal(Ids(w, "sunba"), Ids(await d.Directory.GetSubordinatesAsync(w.M("lisi"), 1, cancellationToken: Ct)));
+        Assert.Equal(Ids(w, "sunba", "zhaoliu", "wangwu"), Ids(await d.Directory.GetSubordinatesAsync(w.M("lisi"), cancellationToken: Ct)));
+        Assert.Empty(await d.Directory.GetSubordinatesAsync(w.M("zhaoliu"), cancellationToken: Ct));
         // 按账号分页：lisi、qianqi、sunba、zhoujiu 的第 4 个。
-        Assert.Equal(Ids(w, "zhoujiu"), Ids(await d.GetSubordinatesAsync(w.M("zhangsan"), 2, offset: 3, limit: 1, cancellationToken: Ct)));
-        await Rejected("INPUT_INVALID", () => d.GetSubordinatesAsync(w.M("zhangsan"), 0, cancellationToken: Ct).AsTask());
+        Assert.Equal(Ids(w, "zhoujiu"), Ids(await d.Directory.GetSubordinatesAsync(w.M("zhangsan"), 2, offset: 3, limit: 1, cancellationToken: Ct)));
+        await Rejected("INPUT_INVALID", () => d.Directory.GetSubordinatesAsync(w.M("zhangsan"), 0, cancellationToken: Ct).AsTask());
         // 直属主管以主组织优先，不看主岗位所属组织：吴十的主组织是销售部、主岗位是前端组的前端工程师，主管取销售部的钱七
         // （若从前端组起算，前端组未设主管，会上溯到研发中心的李四）。
-        await d.SetRelationsAsync(w.M("nobody"), [new("organization", w.Orgs["sales"], true), new("position", w.Positions["engineer"], true)], Ct);
-        Assert.Equal((w.M("qianqi"), w.Orgs["sales"]), Manager(await d.GetManagerAsync(w.M("nobody"), Ct)));
+        await d.Directory.SetRelationsAsync(w.M("nobody"), [new("organization", w.Orgs["sales"], true), new("position", w.Positions["engineer"], true)], Ct);
+        Assert.Equal((w.M("qianqi"), w.Orgs["sales"]), Manager(await d.Directory.GetManagerAsync(w.M("nobody"), Ct)));
         // 下属不含本人：钱七改以销售专员为主岗位、仍担任责任岗位销售经理，于是自己出现在自己上级链的第 1 级（本人就是责任人照常返回），
         // 他的直属下属却只有主岗位为销售专员的周九，没有他自己。
-        await d.SetRelationsAsync(w.M("qianqi"), [new("organization", w.Orgs["sales"], true), new("position", w.Positions["salesStaff"], true), new("position", w.Positions["salesManager"])], Ct);
-        Assert.Equal(w.M("qianqi"), (await d.GetSuperiorsAsync(w.M("qianqi"), cancellationToken: Ct)).Items[0].Responsible!.Id);
-        Assert.Equal(Ids(w, "zhoujiu"), Ids(await d.GetSubordinatesAsync(w.M("qianqi"), 1, cancellationToken: Ct)));
+        await d.Directory.SetRelationsAsync(w.M("qianqi"), [new("organization", w.Orgs["sales"], true), new("position", w.Positions["salesStaff"], true), new("position", w.Positions["salesManager"])], Ct);
+        Assert.Equal(w.M("qianqi"), (await d.Directory.GetSuperiorsAsync(w.M("qianqi"), cancellationToken: Ct)).Items[0].Responsible!.Id);
+        Assert.Equal(Ids(w, "zhoujiu"), Ids(await d.Directory.GetSubordinatesAsync(w.M("qianqi"), 1, cancellationToken: Ct)));
         // 只有 active 算在任：主管兼责任人李四被锁定后视同未设——赵六上级链的研发总监一级成了 inactive 空缺，主管越过李四到张三，
         // 研发中心的负责人空缺且没有主管，李四不再有下属；恢复后照常。
         await host.Accounts.SetMembershipStatusAsync(w.M("lisi"), AccountStatuses.Locked, "managers", Ct);
-        var locked = await d.GetSuperiorsAsync(w.M("zhaoliu"), cancellationToken: Ct);
+        var locked = await d.Directory.GetSuperiorsAsync(w.M("zhaoliu"), cancellationToken: Ct);
         Assert.Equal((w.Positions["director"], (Guid?)null, DirectoryVacancies.Inactive), (locked.Items[1].PositionId, locked.Items[1].Responsible?.Id, locked.Items[1].Vacancy));
-        Assert.Equal((w.M("zhangsan"), w.Orgs["hq"]), Manager(await d.GetManagerAsync(w.M("zhaoliu"), Ct)));
-        var lockedHead = await d.GetOrganizationHeadAsync(w.Orgs["rd"], Ct);
+        Assert.Equal((w.M("zhangsan"), w.Orgs["hq"]), Manager(await d.Directory.GetManagerAsync(w.M("zhaoliu"), Ct)));
+        var lockedHead = await d.Directory.GetOrganizationHeadAsync(w.Orgs["rd"], Ct);
         Assert.Equal(((Guid?)null, DirectoryVacancies.Inactive, (Guid?)null), (lockedHead.Responsible?.Id, lockedHead.Vacancy, lockedHead.Manager?.Id));
-        Assert.Empty(await d.GetSubordinatesAsync(w.M("lisi"), cancellationToken: Ct));
+        Assert.Empty(await d.Directory.GetSubordinatesAsync(w.M("lisi"), cancellationToken: Ct));
         await host.Accounts.SetMembershipStatusAsync(w.M("lisi"), AccountStatuses.Active, "managers", Ct);
-        Assert.Equal((w.M("lisi"), w.Orgs["rd"]), Manager(await d.GetManagerAsync(w.M("zhaoliu"), Ct)));
+        Assert.Equal((w.M("lisi"), w.Orgs["rd"]), Manager(await d.Directory.GetManagerAsync(w.M("zhaoliu"), Ct)));
         // 平台账号被停用或锁定同样不在任（R154）：运营在账号层停用 / 锁定李四，他在本租户的成员状态仍是 active，
         // 结果与成员被锁定时一样——研发总监一级成了 inactive 空缺，主管越过李四到张三，研发中心负责人空缺且没有主管，李四没有下属；恢复后照常。
         foreach (var status in new[] { AccountStatuses.Disabled, AccountStatuses.Locked })
         {
             await host.Accounts.SetPersonStatusAsync(w.Members["lisi"].PersonId, status, "managers", Ct);
-            Assert.Equal(AccountStatuses.Active, (await d.QueryMembersAsync(new DirectoryMemberQuery { MembershipIds = [w.M("lisi")] }, Ct)).Single().Membership.Status);
-            var chain = await d.GetSuperiorsAsync(w.M("zhaoliu"), cancellationToken: Ct);
+            Assert.Equal(AccountStatuses.Active, (await d.Directory.QueryMembersAsync(new DirectoryMemberQuery { MembershipIds = [w.M("lisi")] }, Ct)).Single().Membership.Status);
+            var chain = await d.Directory.GetSuperiorsAsync(w.M("zhaoliu"), cancellationToken: Ct);
             Assert.Equal((w.Positions["director"], (Guid?)null, DirectoryVacancies.Inactive), (chain.Items[1].PositionId, chain.Items[1].Responsible?.Id, chain.Items[1].Vacancy));
-            Assert.Equal((w.M("zhangsan"), w.Orgs["hq"]), Manager(await d.GetManagerAsync(w.M("zhaoliu"), Ct)));
-            var head = await d.GetOrganizationHeadAsync(w.Orgs["rd"], Ct);
+            Assert.Equal((w.M("zhangsan"), w.Orgs["hq"]), Manager(await d.Directory.GetManagerAsync(w.M("zhaoliu"), Ct)));
+            var head = await d.Directory.GetOrganizationHeadAsync(w.Orgs["rd"], Ct);
             Assert.Equal(((Guid?)null, DirectoryVacancies.Inactive, (Guid?)null), (head.Responsible?.Id, head.Vacancy, head.Manager?.Id));
-            Assert.Empty(await d.GetSubordinatesAsync(w.M("lisi"), cancellationToken: Ct));
+            Assert.Empty(await d.Directory.GetSubordinatesAsync(w.M("lisi"), cancellationToken: Ct));
             await host.Accounts.SetPersonStatusAsync(w.Members["lisi"].PersonId, AccountStatuses.Active, "managers", Ct);
-            Assert.Equal((w.M("lisi"), w.Orgs["rd"]), Manager(await d.GetManagerAsync(w.M("zhaoliu"), Ct)));
-            Assert.Equal(w.M("lisi"), (await d.GetOrganizationHeadAsync(w.Orgs["rd"], Ct)).Responsible?.Id);
-            Assert.Equal(Ids(w, "sunba"), Ids(await d.GetSubordinatesAsync(w.M("lisi"), 1, cancellationToken: Ct)));
+            Assert.Equal((w.M("lisi"), w.Orgs["rd"]), Manager(await d.Directory.GetManagerAsync(w.M("zhaoliu"), Ct)));
+            Assert.Equal(w.M("lisi"), (await d.Directory.GetOrganizationHeadAsync(w.Orgs["rd"], Ct)).Responsible?.Id);
+            Assert.Equal(Ids(w, "sunba"), Ids(await d.Directory.GetSubordinatesAsync(w.M("lisi"), 1, cancellationToken: Ct)));
         }
         // 停用同样视同未设：赵六的主管越过李四到张三；李四不再有下属。
-        await d.SetDirectoryMemberStatusAsync(w.M("lisi"), AccountStatuses.Disabled, "managers", Ct);
-        Assert.Equal((w.M("zhangsan"), w.Orgs["hq"]), Manager(await d.GetManagerAsync(w.M("zhaoliu"), Ct)));
-        Assert.Null((await d.GetOrganizationHeadAsync(w.Orgs["rd"], Ct)).Manager);
-        Assert.Equal(DirectoryVacancies.Inactive, (await d.GetOrganizationHeadAsync(w.Orgs["rd"], Ct)).Vacancy);
-        Assert.Empty(await d.GetSubordinatesAsync(w.M("lisi"), cancellationToken: Ct));
+        await d.Directory.SetDirectoryMemberStatusAsync(w.M("lisi"), AccountStatuses.Disabled, "managers", Ct);
+        Assert.Equal((w.M("zhangsan"), w.Orgs["hq"]), Manager(await d.Directory.GetManagerAsync(w.M("zhaoliu"), Ct)));
+        Assert.Null((await d.Directory.GetOrganizationHeadAsync(w.Orgs["rd"], Ct)).Manager);
+        Assert.Equal(DirectoryVacancies.Inactive, (await d.Directory.GetOrganizationHeadAsync(w.Orgs["rd"], Ct)).Vacancy);
+        Assert.Empty(await d.Directory.GetSubordinatesAsync(w.M("lisi"), cancellationToken: Ct));
     }
 
     private static (Guid, Guid) Manager(DirectoryManager result) => (result.Manager!.Id, result.SourceOrganizationId!.Value);
@@ -240,7 +240,7 @@ public sealed class DirectoryQueryTests(PostgresFixture postgres) : IClassFixtur
         await using var host = await AccountsHost.Start(postgres); var w = await Build(host, "member-search"); var other = host.Tenants.Add("member-search-other");
         var (stranger, _) = await CreatePerson(host, "张外"); var outside = await Join(host, other, stranger.Id, "张外", account: "zhangwai");
         using (host.Tenant.BeginScope(w.Tenant.Id))
-            await host.Service.SetProfileAsync(w.M("sunba"), new("孙八", "sunba-pinyin", "13812345678", "sunba@example.test"), Ct);
+            await host.Service.Directory.SetProfileAsync(w.M("sunba"), new("孙八", "sunba-pinyin", "13812345678", "sunba@example.test"), Ct);
         var browser = host.NewBrowser(); await browser.Login(w.Phones["zhaoliu"], Password, tenant: w.Tenant.Id);
         async Task<Guid[]> Find(string query)
         {
@@ -261,7 +261,7 @@ public sealed class DirectoryQueryTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal([w.M("zhaoliu")], await Find($"orgs/{w.Orgs["rd"]:D}/members?descendants=true&q=zhao"));
         Assert.Empty(await Find($"orgs/{w.Orgs["rd"]:D}/members?q=zhao"));
         // 按 id 批量：本租户成员按账号排序返回；别的租户、不存在、已从目录删除的 id 直接省略。
-        using (host.Tenant.BeginScope(w.Tenant.Id)) await host.Service.DeleteMemberAsync(w.M("nobody"), "search", Ct);
+        using (host.Tenant.BeginScope(w.Tenant.Id)) await host.Service.Directory.DeleteMemberAsync(w.M("nobody"), "search", Ct);
         Assert.Equal([w.M("lisi"), w.M("zhaoliu")], await Find($"members?ids={w.M("zhaoliu"):D}&ids={outside.Id:D}&ids={Guid.NewGuid():D}&ids={w.M("nobody"):D}&ids={w.M("lisi"):D}"));
         Assert.Equal([w.M("qianqi")], await Find($"members?person_ids={w.Members["qianqi"].PersonId:D}&person_ids={stranger.Id:D}"));
         // 参数校验：条件互斥、数量与重复、格式、长度、单值参数重复。
@@ -301,7 +301,7 @@ public sealed class DirectoryQueryTests(PostgresFixture postgres) : IClassFixtur
         }
         using (host.Tenant.BeginScope(tenant.Id))
         {
-            var batch = await host.Service.QueryMembersAsync(new DirectoryMemberQuery { MembershipIds = [.. members.Select(member => member.Id)], Offset = 50, Limit = 2 }, Ct);
+            var batch = await host.Service.Directory.QueryMembersAsync(new DirectoryMemberQuery { MembershipIds = [.. members.Select(member => member.Id)], Offset = 50, Limit = 2 }, Ct);
             Assert.Equal(expected, batch.Select(member => member.Membership.Id));
         }
         Assert.Equal(50, (await browser.Json(HttpMethod.Get, "api/directory/members")).Body.GetProperty("items").GetArrayLength());
@@ -315,8 +315,8 @@ public sealed class DirectoryQueryTests(PostgresFixture postgres) : IClassFixtur
         await using var host = await AccountsHost.Start(postgres); var w = await Build(host, "directory-contract");
         using (host.Tenant.BeginScope(w.Tenant.Id))
         {
-            await host.Service.SetProfileAsync(w.M("zhaoliu"), new("赵六", "zhaoliu", "13812345678", "zhaoliu@example.test", JsonSerializer.SerializeToElement(new { locale = "zh-CN" })), Ct);
-            _ = await host.Service.CreateGroupAsync("项目组", Ct);
+            await host.Service.Directory.SetProfileAsync(w.M("zhaoliu"), new("赵六", "zhaoliu", "13812345678", "zhaoliu@example.test", JsonSerializer.SerializeToElement(new { locale = "zh-CN" })), Ct);
+            _ = await host.Service.Directory.CreateGroupAsync("项目组", Ct);
         }
         var admin = host.NewBrowser(); await admin.Login(w.Phones["zhangsan"], Password, tenant: w.Tenant.Id);
         var contract = DirectoryAgentContract.Load();

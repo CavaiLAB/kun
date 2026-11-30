@@ -389,19 +389,19 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         Assert.True(early.HasAccountCookie);
         var sid = Guid.ParseExact(await host.Text("SELECT id::text FROM plugin_qian_identity.sessions WHERE person_id = @p::uuid AND revoked_at IS NULL", ("p", person.ToString("D"))), "D");
         var before = await Revision(host, person);
-        await host.Service.UnlinkExternalIdentitiesAsync(person, [scope], Ct);
+        await host.Service.Accounts.UnlinkExternalIdentitiesAsync(person, [scope], Ct);
         Assert.Equal(before + 1, await Revision(host, person));
         Assert.Equal("password_reset", await host.Text("SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = @sid::uuid", ("sid", sid.ToString("D"))));
-        Assert.Null(await host.Service.ValidateAsync(sid, person, member, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(sid, person, member, Ct));
         Assert.Equal("", await host.Bound(alpha.Id, FakeConnector.DefaultId, "ext-2"));
         // 没有绑定可解除的租户什么也不做：不递增修订、不吊销会话。
-        await host.Service.UnlinkExternalIdentitiesAsync(person, [scope, setup.Beta.Id.ToString("D")], Ct);
+        await host.Service.Accounts.UnlinkExternalIdentitiesAsync(person, [scope, setup.Beta.Id.ToString("D")], Ct);
         Assert.Equal(before + 1, await Revision(host, person));
 
         await Link();
         await Reset("Reset-Before-Unlink-2");
         var late = host.NewBrowser();
-        var flow = await CallbackAround(host, late, connector, "alpha", "ext-2", () => host.Service.UnlinkExternalIdentitiesAsync(person, [scope], Ct));
+        var flow = await CallbackAround(host, late, connector, "alpha", "ext-2", () => host.Service.Accounts.UnlinkExternalIdentitiesAsync(person, [scope], Ct));
         Assert.False(late.HasAccountCookie);
         Assert.Equal(IdentityErrors.LoginTicketInvalid.Code, (await late.View(flow)).GetProperty("error").GetProperty("code").GetString());
         Assert.Equal("0", await LiveSessions(host, person));
@@ -425,7 +425,7 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         try
         {
             await hold.Reached.WaitAsync(TimeSpan.FromSeconds(30), Ct);
-            unlink = Task.Run(() => host.Service.UnlinkExternalIdentitiesAsync(person, [scope], Ct), Ct);
+            unlink = Task.Run(() => host.Service.Accounts.UnlinkExternalIdentitiesAsync(person, [scope], Ct), Ct);
             // 等解除确实停在建立会话的事务持有的行锁上（pg_locks 里出现等待该事务号的请求，Person 行的 xmax 就是持锁的事务），再放行会话写入。
             for (var attempt = 0; !unlink.IsCompleted && await host.Text("""
                 SELECT count(*)::text FROM pg_locks WHERE locktype = 'transactionid' AND NOT granted
@@ -444,7 +444,7 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         var sid = established.Session!.SessionId;
         Assert.Equal(before + 1, await Revision(host, person));
         Assert.Equal("password_reset", await host.Text("SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = @sid::uuid", ("sid", sid.ToString("D"))));
-        Assert.Null(await host.Service.ValidateAsync(sid, person, member, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(sid, person, member, Ct));
         Assert.Equal("0", await LiveSessions(host, person));
         Assert.Equal("", await host.Bound(alpha.Id, FakeConnector.DefaultId, "ext-1"));
     }
@@ -471,7 +471,7 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         await SessionSupport.StopProcessor(host);
         var signal = host.Services.GetRequiredService<SessionSignal>();
         await signal.WaitAsync(TimeSpan.Zero, Ct); // 清掉此前可能留下的信号
-        await host.Service.UnlinkExternalIdentitiesAsync(person, [scope], Ct);
+        await host.Service.Accounts.UnlinkExternalIdentitiesAsync(person, [scope], Ct);
         Assert.True(await signal.WaitAsync(TimeSpan.Zero, Ct), "解除提交之后没有唤醒会话中心的处理器");
         // 吊销已即时生效，旁路还没跑：授权族仍有效，没有墓碑，也没有事件。
         Assert.Equal("password_reset", await host.Text("SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = @sid::uuid", ("sid", sid.ToString("D"))));
@@ -479,7 +479,7 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         Assert.False(index.KeyExists(RedisSessionIndex.TombstoneKey(sid)));
         Assert.Null(await SessionSupport.Revoked(host, sid));
 
-        Assert.Equal(1, await host.Service.ProcessRevocationsAsync(10, Ct));
+        Assert.Equal(1, await host.Service.Sessions.ProcessRevocationsAsync(10, Ct));
         Assert.Equal("revoked", await Authorizations());
         Assert.Equal("0", await ValidTokens());
         Assert.True(index.KeyExists(RedisSessionIndex.TombstoneKey(sid)));

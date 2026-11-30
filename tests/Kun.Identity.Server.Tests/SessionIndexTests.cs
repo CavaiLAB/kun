@@ -48,8 +48,8 @@ public sealed class SessionIndexTests(PostgresFixture postgres, RedisFixture red
         Assert.Equal(Keys(second, third), Members(db, person.Id));
         Assert.InRange(db.KeyTimeToLive(RedisSessionIndex.TombstoneKey(first))!.Value, TimeSpan.FromDays(29), TimeSpan.FromDays(31));
         Assert.False(db.KeyExists(RedisSessionIndex.TombstoneKey(second)));
-        Assert.Null(await host.Service.ValidateAsync(first, person.Id, member.Id, Ct));
-        Assert.NotNull(await host.Service.ValidateAsync(third, person.Id, member.Id, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(first, person.Id, member.Id, Ct));
+        Assert.NotNull(await host.Service.Sessions.ValidateAsync(third, person.Id, member.Id, Ct));
 
         // 管理侧吊销同样走这一条路径。
         await host.Service.RevokeSessionsAsync(new SessionRevocation(person.Id, second, "admin_revoke", "test"), Ct);
@@ -66,20 +66,20 @@ public sealed class SessionIndexTests(PostgresFixture postgres, RedisFixture red
         var member = await Join(host, tenant, person.Id);
         var db = host.Redis!.GetDatabase();
         var (session, _) = await Login(host, phone, tenant.Id);
-        Assert.NotNull(await host.Service.ValidateAsync(session, person.Id, member.Id, Ct));
+        Assert.NotNull(await host.Service.Sessions.ValidateAsync(session, person.Id, member.Id, Ct));
 
         // 只在 PostgreSQL 里吊销（模拟旁路尚未写墓碑）：校验仍然失效——索引从不放行任何会话。
         await host.Exec("UPDATE plugin_qian_identity.sessions SET revoked_at = now(), revoke_reason = 'manual', revocation_processed_at = now() WHERE id = @s::uuid", ("s", Id(session)));
         Assert.False(db.KeyExists(RedisSessionIndex.TombstoneKey(session)));
-        Assert.Null(await host.Service.ValidateAsync(session, person.Id, member.Id, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(session, person.Id, member.Id, Ct));
 
         // 墓碑命中：不用查库就判为失效（墓碑只在库里吊销提交之后才写，所以「有墓碑 ⇒ 已吊销」恒成立）。
         var (live, _) = await Login(host, phone, tenant.Id);
-        Assert.NotNull(await host.Service.ValidateAsync(live, person.Id, member.Id, Ct));
+        Assert.NotNull(await host.Service.Sessions.ValidateAsync(live, person.Id, member.Id, Ct));
         db.StringSet(RedisSessionIndex.TombstoneKey(live), "1", TimeSpan.FromMinutes(1));
-        Assert.Null(await host.Service.ValidateAsync(live, person.Id, member.Id, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(live, person.Id, member.Id, Ct));
         db.KeyDelete(RedisSessionIndex.TombstoneKey(live));
-        Assert.NotNull(await host.Service.ValidateAsync(live, person.Id, member.Id, Ct));
+        Assert.NotNull(await host.Service.Sessions.ValidateAsync(live, person.Id, member.Id, Ct));
     }
 
     [Fact]
@@ -130,12 +130,12 @@ public sealed class SessionIndexOutageTests(PostgresFixture postgres, RedisFixtu
         Assert.True(host.Redis!.GetDatabase().KeyExists(RedisSessionIndex.PersonKey(person.Id)));
 
         await redis.Container.StopAsync(Ct);
-        Assert.NotNull(await host.Service.ValidateAsync(before.SessionId, person.Id, member.Id, Ct));
+        Assert.NotNull(await host.Service.Sessions.ValidateAsync(before.SessionId, person.Id, member.Id, Ct));
         host.Clock.Advance(TimeSpan.FromSeconds(1));
         var after = (await host.SignIn.SignInAsync(Input(phone, Password, "mobile", tenant.Id), Net, Ct)).Session!;
         Assert.Equal(new[] { before.SessionId, after.SessionId }.Order(), (await host.Service.ListSessionsAsync(person.Id, Ct)).Select(s => s.Id).Order());
         await host.Service.RevokeSessionsAsync(new SessionRevocation(person.Id, before.SessionId, "admin_revoke", "test"), Ct);
-        Assert.Null(await host.Service.ValidateAsync(before.SessionId, person.Id, member.Id, Ct)); // 没有墓碑，数据库照样拒绝
+        Assert.Null(await host.Service.Sessions.ValidateAsync(before.SessionId, person.Id, member.Id, Ct)); // 没有墓碑，数据库照样拒绝
         await Eventually(async () => await Revoked(host, before.SessionId) is not null, Settle, "Redis 宕机时的 session_revoked 事件");
         Assert.Contains(host.Logs.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.Contains("会话索引（Redis）不可用", StringComparison.Ordinal));
     }
@@ -150,9 +150,9 @@ public sealed class SessionIndexOutageTests(PostgresFixture postgres, RedisFixtu
         host.Clock.Advance(TimeSpan.FromSeconds(1));
         var second = (await host.SignIn.SignInAsync(Input(phone, Password, "mobile", tenant.Id), Net, Ct)).Session!;
         Assert.Equal(new[] { first.SessionId, second.SessionId }.Order(), (await host.Service.ListSessionsAsync(person.Id, Ct)).Select(s => s.Id).Order());
-        Assert.NotNull(await host.Service.ValidateAsync(first.SessionId, person.Id, member.Id, Ct));
+        Assert.NotNull(await host.Service.Sessions.ValidateAsync(first.SessionId, person.Id, member.Id, Ct));
         await host.Service.RevokeSessionsAsync(new SessionRevocation(person.Id, first.SessionId, "admin_revoke", "test"), Ct);
-        Assert.Null(await host.Service.ValidateAsync(first.SessionId, person.Id, member.Id, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(first.SessionId, person.Id, member.Id, Ct));
         await Eventually(async () => await Revoked(host, first.SessionId) is not null, Settle, "没有 Redis 时的 session_revoked 事件");
         Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoked_at IS NOT NULL AND revocation_processed_at IS NULL"));
 

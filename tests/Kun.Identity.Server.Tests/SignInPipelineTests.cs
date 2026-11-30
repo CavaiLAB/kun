@@ -362,7 +362,7 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         host.Clock.Advance(TimeSpan.FromHours(2));
         var begin = await host.SignIn.BeginSwitchAsync(inAlpha, Net, Ct);
         Assert.Equal(SignInStatus.SelectionRequired, begin.Status); Assert.Equal(2, begin.Choices.Count); Assert.Null(begin.Session);
-        Assert.NotNull(await host.Service.ValidateAsync(inAlpha.SessionId, person.Id, inA.Id, Ct)); // 选之前旧会话仍然有效
+        Assert.NotNull(await host.Service.Sessions.ValidateAsync(inAlpha.SessionId, person.Id, inA.Id, Ct)); // 选之前旧会话仍然有效
         var switched = (await Pick(host, begin.Ticket!, inB.Id)).Session!;
         Assert.Equal((b.Id, inB.Id), (switched.TenantId, switched.MembershipId));
         Assert.NotEqual(inAlpha.SessionId, switched.SessionId);
@@ -374,8 +374,8 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal(inAlpha.Acr, switched.Acr);
         Assert.Equal("switch", await host.Text("SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = @sid::uuid", ("sid", Id(inAlpha.SessionId))));
         Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoked_at IS NULL"));
-        Assert.Null(await host.Service.ValidateAsync(inAlpha.SessionId, person.Id, inA.Id, Ct));
-        Assert.NotNull(await host.Service.ValidateAsync(switched.SessionId, person.Id, inB.Id, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(inAlpha.SessionId, person.Id, inA.Id, Ct));
+        Assert.NotNull(await host.Service.Sessions.ValidateAsync(switched.SessionId, person.Id, inB.Id, Ct));
         // 审计按阶段记录：登录选择、选 A、发起切换、切换完成各一条。
         Assert.Equal("authenticate/selection_required:1,select/success:1,switch/selection_required:1,switch/success:1", await host.Text("""
             SELECT string_agg(stage || '/' || outcome || ':' || n, ',' ORDER BY stage, outcome)
@@ -412,7 +412,7 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         var next = await host.SignIn.BeginSwitchAsync(again, Net, Ct);
         var switched = await Pick(host, next.Ticket!, inB.Id);
         Assert.Equal((SignInStatus.Authenticated, inB.Id), (switched.Status, switched.Session!.MembershipId));
-        Assert.Null(await host.Service.ValidateAsync(again.SessionId, person.Id, inA.Id, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(again.SessionId, person.Id, inA.Id, Ct));
     }
 
     [Fact]
@@ -441,11 +441,11 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         var fallback = await Pick(host, choose.Ticket!, activeMember.Id);
         Assert.Equal((SignInStatus.Authenticated, active.Id), (fallback.Status, fallback.Session!.TenantId));
         // 已建立的会话随租户状态变化失效；恢复后又可用（会话行本身没被改动）。
-        Assert.NotNull(await host.Service.ValidateAsync(fallback.Session.SessionId, person.Id, activeMember.Id, Ct));
+        Assert.NotNull(await host.Service.Sessions.ValidateAsync(fallback.Session.SessionId, person.Id, activeMember.Id, Ct));
         host.Tenants.SetStatus(active.Id, TenantStatus.Grace);
-        Assert.Null(await host.Service.ValidateAsync(fallback.Session.SessionId, person.Id, activeMember.Id, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(fallback.Session.SessionId, person.Id, activeMember.Id, Ct));
         host.Tenants.SetStatus(active.Id, TenantStatus.Active);
-        Assert.NotNull(await host.Service.ValidateAsync(fallback.Session.SessionId, person.Id, activeMember.Id, Ct));
+        Assert.NotNull(await host.Service.Sessions.ValidateAsync(fallback.Session.SessionId, person.Id, activeMember.Id, Ct));
         // 全部不可用 → 租户不可登录；没有任何成员 → 无可用身份。
         host.Tenants.SetStatus(active.Id, TenantStatus.Suspended);
         Assert.Equal("TENANT_NOT_ACTIVE", Code(await Right(host, phone)));
@@ -466,7 +466,7 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         Assert.Null(platformLogin.TenantId);
         Assert.Equal("", await host.Text("SELECT coalesce(tenant_id, '') FROM plugin_qian_identity.outbox_messages WHERE event_type_id = 'identity.login.v1'"));
         Assert.Equal("", await host.Text("SELECT coalesce(membership_id::text, '') FROM plugin_qian_identity.sessions"));
-        Assert.NotNull(await host.Service.ValidateAsync(onlyPlatform.Session.SessionId, operatorPerson.Id, null, Ct));
+        Assert.NotNull(await host.Service.Sessions.ValidateAsync(onlyPlatform.Session.SessionId, operatorPerson.Id, null, Ct));
         // 同时是租户成员：需要选择，其中有一项是平台身份。
         var member = await Join(host, tenant, operatorPerson.Id);
         var both = await Right(host, phone);
@@ -483,8 +483,8 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         Assert.DoesNotContain((await Right(host, ordinaryPhone)).Choices, c => c.IsPlatform);
         // 平台资格被收回之后，平台会话立即失效。
         await host.Exec("UPDATE plugin_qian_identity.persons SET platform_access = false WHERE id = @p::uuid", ("p", Id(operatorPerson.Id)));
-        Assert.Null(await host.Service.ValidateAsync(platformChoice.Session.SessionId, operatorPerson.Id, null, Ct));
-        Assert.Null(await host.Service.ValidateAsync(onlyPlatform.Session.SessionId, operatorPerson.Id, null, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(platformChoice.Session.SessionId, operatorPerson.Id, null, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(onlyPlatform.Session.SessionId, operatorPerson.Id, null, Ct));
     }
 
     [Fact]
@@ -553,7 +553,7 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
 
         async Task<(LoginInput Input, CaptchaChallenge Challenge)> Solved(bool correct = true, string? password = null)
         {
-            var challenge = await host.Service.IssueCaptchaAsync(Ct);
+            var challenge = await host.Service.SignIn.IssueCaptchaAsync(Ct);
             var answer = Solve(challenge.ImageSvg);
             Assert.Matches("^[A-HJKMNP-Z2-9]{5}$", answer);
             return (Input(phone, password ?? Password) with { Captcha = new CaptchaAnswer(Id(challenge.Id), correct ? answer : "AAAAA") }, challenge);
@@ -592,7 +592,7 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal("INVALID_CREDENTIALS", Code(await Wrong(host, phone)));
         Assert.Equal("CAPTCHA_REQUIRED", Code(await Right(host, phone))); // 已经连错两次：正确密码也要先过验证码
         Assert.Equal("2", await PersonValue(host, person.Id, "failed_attempts::text")); // 缺验证码不消耗尝试
-        var challenge = await host.Service.IssueCaptchaAsync(Ct);
+        var challenge = await host.Service.SignIn.IssueCaptchaAsync(Ct);
         var solved = Input(phone, Password) with { Captcha = new CaptchaAnswer(Id(challenge.Id), Solve(challenge.ImageSvg)) };
         Assert.Equal(SignInStatus.Authenticated, (await host.SignIn.SignInAsync(solved, Net, Ct)).Status);
         Assert.Equal(SignInStatus.Authenticated, (await Right(host, phone)).Status); // 成功清零后不再要求
@@ -605,7 +605,7 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         var tenant = host.Tenants.Add("acme");
         var (person, phone) = await CreatePerson(host);
         await Join(host, tenant, person.Id);
-        var failure = await Assert.ThrowsAsync<ErrorException>(async () => await host.Service.IssueCaptchaAsync(Ct));
+        var failure = await Assert.ThrowsAsync<ErrorException>(async () => await host.Service.SignIn.IssueCaptchaAsync(Ct));
         Assert.Equal("NOT_FOUND", failure.Error.Code.Code);
         Assert.Equal(SignInStatus.Authenticated, (await Right(host, phone)).Status);
     }
@@ -616,47 +616,47 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         await using var world = await TwoTenants(postgres);
         var (host, a, _, person, phone, inA, _) = world;
         var session = (await Pick(host, (await Right(host, phone)).Ticket!, inA.Id)).Session!;
-        var current = await host.Service.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct);
+        var current = await host.Service.Sessions.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct);
         Assert.Equal((a.Id, inA.Id, 0L), (current!.TenantId, current.MembershipId, current.IdentityRevision));
         // 参数与会话不一致一律无效。
-        Assert.Null(await host.Service.ValidateAsync(session.SessionId, Guid.NewGuid(), inA.Id, Ct));
-        Assert.Null(await host.Service.ValidateAsync(session.SessionId, person.Id, Guid.NewGuid(), Ct));
-        Assert.Null(await host.Service.ValidateAsync(session.SessionId, person.Id, null, Ct));
-        Assert.Null(await host.Service.ValidateAsync(Guid.NewGuid(), person.Id, inA.Id, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(session.SessionId, Guid.NewGuid(), inA.Id, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(session.SessionId, person.Id, Guid.NewGuid(), Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(session.SessionId, person.Id, null, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(Guid.NewGuid(), person.Id, inA.Id, Ct));
         // 纵深防御：失效来自账号与成员的当前状态，而不只是会话行——绕过 API 直接改库也立刻生效，改回即恢复。
         await host.Exec("UPDATE plugin_qian_identity.persons SET status = 'disabled' WHERE id = @p::uuid", ("p", Id(person.Id)));
-        Assert.Null(await host.Service.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct));
         await host.Exec("UPDATE plugin_qian_identity.persons SET status = 'active' WHERE id = @p::uuid", ("p", Id(person.Id)));
-        Assert.NotNull(await host.Service.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct));
+        Assert.NotNull(await host.Service.Sessions.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct));
         await host.Exec("UPDATE plugin_qian_identity.memberships SET status = 'disabled' WHERE id = @m::uuid", ("m", Id(inA.Id)));
-        Assert.Null(await host.Service.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct));
         await host.Exec("UPDATE plugin_qian_identity.memberships SET status = 'active' WHERE id = @m::uuid", ("m", Id(inA.Id)));
-        Assert.NotNull(await host.Service.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct));
+        Assert.NotNull(await host.Service.Sessions.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct));
         // 修订：Person 与成员各自递增后相加，调用方据此判断持有的修订是否过期；新登录的会话带最新值。
         await host.Exec("UPDATE plugin_qian_identity.persons SET identity_revision = identity_revision + 1 WHERE id = @p::uuid", ("p", Id(person.Id)));
-        Assert.Equal(1, (await host.Service.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct))!.IdentityRevision);
+        Assert.Equal(1, (await host.Service.Sessions.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct))!.IdentityRevision);
         await host.Exec("UPDATE plugin_qian_identity.memberships SET identity_revision = identity_revision + 2 WHERE id = @m::uuid", ("m", Id(inA.Id)));
-        Assert.Equal(3, (await host.Service.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct))!.IdentityRevision);
+        Assert.Equal(3, (await host.Service.Sessions.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct))!.IdentityRevision);
         var renewed = (await Pick(host, (await Right(host, phone)).Ticket!, inA.Id)).Session!;
         Assert.Equal(3, renewed.IdentityRevision);
         // 经 API 停用会吊销该账号的全部会话，重新启用不会复活旧会话。
         await host.Accounts.SetPersonStatusAsync(person.Id, AccountStatuses.Disabled, "ops", Ct);
-        Assert.Null(await host.Service.ValidateAsync(renewed.SessionId, person.Id, inA.Id, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(renewed.SessionId, person.Id, inA.Id, Ct));
         await host.Accounts.SetPersonStatusAsync(person.Id, AccountStatuses.Active, "ops", Ct);
-        Assert.Null(await host.Service.ValidateAsync(renewed.SessionId, person.Id, inA.Id, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(renewed.SessionId, person.Id, inA.Id, Ct));
         Assert.Equal("disabled", await host.Text("SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = @sid::uuid", ("sid", Id(renewed.SessionId))));
         // 显式吊销：指定会话只吊销它；不指定则吊销该账号的全部会话。
         var one = (await Pick(host, (await Right(host, phone)).Ticket!, inA.Id)).Session!;
         var two = (await Pick(host, (await Right(host, phone)).Ticket!, inA.Id)).Session!;
         await host.Service.RevokeSessionsAsync(new SessionRevocation(person.Id, one.SessionId, "forced", "k1"), Ct);
-        Assert.Null(await host.Service.ValidateAsync(one.SessionId, person.Id, inA.Id, Ct));
-        Assert.NotNull(await host.Service.ValidateAsync(two.SessionId, person.Id, inA.Id, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(one.SessionId, person.Id, inA.Id, Ct));
+        Assert.NotNull(await host.Service.Sessions.ValidateAsync(two.SessionId, person.Id, inA.Id, Ct));
         await host.Service.RevokeSessionsAsync(new SessionRevocation(person.Id, null, "forced", "k2"), Ct);
-        Assert.Null(await host.Service.ValidateAsync(two.SessionId, person.Id, inA.Id, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(two.SessionId, person.Id, inA.Id, Ct));
         // 绝对寿命到期。
         var expiring = (await Pick(host, (await Right(host, phone)).Ticket!, inA.Id)).Session!;
         host.Clock.Advance(TimeSpan.FromDays(30) + TimeSpan.FromSeconds(1));
-        Assert.Null(await host.Service.ValidateAsync(expiring.SessionId, person.Id, inA.Id, Ct));
+        Assert.Null(await host.Service.Sessions.ValidateAsync(expiring.SessionId, person.Id, inA.Id, Ct));
     }
 
     [Fact]

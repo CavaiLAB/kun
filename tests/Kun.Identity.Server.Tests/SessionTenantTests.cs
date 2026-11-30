@@ -75,7 +75,7 @@ public sealed class SessionTenantTests(PostgresFixture postgres) : IClassFixture
         Assert.Null(await Revoked(host, betaWeb));
         // 重复投递（至少一次语义）是幂等的：没有新的有效会话可吊销，也不会多发事件。
         await new TenantSuspendedSessionHandler(host.Services).HandleAsync(new TenantSuspended(acme.Id, TenantStatus.Active), default!, Ct);
-        await host.Service.ProcessRevocationsAsync(50, Ct);
+        await host.Service.Sessions.ProcessRevocationsAsync(50, Ct);
         Assert.Equal(2, (await EventsOf(host, "identity.session_revoked.v1")).Count);
 
         // tenant.expired.v1 同理，原因记为 tenant_expired。
@@ -107,14 +107,14 @@ public sealed class SessionTenantTests(PostgresFixture postgres) : IClassFixture
         host.Tenants.SetStatus(tenants["pending"].Id, TenantStatus.Pending);
         host.Tenants.Remove(tenants["gone"].Id);
 
-        Assert.Equal(4, await host.Service.ReconcileTenantsAsync(Ct));
+        Assert.Equal(4, await host.Service.Sessions.ReconcileTenantsAsync(Ct));
         foreach (var name in names)
         {
             var reason = await host.Text("SELECT coalesce(revoke_reason, '') FROM plugin_qian_identity.sessions WHERE id = @s::uuid", ("s", Id(sessions[name])));
             Assert.Equal(name is "active" or "trial" ? "" : name == "gone" ? "tenant_missing" : "tenant_" + name, reason);
         }
-        Assert.Equal(0, await host.Service.ReconcileTenantsAsync(Ct)); // 幂等：没有新的有效会话需要吊销
-        Assert.Equal(4, await host.Service.ProcessRevocationsAsync(50, Ct));
+        Assert.Equal(0, await host.Service.Sessions.ReconcileTenantsAsync(Ct)); // 幂等：没有新的有效会话需要吊销
+        Assert.Equal(4, await host.Service.Sessions.ProcessRevocationsAsync(50, Ct));
         // 事件落在各自的租户里。
         var revoked = names.Where(name => name is not ("active" or "trial")).Select(name => tenants[name].Id).Order();
         Assert.Equal(revoked, (await EventsOf(host, "identity.session_revoked.v1")).Select(e => e.TenantId!.Value).Order());

@@ -191,16 +191,16 @@ public sealed class SessionAdminTests(PostgresFixture postgres) : IClassFixture<
         // 第二个副本：同一数据库、同一套协议与索引，只是另一个服务实例（各有各的互斥量与退避状态）。
         using var replica = new IdentityAccountService(host.Loader.GetContext("identity", ScopeKey.Global), host.Services.GetRequiredService<IdentityServerOptions>()) { Clock = host.Clock };
         var rounds = await Task.WhenAll(Enumerable.Range(0, 4).Select(round => Task.Run(async () => round % 2 == 0
-            ? await host.Service.ProcessRevocationsAsync(3, Ct) : await replica.ProcessRevocationsAsync(4, Ct), Ct)));
+            ? await host.Service.Sessions.ProcessRevocationsAsync(3, Ct) : await replica.Sessions.ProcessRevocationsAsync(4, Ct), Ct)));
         Assert.InRange(rounds.Sum(), 1, 10);
-        while (await host.Service.ProcessRevocationsAsync(50, Ct) + await replica.ProcessRevocationsAsync(50, Ct) > 0) { /* 排空 */ }
+        while (await host.Service.Sessions.ProcessRevocationsAsync(50, Ct) + await replica.Sessions.ProcessRevocationsAsync(50, Ct) > 0) { /* 排空 */ }
 
         var events = await EventsOf(host, "identity.session_revoked.v1");
         Assert.Equal(sessions.Order(), events.Select(e => Guid.ParseExact(e.Payload.GetProperty("session_id").GetString()!, "D")).Order()); // 每个会话恰好一条
         Assert.All(events, e => Assert.Equal(tenant.Id, e.TenantId));
         Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoked_at IS NOT NULL AND revocation_processed_at IS NULL"));
         // 已处理的会话不会再被处理：再排空一次，什么也不发生。
-        Assert.Equal(0, await host.Service.ProcessRevocationsAsync(50, Ct) + await replica.ProcessRevocationsAsync(50, Ct));
+        Assert.Equal(0, await host.Service.Sessions.ProcessRevocationsAsync(50, Ct) + await replica.Sessions.ProcessRevocationsAsync(50, Ct));
         Assert.Equal(10, (await EventsOf(host, "identity.session_revoked.v1")).Count);
     }
 }

@@ -43,7 +43,7 @@ public sealed class SessionCenterTests(PostgresFixture postgres) : IClassFixture
         var verified = await kun.ValidateLogoutTokenAsync(Assert.Single(host.LogoutTokens), Ct);
         Assert.Equal((Id(person.Id), Id(webSession)), (verified.Subject, verified.SessionId));
         // 已处理标记落库后不再重复处理：再排空一次，事件仍是一会话一条。
-        await host.Service.ProcessRevocationsAsync(100, Ct);
+        await host.Service.Sessions.ProcessRevocationsAsync(100, Ct);
         Assert.Equal(2, (await EventsOf(host, "identity.session_revoked.v1")).Count);
         Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoked_at IS NOT NULL AND revocation_processed_at IS NULL"));
     }

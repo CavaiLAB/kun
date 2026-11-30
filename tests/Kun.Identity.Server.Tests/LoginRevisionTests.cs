@@ -63,7 +63,7 @@ public sealed class LoginRevisionTests(PostgresFixture postgres) : IClassFixture
     }
 
     private static IDisposable Between(AccountsHost.Running host, Func<Guid, Task> between) =>
-        host.Factors.Register(new RevisingFactor(host.Factors.Find(IdentityAccountService.PasswordFactorId)!, between));
+        host.Factors.Register(new RevisingFactor(host.Factors.Find(SignInPipelineService.PasswordFactorId)!, between));
 
     private static string Describe(Exception error)
     {
@@ -174,7 +174,7 @@ public sealed class LoginRevisionTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal(SignInStatus.SelectionRequired, begin.Status);
         await Bump();
         Assert.Equal("LOGIN_TICKET_INVALID", Code(await Pick(host, begin.Ticket!, inB.Id)));
-        Assert.NotNull(await host.Service.ValidateAsync(inAlpha.SessionId, person.Id, inA.Id, Ct));
+        Assert.NotNull(await host.Service.Sessions.ValidateAsync(inAlpha.SessionId, person.Id, inA.Id, Ct));
         Assert.Equal("1", await LiveSessions(host, person.Id));
 
         await host.Exec("UPDATE plugin_qian_identity.persons SET must_change_password = true WHERE id = @p::uuid", ("p", Id(person.Id)));

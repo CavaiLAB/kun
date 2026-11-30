@@ -5,7 +5,7 @@ using System.Text;
 namespace Kun.Storage.Local;
 
 /// <summary>为本地存储签发和执行限时上传、下载请求。键的用途由宿主指定。</summary>
-public sealed class LocalSignedTransfers : ISignedStorageMount
+public sealed class LocalSignedTransfers
 {
     private readonly LocalFileSystemStorage _storage;
     private readonly byte[] _key;
@@ -27,27 +27,6 @@ public sealed class LocalSignedTransfers : ISignedStorageMount
         _key = signingKey.ToArray();
         _acceptUploadKey = acceptUploadKey;
         _acceptDownloadKey = acceptDownloadKey;
-    }
-
-    IFileStorage ISignedStorageMount.Storage => _storage;
-
-    async ValueTask<StorageTransferResult> ISignedStorageMount.ReceiveAsync(StorageTransferRequest request, Stream content, CancellationToken cancellationToken)
-    {
-        var result = await ReceiveAsync(new LocalTransferRequest(request.ObjectKey, request.Query, request.Headers), content, cancellationToken).ConfigureAwait(false);
-        return result switch
-        {
-            LocalTransferWriteResult.Stored => StorageTransferResult.Stored,
-            LocalTransferWriteResult.Rejected => StorageTransferResult.Rejected,
-            LocalTransferWriteResult.Conflict => StorageTransferResult.Conflict,
-            LocalTransferWriteResult.TooLarge => StorageTransferResult.TooLarge,
-            _ => throw new InvalidOperationException("未识别的本地传输结果。")
-        };
-    }
-
-    async ValueTask<StorageTransferDownload?> ISignedStorageMount.OpenAsync(StorageTransferRequest request, CancellationToken cancellationToken)
-    {
-        var read = await OpenAsync(new LocalTransferRequest(request.ObjectKey, request.Query, request.Headers), cancellationToken).ConfigureAwait(false);
-        return read is null ? null : new StorageTransferDownload(read.Content, read.Length, read.ContentType, read.ContentDisposition);
     }
 
     private const string SignatureParameter = "signature";

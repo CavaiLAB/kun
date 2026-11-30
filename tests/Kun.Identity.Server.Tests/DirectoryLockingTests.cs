@@ -42,7 +42,7 @@ public sealed class DirectoryLockingTests(PostgresFixture postgres) : IClassFixt
             await Task.WhenAll(
                 Task.Run(() => Guarded("状态变更", async () => { using var scope = host.Tenant.BeginScope(Guid.ParseExact(scopeId, "D")); await host.Accounts.SetMembershipStatusAsync(member.Id, AccountStatuses.Active, "lock_order", Ct); }), Ct),
                 Task.Run(() => Guarded("重新启用", () => Join(host, tenant, person.Id)), Ct),
-                Task.Run(() => Guarded("档案修改", async () => { using var scope = host.Tenant.BeginScope(Guid.ParseExact(scopeId, "D")); await host.Service.SetProfileAsync(member.Id, new(name), Ct); }), Ct));
+                Task.Run(() => Guarded("档案修改", async () => { using var scope = host.Tenant.BeginScope(Guid.ParseExact(scopeId, "D")); await host.Service.Directory.SetProfileAsync(member.Id, new(name), Ct); }), Ct));
         }
         var summary = string.Join("；", failures.GroupBy(text => text, StringComparer.Ordinal).Select(group => group.Key + " ×" + group.Count().ToString(CultureInfo.InvariantCulture)));
         Assert.False(failures.Any(text => text.Contains("40P01", StringComparison.Ordinal)), "出现死锁：" + summary);

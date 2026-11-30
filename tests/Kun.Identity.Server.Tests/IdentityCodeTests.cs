@@ -107,16 +107,16 @@ public sealed class IdentityCodeTests(PostgresFixture postgres, RedisFixture red
         var delivery = new Delivery();
         await using var host = await Start(delivery);
         var email = $"{Guid.NewGuid():N}@example.org";
-        var issued = await host.Service.IssueCodeAsync("web", "register", "email", email, "127.0.0.1", Ct);
+        var issued = await host.Service.SignIn.IssueCodeAsync("web", "register", "email", email, "127.0.0.1", Ct);
         var code = delivery.Code("email", email);
-        Assert.False(await host.Service.ConsumeRegistrationCodeAsync("mobile", email, issued.ChallengeId, code, Ct));
-        Assert.False(await host.Service.ConsumeRegistrationCodeAsync("web", "other@example.org", issued.ChallengeId, code, Ct));
-        Assert.False(await host.Service.ConsumeRegistrationCodeAsync("machine", email, issued.ChallengeId, code, Ct));
+        Assert.False(await host.Service.SignIn.ConsumeRegistrationCodeAsync("mobile", email, issued.ChallengeId, code, Ct));
+        Assert.False(await host.Service.SignIn.ConsumeRegistrationCodeAsync("web", "other@example.org", issued.ChallengeId, code, Ct));
+        Assert.False(await host.Service.SignIn.ConsumeRegistrationCodeAsync("machine", email, issued.ChallengeId, code, Ct));
         await CreatePerson(host, platform: true, extra: [new(IdentifierKind.Email, email, true)]);
-        var login = await host.Service.SignInCodeAsync("web", "email", email, issued.ChallengeId, code, null, new LoginContext(), Ct);
+        var login = await host.Service.SignIn.SignInCodeAsync("web", "email", email, issued.ChallengeId, code, null, new LoginContext(), Ct);
         Assert.Equal("INVALID_CREDENTIALS", login.Error!.Code.Code);
         var verified = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ =>
-            host.Service.ConsumeRegistrationCodeAsync("web", email, issued.ChallengeId, code, Ct)));
+            host.Service.SignIn.ConsumeRegistrationCodeAsync("web", email, issued.ChallengeId, code, Ct)));
         Assert.Single(verified, result => result);
     }
 

@@ -1,0 +1,46 @@
+using Kun.Identity.Abstractions;
+using Kun.Runtime;
+using Kun.Security;
+
+namespace Kun.Identity.Server;
+
+// 每次挂载拥有独立的运行期服务。公共身份端口委托给账号、连接器与会话组件。
+internal sealed class IdentityAccountService : IIdentityService, IDisposable
+{
+    internal IdentityAccountService(IPluginContext plugin, IdentityServerOptions options)
+    {
+        Context = new IdentityAccountContext(plugin, options);
+        Sessions = new SessionCenterService(Context);
+        Memberships = new MembershipProvisioner(Context);
+        var credentials = new AccountCredentials(Context);
+        Accounts = new AccountService(Context, Sessions, Memberships, credentials);
+        Registry = new ScopedConnectorRegistry(Context);
+        SignIn = new SignInPipelineService(Context, Sessions, credentials, Accounts, Registry);
+        Directory = new DirectoryService(Context, credentials, Accounts);
+        ConnectorFlows = new ConnectorFlowService(Context, Memberships, Accounts, Registry, SignIn);
+    }
+
+    private IdentityAccountContext Context { get; }
+    internal SessionCenterService Sessions { get; }
+    internal MembershipProvisioner Memberships { get; }
+    internal AccountService Accounts { get; }
+    internal ScopedConnectorRegistry Registry { get; }
+    internal SignInPipelineService SignIn { get; }
+    internal DirectoryService Directory { get; }
+    internal ConnectorFlowService ConnectorFlows { get; }
+
+    internal TimeProvider Clock { get => Context.Clock; set => Context.Clock = value; }
+    internal Func<Guid> PersonIds { get => Context.PersonIds; set => Context.PersonIds = value; }
+    public Principal? CurrentPrincipal => null;
+    public IIdentityConnectorRegistry Connectors => Registry.Connectors;
+    public Task<Person?> GetPersonAsync(Guid personId, CancellationToken cancellationToken = default)
+        => Accounts.GetPersonAsync(personId, cancellationToken);
+    public Task<Membership?> GetMembershipAsync(Guid membershipId, CancellationToken cancellationToken = default)
+        => Accounts.GetMembershipAsync(membershipId, cancellationToken);
+    public Task<IReadOnlyList<Abstractions.Session>> ListSessionsAsync(Guid personId, CancellationToken cancellationToken = default)
+        => Sessions.ListSessionsAsync(personId, cancellationToken);
+    public Task RevokeSessionsAsync(SessionRevocation request, CancellationToken cancellationToken = default)
+        => Sessions.RevokeSessionsAsync(request, cancellationToken);
+    public void Dispose()
+        => Sessions.Dispose();
+}

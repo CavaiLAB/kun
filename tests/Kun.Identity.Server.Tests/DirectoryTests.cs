@@ -19,29 +19,29 @@ public sealed class DirectoryTests(PostgresFixture postgres) : IClassFixture<Pos
         var tenant = host.Tenants.Add("directory"); var (person, phone) = await CreatePerson(host); var member = await Join(host, tenant, person.Id, admin: true);
         var browser = host.NewBrowser(); await browser.Login(phone, Password, tenant: tenant.Id);
         using var scope = host.Tenant.BeginScope(tenant.Id); var directory = host.Service;
-        await directory.SetOrganizationTypeAsync(new("company", "公司"), Ct); await directory.SetOrganizationTypeAsync(new("dept", "部门"), Ct);
-        var root = await directory.CreateOrganizationAsync(new("总部", "company"), Ct);
-        var a = await directory.CreateOrganizationAsync(new("甲", "dept", root.Id), Ct);
-        var b = await directory.CreateOrganizationAsync(new("乙", "dept", root.Id), Ct);
-        var child = await directory.CreateOrganizationAsync(new("甲的子部门", "dept", a.Id), Ct);
-        await directory.SetRelationsAsync(member.Id, [new("organization", child.Id, true)], Ct);
+        await directory.Directory.SetOrganizationTypeAsync(new("company", "公司"), Ct); await directory.Directory.SetOrganizationTypeAsync(new("dept", "部门"), Ct);
+        var root = await directory.Directory.CreateOrganizationAsync(new("总部", "company"), Ct);
+        var a = await directory.Directory.CreateOrganizationAsync(new("甲", "dept", root.Id), Ct);
+        var b = await directory.Directory.CreateOrganizationAsync(new("乙", "dept", root.Id), Ct);
+        var child = await directory.Directory.CreateOrganizationAsync(new("甲的子部门", "dept", a.Id), Ct);
+        await directory.Directory.SetRelationsAsync(member.Id, [new("organization", child.Id, true)], Ct);
         var deleted = await browser.Json(HttpMethod.Delete, $"api/directory/orgs/{a.Id:D}");
         Assert.Equal(HttpStatusCode.Conflict, deleted.Status); Assert.Equal("DIRECTORY_HAS_MEMBERS", Code(deleted.Body));
         Assert.Contains("no-store", deleted.Raw.Headers.CacheControl!.ToString(), StringComparison.Ordinal);
-        var moved = await directory.UpdateOrganizationAsync(a.Id, new("甲", "dept", b.Id), Ct);
-        var after = await directory.GetOrganizationTreeAsync(Ct); var movedChild = Assert.Single(after, row => row.Id == child.Id);
+        var moved = await directory.Directory.UpdateOrganizationAsync(a.Id, new("甲", "dept", b.Id), Ct);
+        var after = await directory.Directory.GetOrganizationTreeAsync(Ct); var movedChild = Assert.Single(after, row => row.Id == child.Id);
         Assert.Equal((root.Path + $"{b.Id:D}/{a.Id:D}/", 3), (moved.Path, moved.Depth));
         Assert.Equal((moved.Path + $"{child.Id:D}/", 4), (movedChild.Path, movedChild.Depth));
         Assert.Equal(movedChild.Path, await host.Text("SELECT path FROM plugin_qian_identity.organizations WHERE id=@id", ("id", child.Id)));
-        await Rejected("DIRECTORY_CYCLE", () => directory.UpdateOrganizationAsync(b.Id, new("乙", "dept", child.Id), Ct).AsTask());
-        await Rejected("CONFLICT", () => directory.CreateOrganizationAsync(new("第二根", "company"), Ct).AsTask());
+        await Rejected("DIRECTORY_CYCLE", () => directory.Directory.UpdateOrganizationAsync(b.Id, new("乙", "dept", child.Id), Ct).AsTask());
+        await Rejected("CONFLICT", () => directory.Directory.CreateOrganizationAsync(new("第二根", "company"), Ct).AsTask());
         var last = child;
-        for (var depth = 5; depth <= DirectoryRules.MaximumDepth; depth++) last = await directory.CreateOrganizationAsync(new("层" + depth, "dept", last.Id), Ct);
-        await Rejected("DIRECTORY_DEPTH_EXCEEDED", () => directory.CreateOrganizationAsync(new("超深", "dept", last.Id), Ct).AsTask());
-        await directory.SetRelationsAsync(member.Id, [], Ct);
-        await directory.DeleteOrganizationAsync(a.Id, Ct);
-        Assert.Equal(2, (await directory.GetOrganizationTreeAsync(Ct)).Count);
-        await Rejected("CONFLICT", () => directory.DeleteOrganizationTypeAsync("dept", Ct).AsTask());
+        for (var depth = 5; depth <= DirectoryRules.MaximumDepth; depth++) last = await directory.Directory.CreateOrganizationAsync(new("层" + depth, "dept", last.Id), Ct);
+        await Rejected("DIRECTORY_DEPTH_EXCEEDED", () => directory.Directory.CreateOrganizationAsync(new("超深", "dept", last.Id), Ct).AsTask());
+        await directory.Directory.SetRelationsAsync(member.Id, [], Ct);
+        await directory.Directory.DeleteOrganizationAsync(a.Id, Ct);
+        Assert.Equal(2, (await directory.Directory.GetOrganizationTreeAsync(Ct)).Count);
+        await Rejected("CONFLICT", () => directory.Directory.DeleteOrganizationTypeAsync("dept", Ct).AsTask());
     }
 
     [Fact]
@@ -52,40 +52,40 @@ public sealed class DirectoryTests(PostgresFixture postgres) : IClassFixture<Pos
         var directory = host.Service; Guid rootId;
         using (host.Tenant.BeginScope(a.Id))
         {
-            await directory.SetOrganizationTypeAsync(new("custom", "租户甲自定义类型"), Ct);
-            var root = await directory.CreateOrganizationAsync(new("甲总部", "custom", ManagerMembershipId: member.Id), Ct); rootId = root.Id;
-            var position = await directory.CreatePositionAsync(new("负责人", root.Id, IsDefault: true, IsResponsible: true, ResponsibleMembershipId: member.Id), Ct);
-            var worker = await directory.CreatePositionAsync(new("职员", root.Id, position.Id), Ct);
-            var trainee = await directory.CreatePositionAsync(new("实习", root.Id, worker.Id), Ct);
-            var another = await directory.CreatePositionAsync(new("经理", root.Id), Ct);
-            await directory.UpdatePositionAsync(worker.Id, new("职员", root.Id, another.Id), Ct);
-            Assert.Equal($"/{another.Id:D}/{worker.Id:D}/{trainee.Id:D}/", Assert.Single(await directory.ListPositionsAsync(Ct), row => row.Id == trainee.Id).Path);
-            await Rejected("DIRECTORY_CYCLE", () => directory.UpdatePositionAsync(another.Id, new("经理", root.Id, trainee.Id), Ct).AsTask());
-            await Rejected("CONFLICT", () => directory.CreatePositionAsync(new("另一个默认", root.Id, IsDefault: true), Ct).AsTask());
-            await directory.UpdateOrganizationAsync(root.Id, new("甲总部", "custom", ManagerMembershipId: member.Id, ResponsiblePositionId: position.Id), Ct);
-            var group = await directory.CreateGroupAsync("项目组", Ct);
-            await directory.SetRelationsAsync(member.Id, [new("organization", root.Id, true), new("position", worker.Id, true), new("position", position.Id), new("group", group.Id, true)], Ct);
-            Assert.Equal(4, (await directory.GetRelationsAsync(member.Id, Ct)).Count);
-            await Rejected("INPUT_INVALID", () => directory.SetRelationsAsync(member.Id, [new("position", worker.Id, true), new("position", position.Id, true)], Ct).AsTask());
-            Assert.Equal(member.Id, Assert.Single(await directory.GetPositionHoldersAsync(worker.Id, cancellationToken: Ct)).Membership.Id);
-            await Rejected("DIRECTORY_HAS_MEMBERS", () => directory.DeletePositionAsync(worker.Id, Ct).AsTask());
-            await Rejected("DIRECTORY_HAS_MEMBERS", () => directory.DeleteGroupAsync(group.Id, Ct).AsTask());
-            var profile = await directory.SetProfileAsync(member.Id, new("职员甲", "zhiyuanjia", "13812345678", "employee@example.test", JsonSerializer.SerializeToElement(new { locale = "zh-CN" })), Ct);
+            await directory.Directory.SetOrganizationTypeAsync(new("custom", "租户甲自定义类型"), Ct);
+            var root = await directory.Directory.CreateOrganizationAsync(new("甲总部", "custom", ManagerMembershipId: member.Id), Ct); rootId = root.Id;
+            var position = await directory.Directory.CreatePositionAsync(new("负责人", root.Id, IsDefault: true, IsResponsible: true, ResponsibleMembershipId: member.Id), Ct);
+            var worker = await directory.Directory.CreatePositionAsync(new("职员", root.Id, position.Id), Ct);
+            var trainee = await directory.Directory.CreatePositionAsync(new("实习", root.Id, worker.Id), Ct);
+            var another = await directory.Directory.CreatePositionAsync(new("经理", root.Id), Ct);
+            await directory.Directory.UpdatePositionAsync(worker.Id, new("职员", root.Id, another.Id), Ct);
+            Assert.Equal($"/{another.Id:D}/{worker.Id:D}/{trainee.Id:D}/", Assert.Single(await directory.Directory.ListPositionsAsync(Ct), row => row.Id == trainee.Id).Path);
+            await Rejected("DIRECTORY_CYCLE", () => directory.Directory.UpdatePositionAsync(another.Id, new("经理", root.Id, trainee.Id), Ct).AsTask());
+            await Rejected("CONFLICT", () => directory.Directory.CreatePositionAsync(new("另一个默认", root.Id, IsDefault: true), Ct).AsTask());
+            await directory.Directory.UpdateOrganizationAsync(root.Id, new("甲总部", "custom", ManagerMembershipId: member.Id, ResponsiblePositionId: position.Id), Ct);
+            var group = await directory.Directory.CreateGroupAsync("项目组", Ct);
+            await directory.Directory.SetRelationsAsync(member.Id, [new("organization", root.Id, true), new("position", worker.Id, true), new("position", position.Id), new("group", group.Id, true)], Ct);
+            Assert.Equal(4, (await directory.Directory.GetRelationsAsync(member.Id, Ct)).Count);
+            await Rejected("INPUT_INVALID", () => directory.Directory.SetRelationsAsync(member.Id, [new("position", worker.Id, true), new("position", position.Id, true)], Ct).AsTask());
+            Assert.Equal(member.Id, Assert.Single(await directory.Directory.GetPositionHoldersAsync(worker.Id, cancellationToken: Ct)).Membership.Id);
+            await Rejected("DIRECTORY_HAS_MEMBERS", () => directory.Directory.DeletePositionAsync(worker.Id, Ct).AsTask());
+            await Rejected("DIRECTORY_HAS_MEMBERS", () => directory.Directory.DeleteGroupAsync(group.Id, Ct).AsTask());
+            var profile = await directory.Directory.SetProfileAsync(member.Id, new("职员甲", "zhiyuanjia", "13812345678", "employee@example.test", JsonSerializer.SerializeToElement(new { locale = "zh-CN" })), Ct);
             Assert.Equal("zhiyuanjia", profile.Pinyin); Assert.Contains("*", profile.Phone!, StringComparison.Ordinal); Assert.Contains("*", profile.Email!, StringComparison.Ordinal);
-            Assert.Equal("zh-CN", (await directory.GetProfileAsync(member.Id, Ct))!.Extensions.GetProperty("locale").GetString());
+            Assert.Equal("zh-CN", (await directory.Directory.GetProfileAsync(member.Id, Ct))!.Extensions.GetProperty("locale").GetString());
             Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.user_profiles WHERE membership_id=@id", ("id", member.Id)));
-            await directory.SetProfileAsync(member.Id, new("更新姓名"), Ct);
+            await directory.Directory.SetProfileAsync(member.Id, new("更新姓名"), Ct);
             Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.user_profiles WHERE membership_id=@id", ("id", member.Id)));
-            await Rejected("NOT_FOUND", () => directory.SetRelationsAsync(other.Id, [new("organization", root.Id)], Ct).AsTask());
+            await Rejected("NOT_FOUND", () => directory.Directory.SetRelationsAsync(other.Id, [new("organization", root.Id)], Ct).AsTask());
         }
         using (host.Tenant.BeginScope(b.Id))
         {
-            Assert.Empty(await directory.ListOrganizationTypesAsync(Ct));
-            await directory.SetOrganizationTypeAsync(new("custom", "租户乙同码不同名"), Ct);
-            Assert.Equal("租户乙同码不同名", Assert.Single(await directory.ListOrganizationTypesAsync(Ct)).Name);
-            await Rejected("NOT_FOUND", () => directory.GetOrganizationMembersAsync(rootId, cancellationToken: Ct).AsTask());
-            await Rejected("NOT_FOUND", () => directory.SetRelationsAsync(other.Id, [new("organization", rootId)], Ct).AsTask());
-            Assert.Null(await directory.GetProfileAsync(other.Id, Ct));
+            Assert.Empty(await directory.Directory.ListOrganizationTypesAsync(Ct));
+            await directory.Directory.SetOrganizationTypeAsync(new("custom", "租户乙同码不同名"), Ct);
+            Assert.Equal("租户乙同码不同名", Assert.Single(await directory.Directory.ListOrganizationTypesAsync(Ct)).Name);
+            await Rejected("NOT_FOUND", () => directory.Directory.GetOrganizationMembersAsync(rootId, cancellationToken: Ct).AsTask());
+            await Rejected("NOT_FOUND", () => directory.Directory.SetRelationsAsync(other.Id, [new("organization", rootId)], Ct).AsTask());
+            Assert.Null(await directory.Directory.GetProfileAsync(other.Id, Ct));
         }
         // 真实受限应用角色直接 SQL：A 看不到 B 的字典；tenant 复合外键拒绝把 A 的关系指向 B 成员。
         await using var connection = new NpgsqlConnection(postgres.AppConnectionString); await connection.OpenAsync(Ct);
@@ -116,24 +116,24 @@ public sealed class DirectoryTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.All(items.Take(2), item => Assert.Equal("DIRECTORY_ADMINISTRATOR_PROTECTED", item.GetProperty("error_code").GetString()));
         Assert.Equal(HttpStatusCode.Unauthorized, (await user.Json(HttpMethod.Get, "api/directory/members")).Status);
         Assert.Equal(HttpStatusCode.OK, (await inOther.Json(HttpMethod.Get, "api/directory/members")).Status);
-        await host.Service.ProcessRevocationsAsync(100, Ct);
+        await host.Service.Sessions.ProcessRevocationsAsync(100, Ct);
         var revoked = Assert.Single(await SessionSupport.EventsOf(host, "identity.session_revoked.v1"));
         Assert.Equal((tenant.Id, members[0].PersonId.ToString("D"), "member_disabled"), (revoked.TenantId, revoked.Actor.Id, revoked.Payload.GetProperty("reason").GetString()));
         using var scope = host.Tenant.BeginScope(tenant.Id); var directory = host.Service;
-        Assert.Equal("FAILED", (await directory.DisableMembersAsync(members.Take(2).Select(row => row.Id).ToArray(), "protected", Ct)).Status);
-        Assert.Equal("SUCCESS", (await directory.DisableMembersAsync(members.Skip(2).Select(row => row.Id).ToArray(), "idempotent", Ct)).Status);
-        await directory.SetDirectoryMemberStatusAsync(members[2].Id, AccountStatuses.Active, "reactivate", Ct);
-        await Rejected("DIRECTORY_TRANSITION_INVALID", () => directory.SetDirectoryMemberStatusAsync(members[2].Id, AccountStatuses.Locked, "invalid", Ct).AsTask());
-        await directory.SetDirectoryMemberStatusAsync(members[2].Id, AccountStatuses.Disabled, "disable", Ct);
-        await directory.SetDirectoryMemberStatusAsync(members[2].Id, AccountStatuses.Locked, "lock", Ct);
-        await Rejected("DIRECTORY_TRANSITION_INVALID", () => directory.SetDirectoryMemberStatusAsync(members[2].Id, AccountStatuses.Active, "invalid", Ct).AsTask());
+        Assert.Equal("FAILED", (await directory.Directory.DisableMembersAsync(members.Take(2).Select(row => row.Id).ToArray(), "protected", Ct)).Status);
+        Assert.Equal("SUCCESS", (await directory.Directory.DisableMembersAsync(members.Skip(2).Select(row => row.Id).ToArray(), "idempotent", Ct)).Status);
+        await directory.Directory.SetDirectoryMemberStatusAsync(members[2].Id, AccountStatuses.Active, "reactivate", Ct);
+        await Rejected("DIRECTORY_TRANSITION_INVALID", () => directory.Directory.SetDirectoryMemberStatusAsync(members[2].Id, AccountStatuses.Locked, "invalid", Ct).AsTask());
+        await directory.Directory.SetDirectoryMemberStatusAsync(members[2].Id, AccountStatuses.Disabled, "disable", Ct);
+        await directory.Directory.SetDirectoryMemberStatusAsync(members[2].Id, AccountStatuses.Locked, "lock", Ct);
+        await Rejected("DIRECTORY_TRANSITION_INVALID", () => directory.Directory.SetDirectoryMemberStatusAsync(members[2].Id, AccountStatuses.Active, "invalid", Ct).AsTask());
         await host.Accounts.SetMembershipStatusAsync(members[2].Id, AccountStatuses.Disabled, "trusted_unlock", Ct);
-        await directory.DeleteMemberAsync(members[2].Id, "remove", Ct);
-        Assert.DoesNotContain(await directory.ListMembersAsync(cancellationToken: Ct), row => row.Membership.Id == members[2].Id);
+        await directory.Directory.DeleteMemberAsync(members[2].Id, "remove", Ct);
+        Assert.DoesNotContain(await directory.Directory.ListMembersAsync(cancellationToken: Ct), row => row.Membership.Id == members[2].Id);
         Assert.Equal("disabled:true", await host.Text("SELECT status || ':' || directory_deleted::text FROM plugin_qian_identity.memberships WHERE id=@id", ("id", members[2].Id)));
         await Rejected("NOT_FOUND", () => host.Accounts.SetMembershipStatusAsync(members[2].Id, AccountStatuses.Active, "no_revive", Ct).AsTask());
         Assert.Equal(1, int.Parse(await host.Text("SELECT count(*) FROM plugin_qian_identity.memberships WHERE id=@id", ("id", extra.Id)), System.Globalization.CultureInfo.InvariantCulture));
-        await Rejected("DIRECTORY_ADMINISTRATOR_PROTECTED", () => directory.DeleteMemberAsync(members[0].Id, "protected", Ct).AsTask());
+        await Rejected("DIRECTORY_ADMINISTRATOR_PROTECTED", () => directory.Directory.DeleteMemberAsync(members[0].Id, "protected", Ct).AsTask());
     }
 
     [Fact]
@@ -171,24 +171,24 @@ public sealed class DirectoryTests(PostgresFixture postgres) : IClassFixture<Pos
     {
         await using var host = await AccountsHost.Start(postgres); var tenant = host.Tenants.Add("position-chain");
         using var scope = host.Tenant.BeginScope(tenant.Id); var directory = host.Service;
-        await directory.SetOrganizationTypeAsync(new("dept", "部门"), Ct);
-        var root = await directory.CreateOrganizationAsync(new("总部", "dept"), Ct);
-        var department = await directory.CreateOrganizationAsync(new("部门", "dept", root.Id), Ct);
-        var boss = await directory.CreatePositionAsync(new("总部负责人", root.Id, IsResponsible: true), Ct);
-        var manager = await directory.CreatePositionAsync(new("部门负责人", department.Id, boss.Id, IsResponsible: true), Ct);
-        var staff = await directory.CreatePositionAsync(new("职员", department.Id, manager.Id), Ct);
+        await directory.Directory.SetOrganizationTypeAsync(new("dept", "部门"), Ct);
+        var root = await directory.Directory.CreateOrganizationAsync(new("总部", "dept"), Ct);
+        var department = await directory.Directory.CreateOrganizationAsync(new("部门", "dept", root.Id), Ct);
+        var boss = await directory.Directory.CreatePositionAsync(new("总部负责人", root.Id, IsResponsible: true), Ct);
+        var manager = await directory.Directory.CreatePositionAsync(new("部门负责人", department.Id, boss.Id, IsResponsible: true), Ct);
+        var staff = await directory.Directory.CreatePositionAsync(new("职员", department.Id, manager.Id), Ct);
         Assert.Equal($"/{boss.Id:D}/{manager.Id:D}/{staff.Id:D}/", staff.Path);
-        await directory.UpdateOrganizationAsync(department.Id, new("部门", "dept", root.Id, ResponsiblePositionId: manager.Id), Ct);
-        await Rejected("CONFLICT", () => directory.UpdatePositionAsync(manager.Id, new("迁出", root.Id, boss.Id, IsResponsible: true), Ct).AsTask());
-        await directory.UpdateOrganizationAsync(department.Id, new("部门", "dept", root.Id), Ct);
-        await directory.UpdatePositionAsync(manager.Id, new("迁出", root.Id, IsResponsible: true), Ct);
-        var positions = await directory.ListPositionsAsync(Ct);
+        await directory.Directory.UpdateOrganizationAsync(department.Id, new("部门", "dept", root.Id, ResponsiblePositionId: manager.Id), Ct);
+        await Rejected("CONFLICT", () => directory.Directory.UpdatePositionAsync(manager.Id, new("迁出", root.Id, boss.Id, IsResponsible: true), Ct).AsTask());
+        await directory.Directory.UpdateOrganizationAsync(department.Id, new("部门", "dept", root.Id), Ct);
+        await directory.Directory.UpdatePositionAsync(manager.Id, new("迁出", root.Id, IsResponsible: true), Ct);
+        var positions = await directory.Directory.ListPositionsAsync(Ct);
         var child = Assert.Single(positions, row => row.Id == staff.Id);
         Assert.Equal(($"/{manager.Id:D}/{staff.Id:D}/", department.Id), (child.Path, child.OrganizationId));
         // 把总部的岗位挂到部门岗位下，删除部门不能同时带走总部岗位。
-        await directory.UpdatePositionAsync(boss.Id, new("总部负责人", root.Id, staff.Id, IsResponsible: true), Ct);
-        await Rejected("CONFLICT", () => directory.DeleteOrganizationAsync(department.Id, Ct).AsTask());
-        Assert.Equal(3, (await directory.ListPositionsAsync(Ct)).Count);
+        await directory.Directory.UpdatePositionAsync(boss.Id, new("总部负责人", root.Id, staff.Id, IsResponsible: true), Ct);
+        await Rejected("CONFLICT", () => directory.Directory.DeleteOrganizationAsync(department.Id, Ct).AsTask());
+        Assert.Equal(3, (await directory.Directory.ListPositionsAsync(Ct)).Count);
     }
 
     [Fact]
@@ -196,16 +196,16 @@ public sealed class DirectoryTests(PostgresFixture postgres) : IClassFixture<Pos
     {
         await using var host = await AccountsHost.Start(postgres); var tenant = host.Tenants.Add("race"); var (person, _) = await CreatePerson(host); var member = await Join(host, tenant, person.Id);
         using var scope = host.Tenant.BeginScope(tenant.Id); var directory = host.Service;
-        await directory.SetOrganizationTypeAsync(new("dept", "部门"), Ct); var root = await directory.CreateOrganizationAsync(new("根", "dept"), Ct);
-        var a = await directory.CreateOrganizationAsync(new("甲", "dept", root.Id), Ct); var b = await directory.CreateOrganizationAsync(new("乙", "dept", root.Id), Ct);
+        await directory.Directory.SetOrganizationTypeAsync(new("dept", "部门"), Ct); var root = await directory.Directory.CreateOrganizationAsync(new("根", "dept"), Ct);
+        var a = await directory.Directory.CreateOrganizationAsync(new("甲", "dept", root.Id), Ct); var b = await directory.Directory.CreateOrganizationAsync(new("乙", "dept", root.Id), Ct);
         async Task<string> Outcome(Func<Task> action) { try { await action(); return "success"; } catch (Kun.Errors.ErrorException error) { return error.Error.Code.Code; } }
-        var raced = await Task.WhenAll(Outcome(() => directory.DeleteOrganizationAsync(a.Id, Ct).AsTask()), Outcome(() => directory.SetRelationsAsync(member.Id, [new("organization", a.Id)], Ct).AsTask()));
+        var raced = await Task.WhenAll(Outcome(() => directory.Directory.DeleteOrganizationAsync(a.Id, Ct).AsTask()), Outcome(() => directory.Directory.SetRelationsAsync(member.Id, [new("organization", a.Id)], Ct).AsTask()));
         Assert.Contains("success", raced); Assert.Contains(raced, outcome => outcome is "NOT_FOUND" or "DIRECTORY_HAS_MEMBERS");
-        await directory.SetRelationsAsync(member.Id, [], Ct);
-        var tree = await directory.GetOrganizationTreeAsync(Ct);
-        if (tree.All(row => row.Id != a.Id)) a = await directory.CreateOrganizationAsync(new("甲", "dept", root.Id), Ct);
-        var moved = await Task.WhenAll(Outcome(() => directory.UpdateOrganizationAsync(a.Id, new("甲", "dept", b.Id), Ct).AsTask()), Outcome(() => directory.UpdateOrganizationAsync(b.Id, new("乙", "dept", a.Id), Ct).AsTask()));
+        await directory.Directory.SetRelationsAsync(member.Id, [], Ct);
+        var tree = await directory.Directory.GetOrganizationTreeAsync(Ct);
+        if (tree.All(row => row.Id != a.Id)) a = await directory.Directory.CreateOrganizationAsync(new("甲", "dept", root.Id), Ct);
+        var moved = await Task.WhenAll(Outcome(() => directory.Directory.UpdateOrganizationAsync(a.Id, new("甲", "dept", b.Id), Ct).AsTask()), Outcome(() => directory.Directory.UpdateOrganizationAsync(b.Id, new("乙", "dept", a.Id), Ct).AsTask()));
         Assert.Equal(["DIRECTORY_CYCLE", "success"], moved.Order(StringComparer.Ordinal));
-        Assert.Equal(3, (await directory.GetOrganizationTreeAsync(Ct)).Count);
+        Assert.Equal(3, (await directory.Directory.GetOrganizationTreeAsync(Ct)).Count);
     }
 }

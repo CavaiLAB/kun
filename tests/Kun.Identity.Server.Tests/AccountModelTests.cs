@@ -228,7 +228,7 @@ public sealed class AccountModelTests(PostgresFixture postgres) : IClassFixture<
         var admin = (await CreatePerson(host, "管理员")).Person;
         await Join(host, tenant, admin.Id, "管理员", admin: true);
         for (var i = 0; i < 4; i++) await Join(host, tenant, (await CreatePerson(host, "成员" + i)).Person.Id, "成员" + i);
-        using (host.Tenant.BeginScope(tenant.Id)) Assert.Equal(5, await host.Service.CountUsersAsync(Ct));
+        using (host.Tenant.BeginScope(tenant.Id)) Assert.Equal(5, await host.Service.Memberships.CountUsersAsync(Ct));
 
         var sixth = (await CreatePerson(host, "第六个")).Person;
         var limit = await Rejected("CARDINALITY_USER_LIMIT", async () => await Join(host, tenant, sixth.Id, "第六个"));
@@ -238,7 +238,7 @@ public sealed class AccountModelTests(PostgresFixture postgres) : IClassFixture<
         await Rejected("CARDINALITY_USER_LIMIT", async () => await Join(host, tenant, sixth.Id, "第六个", admin: true));
         var platform = (await CreatePerson(host, "平台超管", platform: true)).Person;
         await Join(host, tenant, platform.Id, "平台超管");
-        using (host.Tenant.BeginScope(tenant.Id)) Assert.Equal(5, await host.Service.CountUsersAsync(Ct));
+        using (host.Tenant.BeginScope(tenant.Id)) Assert.Equal(5, await host.Service.Memberships.CountUsersAsync(Ct));
         // 提供给租户组件的计数端口读到同一个数。
         var counter = host.Loader.GetContext("identity", ScopeKey.Global).Inject<ITenantUserCounter>(TenantSettings.UserCounterKey);
         using (host.Tenant.BeginScope(tenant.Id)) Assert.Equal(5, await counter.CountUsersAsync(Ct));

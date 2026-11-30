@@ -69,14 +69,9 @@ internal static class PlatformMigrations
                 if (!await ExistsAsync(admin, "SELECT to_regclass(@value) IS NOT NULL", Quote(group.Key) + "." + Quote(table), ct).ConfigureAwait(false))
                     throw new InvalidOperationException("schema " + group.Key + " 已存在但缺少表 " + table + "：离线迁移不做表结构升级（正式迁移链归 S1-DEP-005）。");
         }
-        if (contexts.Any(context => context is ModelCatalogDbContext))
-            await ExecuteAsync(admin, """
-                ALTER TABLE plugin_qian_model_gateway.upstreams ADD COLUMN IF NOT EXISTS catalog_id text;
-                ALTER TABLE plugin_qian_model_gateway.upstreams ADD COLUMN IF NOT EXISTS candidate_models text[] NOT NULL DEFAULT '{}';
-                ALTER TABLE plugin_qian_model_gateway.upstreams ADD COLUMN IF NOT EXISTS probe jsonb;
-                ALTER TABLE plugin_qian_model_gateway.upstreams ADD COLUMN IF NOT EXISTS probe_binding text;
-                ALTER TABLE plugin_qian_model_gateway.models ADD COLUMN IF NOT EXISTS capabilities jsonb;
-                """, ct).ConfigureAwait(false);
+        if (contexts.OfType<ModelCatalogDbContext>().SingleOrDefault() is { } models)
+            await LegacyMigrationBaseline.AdoptAsync(models, "20261130143538_UpstreamCandidateModels", admin,
+                services.GetRequiredService<PlatformHostSettings>().Connection("Migrations"), ct).ConfigureAwait(false);
         await GrantAsync(admin, contexts.Where(context => !context.Database.GetMigrations().Any()).Select(Schema).Distinct(StringComparer.Ordinal), appRole, ct).ConfigureAwait(false);
         // 两个平台登录与审计同事务函数（R103 / S1-AUD-009）：角色名取自合成后的 profile（环境 overlay），审计函数属主取自 Migrations:AuditWriterRole。
         var authz = runtime.Profile.Entries.SingleOrDefault(entry => entry.Id == "authz");

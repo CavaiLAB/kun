@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../src/Kun.ModelGateway/Kun.ModelGateway.csproj" />
+    <ProjectReference Include="../../src/Kun.Testing.Containers/Kun.Testing.Containers.csproj" />
+    <ProjectReference Include="../../hosts/Kun.Platform.Host/Kun.Platform.Host.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/PlatformHttp.cs" Link="PlatformHttp.cs" />
+    <Using Include="Kun.Testing.PlatformHttp" Static="true" />
+  </ItemGroup>
+</Project>

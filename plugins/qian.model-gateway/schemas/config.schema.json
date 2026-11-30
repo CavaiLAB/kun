@@ -3,9 +3,6 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "higress": {
-      "type": "string"
-    },
     "approvedUpstreams": {
       "type": "array",
       "maxItems": 256,

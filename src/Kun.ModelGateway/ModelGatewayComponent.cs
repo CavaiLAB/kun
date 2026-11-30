@@ -15,7 +15,7 @@ namespace Kun.ModelGateway;
 public sealed class ModelGatewayComponent : IKunPlugin
 {
     internal const string ConfigSchema = """
-    {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false,"properties":{"higress":{"type":"string"},"approvedUpstreams":{"type":"array","maxItems":256,"items":{"type":"object","additionalProperties":false,"required":["id","provider","baseUrl"],"properties":{"id":{"type":"string"},"provider":{"enum":["openai-compatible","gpustack"]},"baseUrl":{"type":"string"},"credentialRef":{"type":"string","x-qian-sensitive":true}}}}}}
+    {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false,"properties":{"approvedUpstreams":{"type":"array","maxItems":256,"items":{"type":"object","additionalProperties":false,"required":["id","provider","baseUrl"],"properties":{"id":{"type":"string"},"provider":{"enum":["openai-compatible","gpustack"]},"baseUrl":{"type":"string"},"credentialRef":{"type":"string","x-qian-sensitive":true}}}}}}
     """;
     /// <summary>当前挂载的模型目录。</summary>
     public static readonly ServiceKey CatalogKey = new("ModelCatalog");

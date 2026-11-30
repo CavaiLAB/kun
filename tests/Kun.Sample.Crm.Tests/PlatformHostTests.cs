@@ -435,31 +435,6 @@ public sealed class PlatformHostTests(PostgresFixture postgres) : CustomerComman
 
 public abstract partial class CustomerCommandTests
 {
-    // 网关签给本宿主的 S2S 同形令牌（RS256、网关 issuer、单一受众、60 秒）；edit 在签名前改载荷，用来构造不合格的令牌。
-    private protected static string PlatformS2s(SecurityKey key, string? tenant, string subject, string kind = "user", string audience = PlatformHostSettings.PlatformAudience,
-        string issuer = ShellGatewayIssuer, string algorithm = SecurityAlgorithms.RsaSha256, Action<Dictionary<string, object?>>? edit = null, IReadOnlyDictionary<string, object?>? claims = null)
-    {
-        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); var id = Guid.CreateVersion7().ToString();
-        var payload = new Dictionary<string, object?>
-        {
-            ["iss"] = issuer,
-            ["aud"] = new[] { audience },
-            ["sub"] = subject,
-            ["principal_kind"] = kind,
-            ["tenant_id"] = tenant,
-            ["roles"] = Array.Empty<string>(),
-            ["scope"] = "crm.read crm.write",
-            ["session_id"] = id,
-            ["jti"] = id,
-            ["iat"] = now,
-            ["nbf"] = now,
-            ["exp"] = now + 60
-        };
-        foreach (var (name, value) in claims ?? new Dictionary<string, object?>()) payload[name] = value;
-        edit?.Invoke(payload);
-        return new JsonWebTokenHandler().CreateToken(JsonSerializer.Serialize(payload), new SigningCredentials(key, algorithm));
-    }
-
     // 同一载荷的不签名形式（alg none，签名段为空）。
     private protected static string Unsigned(string token)
     {
@@ -473,21 +448,6 @@ public abstract partial class CustomerCommandTests
         var parts = token.Split('.');
         var payload = JsonNode.Parse(Base64UrlEncoder.DecodeBytes(parts[1]))!; payload[name] = value;
         return parts[0] + "." + Base64UrlEncoder.Encode(Encoding.UTF8.GetBytes(payload.ToJsonString())) + "." + parts[2];
-    }
-
-    private protected static async Task<HttpResponseMessage> PlatformGet(HttpClient client, string path, string? token)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Get, path);
-        if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return await client.SendAsync(request, Ct);
-    }
-
-    private protected static async Task<string> PlatformText(HttpClient client, string path, string token)
-    {
-        using var response = await PlatformGet(client, path, token);
-        var body = await response.Content.ReadAsStringAsync(Ct);
-        Assert.True(response.StatusCode == HttpStatusCode.OK, path + " " + body);
-        return body;
     }
 
     private static readonly string[] PlatformSurfaceRoutes = ["/api/capabilities/{**rest}", "/api/authz/{**rest}"];
@@ -533,19 +493,6 @@ public abstract partial class CustomerCommandTests
                 record.Payload.GetProperty("entryPoint").GetString()!, record.Payload.GetProperty("target").GetString()!, record.Payload.GetProperty("reason").GetString()!))],
                 [.. events.Select(text => JsonSerializer.Deserialize<JsonElement>(text))]);
         }
-    }
-
-    // 网关只公开 JWKS；不经网关的用例用同一把签名钥起一个只发 JWKS 的替身。
-    private protected static async Task<WebApplication> JwksServer(RsaSecurityKey signing)
-    {
-        var builder = WebApplication.CreateSlimBuilder(); builder.WebHost.UseUrls("http://127.0.0.1:0"); builder.Logging.ClearProviders();
-        var app = builder.Build();
-        using var publicKey = RSA.Create(); publicKey.ImportParameters(signing.Rsa.ExportParameters(false));
-        var jwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(new RsaSecurityKey(publicKey) { KeyId = signing.KeyId });
-        var document = JsonSerializer.Serialize(new { keys = new[] { new { kty = jwk.Kty, kid = jwk.Kid, use = "sig", alg = SecurityAlgorithms.RsaSha256, n = jwk.N, e = jwk.E } } });
-        app.MapGet("/.well-known/jwks.json", () => Results.Text(document, "application/json"));
-        await app.StartAsync(Ct);
-        return app;
     }
 
     // 起生产平台宿主：受限登录（应用登录、平台授权与平台审计登录、审计函数属主、迁移属主）各建一个，连接串写成 0600 的 Secret 文件；

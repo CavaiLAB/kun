@@ -12,11 +12,11 @@ using Kun.Data;
 using Kun.EntityFrameworkCore;
 using Kun.Gateway;
 using Kun.Lifecycle;
-using Kun.Platform.Host;
 using Kun.Plugin.Sdk;
 using Kun.Registry;
 using Kun.Runtime;
 using Kun.Tenancy;
+using Kun.Testing;
 using Kun.Testing.Containers;
 using Kun.Testing.Gateway;
 using Microsoft.AspNetCore.Builder;
@@ -29,19 +29,19 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 
-namespace Kun.Testing.CrmHost;
+namespace Kun.Platform.Host.Tests;
 
-public abstract partial class CrmHostFixture
+public sealed partial class PlatformHostTests
 {
     // 同一载荷的不签名形式（alg none，签名段为空）。
-    private protected static string Unsigned(string token)
+    private static string Unsigned(string token)
     {
         var payload = Encoding.UTF8.GetString(Base64UrlEncoder.DecodeBytes(token.Split('.')[1]));
         return new JsonWebTokenHandler().CreateToken(payload);
     }
 
     // 保留头与签名、只改载荷里的一个字段。
-    private protected static string Tampered(string token, string name, string value)
+    private static string Tampered(string token, string name, string value)
     {
         var parts = token.Split('.');
         var payload = JsonNode.Parse(Base64UrlEncoder.DecodeBytes(parts[1]))!; payload[name] = value;
@@ -51,7 +51,7 @@ public abstract partial class CrmHostFixture
     private static readonly string[] PlatformSurfaceRoutes = ["/api/capabilities/{**rest}", "/api/authz/{**rest}"];
 
     // 网关宿主交付的路由表与簇（hosts/Kun.Gateway.Host/appsettings.json），簇地址换成本宿主的回环地址。
-    private protected static (GatewayRoute[] Routes, GatewayCluster[] Clusters) ProductionRoutes(Uri platform)
+    private static (GatewayRoute[] Routes, GatewayCluster[] Clusters) ProductionRoutes(Uri platform)
     {
         var configuration = new ConfigurationBuilder().AddJsonFile(Path.Combine(RepositoryRoot(), "hosts/Kun.Gateway.Host/appsettings.json"), optional: false, reloadOnChange: false).Build();
         var routes = configuration.GetSection("Gateway:Routes").GetChildren().Select(item => new GatewayRoute(item["Id"] ?? "", item["Path"] ?? "", item["Cluster"] ?? "")
@@ -65,7 +65,7 @@ public abstract partial class CrmHostFixture
     }
 
     // 网关签 S2S 的那把钥（与它公开的 JWKS 同一 kid），用来照网关形状直调本宿主。
-    private protected static async Task<RsaSecurityKey> GatewaySigningKey(GatewayTestHost gateway, RsaSecurityKey signing)
+    private static async Task<RsaSecurityKey> GatewaySigningKey(GatewayTestHost gateway, RsaSecurityKey signing)
     {
         using var client = new HttpClient();
         var keys = JsonNode.Parse(await client.GetStringAsync(new Uri(gateway.HttpAddress, ".well-known/jwks.json"), Ct))!["keys"]!.AsArray();
@@ -73,7 +73,7 @@ public abstract partial class CrmHostFixture
     }
 
     // 本宿主插件树里某租户的审计链（全部记录与决策日志）与参考应用的 Outbox 事件信封；顺带核对客户行数与整条链的哈希。
-    private protected static async Task<(AuditRecord[] Records, (string Actor, string Result, string EntryPoint, string Target, string Reason)[] Decisions, JsonElement[] Events)> PlatformTrail(
+    private static async Task<(AuditRecord[] Records, (string Actor, string Result, string EntryPoint, string Target, string Reason)[] Decisions, JsonElement[] Events)> PlatformTrail(
         PlatformHostRun platform, string tenantId, int customers)
     {
         using (platform.Services.GetRequiredService<ITenantContext>().BeginScope(Guid.ParseExact(tenantId, "D")))
@@ -97,7 +97,7 @@ public abstract partial class CrmHostFixture
     // 环境 overlay 给两个平台登录的角色名、events 不接 broker（Outbox 用 skip-locked 领取）；参考应用以 module 应用的组件文件夹与扩展 overlay 加进全局 scope。
     // Registry、Capabilities 和 Lifecycle 经宿主的 IDataMigrator 以迁移属主执行（与 --migrate-only 同一入口），之后才授权、启动。
     // extend 在参考应用之后再加扩展登记（用例自己的扩展端点等）。
-    private protected async Task<PlatformHostRun> StartPlatformHost(RunningApp business, Uri jwks, LoopbackPort.Reservation? port = null, ConcurrentQueue<string>? seen = null,
+    private async Task<PlatformHostRun> StartPlatformHost(RunningApp business, Uri jwks, LoopbackPort.Reservation? port = null, ConcurrentQueue<string>? seen = null,
         Action<PlatformHostComposition>? extend = null)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
@@ -224,7 +224,7 @@ public abstract partial class CrmHostFixture
         }
     }
 
-    private protected sealed class PlatformHostRun(WebApplication app, DirectoryInfo directory, IReadOnlyList<string> connections, string appRole, string authzRole, string auditRole)
+    private sealed class PlatformHostRun(WebApplication app, DirectoryInfo directory, IReadOnlyList<string> connections, string appRole, string authzRole, string auditRole)
         : IAsyncDisposable
     {
         internal IServiceProvider Services => app.Services;

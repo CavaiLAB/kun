@@ -64,7 +64,7 @@ public abstract partial class CrmHostFixture
     private protected static string SurfaceMachineToken(RunningApp host, string kind, string subject, string tenant) =>
         SignSurfaceToken(host, new Dictionary<string, object?> { ["sub"] = subject, ["principal_kind"] = kind, ["tenant_id"] = tenant });
 
-    private static string SignSurfaceToken(RunningApp host, Dictionary<string, object?> claims)
+    private protected static string SignSurfaceToken(RunningApp host, Dictionary<string, object?> claims)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); var id = Guid.CreateVersion7().ToString();
         var payload = new Dictionary<string, object?>(claims)

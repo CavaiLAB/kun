@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import dotnet_ci  # noqa: E402
 from kun_ci import config as ci_config  # noqa: E402
+from kun_ci.projects import shard_projects  # noqa: E402
 
 # 两个 .NET 作业都在仓库根运行。镜像作业读取的文件只由镜像区域负责。
 WORKFLOW = """\
@@ -610,6 +611,12 @@ class LatestAttemptsTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()) as error:
             self.assertEqual(2, dotnet_ci.main(["latest-attempts", str(self.downloads), str(self.results)]))
         self.assertIn("已存在", error.getvalue())
+
+
+class PlatformShardTests(unittest.TestCase):
+    def test_acceptance_and_identity_use_separate_platform_shards(self) -> None:
+        self.assertIn("Kun.Platform.AcceptanceTests", [Path(p).stem for p in shard_projects("b")])
+        self.assertIn("Kun.Identity.Server.Tests", [Path(p).stem for p in shard_projects("c")])
 
 
 class KunShardTests(unittest.TestCase):

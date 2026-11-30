@@ -5,9 +5,6 @@ import re
 from pathlib import Path
 from typing import Dict, List, Optional
 
-
-
-
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
 CI_CHANGES = ROOT / "scripts" / "ci_changes.py"
@@ -15,7 +12,7 @@ CONTAINERS = ROOT / "src" / "Kun.Testing.Containers"
 PLATFORM_FIXTURES = ROOT / "tests" / "Kun.Testing.PlatformFixtures"
 
 # 按基线运行 40034799307 的模块壁钟配平。每个分片同时跑 4 个模块，模块启动顺序由 dotnet test 决定、每次不同，
-# 所以重模块（Config、Scheduler、Sample.Crm、Identity.Server，各 250–400 秒）所在分片的轻模块越少，重模块越早开跑。
+# 所以重模块（Config、Scheduler、Platform.Acceptance、Identity.Server，各 250–400 秒）所在分片的轻模块越少，重模块越早开跑。
 # S1-QA-021 第 2 条曾把 Scheduler 与 Events 互换（#284），因 main 运行 40216295478 里分片 b 的 Scheduler 失败回退；
 # 配平待 S1-QA-023 / S1-QA-019 的 runner 分组数据后重做。
 # 值为 None 的分片收下其余全部项目。改分片只改这里；工作流的矩阵只列分片名。
@@ -24,9 +21,9 @@ SHARDS: Dict[str, Optional[List[str]]] = {
     "a": [
         "Kun.Configuration.Platform.Tests", "Kun.Scheduler.Tests", "Kun.Lifecycle.Tests", "Kun.Profiles.Tests", "Kun.Gateway.IntegrationTests", "Kun.Common.Tests", "Kun.Docs.Tests", "Kun.Capabilities.Tests", "Kun.Tenancy.Tests", "Kun.Surfaces.Tests", "Kun.ModelGateway.Tests", "Kun.Platform.Host.Tests",
     ],
-    # 恰好 4 个模块，全部一开始就跑。Sample.Crm 与 Registry 的用例调真实 qian CLI，工作流只在这个分片构建它。
-    "b": ["Kun.Sample.Crm.Tests", "Kun.Registry.Tests", "Kun.EventBus.IntegrationTests", "Kun.Files.Tests"],
-    # 平台综合验收、身份、鉴权、审计、数据、容器夹具自测，以及今后新增的测试项目。
+    # 跨组件验收沿用原 CRM 重型验收的分片，和身份服务分开。CRM 与 Registry 也在这里运行真实 qian CLI。
+    "b": ["Kun.Platform.AcceptanceTests", "Kun.Sample.Crm.Tests", "Kun.Registry.Tests", "Kun.EventBus.IntegrationTests", "Kun.Files.Tests"],
+    # 身份、鉴权、审计、数据、容器夹具自测，以及今后新增的测试项目。
     "c": None,
 }
 

@@ -31,7 +31,7 @@ namespace Kun.Platform.Host.Tests;
 // 用网关宿主 appsettings.json 的生产路由表。数据库从空库开始，角色照部署侧的建角色脚本建好（应用登录沿用基线的 qian_app，库的 CONNECT 收回 PUBLIC 后逐个授予），
 // 之后的一切都走生产入口：迁移 Job（--migrate-only，管理员连接做离线 DDL，迁移属主执行包内迁移）→ 首个平台运营账号的引导 Job（--bootstrap-operator）→ 在线副本。
 // 没有开发路由、开发种子与开发期发件箱；只有开通申请审核那一段为了拿到验证码，在宿主起来之后另挂一个测试发件端口（生产在 D4 下没有发件端口，R150 ④）。
-public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
+public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : PlatformTestFixture(postgres), IClassFixture<PostgresFixture>
 {
     private const string GatewayClientId = "qian-gateway";
     private const string Resource = "https://api.qian.test";
@@ -43,7 +43,6 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : IClass
     // 同进程形状下宿主预装的 system 级组件：platform profile 启用的条目加身份扩展换装与新增的两个。
     private static readonly string[] PreinstalledSystem = ["qian.audit", "qian.authz", "qian.capabilities", "qian.config", "qian.data", "qian.events", "qian.identity.server",
         "qian.lifecycle", "qian.registry", "qian.tenancy", "qian.tenancy.signup"];
-    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task 同进程形状_迁移Job可重复_引导Job只建一次首个平台运营_运营经外壳登录开户激活_租户管理员登录选租户进工作台_另一租户看不到_没有发件端口发码503_开通申请审核通过_授权变更后旧修订401换令牌后恢复()
@@ -54,7 +53,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : IClass
         try
         {
             await using var redis = new RedisFixture(); await redis.InitializeAsync(TestContext.Current.CancellationToken);
-            var (settings, clientSecret) = await Prepare(postgres, directory.FullName, issuer, shell);
+            var (settings, clientSecret) = await Prepare(Postgres, directory.FullName, issuer, shell);
             string[] args = ["--environment=Development", "--patch", Path.Combine(directory.FullName, "environment.yml")];
             // 网关先起（身份发行方的元数据按需取），平台宿主再取网关公开的 JWKS 验 S2S。
             var (routes, clusters) = ProductionRoutes(issuer);
@@ -73,12 +72,12 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : IClass
                 if (round == 1)
                 {
                     // 模拟旧部署的属主及无历史状态，保留原生审计策略、角色授权和一条租户数据。
-                    await Admin(postgres, "INSERT INTO plugin_qian_tenancy.tenants(id, code, name, isolation, status, created_at) VALUES ('30231759-f2ab-42e8-b181-0be65be5ef63', 'baseline', '迁移前', 'row', 'active', now())");
+                    await Admin(Postgres, "INSERT INTO plugin_qian_tenancy.tenants(id, code, name, isolation, status, created_at) VALUES ('30231759-f2ab-42e8-b181-0be65be5ef63', 'baseline', '迁移前', 'row', 'active', now())");
                     foreach (var schema in legacySchemas)
                     {
-                        await Admin(postgres, $"DROP TABLE {schema}.\"__EFMigrationsHistory\"; ALTER SCHEMA {schema} OWNER TO CURRENT_USER");
+                        await Admin(Postgres, $"DROP TABLE {schema}.\"__EFMigrationsHistory\"; ALTER SCHEMA {schema} OWNER TO CURRENT_USER");
                         foreach (var table in await Strings($"SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname = '{schema}'"))
-                            await Admin(postgres, $"ALTER TABLE {schema}.{table} OWNER TO CURRENT_USER");
+                            await Admin(Postgres, $"ALTER TABLE {schema}.{table} OWNER TO CURRENT_USER");
                     }
                 }
                 await PlatformMigrations.RunAsync(job, Ct);
@@ -90,7 +89,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : IClass
                 }
             }
             Assert.Equal(["迁移前"], await Strings("SELECT name FROM plugin_qian_tenancy.tenants WHERE code = 'baseline'"));
-            await Admin(postgres, "DELETE FROM plugin_qian_tenancy.tenants WHERE code = 'baseline'");
+            await Admin(Postgres, "DELETE FROM plugin_qian_tenancy.tenants WHERE code = 'baseline'");
             Assert.Equal(["plugin_qian_audit", "plugin_qian_authz", "plugin_qian_capabilities", "plugin_qian_identity", "plugin_qian_lifecycle", "plugin_qian_registry",
                 "plugin_qian_tenancy", "plugin_qian_tenancy_signup"],
                 await Strings("SELECT nspname FROM pg_namespace WHERE nspname LIKE 'plugin_qian_%' AND nspname <> 'plugin_qian_data' ORDER BY 1"));
@@ -580,7 +579,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : IClass
 
     // 平台链上的全部记录：与 CRM 其它用例共用同一个分页读取，读到末尾；只读前 200 条时，「引导记录恰好一条」看不到后面的记录（S1-QA-025）。
     private static async Task<IReadOnlyList<AuditRecord>> PlatformChain(PlatformRuntime runtime) =>
-        [.. (await CrmHostFixture.ReadPlatformChain(runtime.Global("audit"))).Select(entry => entry.Record)];
+        [.. (await ReadPlatformChain(runtime.Global("audit"))).Select(entry => entry.Record)];
 
     private static async Task<JsonElement> Json(HttpResponseMessage response, HttpStatusCode expected)
     {
@@ -600,19 +599,13 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : IClass
 
     private async Task<string[]> Strings(string sql)
     {
-        await using var connection = new NpgsqlConnection(postgres.ConnectionString); await connection.OpenAsync(Ct);
+        await using var connection = new NpgsqlConnection(Postgres.ConnectionString); await connection.OpenAsync(Ct);
         await using var command = new NpgsqlCommand(sql, connection); await using var reader = await command.ExecuteReaderAsync(Ct);
         var values = new List<string>();
         while (await reader.ReadAsync(Ct)) values.Add(reader.GetString(0));
         return [.. values];
     }
 
-    private static string RepositoryRoot()
-    {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Kun.slnx"))) root = root.Parent;
-        return root?.FullName ?? throw new InvalidOperationException("找不到仓库根目录。");
-    }
 
     // 申请人的浏览器：发行方同源，带 Cookie 容器与同源 Origin（申请人写接口要求同源）。
     private sealed class SignupBrowser(Uri issuer) : IDisposable

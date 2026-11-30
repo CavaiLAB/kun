@@ -130,7 +130,7 @@ PRD §14.2 规定集成测试层的 Apollo 用 mock server。[apollo_mock.py](..
 
 ### CRM 参考宿主验收的用例写法
 
-CRM 参考应用用例在 `Kun.Sample.Crm.Tests`，生产宿主装配与首次启动在 `Kun.Platform.Host.Tests`，跨组件行为在 `Kun.Platform.AcceptanceTests`。三个项目共用 [CrmHostFixture](Kun.Testing.CrmHost/CrmHostFixture.cs) 启动参考应用与受限数据库连接。每个主题类独占一个 PostgreSQL 容器，类内顺序执行。
+CRM 参考应用用例在 `Kun.Sample.Crm.Tests`，生产宿主装配与首次启动在 `Kun.Platform.Host.Tests`，跨组件行为在 `Kun.Platform.AcceptanceTests`。生产宿主和控制台的装配夹具放在宿主测试项目。跨组件验收在分片 b 运行；需要 CRM 业务角色、客户数据或示例组件的场景经 [CrmHostFixture](Kun.Testing.CrmHost/CrmHostFixture.cs) 启动参考应用，独立宿主用例直接构建平台宿主。每个主题类独占一个 PostgreSQL 容器，类内顺序执行。
 
 - 新用例写进对应的主题类，即文件里 `public sealed partial class <主题类>` 那一部分；配套的辅助方法、常量与探针类型照旧写进同一文件里基类的 `public abstract partial class CustomerCommandTests` 部分。
 - 基类不放 `[Fact]` / `[Theory]`：xUnit 按继承发现测试方法，写在基类的用例会在八个主题类各跑一遍。

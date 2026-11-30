@@ -32,7 +32,6 @@
     <ProjectReference Include="../../src/Kun.Identity.Server/Kun.Identity.Server.csproj" />
     <ProjectReference Include="../../src/Kun.Identity.Client/Kun.Identity.Client.csproj" />
     <ProjectReference Include="../../src/Kun.Gateway.Shell/Kun.Gateway.Shell.csproj" />
-    <ProjectReference Include="../../hosts/Kun.Platform.Host/Kun.Platform.Host.csproj" />
     <PackageReference Include="StackExchange.Redis" />
     <ProjectReference Include="../../src/Kun.Identity/Kun.Identity.csproj" />
     <ProjectReference Include="../../src/Kun.Gateway/Kun.Gateway.csproj" />
@@ -42,6 +41,7 @@
     <Compile Include="../Kun.Identity.Client.Tests/IdentityServerHost.cs" Link="IdentityAccountHost.cs" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../Shared/PlatformTestFixture.cs" Link="PlatformTestFixture.cs" />
     <Compile Include="../Shared/PlatformHttp.cs" Link="PlatformHttp.cs" />
     <Using Include="Kun.Testing.PlatformHttp" Static="true" />
   </ItemGroup>

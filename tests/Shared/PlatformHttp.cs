@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Kun.Errors;
-using Kun.Platform.Host;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -19,7 +18,7 @@ internal static class PlatformHttp
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // 网关签给本宿主的 S2S 同形令牌（RS256、网关 issuer、单一受众、60 秒）；edit 在签名前改载荷，用来构造不合格的令牌。
-    internal static string PlatformS2s(SecurityKey key, string? tenant, string subject, string kind = "user", string audience = PlatformHostSettings.PlatformAudience,
+    internal static string PlatformS2s(SecurityKey key, string? tenant, string subject, string kind = "user", string audience = "qian-platform",
         string issuer = Issuer, string algorithm = SecurityAlgorithms.RsaSha256, Action<Dictionary<string, object?>>? edit = null, IReadOnlyDictionary<string, object?>? claims = null)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); var id = Guid.CreateVersion7().ToString();

@@ -235,7 +235,7 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
         IdentityIntegrationEvent change = item.Reason == "logout"
             ? new IdentityLogoutEvent(person.Id, revision, item.Id, item.Reason, item.MembershipId)
             : new IdentitySessionRevokedEvent(person.Id, revision, item.Id, item.Reason, item.MembershipId);
-        await AccountService.SaveAsync(data, person, change, ct).ConfigureAwait(false);
+        await IdentityAccountStore.SaveAsync(data, person, change, ct).ConfigureAwait(false);
         await transaction.CommitAsync(ct).ConfigureAwait(false);
         return true;
     }

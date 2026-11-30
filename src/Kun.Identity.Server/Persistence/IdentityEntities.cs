@@ -164,6 +164,10 @@ internal sealed class LoginAuditRow
 /// <summary>一次性登录票据（选择令牌、强制改密令牌、连接器登录令牌）。令牌是随机不透明串，库里只存 SHA-256。</summary>
 internal sealed class LoginTicketRow
 {
+    internal const string ConnectorPurpose = "connector";
+    internal const string SelectionPurpose = "selection";
+    internal const string PasswordChangePurpose = "password_change";
+
     public byte[] TokenHash { get; set; } = [];
     public string Purpose { get; set; } = "";
     public Guid PersonId { get; set; }

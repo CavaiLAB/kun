@@ -1,6 +1,4 @@
-using Kun.EntityFrameworkCore;
 using Kun.Errors;
-using Kun.EventBus;
 using Kun.Identity.Abstractions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -28,7 +26,7 @@ internal sealed class AccountService : IIdentityAccounts
     {
         using var neutral = _context.TenantScope(null);
         await using var session = await _context.OpenAsync(cancellationToken).ConfigureAwait(false);
-        return await LoadPersonAsync(session.Context, personId, cancellationToken).ConfigureAwait(false);
+        return await IdentityAccountStore.LoadPersonAsync(session.Context, personId, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Membership?> GetMembershipAsync(Guid membershipId, CancellationToken cancellationToken = default)
@@ -37,53 +35,10 @@ internal sealed class AccountService : IIdentityAccounts
         using var scope = _context.TenantScope(tenantId);
         await using var session = await _context.OpenAsync(cancellationToken).ConfigureAwait(false);
         var row = await session.Context.Memberships.AsNoTracking().SingleOrDefaultAsync(m => m.Id == membershipId, cancellationToken).ConfigureAwait(false);
-        return row is null ? null : ToMembership(row);
+        return row is null ? null : IdentityAccountStore.ToMembership(row);
     }
-
-    // ---- 投影 ----
-
-    internal static async Task<Person?> LoadPersonAsync(IdentityDbContext db, Guid personId, CancellationToken ct)
-    {
-        var row = await db.Persons.AsNoTracking().SingleOrDefaultAsync(p => p.Id == personId, ct).ConfigureAwait(false);
-        if (row is null) return null;
-        var identifiers = await db.Identifiers.AsNoTracking().Where(i => i.PersonId == personId).OrderBy(i => i.CreatedAt).ToListAsync(ct).ConfigureAwait(false);
-        return ToPerson(row, identifiers);
-    }
-
-    private static Person ToPerson(PersonRow row, IReadOnlyList<PersonIdentifierRow> identifiers)
-    {
-        var views = identifiers.Select(i => { var kind = IdentifierRules.ParseKind(i.Kind); return new IdentifierView(kind, IdentifierRules.Mask(kind, i.Value), i.VerifiedAt is not null); }).ToArray();
-        string? Masked(IdentifierKind kind) => views.FirstOrDefault(v => v.Kind == kind)?.Masked;
-        var username = identifiers.FirstOrDefault(i => i.Kind == "username")?.Value;
-        return new Person(row.Id, row.DisplayName, username, Masked(IdentifierKind.Email), Masked(IdentifierKind.Phone), row.IdentityRevision)
-        { Status = row.Status, PlatformAccess = row.PlatformAccess, Identifiers = views, HasPassword = row.PasswordHash is not null };
-    }
-
-    internal static Membership ToMembership(MembershipRow row) =>
-        new(row.Id, row.PersonId, Guid.ParseExact(row.TenantId, "D"), row.DisplayName, row.Status, row.IsTenantAdministrator)
-        { Account = row.Account, IdentityRevision = row.IdentityRevision };
 
     private const int MaxIdentifiers = 8;
-
-    // 集成事件的来源：调用方（如租户运营接口）已打开的作用域优先，否则以本组件的服务主体发布。
-    internal static IDisposable OpenOrigin(Guid? personId = null) => EventEnvelopeScope.Begin(new EventOrigin("qian.identity",
-        EventEnvelopeScope.Current?.Actor ?? (personId is { } id ? EventActor.User(id.ToString("D")) : EventActor.Service("qian.identity"))));
-
-    internal static async Task<PersonRow> LockPersonAsync(IdentityDbContext db, Guid personId, CancellationToken ct)
-    {
-        // 行锁串行化同一 Person 的写入，之后读到的跟踪实体不会被并发的计数更新改写（避免 xmin 冲突与丢失更新）。
-        var locked = await IdentitySql.QueryAsync(db, $"SELECT id FROM {IdentitySql.Persons} WHERE id = @id FOR UPDATE", r => r.GetGuid(0), ct, ("id", personId)).ConfigureAwait(false);
-        if (locked.Count != 1) throw IdentityAccountContext.Error(PlatformErrors.NotFound);
-        return await db.Persons.SingleAsync(p => p.Id == personId, ct).ConfigureAwait(false);
-    }
-
-    internal static async Task SaveAsync(IDataSession<IdentityDbContext> session, PersonRow person, IdentityIntegrationEvent? integrationEvent, CancellationToken ct)
-    {
-        if (integrationEvent is null) { await session.SaveChangesAsync(ct).ConfigureAwait(false); return; }
-        var change = new IdentityChange(integrationEvent);
-        person.Raise(change);
-        await IdentityChange.Save(session, [change], ct).ConfigureAwait(false);
-    }
 
     // ---- Person ----
 
@@ -142,7 +97,7 @@ internal sealed class AccountService : IIdentityAccounts
             try
             {
                 await session.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-                return ToPerson(row, rows);
+                return IdentityAccountStore.ToPerson(row, rows);
             }
             catch (DbUpdateException error) when (IdentityAccountContext.IsUniqueViolation(error))
             {
@@ -161,7 +116,7 @@ internal sealed class AccountService : IIdentityAccounts
         await using var session = await _context.OpenAsync(cancellationToken).ConfigureAwait(false);
         var kind = IdentifierRules.KindName(classified.Kind);
         var id = await session.Context.Identifiers.AsNoTracking().Where(i => i.Kind == kind && i.Value == classified.Value).Select(i => (Guid?)i.PersonId).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        return id is null ? null : await LoadPersonAsync(session.Context, id.Value, cancellationToken).ConfigureAwait(false);
+        return id is null ? null : await IdentityAccountStore.LoadPersonAsync(session.Context, id.Value, cancellationToken).ConfigureAwait(false);
     }
 
     // 只有手机号与邮箱有本人核验：VerifiedAt 由验证码核验或可信身份源写入。用户名建档即记为已验证（没有核验流程），这里不算。
@@ -193,7 +148,7 @@ internal sealed class AccountService : IIdentityAccounts
         await using var session = await _context.OpenAsync(cancellationToken).ConfigureAwait(false);
         var db = session.Context;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var person = await LockPersonAsync(db, personId, cancellationToken).ConfigureAwait(false);
+        var person = await IdentityAccountStore.LockPersonAsync(db, personId, cancellationToken).ConfigureAwait(false);
         if (person.Status == AccountStatuses.Purged) throw IdentityAccountContext.Error(PlatformErrors.NotFound);
         var kind = IdentifierRules.KindName(identifier.Kind);
         var owner = await db.Identifiers.SingleOrDefaultAsync(i => i.Kind == kind && i.Value == value, cancellationToken).ConfigureAwait(false);
@@ -203,7 +158,7 @@ internal sealed class AccountService : IIdentityAccounts
         try { await session.SaveChangesAsync(cancellationToken).ConfigureAwait(false); }
         catch (DbUpdateException error) when (IdentityAccountContext.IsUniqueViolation(error)) { throw IdentityAccountContext.Error(IdentityErrors.IdentifierInUse); }
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return (await LoadPersonAsync(db, personId, cancellationToken).ConfigureAwait(false))!;
+        return (await IdentityAccountStore.LoadPersonAsync(db, personId, cancellationToken).ConfigureAwait(false))!;
     }
 
     public async ValueTask<Person> UnbindIdentifierAsync(Guid personId, IdentifierKind kind, string value, CancellationToken cancellationToken = default)
@@ -213,7 +168,7 @@ internal sealed class AccountService : IIdentityAccounts
         await using var session = await _context.OpenAsync(cancellationToken).ConfigureAwait(false);
         var db = session.Context;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        await LockPersonAsync(db, personId, cancellationToken).ConfigureAwait(false);
+        await IdentityAccountStore.LockPersonAsync(db, personId, cancellationToken).ConfigureAwait(false);
         var rows = await db.Identifiers.Where(i => i.PersonId == personId).ToListAsync(cancellationToken).ConfigureAwait(false);
         var name = IdentifierRules.KindName(kind);
         var target = rows.SingleOrDefault(i => i.Kind == name && i.Value == normalized) ?? throw IdentityAccountContext.Error(PlatformErrors.NotFound);
@@ -221,7 +176,7 @@ internal sealed class AccountService : IIdentityAccounts
         db.Identifiers.Remove(target);
         await session.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return (await LoadPersonAsync(db, personId, cancellationToken).ConfigureAwait(false))!;
+        return (await IdentityAccountStore.LoadPersonAsync(db, personId, cancellationToken).ConfigureAwait(false))!;
     }
 
     public async ValueTask<Person> ReplaceIdentifierAsync(Guid personId, IdentifierKind kind, string oldValue, IdentifierInput replacement, CancellationToken cancellationToken = default)
@@ -234,7 +189,7 @@ internal sealed class AccountService : IIdentityAccounts
         await using var session = await _context.OpenAsync(cancellationToken).ConfigureAwait(false);
         var db = session.Context;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var person = await LockPersonAsync(db, personId, cancellationToken).ConfigureAwait(false);
+        var person = await IdentityAccountStore.LockPersonAsync(db, personId, cancellationToken).ConfigureAwait(false);
         var rows = await db.Identifiers.Where(i => i.PersonId == personId).ToListAsync(cancellationToken).ConfigureAwait(false);
         var name = IdentifierRules.KindName(kind);
         var old = rows.SingleOrDefault(i => i.Kind == name && i.Value == oldNormalized) ?? throw IdentityAccountContext.Error(PlatformErrors.NotFound);
@@ -250,7 +205,7 @@ internal sealed class AccountService : IIdentityAccounts
         }
         person.IdentityRevision++; await session.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return (await LoadPersonAsync(db, personId, cancellationToken).ConfigureAwait(false))!;
+        return (await IdentityAccountStore.LoadPersonAsync(db, personId, cancellationToken).ConfigureAwait(false))!;
     }
 
     // 绑定守卫：解绑不能让账号失去最后一个已验证标识（无法找回）或全部标识（无法登录）。
@@ -269,21 +224,21 @@ internal sealed class AccountService : IIdentityAccounts
         _credentials.CheckPassword(next);
         // 当前密码的校验与登录共用同一套限流：猜测当前密码也计入错误次数。
         var throttle = await _credentials.VerifyWithThrottleAsync(personId, async token => await _credentials.VerifyStoredPasswordAsync(personId, current, token).ConfigureAwait(false)
-            ? new AuthenticationResult(true, null, [SignInPipelineService.PasswordAmr], null) : new AuthenticationResult(false, new Error(IdentityErrors.CurrentPasswordInvalid), [], null),
+            ? new AuthenticationResult(true, null, [AccountCredentials.PasswordAmr], null) : new AuthenticationResult(false, new Error(IdentityErrors.CurrentPasswordInvalid), [], null),
             cancellationToken).ConfigureAwait(false);
         if (throttle.Locked) throw IdentityAccountContext.Error(IdentityErrors.AccountLocked);
         if (throttle.Result is not { Succeeded: true }) throw new ErrorException(new Error(IdentityErrors.CurrentPasswordInvalid) { Pointer = "#/current_password" });
         var now = _context.Now;
-        using var neutral = _context.TenantScope(null); using var origin = OpenOrigin(personId);
+        using var neutral = _context.TenantScope(null); using var origin = IdentityAccountContext.OpenOrigin(personId);
         await using var session = await _context.OpenAsync(cancellationToken).ConfigureAwait(false);
         var db = session.Context;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var row = await LockPersonAsync(db, personId, cancellationToken).ConfigureAwait(false);
+        var row = await IdentityAccountStore.LockPersonAsync(db, personId, cancellationToken).ConfigureAwait(false);
         await _credentials.EnsureNotReusedAsync(db, row, next, cancellationToken).ConfigureAwait(false);
         await _credentials.SetPasswordAsync(db, row, next, false, now, cancellationToken).ConfigureAwait(false);
         row.IdentityRevision++;
         await SessionCenterService.RevokeSessionRowsAsync(db, personId, null, null, "password_changed", now, cancellationToken).ConfigureAwait(false);
-        await SaveAsync(session, row, new IdentityPasswordChangedEvent(personId, row.IdentityRevision), cancellationToken).ConfigureAwait(false);
+        await IdentityAccountStore.SaveAsync(session, row, new IdentityPasswordChangedEvent(personId, row.IdentityRevision), cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -294,16 +249,16 @@ internal sealed class AccountService : IIdentityAccounts
         using var next = PasswordSecret.From(reset.New);
         _credentials.CheckPassword(next);
         var now = _context.Now;
-        using var neutral = _context.TenantScope(null); using var origin = OpenOrigin();
+        using var neutral = _context.TenantScope(null); using var origin = IdentityAccountContext.OpenOrigin();
         await using var session = await _context.OpenAsync(cancellationToken).ConfigureAwait(false);
         var db = session.Context;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var row = await LockPersonAsync(db, personId, cancellationToken).ConfigureAwait(false);
+        var row = await IdentityAccountStore.LockPersonAsync(db, personId, cancellationToken).ConfigureAwait(false);
         if (row.Status == AccountStatuses.Purged) throw IdentityAccountContext.Error(PlatformErrors.NotFound);
         await _credentials.SetPasswordAsync(db, row, next, reset.RequireChange, now, cancellationToken).ConfigureAwait(false);
         row.IdentityRevision++;
         await SessionCenterService.RevokeSessionRowsAsync(db, personId, null, null, "password_reset", now, cancellationToken).ConfigureAwait(false);
-        await SaveAsync(session, row, new IdentityPasswordChangedEvent(personId, row.IdentityRevision), cancellationToken).ConfigureAwait(false);
+        await IdentityAccountStore.SaveAsync(session, row, new IdentityPasswordChangedEvent(personId, row.IdentityRevision), cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         if (reset.UnlinkExternalIdentities) await UnlinkExternalIdentitiesAsync(personId, row.TenantIds, cancellationToken).ConfigureAwait(false);
     }
@@ -318,11 +273,11 @@ internal sealed class AccountService : IIdentityAccounts
         foreach (var raw in tenantIds)
         {
             if (!Guid.TryParseExact(raw, "D", out var tenantId) || tenantId == Guid.Empty) continue;
-            using var scope = _context.TenantScope(tenantId); using var origin = OpenOrigin();
+            using var scope = _context.TenantScope(tenantId); using var origin = IdentityAccountContext.OpenOrigin();
             await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
             var db = session.Context;
             await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-            var person = await LockPersonAsync(db, personId, ct).ConfigureAwait(false);
+            var person = await IdentityAccountStore.LockPersonAsync(db, personId, ct).ConfigureAwait(false);
             var links = await db.ExternalIdentities.Where(e => e.PersonId == personId).ToListAsync(ct).ConfigureAwait(false);
             if (links.Count == 0) continue;
             db.ExternalIdentities.RemoveRange(links);
@@ -346,11 +301,11 @@ internal sealed class AccountService : IIdentityAccounts
         using var next = PasswordSecret.From(claim.Password);
         _credentials.CheckPassword(next);
         var now = _context.Now;
-        using var neutral = _context.TenantScope(null); using var origin = OpenOrigin(claim.PersonId);
+        using var neutral = _context.TenantScope(null); using var origin = IdentityAccountContext.OpenOrigin(claim.PersonId);
         await using var session = await _context.OpenAsync(cancellationToken).ConfigureAwait(false);
         var db = session.Context;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var person = await LockPersonAsync(db, claim.PersonId, cancellationToken).ConfigureAwait(false);
+        var person = await IdentityAccountStore.LockPersonAsync(db, claim.PersonId, cancellationToken).ConfigureAwait(false);
         if (person.Status != AccountStatuses.Active || person.PlatformAccess || person.TenantIds.Length > 0) throw IdentityAccountContext.Error(PlatformErrors.Conflict);
         var kind = IdentifierRules.KindName(identifier.Kind);
         var owned = await db.Identifiers.SingleOrDefaultAsync(i => i.Kind == kind && i.Value == identifier.Value, cancellationToken).ConfigureAwait(false);
@@ -359,9 +314,9 @@ internal sealed class AccountService : IIdentityAccounts
         await _credentials.SetPasswordAsync(db, person, next, false, now, cancellationToken).ConfigureAwait(false);
         person.IdentityRevision++;
         await SessionCenterService.RevokeSessionRowsAsync(db, person.Id, null, null, "account_claimed", now, cancellationToken).ConfigureAwait(false);
-        await SaveAsync(session, person, new IdentityPasswordChangedEvent(person.Id, person.IdentityRevision), cancellationToken).ConfigureAwait(false);
+        await IdentityAccountStore.SaveAsync(session, person, new IdentityPasswordChangedEvent(person.Id, person.IdentityRevision), cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return (await LoadPersonAsync(db, person.Id, cancellationToken).ConfigureAwait(false))!;
+        return (await IdentityAccountStore.LoadPersonAsync(db, person.Id, cancellationToken).ConfigureAwait(false))!;
     }
 
     // ---- 状态 ----
@@ -372,11 +327,11 @@ internal sealed class AccountService : IIdentityAccounts
             throw new ErrorException(new Error(PlatformErrors.InputInvalid) { Errors = [new FieldError(PlatformErrors.ValueNotAllowed, "#/status")] });
         if (string.IsNullOrWhiteSpace(reason) || reason.Length > 32) throw IdentifierRules.Invalid("#/reason");
         var now = _context.Now;
-        using var neutral = _context.TenantScope(null); using var origin = OpenOrigin();
+        using var neutral = _context.TenantScope(null); using var origin = IdentityAccountContext.OpenOrigin();
         await using var session = await _context.OpenAsync(cancellationToken).ConfigureAwait(false);
         var db = session.Context;
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var row = await LockPersonAsync(db, personId, cancellationToken).ConfigureAwait(false);
+        var row = await IdentityAccountStore.LockPersonAsync(db, personId, cancellationToken).ConfigureAwait(false);
         if (row.Status == AccountStatuses.Purged) throw IdentityAccountContext.Error(PlatformErrors.NotFound);
         var changed = row.Status != status;
         if (changed)
@@ -385,9 +340,9 @@ internal sealed class AccountService : IIdentityAccounts
             if (status == AccountStatuses.Active) { row.FailedAttempts = 0; row.LastFailedAt = null; row.LockoutUntil = null; }
             else await SessionCenterService.RevokeSessionRowsAsync(db, personId, null, null, status, now, cancellationToken).ConfigureAwait(false);
         }
-        await SaveAsync(session, row, changed && status == AccountStatuses.Locked ? new IdentityLockedEvent(personId, row.IdentityRevision, reason) : null, cancellationToken).ConfigureAwait(false);
+        await IdentityAccountStore.SaveAsync(session, row, changed && status == AccountStatuses.Locked ? new IdentityLockedEvent(personId, row.IdentityRevision, reason) : null, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return (await LoadPersonAsync(db, personId, cancellationToken).ConfigureAwait(false))!;
+        return (await IdentityAccountStore.LoadPersonAsync(db, personId, cancellationToken).ConfigureAwait(false))!;
     }
 
     public ValueTask<Membership> SetMembershipStatusAsync(Guid membershipId, string status, string reason, CancellationToken cancellationToken = default) =>
@@ -401,12 +356,12 @@ internal sealed class AccountService : IIdentityAccounts
         var tenantId = _context.RequireTenant(); var now = _context.Now;
         Membership result;
         using (var scope = _context.TenantScope(tenantId))
-        using (var origin = OpenOrigin())
+        using (var origin = IdentityAccountContext.OpenOrigin())
         {
             await using var session = await _context.OpenAsync(cancellationToken).ConfigureAwait(false);
             var db = session.Context;
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            var directoryLock = await DirectoryService.LockDirectoryAsync(db, tenantId, cancellationToken).ConfigureAwait(false);
+            var directoryLock = await DirectoryEventBatch.LockDirectoryAsync(db, tenantId, cancellationToken).ConfigureAwait(false);
             var locked = await IdentitySql.QueryAsync(db, $"SELECT id FROM {IdentitySql.Memberships} WHERE id = @id FOR UPDATE", reader => reader.GetGuid(0), cancellationToken, ("id", membershipId)).ConfigureAwait(false);
             if (locked.Count == 0) throw IdentityAccountContext.Error(PlatformErrors.NotFound);
             var row = await db.Memberships.SingleAsync(m => m.Id == membershipId, cancellationToken).ConfigureAwait(false);
@@ -421,14 +376,14 @@ internal sealed class AccountService : IIdentityAccounts
                 if (status != AccountStatuses.Active) await SessionCenterService.RevokeSessionRowsAsync(db, row.PersonId, null, row.Id, "member_" + status, now, cancellationToken).ConfigureAwait(false);
             }
             // 目录入口与受信账号入口共用这里：状态或删除标记真的变了才发 directory.member.status_changed.v1，与写入同事务。
-            var events = new DirectoryService.DirectoryEventBatch();
+            var events = new DirectoryEventBatch();
             if (previousStatus != row.Status || wasDeleted != row.DirectoryDeleted)
                 events.Add(revision => new DirectoryMemberStatusChangedEvent(revision, row.Id, row.PersonId, row.Status, previousStatus, row.DirectoryDeleted, row.IdentityRevision));
-            var changes = await DirectoryService.RaiseDirectoryEventsAsync(db, directoryLock, events, cancellationToken).ConfigureAwait(false);
+            var changes = await events.RaiseAsync(db, directoryLock, cancellationToken).ConfigureAwait(false);
             await session.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            DirectoryService.EnsurePublished(changes);
+            DirectoryEventBatch.EnsurePublished(changes);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            result = ToMembership(row);
+            result = IdentityAccountStore.ToMembership(row);
         }
         if (status != AccountStatuses.Active)
             await _context.Plugin.DispatchAsync(IdentityRuntimeEvents.MemberDisabled, new MembershipChanged(result.Id, result.TenantId, result.IdentityRevision), cancellationToken).ConfigureAwait(false);
@@ -476,7 +431,7 @@ internal sealed class AccountService : IIdentityAccounts
         var owner = await db.ExternalIdentities.AsNoTracking().Where(e => e.MembershipId == membershipId && e.ConnectorId == connectorId && e.Subject == subject)
             .Select(e => (Guid?)e.PersonId).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false) ?? throw IdentityAccountContext.Error(PlatformErrors.NotFound);
         // 先锁 Person 再动绑定，与重置、确认绑定同一顺序；锁住之后重新读绑定，期间已被别处解除的按不存在处理。
-        var person = await LockPersonAsync(db, owner, cancellationToken).ConfigureAwait(false);
+        var person = await IdentityAccountStore.LockPersonAsync(db, owner, cancellationToken).ConfigureAwait(false);
         var target = await db.ExternalIdentities.SingleOrDefaultAsync(e => e.MembershipId == membershipId && e.ConnectorId == connectorId && e.Subject == subject, cancellationToken).ConfigureAwait(false)
             ?? throw IdentityAccountContext.Error(PlatformErrors.NotFound);
         // 守卫：解绑后仍要留有登录方式——密码、本租户其他外部身份，或可用于找回的已验证联系方式。

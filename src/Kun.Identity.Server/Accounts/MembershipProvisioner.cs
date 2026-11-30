@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text.RegularExpressions;
 using Kun.Errors;
 using Kun.Identity.Abstractions;
 using Kun.Tenancy;
@@ -26,17 +25,8 @@ internal sealed class MembershipProvisioner : ITenantMembershipProvisioner, ITen
         using var scope = _context.TenantScope(tenantId);
         await using var session = await _context.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await session.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        return await CountMembersAsync(session.Context, cancellationToken).ConfigureAwait(false);
+        return await IdentityAccountStore.CountMembersAsync(session.Context, cancellationToken).ConfigureAwait(false);
     }
-
-    // 从目录删除即释放名额（R163）：被删的人之后经新增成员按标识恢复，恢复时重新占用名额。
-    internal static Task<int> CountMembersAsync(IdentityDbContext db, CancellationToken ct) =>
-        (from member in db.Memberships.AsNoTracking()
-         join person in db.Persons.AsNoTracking() on member.PersonId equals person.Id
-         where member.Status != AccountStatuses.Purged && !member.DirectoryDeleted && !person.PlatformAccess
-         select member.Id).CountAsync(ct);
-
-    internal static readonly Regex AccountPattern = new(@"\A[a-z0-9][a-z0-9_.@\-]{0,63}\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     public async ValueTask<Membership> CreateMembershipAsync(CreateMembership request, CancellationToken cancellationToken = default)
     {
@@ -48,7 +38,7 @@ internal sealed class MembershipProvisioner : ITenantMembershipProvisioner, ITen
         if (request.Account is not null)
         {
             account = request.Account.Normalize(System.Text.NormalizationForm.FormKC).Trim().ToLowerInvariant();
-            if (!AccountPattern.IsMatch(account)) throw IdentifierRules.Invalid("#/account");
+            if (!IdentifierRules.AccountPattern.IsMatch(account)) throw IdentifierRules.Invalid("#/account");
         }
         if (request.MembershipId == Guid.Empty) throw IdentifierRules.Invalid("#/membership_id");
         return await CreateMembershipCoreAsync(tenantId, request.PersonId, name, account, request.IsTenantAdministrator, request.MembershipId, cancellationToken).ConfigureAwait(false);
@@ -67,7 +57,7 @@ internal sealed class MembershipProvisioner : ITenantMembershipProvisioner, ITen
         {
             using var neutral = _context.TenantScope(null);
             await using var session = await _context.OpenAsync(cancellationToken).ConfigureAwait(false);
-            person = await AccountService.LoadPersonAsync(session.Context, personId, cancellationToken).ConfigureAwait(false) ?? throw IdentityAccountContext.Error(PlatformErrors.NotFound);
+            person = await IdentityAccountStore.LoadPersonAsync(session.Context, personId, cancellationToken).ConfigureAwait(false) ?? throw IdentityAccountContext.Error(PlatformErrors.NotFound);
         }
         if (person.Status == AccountStatuses.Purged) throw IdentityAccountContext.Error(PlatformErrors.NotFound);
         await CreateMembershipCoreAsync(tenantId, personId, person.DisplayName, null, true, administrator.MembershipId, cancellationToken).ConfigureAwait(false);
@@ -90,12 +80,12 @@ internal sealed class MembershipProvisioner : ITenantMembershipProvisioner, ITen
             await session.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return AccountService.ToMembership(row);
+        return IdentityAccountStore.ToMembership(row);
     }
 
     internal async Task<Membership> CreateMembershipCoreAsync(Guid tenantId, Guid personId, string displayName, string? account, bool administrator, Guid? membershipId, CancellationToken ct)
     {
-        using var scope = _context.TenantScope(tenantId); using var origin = AccountService.OpenOrigin();
+        using var scope = _context.TenantScope(tenantId); using var origin = IdentityAccountContext.OpenOrigin();
         for (var attempt = 0; ; attempt++)
         {
             await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
@@ -104,7 +94,7 @@ internal sealed class MembershipProvisioner : ITenantMembershipProvisioner, ITen
             // 同租户的成员创建串行：计数、配额判定与插入在同一把事务锁内。
             await IdentitySql.LockAsync(db, "members:" + tenantId.ToString("D"), ct).ConfigureAwait(false);
             // 新建与重新启用都会递增目录修订行，所以接着取目录锁，并且先于任何行锁（加锁顺序见 LockDirectoryAsync）。
-            var directoryLock = await DirectoryService.LockDirectoryAsync(db, tenantId, ct).ConfigureAwait(false);
+            var directoryLock = await DirectoryEventBatch.LockDirectoryAsync(db, tenantId, ct).ConfigureAwait(false);
             var person = await db.Persons.AsNoTracking().SingleOrDefaultAsync(p => p.Id == personId, ct).ConfigureAwait(false);
             if (person is null || person.Status == AccountStatuses.Purged) throw IdentityAccountContext.Error(PlatformErrors.NotFound);
             // 已有的成员行先加行锁再读：重新启用改的就是这一行，读到的是最新值，不会因为不取目录锁的成员行写入
@@ -119,21 +109,21 @@ internal sealed class MembershipProvisioner : ITenantMembershipProvisioner, ITen
                 {
                     var previousStatus = existing.Status;
                     existing.IsTenantAdministrator |= administrator; existing.Status = AccountStatuses.Active; existing.IdentityRevision++;
-                    var reactivated = new DirectoryService.DirectoryEventBatch();
+                    var reactivated = new DirectoryEventBatch();
                     if (previousStatus != existing.Status)
                         reactivated.Add(revision => new DirectoryMemberStatusChangedEvent(revision, existing.Id, existing.PersonId, existing.Status, previousStatus, false, existing.IdentityRevision));
-                    var changed = await DirectoryService.RaiseDirectoryEventsAsync(db, directoryLock, reactivated, ct).ConfigureAwait(false);
+                    var changed = await reactivated.RaiseAsync(db, directoryLock, ct).ConfigureAwait(false);
                     await session.SaveChangesAsync(ct).ConfigureAwait(false);
-                    DirectoryService.EnsurePublished(changed);
+                    DirectoryEventBatch.EnsurePublished(changed);
                 }
                 await transaction.CommitAsync(ct).ConfigureAwait(false);
-                return AccountService.ToMembership(existing);
+                return IdentityAccountStore.ToMembership(existing);
             }
             if (membershipId is { } id && await db.Memberships.AnyAsync(m => m.Id == id, ct).ConfigureAwait(false)) throw IdentityAccountContext.Error(PlatformErrors.Conflict);
             var kind = person.PlatformAccess ? TenantMemberKind.PlatformSuperadmin : administrator ? TenantMemberKind.Administrator : TenantMemberKind.Member;
             // 配额端口缺席（未装配租户组件的独立宿主）时不限额；装配后超限抛 CARDINALITY_USER_LIMIT。
             if (_context.Plugin.TryInject<ITenantQuota>(TenantSettings.QuotaKey) is { } quota)
-                await quota.EnsureCanAddUserAsync(await CountMembersAsync(db, ct).ConfigureAwait(false), kind, ct).ConfigureAwait(false);
+                await quota.EnsureCanAddUserAsync(await IdentityAccountStore.CountMembersAsync(db, ct).ConfigureAwait(false), kind, ct).ConfigureAwait(false);
             var row = new MembershipRow
             {
                 Id = membershipId ?? Guid.CreateVersion7(),
@@ -145,10 +135,10 @@ internal sealed class MembershipProvisioner : ITenantMembershipProvisioner, ITen
             };
             db.Memberships.Add(row);
             // 新成员即目录变更：directory.member.created.v1 随成员行同事务进入 Outbox；唯一约束冲突时整个事务回滚、换会话重试，事件不会残留。
-            var created = new DirectoryService.DirectoryEventBatch();
+            var created = new DirectoryEventBatch();
             created.Add(revision => new DirectoryMemberCreatedEvent(revision, row.Id, row.PersonId, row.Status, row.IdentityRevision));
-            var changes = await DirectoryService.RaiseDirectoryEventsAsync(db, directoryLock, created, ct).ConfigureAwait(false);
-            try { await session.SaveChangesAsync(ct).ConfigureAwait(false); DirectoryService.EnsurePublished(changes); }
+            var changes = await created.RaiseAsync(db, directoryLock, ct).ConfigureAwait(false);
+            try { await session.SaveChangesAsync(ct).ConfigureAwait(false); DirectoryEventBatch.EnsurePublished(changes); }
             catch (DbUpdateException error) when (IdentityAccountContext.IsUniqueViolation(error))
             {
                 var constraint = (error.InnerException as PostgresException)?.ConstraintName ?? "";
@@ -164,7 +154,7 @@ internal sealed class MembershipProvisioner : ITenantMembershipProvisioner, ITen
             await IdentitySql.ExecuteAsync(db, $"UPDATE {IdentitySql.Persons} SET tenant_ids = array_append(tenant_ids, @tenant) WHERE id = @id AND NOT (@tenant = ANY(tenant_ids))", ct,
                 ("tenant", tenantId.ToString("D")), ("id", personId)).ConfigureAwait(false);
             await transaction.CommitAsync(ct).ConfigureAwait(false);
-            return AccountService.ToMembership(row);
+            return IdentityAccountStore.ToMembership(row);
         }
     }
 

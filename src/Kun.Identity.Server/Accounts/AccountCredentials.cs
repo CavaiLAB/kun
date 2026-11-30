@@ -6,6 +6,10 @@ namespace Kun.Identity.Server;
 
 internal sealed class AccountCredentials
 {
+    internal const string PasswordFactorId = "password";
+
+    internal const string PasswordAmr = "pwd";
+
     private readonly IdentityAccountContext _context;
 
     internal AccountCredentials(IdentityAccountContext context)
@@ -75,11 +79,11 @@ internal sealed class AccountCredentials
     private async Task<Gate> ReserveAttemptAsync(Guid personId, CancellationToken ct)
     {
         var now = _context.Now; var policy = _context.AccountOptions.Login;
-        using var neutral = _context.TenantScope(null); using var origin = AccountService.OpenOrigin();
+        using var neutral = _context.TenantScope(null); using var origin = IdentityAccountContext.OpenOrigin();
         await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
         var db = session.Context;
         await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-        var row = await AccountService.LockPersonAsync(db, personId, ct).ConfigureAwait(false);
+        var row = await IdentityAccountStore.LockPersonAsync(db, personId, ct).ConfigureAwait(false);
         // 管理员置为 locked 的账号只能由管理员解锁，不看计数。
         if (row.Status == AccountStatuses.Locked) return new Gate(true, false, null);
         if (row.LockoutUntil is { } until && until > now) return new Gate(true, false, until - now);
@@ -87,7 +91,7 @@ internal sealed class AccountCredentials
         row.FailedAttempts = failed; row.LastFailedAt = now;
         var span = policy.LockoutFor(failed);
         row.LockoutUntil = span is { } lockFor ? now + lockFor : null;
-        await AccountService.SaveAsync(session, row, null, ct).ConfigureAwait(false);
+        await IdentityAccountStore.SaveAsync(session, row, null, ct).ConfigureAwait(false);
         await transaction.CommitAsync(ct).ConfigureAwait(false);
         // 只在越过阈值的那一次通知，后续的延时累加不重复；是否真的锁住要等验证结果，所以事件由调用方稍后发。
         return new Gate(false, span is not null, span, span is not null && failed == policy.MaxFailedAttempts);
@@ -96,13 +100,13 @@ internal sealed class AccountCredentials
     // 阈值那次尝试验证失败后补发锁定事件。重新加锁读取：期间若已被管理员解锁、或锁定已被清除，就不再通知。
     private async Task PublishLockedAsync(Guid personId, CancellationToken ct)
     {
-        using var neutral = _context.TenantScope(null); using var origin = AccountService.OpenOrigin();
+        using var neutral = _context.TenantScope(null); using var origin = IdentityAccountContext.OpenOrigin();
         await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
         var db = session.Context;
         await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-        var row = await AccountService.LockPersonAsync(db, personId, ct).ConfigureAwait(false);
+        var row = await IdentityAccountStore.LockPersonAsync(db, personId, ct).ConfigureAwait(false);
         if (row.LockoutUntil is not { } until || until <= _context.Now) return;
-        await AccountService.SaveAsync(session, row, new IdentityLockedEvent(row.Id, row.IdentityRevision, "too_many_attempts", until), ct).ConfigureAwait(false);
+        await IdentityAccountStore.SaveAsync(session, row, new IdentityLockedEvent(row.Id, row.IdentityRevision, "too_many_attempts", until), ct).ConfigureAwait(false);
         await transaction.CommitAsync(ct).ConfigureAwait(false);
     }
 
@@ -111,7 +115,7 @@ internal sealed class AccountCredentials
         using var neutral = _context.TenantScope(null);
         await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
         await IdentitySql.ExecuteAsync(session.Context,
-            $"UPDATE {SignInPipelineService.Persons} SET failed_attempts = 0, last_failed_at = NULL, lockout_until = NULL WHERE id = @id AND (failed_attempts <> 0 OR lockout_until IS NOT NULL)",
+            $"UPDATE {IdentitySql.Persons} SET failed_attempts = 0, last_failed_at = NULL, lockout_until = NULL WHERE id = @id AND (failed_attempts <> 0 OR lockout_until IS NOT NULL)",
             ct, ("id", personId)).ConfigureAwait(false);
     }
 
@@ -136,7 +140,7 @@ internal sealed class AccountCredentials
             var upgraded = _context.Hasher.Hash(secret.Bytes);
             using var neutral = _context.TenantScope(null);
             await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
-            await IdentitySql.ExecuteAsync(session.Context, $"UPDATE {SignInPipelineService.Persons} SET password_hash = @upgraded WHERE id = @id AND password_hash = @old", ct,
+            await IdentitySql.ExecuteAsync(session.Context, $"UPDATE {IdentitySql.Persons} SET password_hash = @upgraded WHERE id = @id AND password_hash = @old", ct,
                 ("upgraded", upgraded), ("id", personId), ("old", hash)).ConfigureAwait(false);
         }
         return true;

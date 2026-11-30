@@ -31,7 +31,7 @@ internal sealed partial class DirectoryService
         if (request.Account is not null)
         {
             account = request.Account.Normalize(System.Text.NormalizationForm.FormKC).Trim().ToLowerInvariant();
-            if (!MembershipProvisioner.AccountPattern.IsMatch(account)) throw IdentifierRules.Invalid("#/account");
+            if (!IdentifierRules.AccountPattern.IsMatch(account)) throw IdentifierRules.Invalid("#/account");
         }
         // 初始密码总是必填，在拿锁之前校验并哈希（Argon2id 较慢）。恢复原成员时这份哈希不用、不保存：他沿用自己的凭据。
         if (request.InitialPassword is null)
@@ -45,7 +45,7 @@ internal sealed partial class DirectoryService
             hash = _context.Hasher.Hash(secret.Bytes);
         }
         var kind = IdentifierRules.KindName(identifier.Kind);
-        using var scope = _context.TenantScope(tenantId); using var origin = AccountService.OpenOrigin();
+        using var scope = _context.TenantScope(tenantId); using var origin = IdentityAccountContext.OpenOrigin();
         await RevokeRolesBeforeRestoreAsync(tenantId, kind, identifier.Value, cancellationToken).ConfigureAwait(false);
         for (var attempt = 0; ; attempt++)
         {
@@ -53,10 +53,10 @@ internal sealed partial class DirectoryService
             var db = session.Context;
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             await IdentitySql.LockAsync(db, "members:" + tenantId.ToString("D"), cancellationToken).ConfigureAwait(false);
-            var directoryLock = await LockDirectoryAsync(db, tenantId, cancellationToken).ConfigureAwait(false);
+            var directoryLock = await DirectoryEventBatch.LockDirectoryAsync(db, tenantId, cancellationToken).ConfigureAwait(false);
             // 配额端口缺席（未装配租户组件的独立宿主）时不限额；装配后满额抛 CARDINALITY_USER_LIMIT，此时什么都还没写。
             if (_context.Plugin.TryInject<ITenantQuota>(TenantSettings.QuotaKey) is { } quota)
-                await quota.EnsureCanAddUserAsync(await MembershipProvisioner.CountMembersAsync(db, cancellationToken).ConfigureAwait(false), TenantMemberKind.Member, cancellationToken).ConfigureAwait(false);
+                await quota.EnsureCanAddUserAsync(await IdentityAccountStore.CountMembersAsync(db, cancellationToken).ConfigureAwait(false), TenantMemberKind.Member, cancellationToken).ConfigureAwait(false);
             // 标识表是全局表（不受租户 RLS 约束）：解析结果与登录时一致。
             var owner = await db.Identifiers.AsNoTracking().Where(i => i.Kind == kind && i.Value == identifier.Value)
                 .Select(i => (Guid?)i.PersonId).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
@@ -113,8 +113,8 @@ internal sealed partial class DirectoryService
                 db.Memberships.Add(row);
                 events.Add(revision => new DirectoryMemberCreatedEvent(revision, row.Id, row.PersonId, row.Status, row.IdentityRevision));
             }
-            var changes = await RaiseDirectoryEventsAsync(db, directoryLock, events, cancellationToken).ConfigureAwait(false);
-            try { await session.SaveChangesAsync(cancellationToken).ConfigureAwait(false); EnsurePublished(changes); }
+            var changes = await events.RaiseAsync(db, directoryLock, cancellationToken).ConfigureAwait(false);
+            try { await session.SaveChangesAsync(cancellationToken).ConfigureAwait(false); DirectoryEventBatch.EnsurePublished(changes); }
             catch (DbUpdateException error) when (IdentityAccountContext.IsUniqueViolation(error))
             {
                 var constraint = (error.InnerException as PostgresException)?.ConstraintName ?? "";
@@ -136,7 +136,7 @@ internal sealed partial class DirectoryService
             var granted = await GrantInitialRoleAsync(tenantId, row.PersonId, cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             var restored = owner is not null;
-            return new DirectoryMemberAdded(AccountService.ToMembership(row), !restored, granted) { Restored = restored };
+            return new DirectoryMemberAdded(IdentityAccountStore.ToMembership(row), !restored, granted) { Restored = restored };
         }
     }
 

@@ -155,7 +155,7 @@ internal sealed partial class DirectoryService
     {
         var wanted = ids.OfType<Guid>().Distinct().ToArray();
         if (wanted.Length == 0) return [];
-        return (await InOfficeMembers(db).Where(row => wanted.Contains(row.Id)).ToArrayAsync(ct).ConfigureAwait(false)).ToDictionary(row => row.Id, AccountService.ToMembership);
+        return (await InOfficeMembers(db).Where(row => wanted.Contains(row.Id)).ToArrayAsync(ct).ConfigureAwait(false)).ToDictionary(row => row.Id, IdentityAccountStore.ToMembership);
     }
 
     // 本租户的组织与岗位结构快照；写入路径已保证无环，遍历仍带访问集合兜底。

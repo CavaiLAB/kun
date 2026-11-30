@@ -66,15 +66,35 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : IClass
 
             // 一、迁移 Job（--migrate-only）跑两遍：第二遍不改动也不报错。之后每个业务 schema 都在、租户表强制 RLS、包内迁移有历史、两个平台登录与网关审计角色的授权就位；
             //     运行期的应用登录只有增删改查，不能建表，迁移历史只读。
-            for (var round = 0; round < 2; round++)
+            string[] legacySchemas = ["plugin_qian_tenancy", "plugin_qian_authz", "plugin_qian_audit", "plugin_qian_registry"];
+            for (var round = 0; round < 3; round++)
             {
                 await using var job = Build(["--migrate-only", .. args], settings);
+                if (round == 1)
+                {
+                    // 模拟旧部署的属主及无历史状态，保留原生审计策略、角色授权和一条租户数据。
+                    await Admin(postgres, "INSERT INTO plugin_qian_tenancy.tenants(id, code, name, isolation, status, created_at) VALUES ('30231759-f2ab-42e8-b181-0be65be5ef63', 'baseline', '迁移前', 'row', 'active', now())");
+                    foreach (var schema in legacySchemas)
+                    {
+                        await Admin(postgres, $"DROP TABLE {schema}.\"__EFMigrationsHistory\"; ALTER SCHEMA {schema} OWNER TO CURRENT_USER");
+                        foreach (var table in await Strings($"SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname = '{schema}'"))
+                            await Admin(postgres, $"ALTER TABLE {schema}.{table} OWNER TO CURRENT_USER");
+                    }
+                }
                 await PlatformMigrations.RunAsync(job, Ct);
+                foreach (var schema in legacySchemas)
+                {
+                    Assert.Single(await Strings($"SELECT \"MigrationId\" FROM {schema}.\"__EFMigrationsHistory\""));
+                    Assert.Empty(await Strings($"SELECT tablename FROM pg_tables WHERE schemaname = '{schema}' AND tableowner <> '{Migrator}'"));
+                    Assert.Equal(["true|false"], await Strings($"SELECT has_table_privilege('qian_app', '{schema}.\"__EFMigrationsHistory\"', 'SELECT')::text || '|' || has_table_privilege('qian_app', '{schema}.\"__EFMigrationsHistory\"', 'UPDATE')::text"));
+                }
             }
+            Assert.Equal(["迁移前"], await Strings("SELECT name FROM plugin_qian_tenancy.tenants WHERE code = 'baseline'"));
+            await Admin(postgres, "DELETE FROM plugin_qian_tenancy.tenants WHERE code = 'baseline'");
             Assert.Equal(["plugin_qian_audit", "plugin_qian_authz", "plugin_qian_capabilities", "plugin_qian_identity", "plugin_qian_lifecycle", "plugin_qian_registry",
                 "plugin_qian_tenancy", "plugin_qian_tenancy_signup"],
                 await Strings("SELECT nspname FROM pg_namespace WHERE nspname LIKE 'plugin_qian_%' AND nspname <> 'plugin_qian_data' ORDER BY 1"));
-            // 租户表（tenant_id 非空，与 Qian 迁移生成器补 RLS 的判据相同）一律 FORCE RLS；outbox 等 tenant_id 可空的表按设计不加。离线建表与包内迁移两条路径都在内。
+            // 租户表（tenant_id 非空，与 Qian 迁移生成器补 RLS 的判据相同）一律 FORCE RLS；outbox 等 tenant_id 可空的表按设计不加。核对包内迁移及旧库接管后的状态。
             Assert.Empty(await Strings("""
                 SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE c.relkind = 'r' AND n.nspname LIKE 'plugin\_qian\_%' AND c.relname NOT LIKE '\_\_%'

@@ -21,7 +21,7 @@ public sealed partial class AuditStoreTests
     public async Task 显式平台角色只访问平台链_租户角色缺上下文仍不能读取平台记录()
     {
         var role = "qian_audit_platform_" + Guid.NewGuid().ToString("N")[..8]; var connection = await CreatePlatformRole(role);
-        var tenant = new AsyncLocalTenantContext(); using var host = PlatformHost(tenant, connection); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = PlatformHost(tenant, connection); await Prepare(host); await host.StartAsync(Ct);
         await Admin("BEGIN;" + AuditPlatformAccess.CreateMigrationSql(role) + "COMMIT;");
         var global = new PostgresAuditStore<PlatformAuditDbContext>(host.Services.GetRequiredService<IDataService>(), tenant, role);
         var local = Store(host, tenant);
@@ -58,7 +58,7 @@ public sealed partial class AuditStoreTests
     public async Task 有角色切换权限也不能冒充平台登录_错误配置与角色继承被拒绝()
     {
         var role = "qian_audit_platform_" + Guid.NewGuid().ToString("N")[..8]; var connection = await CreatePlatformRole(role);
-        var tenant = new AsyncLocalTenantContext(); using var host = PlatformHost(tenant, connection); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = PlatformHost(tenant, connection); await Prepare(host); await host.StartAsync(Ct);
         await Admin("BEGIN;" + AuditPlatformAccess.CreateMigrationSql(role) + "COMMIT;");
         var global = new PostgresAuditStore<PlatformAuditDbContext>(host.Services.GetRequiredService<IDataService>(), tenant, role);
         await global.AppendAsync(PlatformRecord(), Ct);
@@ -83,7 +83,7 @@ public sealed partial class AuditStoreTests
     public async Task 真实Audit插件提供读写服务_平台能力须显式配置_卸载后旧句柄失效()
     {
         var role = "qian_audit_platform_" + Guid.NewGuid().ToString("N")[..8]; var connection = await CreatePlatformRole(role);
-        var tenant = new AsyncLocalTenantContext(); using var host = PlatformHost(tenant, connection); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = PlatformHost(tenant, connection); await Prepare(host); await host.StartAsync(Ct);
         await Admin("BEGIN;" + AuditPlatformAccess.CreateMigrationSql(role) + "COMMIT;");
         await using var runtime = new PluginLoader(host.Services); var consumer = new AuditConsumer();
         await runtime.MountAsync([Define("data", new DataPlugin(), [DataDefinition.Key]), Define("audit", new AuditPlugin(), [AuditDefinition.Key], new { chain = new { store = "pg", platformRole = role } }), Define("consumer", consumer, [])], Ct);
@@ -111,7 +111,7 @@ public sealed partial class AuditStoreTests
     [Fact]
     public async Task 卸载真实审计插件会取消锁等待并排空_重装后可继续追加()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         await using var runtime = new PluginLoader(host.Services); var consumer = new AuditConsumer();
         await runtime.MountAsync([Define("data", new DataPlugin(), [DataDefinition.Key]), Define("audit", new AuditPlugin(), [AuditDefinition.Key], new { chain = new { store = "pg" } }), Define("consumer", consumer, [])], Ct);
         var service = consumer.Context!.Audit(); using var scope = tenant.BeginScope(Guid.ParseExact(A, "D"));

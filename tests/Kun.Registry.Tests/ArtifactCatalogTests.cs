@@ -40,7 +40,7 @@ public sealed partial class PatchPersistenceTests
     public async Task 制品目录保存共用校验后的不可变快照_相同摘要幂等_不自动成为已验签或已发布()
     {
         var tenant = new AsyncLocalTenantContext();
-        using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         var (files, digest, fixture) = ArtifactFixture();
         var content = RegistryArtifactContent.Read(files, digest, new SurfaceValidator(), ArtifactOptions);
         Assert.Equal(fixture.GetProperty("records"), JsonSerializer.SerializeToElement(content.Files, JsonSerializerOptions.Web), JsonElementComparer.Instance);
@@ -122,7 +122,7 @@ public sealed partial class PatchPersistenceTests
     {
         var firstTenant = new AsyncLocalTenantContext(); var secondTenant = new AsyncLocalTenantContext(); var barrier = new ArtifactReadBarrier();
         using var first = Host(firstTenant, barrier); using var second = Host(secondTenant, barrier);
-        await first.StartAsync(Ct); await second.StartAsync(Ct); await Prepare(first);
+        await Prepare(first); await first.StartAsync(Ct); await second.StartAsync(Ct);
         var (files, digest, _) = ArtifactFixture(); var artifact = RegistryArtifactContent.Read(files, digest, new SurfaceValidator(), ArtifactOptions);
         var firstCatalog = new PostgresArtifactCatalog(first.Services.GetRequiredService<IDataService>());
         var secondCatalog = new PostgresArtifactCatalog(second.Services.GetRequiredService<IDataService>());

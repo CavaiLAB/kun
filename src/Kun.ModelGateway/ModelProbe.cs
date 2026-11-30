@@ -70,9 +70,9 @@ internal sealed partial class ModelCatalog
         row.Revision++;
     }
 
-    private Binding CurrentBinding(Upstream row)
+    private ModelUpstreamBinding CurrentBinding(Upstream row)
     {
-        if (!approved.TryGetValue(row.Id, out var binding) || binding != new Binding(row.Provider, row.BaseUrl, row.CredentialRef))
+        if (!approved.TryGetValue(row.Id, out var binding) || binding != new ModelUpstreamBinding(row.Provider, row.BaseUrl, row.CredentialRef))
             throw CatalogRules.Conflict("approval");
         return binding;
     }

@@ -105,13 +105,14 @@ public sealed partial class NativeAuditStoreTests
         builder.Services.AddSingleton<ITenantContext>(tenant); builder.Services.AddKunEventBus();
         builder.Services.AddKunData<AuditDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(AuditDbContext.Schema));
         builder.Services.AddKunData<PlatformAuditDbContext>((_, options) => options.UseNpgsql(connection).UseKunSchema(AuditDbContext.Schema));
-        using var oldHost = builder.Build(); await oldHost.StartAsync(Ct);
+        using var oldHost = builder.Build();
         using (var scope = oldHost.Services.CreateScope())
         {
-            var sql = Migration(scope.ServiceProvider.GetRequiredService<AuditDbContext>());
+            var sql = scope.ServiceProvider.GetRequiredService<AuditDbContext>().GetService<IMigrator>().GenerateScript();
             await Admin("DROP SCHEMA IF EXISTS plugin_qian_audit CASCADE;" + sql + "GRANT USAGE ON SCHEMA plugin_qian_audit TO qian_app; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA plugin_qian_audit TO qian_app");
         }
         await Admin("BEGIN;" + AuditPlatformAccess.CreateMigrationSql(role) + "COMMIT;");
+        await oldHost.StartAsync(Ct);
         await using var loader = new PluginLoader(oldHost.Services);
         await loader.MountAsync([
             NativeAuditTestHost.Define("data", "qian.data", new DataPlugin(), [DataDefinition.Key], ScopeKey.Global, Json("{}")),

@@ -23,7 +23,6 @@ using Kun.Surfaces;
 using Kun.Testing.Containers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -46,7 +45,7 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
     public async Task 平台超管经显式旁路访问租户资源_放行并记入该租户审计链bypass为superadmin_不在租户成员列表_普通Check仍拒绝()
     {
         var role = Login("qian_authz_platform_"); var platform = await CreateLogin(role);
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant, platform); await host.StartAsync(Ct); await Prepare(host, role);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant, platform); await Prepare(host, role); await host.StartAsync(Ct);
         var data = host.Services.GetRequiredService<IDataService>(); var catalog = Catalog();
         await new PostgresPermissionCatalogStore(data).PutAsync(catalog, Ct);
         using var active = host.Services.GetRequiredService<IPermissionRegistry>().Register(catalog.Version, catalog.Permissions);
@@ -106,7 +105,7 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
     {
         var role = Login("qian_authz_platform_"); var platform = await CreateLogin(role);
         var auditRole = Login("qian_audit_platform_"); var auditPlatform = await CreateLogin(auditRole);
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant, platform, auditPlatform); await host.StartAsync(Ct); await Prepare(host, role, auditRole);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant, platform, auditPlatform); await Prepare(host, role, auditRole); await host.StartAsync(Ct);
         var data = host.Services.GetRequiredService<IDataService>();
         var tenancy = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("qian.tenancy", "1.0.0",
             JsonSerializer.Deserialize<JsonElement>("""[{"resource":"tenant","actions":["create"],"risk":{"create":"critical"}}]"""), JsonSerializer.Deserialize<JsonElement>("[]"));
@@ -154,7 +153,7 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
     public async Task 授予直接主体后另一宿主三秒内获得权限_撤销后三秒内失效_快照按租户授权修订缓存(string backend)
     {
         var firstTenant = new AsyncLocalTenantContext(); var secondTenant = new AsyncLocalTenantContext();
-        using var first = Host(firstTenant); using var second = Host(secondTenant); await first.StartAsync(Ct); await second.StartAsync(Ct); await Prepare(first);
+        using var first = Host(firstTenant); using var second = Host(secondTenant); await Prepare(first); await first.StartAsync(Ct); await second.StartAsync(Ct);
         var catalog = Catalog(); await new PostgresPermissionCatalogStore(first.Services.GetRequiredService<IDataService>()).PutAsync(catalog, Ct);
         // redis：两宿主共用同一 Redis 前缀；memory：各自进程内缓存。两种后端都靠修订号失效，不依赖 TTL。
         var prefix = "az003-" + Guid.NewGuid().ToString("N")[..8] + ":";
@@ -199,7 +198,7 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
     public async Task Authz插件提供判定与登记端口_未配置平台登录时旁路一律拒绝_数据与字段端口拒绝_错误配置装载失败()
     {
         // PlatformAuthzDbContext 故意绑到普通应用凭据：配置 platformRole 时必须装载失败。
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant, postgres.AppConnectionString); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant, postgres.AppConnectionString); await Prepare(host); await host.StartAsync(Ct);
         var data = host.Services.GetRequiredService<IDataService>(); var catalog = Catalog(); await new PostgresPermissionCatalogStore(data).PutAsync(catalog, Ct);
         var registry = host.Services.GetRequiredService<IPermissionRegistry>(); using var lease = registry.Register(catalog.Version, catalog.Permissions);
         await using var runtime = new PluginLoader(host.Services); var consumer = new Consumer();
@@ -255,7 +254,7 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
     public async Task 经ctx_Authz取完整解释_拒绝给出缺少的权限点与命中角色_放行与stepup拒绝给出命中链路_跨租户不泄露()
     {
         // 消费方只依赖 Kun.Authorization.Rbac.Abstractions：完整解释必须经组件端口拿到，不能靠 Provider 的 RbacPermissionChecker。
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         var data = host.Services.GetRequiredService<IDataService>(); var catalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("qian.sample.crm", "1.0.0",
             JsonSerializer.Deserialize<JsonElement>("""[{"resource":"customer","actions":["read","write","export","review"],"stepUp":["export"],"risk":{"export":"high"}}]"""),
             JsonSerializer.Deserialize<JsonElement>("""[{"role":"tenant.owner","grant":["qian.sample.crm:customer:read","qian.sample.crm:customer:write","qian.sample.crm:customer:export"]},{"role":"tenant.user","grant":["qian.sample.crm:customer:read"]}]"""));
@@ -343,9 +342,7 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
 
     private static string CreateScript(DbContext db)
     {
-        var model = db.GetService<IDesignTimeModel>().Model;
-        var operations = db.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel());
-        return string.Join('\n', db.GetService<IMigrationsSqlGenerator>().Generate(operations, model).Select(command => command.CommandText));
+        return db.GetService<IMigrator>().GenerateScript();
     }
 
     private async Task<string> CreateLogin(string role)

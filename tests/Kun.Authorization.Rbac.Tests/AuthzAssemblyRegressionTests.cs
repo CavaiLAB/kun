@@ -19,7 +19,7 @@ public sealed partial class SuperadminBypassTests
     {
         await using var cacheHost = backend == "none" ? null : CacheServices(backend, "az008-" + Guid.NewGuid().ToString("N") + ":");
         var cache = cacheHost is null ? null : new CountingCache(cacheHost.GetRequiredService<IKunCache>());
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant, cache: cache); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant, cache: cache); await Prepare(host); await host.StartAsync(Ct);
         var catalog = Catalog(); var data = host.Services.GetRequiredService<IDataService>();
         await using var runtime = new PluginLoader(host.Services); var consumer = new Consumer();
         await runtime.MountAsync([Define("data", new DataPlugin(), [DataDefinition.Key]), Define("authz", new AuthzPlugin([catalog]), AuthzKeys),
@@ -45,7 +45,7 @@ public sealed partial class SuperadminBypassTests
     public async Task 超管旁路审计真实数据库追加抛错时拒绝_事务不留半条链_恢复后同一请求放行()
     {
         var role = Login("qian_authz_platform_"); var platform = await CreateLogin(role);
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant, platform); await host.StartAsync(Ct); await Prepare(host, role);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant, platform); await Prepare(host, role); await host.StartAsync(Ct);
         var data = host.Services.GetRequiredService<IDataService>(); var catalog = Catalog();
         await using var runtime = new PluginLoader(host.Services); var consumer = new Consumer();
         await runtime.MountAsync([Define("data", new DataPlugin(), [DataDefinition.Key]), Define("audit", new AuditPlugin(), [AuditDefinition.Key]),

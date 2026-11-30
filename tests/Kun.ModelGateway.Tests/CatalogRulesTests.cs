@@ -16,7 +16,7 @@ public sealed class CatalogRulesTests
     public void 凭据绑定要求平台模型范围和加密传输()
     {
         const string secret = "secretRef://platform/models/key";
-        Assert.Equal(new Binding("gpustack", "https://models.example/v1", secret), CatalogRules.Binding("gpustack", "https://models.example/v1/", secret));
+        Assert.Equal(new ModelUpstreamBinding("gpustack", "https://models.example/v1", secret), CatalogRules.Binding("gpustack", "https://models.example/v1/", secret));
         Assert.Equal("#/credentialRef", Assert.Throws<ErrorException>(() => CatalogRules.Binding("gpustack", "http://models.example", secret)).Error.Pointer);
     }
 }

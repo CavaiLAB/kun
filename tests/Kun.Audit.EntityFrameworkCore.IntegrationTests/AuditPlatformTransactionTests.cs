@@ -305,7 +305,7 @@ public sealed partial class AuditStoreTests
         var tenant = new AsyncLocalTenantContext(); var host = PlatformHost(tenant, platformConnection);
         try
         {
-            await host.StartAsync(Ct); await Prepare(host);
+            await Prepare(host); await host.StartAsync(Ct);
             await Admin($"CREATE ROLE \"{writer}\" NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION; " +
                 "DROP SCHEMA IF EXISTS qian_platform_ops CASCADE; CREATE SCHEMA qian_platform_ops; CREATE TABLE qian_platform_ops.operations(id uuid PRIMARY KEY); " +
                 $"GRANT USAGE ON SCHEMA qian_platform_ops TO \"{producerRole}\"; GRANT SELECT, INSERT ON qian_platform_ops.operations TO \"{producerRole}\";");

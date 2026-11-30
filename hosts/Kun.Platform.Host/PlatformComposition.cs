@@ -21,10 +21,8 @@ using Kun.Plugin.Sdk;
 using Kun.Plugin.Sdk.AspNetCore;
 using Kun.Profiles;
 using Kun.Profiles.Abstractions;
-using Kun.Registry;
 using Kun.Security.DependencyInjection;
 using Kun.Surfaces;
-using Kun.Tenancy;
 
 namespace Kun.Platform.Host;
 
@@ -40,7 +38,8 @@ public sealed class PlatformHostComposition
     private readonly List<Action<IEventTypeRegistrar>> _events = [];
     private readonly List<Action<KunMediatorBuilder>> _mediator = [];
     private readonly List<Func<string, string, IPluginLifecycleHooks?>> _hooks = [];
-    private readonly List<PathString> _operations = [new("/api/tenancy")];
+    private readonly List<PathString> _operations = [];
+    private readonly List<Func<IConfiguration, List<SecretBinding>, SecretAccessPolicy>> _secretPolicies = [];
     private readonly List<Action<IEndpointRouteBuilder, PlatformRuntime>> _operationEndpoints = [];
     private readonly List<Action<IEndpointRouteBuilder, PlatformRuntime>> _endpoints = [];
     private PlatformComposition? _composed;
@@ -63,6 +62,24 @@ public sealed class PlatformHostComposition
         if (PlatformComponents.BuiltIn.Concat(_extra).Any(item => item.Plugin == component.Plugin)) throw new InvalidOperationException("目录里已有组件 " + component.Plugin + "。");
         _extra.Add(component); return this;
     }
+    /// <summary>登记模块的目录项与宿主扩展。</summary>
+    public PlatformHostComposition AddModule(IPlatformHostModule module)
+    {
+        ArgumentNullException.ThrowIfNull(module);
+        AddComponent(module.Component);
+        module.Configure(this);
+        return this;
+    }
+
+    /// <summary>宿主配置 Secret 挂载时，从受信任的部署配置取得此模块的精确绑定与授权。</summary>
+    public PlatformHostComposition AddSecretPolicy(Func<IConfiguration, List<SecretBinding>, SecretAccessPolicy> policy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        Open();
+        _secretPolicies.Add(policy);
+        return this;
+    }
+
     /// <summary>额外的组件根目录（随镜像发布的 module 应用组件文件夹）。</summary>
     public PlatformHostComposition AddComponentDirectory(string path) { ArgumentException.ThrowIfNullOrWhiteSpace(path); Open(); _directories.Add(Path.GetFullPath(path)); return this; }
     /// <summary>扩展 overlay：在宿主 overlay 之后、环境 overlay 之前应用（例如把 module 应用的条目加进全局 scope）。</summary>
@@ -155,12 +172,10 @@ public sealed class PlatformHostComposition
         services.AddScoped<ICurrentUser, GatewayCurrentUser>();
         services.AddKunEventBus(registrar =>
         {
-            registrar.RegisterTenancyEvents().RegisterAuthzEvents().RegisterRegistryEvents().RegisterLifecycleEvents();
             foreach (var events in _events) events(registrar);
         });
         services.AddKunMediator(registry =>
         {
-            registry.AddKunTenancyEvents().AddKunAuthzEvents().AddKunRegistryEvents().AddKunLifecycleEvents();
             foreach (var mediator in _mediator) mediator(registry);
         });
         // 数据会话的 Outbox 写成 v1 信封（只写不投递）；events 条目的 broker / 领取方式由它的登记再配。
@@ -179,18 +194,9 @@ public sealed class PlatformHostComposition
         {
             // 平台信任根：公钥 PEM 在 K8s Secret 里，Trust:PlatformKeys 经 secretRef 引用；每次解析写平台审计链。
             services.AddSingleton<ISecretAccessObserver>(sp => new PlatformSecretAudit(() => sp.GetRequiredService<PlatformRuntime>().Global("config")));
-            // 只有部署配置能够绑定凭据；模型进程只读固定目录，授权精确到现场登记的名称。
-            var modelKeys = Builder.Configuration.GetSection("ModelGateway:SecretKeys").GetChildren()
-                .Select(item => item.Value ?? throw new InvalidOperationException("模型凭据绑定缺少名称。")).ToArray();
-            var modelBindings = modelKeys.Select(key => new SecretBinding("secretRef://platform/models/" + key,
-                new KubernetesSecretLocation("qian", "model-upstreams", key))).ToArray();
-            services.AddKunSecrets(new SecretResolverOptions
-            {
-                MountRoot = mount,
-                Bindings = [new SecretBinding("secretRef://platform/trust/platform", new KubernetesSecretLocation("qian", "trust-platform", "public-key")), .. modelBindings],
-                Policies = [new SecretAccessPolicy("qian.lifecycle", [new("trust/*", "platform")], [new("trust/*", "platform")]),
-                    new SecretAccessPolicy("qian.model-gateway", [new("models/*", "platform")], modelKeys.Select(key => new Kun.Configuration.SecretGrant("models/" + key, "platform")).ToArray())]
-            });
+            var bindings = new List<SecretBinding>();
+            var policies = _secretPolicies.Select(policy => policy(Builder.Configuration, bindings)).ToArray();
+            services.AddKunSecrets(new SecretResolverOptions { MountRoot = mount, Bindings = bindings, Policies = policies });
         }
         GatewayS2s.Add(services, settings, _operations);
         services.AddAuthorizationBuilder().SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());

@@ -11,7 +11,7 @@ public sealed partial class PermissionCatalogPersistenceTests
     [Fact]
     public async Task 真正的Check和Explain从角色授权求值_未知权限缺省拒绝_批量与逐条一致()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         var catalog = Catalog(); await Store(host).PutAsync(catalog, Ct);
         var data = host.Services.GetRequiredService<IDataService>(); var roles = new PostgresTenantRoleStore(data, tenant);
         var registry = new PermissionRegistry(); using var declarations = registry.Register(catalog.Version, catalog.Permissions);
@@ -40,7 +40,7 @@ public sealed partial class PermissionCatalogPersistenceTests
     [Fact]
     public async Task 活动声明释放后数据库授权仍在但不再放行_缺上下文与跨租户不泄露命中信息()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         var catalog = Catalog(); await Store(host).PutAsync(catalog, Ct); var data = host.Services.GetRequiredService<IDataService>();
         var roles = new PostgresTenantRoleStore(data, tenant); var registry = new PermissionRegistry(); using var lease = registry.Register(catalog.Version, catalog.Permissions);
         var checker = new RbacPermissionChecker(data, tenant, registry); var request = new PermissionRequest(new AuthorizationSubject("owner", Tenants.AText), "qian.sample.crm:customer:read");
@@ -62,7 +62,7 @@ public sealed partial class PermissionCatalogPersistenceTests
     [Fact]
     public async Task RBAC已命中也不会在缺少stepup或终端证明时直接放行()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         var catalog = Catalog(); await Store(host).PutAsync(catalog, Ct); var data = host.Services.GetRequiredService<IDataService>();
         var roles = new PostgresTenantRoleStore(data, tenant); var registry = new PermissionRegistry(); using var lease = registry.Register(catalog.Version, catalog.Permissions);
         using var scope = tenant.BeginScope(Tenants.A); await roles.EnsureBuiltinsAsync("operator", Ct); await roles.AssignAsync("tenant.owner", "user", "owner", "operator", Ct);

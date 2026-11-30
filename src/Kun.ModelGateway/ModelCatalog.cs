@@ -12,7 +12,7 @@ using Npgsql;
 
 namespace Kun.ModelGateway;
 
-internal sealed partial class ModelCatalog(IPluginContext context, IDataService data, IReadOnlyDictionary<string, Binding> approved, IHttpClientFactory clients, ProviderDirectory directory)
+internal sealed partial class ModelCatalog(IPluginContext context, IDataService data, IReadOnlyDictionary<string, ModelUpstreamBinding> approved, IHttpClientFactory clients, ProviderDirectory directory) : IModelCatalog, IModelRouter, IModelCredentialBindings
 {
     internal ProviderDirectory Directory { get; } = directory;
 
@@ -36,10 +36,10 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
                 row.CatalogId,
                 row.CandidateModels,
                 row.Revision,
-                Probe = active != null && active == new Binding(row.Provider, row.BaseUrl, row.CredentialRef) && Digest(active) == row.ProbeBinding && row.ProbeJson != null
+                Probe = active != null && active == new ModelUpstreamBinding(row.Provider, row.BaseUrl, row.CredentialRef) && Digest(active) == row.ProbeBinding && row.ProbeJson != null
                     ? JsonSerializer.Deserialize<ProbeResult>(row.ProbeJson, JsonSerializerOptions.Web) : null,
                 Active = active,
-                Reviewed = active == new Binding(row.Provider, row.BaseUrl, row.CredentialRef),
+                Reviewed = active == new ModelUpstreamBinding(row.Provider, row.BaseUrl, row.CredentialRef),
                 Health = currentCheck ? row.Health : "unknown",
                 CheckedAt = currentCheck ? row.CheckedAt : null,
                 Discovered = currentCheck ? row.Discovered : []
@@ -59,22 +59,33 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         return db.Models.AsNoTracking().Where(x => x.Enabled && ids.Contains(x.UpstreamId) && (x.AllTenants || x.Tenants.Contains(tenant)));
     }
 
-    internal async Task<List<PublishedModel>> VisibleAsync(Guid tenant, CancellationToken ct)
+    public async Task<IReadOnlyList<PublishedModel>> VisibleAsync(Guid tenant, CancellationToken ct)
     {
+        RequireTenant(tenant);
         await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
         return await Visible(session.Context, tenant).OrderBy(x => x.Name)
             .Select(x => new PublishedModel(x.Name, x.Label, x.Kind, x.Capacity)).ToListAsync(ct).ConfigureAwait(false);
     }
 
-    internal async Task<(Binding Binding, string Remote)> ChatRouteAsync(Guid tenant, string name, CancellationToken ct)
+    public async Task<ModelRoute> ChatRouteAsync(Guid tenant, string name, CancellationToken ct)
     {
+        RequireTenant(tenant);
         await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
         var row = await Visible(session.Context, tenant).Where(x => x.Kind == "chat" && x.Name == name)
             .Select(x => new { x.UpstreamId, x.RemoteName }).SingleOrDefaultAsync(ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
-        return (approved[row.UpstreamId], row.RemoteName);
+        return new ModelRoute(row.UpstreamId, row.RemoteName);
     }
 
-    internal async Task AuthorizeUpstreamAsync(HttpRequestMessage request, Binding binding, CancellationToken ct)
+    public ModelUpstreamBinding GetApprovedBinding(string upstreamId) =>
+        approved.TryGetValue(upstreamId, out var binding) ? binding : throw CatalogRules.Missing();
+
+    private void RequireTenant(Guid tenant)
+    {
+        if (tenant == Guid.Empty || context.Services.GetRequiredService<ITenantContext>().TenantId != tenant)
+            throw new ErrorException(new Error(PlatformErrors.AuthzDenied));
+    }
+
+    internal async Task AuthorizeUpstreamAsync(HttpRequestMessage request, ModelUpstreamBinding binding, CancellationToken ct)
     {
         if (binding.CredentialRef is null) return;
         // 按真实租户完成路由查找后，由平台组件解析该评审出口的凭据，秘密访问写入平台审计。

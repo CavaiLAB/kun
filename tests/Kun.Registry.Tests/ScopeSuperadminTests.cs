@@ -12,6 +12,8 @@ using Kun.MultiTenancy;
 using Kun.Runtime;
 using Kun.Security;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
@@ -33,7 +35,6 @@ public sealed partial class PatchPersistenceTests
             services.AddKunData<PlatformAuthzDbContext>((_, options) => options.UseNpgsql(platform).UseKunSchema(AuthzDbContext.Schema));
             services.AddKunData<AuditDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(AuditDbContext.Schema));
         });
-        await PrepareAuthz(running.Host); await PrepareAudit(running.Host);
         await AdminExec("BEGIN;" + AuthzPlatformAccess.CreateMigrationSql(role) + "COMMIT;");
         using var active = await GrantRegistryRoles(running, tenant);
         var scopeA = new ScopeKey("tenant", HttpTenantA);
@@ -70,7 +71,7 @@ public sealed partial class PatchPersistenceTests
     private async Task PrepareAudit(IHost host)
     {
         using var scope = host.Services.CreateScope();
-        var sql = "DROP SCHEMA IF EXISTS " + AuditDbContext.Schema + " CASCADE;\n" + scope.ServiceProvider.GetRequiredService<AuditDbContext>().Database.GenerateCreateScript() +
+        var sql = "DROP SCHEMA IF EXISTS " + AuditDbContext.Schema + " CASCADE;\n" + scope.ServiceProvider.GetRequiredService<AuditDbContext>().GetService<IMigrator>().GenerateScript() +
             $"\nGRANT USAGE ON SCHEMA {AuditDbContext.Schema} TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {AuditDbContext.Schema} TO qian_app;";
         await AdminExec(sql);
     }

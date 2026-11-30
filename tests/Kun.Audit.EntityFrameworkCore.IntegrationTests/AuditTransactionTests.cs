@@ -25,7 +25,7 @@ public sealed partial class AuditStoreTests
     public async Task 受限CRM上下文和审计共用事务_提交同时可见_回滚不留客户记录和链头()
     {
         var tenant = new AsyncLocalTenantContext(); var (connection, role) = await CreateBusinessRole();
-        using var host = BusinessHost(tenant, connection); await host.StartAsync(Ct); await PrepareBusiness(host, role);
+        using var host = BusinessHost(tenant, connection); await PrepareBusiness(host, role); await host.StartAsync(Ct);
         await using var runtime = await MountAudit(host); var audit = runtime.GetContext("consumer", ScopeKey.Global).Audit();
         using var scope = tenant.BeginScope(Guid.ParseExact(A, "D")); var data = host.Services.GetRequiredService<IDataService>();
         var committed = Guid.CreateVersion7(); var rolledBack = Guid.CreateVersion7(); var record = CanonicalizerTests.Record();
@@ -55,7 +55,7 @@ public sealed partial class AuditStoreTests
     public async Task 审计插入失败会使已写入的真实CRM事务整体回滚()
     {
         var tenant = new AsyncLocalTenantContext(); var (connection, role) = await CreateBusinessRole();
-        using var host = BusinessHost(tenant, connection); await host.StartAsync(Ct); await PrepareBusiness(host, role);
+        using var host = BusinessHost(tenant, connection); await PrepareBusiness(host, role); await host.StartAsync(Ct);
         await using var runtime = await MountAudit(host); var audit = runtime.GetContext("consumer", ScopeKey.Global).Audit();
         await Admin("CREATE FUNCTION plugin_qian_audit.reject_transaction() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test transaction failure'; END $$; CREATE TRIGGER reject_transaction BEFORE INSERT ON plugin_qian_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_qian_audit.reject_transaction();");
         using var scope = tenant.BeginScope(Guid.ParseExact(A, "D")); var data = host.Services.GetRequiredService<IDataService>();
@@ -77,7 +77,7 @@ public sealed partial class AuditStoreTests
     public async Task 业务登录只能调用审计函数_无表权限_错误事务和租户均拒绝()
     {
         var tenant = new AsyncLocalTenantContext(); var (connection, role) = await CreateBusinessRole();
-        using var host = BusinessHost(tenant, connection); await host.StartAsync(Ct); await PrepareBusiness(host, role);
+        using var host = BusinessHost(tenant, connection); await PrepareBusiness(host, role); await host.StartAsync(Ct);
         await using var runtime = await MountAudit(host); var audit = runtime.GetContext("consumer", ScopeKey.Global).Audit();
         await using var app = new NpgsqlConnection(connection); await app.OpenAsync(Ct);
         foreach (var sql in new[] { "SELECT * FROM plugin_qian_audit.audit_entries", "UPDATE plugin_qian_audit.audit_entries SET result = 'forged'", "DELETE FROM plugin_qian_audit.audit_entries", "TRUNCATE plugin_qian_audit.audit_entries", "INSERT INTO plugin_qian_audit.audit_chain_state(chain_key, tenant_id, tip_seq) VALUES ('tenant:x', 'x', 0)" })
@@ -119,7 +119,7 @@ public sealed partial class AuditStoreTests
     public async Task 数据库函数拒绝损坏摘要和错误序号_未授权登录无法调用()
     {
         var tenant = new AsyncLocalTenantContext(); var (connection, role) = await CreateBusinessRole();
-        using var host = BusinessHost(tenant, connection); await host.StartAsync(Ct); await PrepareBusiness(host, role);
+        using var host = BusinessHost(tenant, connection); await PrepareBusiness(host, role); await host.StartAsync(Ct);
         await using var app = new NpgsqlConnection(connection); await app.OpenAsync(Ct);
         foreach (var wrongHash in new[] { true, false })
         {
@@ -142,7 +142,7 @@ public sealed partial class AuditStoreTests
     public async Task 事务追加与独立追加使用同一链_幂等重试不重写_损坏链头拒绝()
     {
         var tenant = new AsyncLocalTenantContext(); var (connection, role) = await CreateBusinessRole();
-        using var host = BusinessHost(tenant, connection); await host.StartAsync(Ct); await PrepareBusiness(host, role);
+        using var host = BusinessHost(tenant, connection); await PrepareBusiness(host, role); await host.StartAsync(Ct);
         await using var runtime = await MountAudit(host); var audit = runtime.GetContext("consumer", ScopeKey.Global).Audit();
         using var scope = tenant.BeginScope(Guid.ParseExact(A, "D")); var data = host.Services.GetRequiredService<IDataService>();
         var first = await audit.AppendAsync(CanonicalizerTests.Record(payload: "{\"long\":9007199254740993}"), Ct);
@@ -177,7 +177,7 @@ public sealed partial class AuditStoreTests
     {
         var tenantA = new AsyncLocalTenantContext(); var tenantB = new AsyncLocalTenantContext(); var (connection, role) = await CreateBusinessRole();
         using var hostA = BusinessHost(tenantA, connection); using var hostB = BusinessHost(tenantB, connection);
-        await hostA.StartAsync(Ct); await hostB.StartAsync(Ct); await PrepareBusiness(hostA, role);
+        await PrepareBusiness(hostA, role); await hostA.StartAsync(Ct); await hostB.StartAsync(Ct);
         await using var runtimeA = await MountAudit(hostA); await using var runtimeB = await MountAudit(hostB);
         var auditA = runtimeA.GetContext("consumer", ScopeKey.Global).Audit(); var auditB = runtimeB.GetContext("consumer", ScopeKey.Global).Audit();
         using (tenantA.BeginScope(Guid.ParseExact(A, "D"))) await auditA.AppendAsync(CanonicalizerTests.Record(), Ct);

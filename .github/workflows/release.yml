@@ -74,7 +74,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$BUNDLE/packages"
-          python3 scripts/release_packages.py list --expect kernel=42,platform=43 --json > "$BUNDLE/release-packages.json"
+          python3 scripts/release_packages.py list --expect kernel=42,platform=45 --json > "$BUNDLE/release-packages.json"
           python3 scripts/release_packages.py check-version --version "$VERSION" --list "$BUNDLE/release-packages.json"
       - name: 确认已有版本与当前主干仍允许恢复
         if: inputs.resume_run_id != ''

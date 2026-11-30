@@ -24,6 +24,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -133,11 +135,11 @@ public abstract partial class CrmHostFixture
                     if (identity) schemas = [.. schemas, Kun.Identity.Server.IdentityDbContext.Schema];
                     var sql = string.Join('\n', schemas.Select(schema => "DROP SCHEMA IF EXISTS " + schema + " CASCADE;"));
                     sql += scope.ServiceProvider.GetRequiredService<CrmDbContext>().Database.GenerateCreateScript();
-                    sql += scope.ServiceProvider.GetRequiredService<AuthzDbContext>().Database.GenerateCreateScript();
-                    sql += scope.ServiceProvider.GetRequiredService<TenancyDbContext>().Database.GenerateCreateScript();
-                    sql += scope.ServiceProvider.GetRequiredService<AuditDbContext>().Database.GenerateCreateScript();
+                    sql += scope.ServiceProvider.GetRequiredService<AuthzDbContext>().GetService<IMigrator>().GenerateScript();
+                    sql += scope.ServiceProvider.GetRequiredService<TenancyDbContext>().GetService<IMigrator>().GenerateScript();
+                    sql += scope.ServiceProvider.GetRequiredService<AuditDbContext>().GetService<IMigrator>().GenerateScript();
                     // 能力上下文随包提供迁移，下面经迁移器建表，不用 GenerateCreateScript。
-                    if (platform) sql += scope.ServiceProvider.GetRequiredService<Kun.Registry.RegistryDbContext>().Database.GenerateCreateScript();
+                    if (platform) sql += scope.ServiceProvider.GetRequiredService<Kun.Registry.RegistryDbContext>().GetService<IMigrator>().GenerateScript();
                     if (identity) sql += IdentitySchemaSql(scope.ServiceProvider);
                     // 用例自己登记的上下文（如开通申请组件，S1-TEN-019）：建表脚本自带清理与授权，在宿主启动校验迁移之前执行。
                     if (schema is not null) sql += schema(scope.ServiceProvider);

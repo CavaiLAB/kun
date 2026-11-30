@@ -15,7 +15,7 @@ public sealed partial class TenantDirectoryTests
     [InlineData("pattern")]
     public async Task 历史名称约束_创建和编辑均拒绝且不改变数据库(string constraint)
     {
-        using var host = Host(); await host.StartAsync(Ct); await Prepare(host); var store = Store(host);
+        using var host = Host(); await Prepare(host); await host.StartAsync(Ct); var store = Store(host);
         var valid = await store.CreateAsync(new("baseline", "原名称"), Ct);
         var names = constraint switch
         {

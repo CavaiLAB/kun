@@ -34,7 +34,6 @@ public sealed partial class PatchPersistenceTests
     {
         var tenant = new AsyncLocalTenantContext();
         await using var running = await CreateRunningRegistry(tenant, services: services => AddAuthz(services, checker: true));
-        await PrepareAuthz(running.Host);
         using var active = await GrantRegistryRoles(running, tenant);
         var installed = await SubmitPermissions(running, "acme.connector", "1.0.0", DeclaredPermissions, DeclaredEgress, install: true);
         var candidate = await SubmitPermissions(running, "acme.connector", "2.0.0", DeclaredPermissions, DeclaredEgress, install: false);
@@ -122,7 +121,6 @@ public sealed partial class PatchPersistenceTests
             services.AddKunData<PlatformAuthzDbContext>((_, options) => options.UseNpgsql(platform).UseKunSchema(AuthzDbContext.Schema));
             services.AddKunData<AuditDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(AuditDbContext.Schema));
         });
-        await PrepareAuthz(running.Host); await PrepareAudit(running.Host);
         await AdminExec("BEGIN;" + AuthzPlatformAccess.CreateMigrationSql(role) + "COMMIT;");
         using var active = await GrantRegistryRoles(running, tenant);
         await SubmitPermissions(running, "acme.connector", "1.0.0", DeclaredPermissions, DeclaredEgress, install: true);

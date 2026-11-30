@@ -179,25 +179,15 @@ internal sealed class FilesHost : IAsyncDisposable
             new FilesEndpointOptions { TransferSource = http => http.RequestServices.GetRequiredService<FilesHostRuntime>().TransferSource() });
         try
         {
-            using (var scope = app.Services.CreateScope())
-            {
-                var schemas = new[] { FilesDbContext.Schema, AuthzDbContext.Schema, TenancyDbContext.Schema, AuditDbContext.Schema };
-                var sql = string.Join('\n', schemas.Select(schema => "DROP SCHEMA IF EXISTS " + schema + " CASCADE;"));
-                sql += scope.ServiceProvider.GetRequiredService<AuthzDbContext>().Database.GenerateCreateScript();
-                sql += scope.ServiceProvider.GetRequiredService<TenancyDbContext>().Database.GenerateCreateScript();
-                sql += scope.ServiceProvider.GetRequiredService<AuditDbContext>().Database.GenerateCreateScript();
-                await Admin(postgres.ConnectionString, sql, ct);
-                await Admin(postgres.ConnectionString, "GRANT USAGE ON SCHEMA plugin_qian_authz, plugin_qian_tenancy, plugin_qian_audit TO qian_app; " +
-                    "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_authz, plugin_qian_tenancy, plugin_qian_audit TO qian_app;", ct);
-                await Admin(postgres.ConnectionString, "BEGIN;" + AuditTransactionAccess.CreateMigrationSql(owner, role) + "COMMIT;", ct);
-                if (operations is not null)
-                {
-                    await Admin(postgres.ConnectionString, FilesPlatform.SchemaSql(scope.ServiceProvider), ct);
-                    await Admin(postgres.ConnectionString, operations.AccessSql, ct);
-                }
-            }
+            var schemas = new List<string> { FilesDbContext.Schema, AuthzDbContext.Schema, TenancyDbContext.Schema, AuditDbContext.Schema };
+            if (operations is not null) schemas.Add(Kun.Registry.RegistryDbContext.Schema);
+            await Admin(postgres.ConnectionString, string.Join('\n', schemas.Select(schema => "DROP SCHEMA IF EXISTS " + schema + " CASCADE;")), ct);
             var reports = await app.Services.GetRequiredService<IDataMigrator>().MigrateAsync(ct);
             Assert.NotEmpty(Assert.Single(reports, report => report.ContextType == typeof(FilesDbContext)).Applied);
+            await Admin(postgres.ConnectionString, "GRANT USAGE ON SCHEMA plugin_qian_authz, plugin_qian_tenancy, plugin_qian_audit TO qian_app; " +
+                "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_authz, plugin_qian_tenancy, plugin_qian_audit TO qian_app;", ct);
+            await Admin(postgres.ConnectionString, "BEGIN;" + AuditTransactionAccess.CreateMigrationSql(owner, role) + "COMMIT;", ct);
+            if (operations is not null) await Admin(postgres.ConnectionString, operations.AccessSql, ct);
             await Admin(postgres.ConnectionString, $"GRANT USAGE ON SCHEMA {FilesDbContext.Schema} TO \"{role}\"; " +
                 $"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {FilesDbContext.Schema} TO \"{role}\";", ct);
             foreach (var (id, code) in new[] { (A, "a"), (B, "b") })

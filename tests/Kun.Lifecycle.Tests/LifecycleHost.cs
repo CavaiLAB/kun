@@ -23,6 +23,8 @@ using Kun.Surfaces;
 using Kun.Surfaces.Abstractions;
 using Kun.Testing.Containers;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -168,8 +170,8 @@ internal sealed class LifecycleHost : IAsyncDisposable
         string registry, audit;
         using (var scope = host.Services.CreateScope())
         {
-            registry = scope.ServiceProvider.GetRequiredService<RegistryDbContext>().Database.GenerateCreateScript();
-            audit = scope.ServiceProvider.GetRequiredService<AuditDbContext>().Database.GenerateCreateScript();
+            registry = scope.ServiceProvider.GetRequiredService<RegistryDbContext>().GetService<IMigrator>().GenerateScript();
+            audit = scope.ServiceProvider.GetRequiredService<AuditDbContext>().GetService<IMigrator>().GenerateScript();
         }
         await Admin(postgres, "DROP SCHEMA IF EXISTS plugin_qian_registry CASCADE; DROP SCHEMA IF EXISTS plugin_qian_lifecycle CASCADE; DROP SCHEMA IF EXISTS plugin_qian_audit CASCADE;\n" +
             registry + audit + "\nGRANT USAGE ON SCHEMA plugin_qian_registry, plugin_qian_audit TO qian_app; " +

@@ -5,7 +5,6 @@ using Kun.Errors;
 
 namespace Kun.ModelGateway;
 
-internal sealed record Binding(string Provider, string BaseUrl, string? CredentialRef);
 internal sealed record UpstreamInput(string Id, string Label, string Provider, string BaseUrl, string? CredentialRef, int Revision, string? CatalogId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? CandidateModels = null);
 internal sealed record ModelInput(string Name, string Label, string UpstreamId, string RemoteName, string Kind, int Capacity, bool AllTenants, Guid[] Tenants, int Revision, ModelCapabilities? Capabilities = null);
@@ -13,7 +12,6 @@ internal sealed record UpstreamBundle(UpstreamInput Upstream, ModelInput[] Model
 internal sealed record ModelBatchTarget(string Name, int Revision);
 internal sealed record ModelBatchInput(ModelBatchTarget[] Models, string[] Modules, ModelCapabilities? Capabilities = null, bool? AllTenants = null, Guid[]? Tenants = null);
 internal sealed record RevisionInput(int Revision);
-internal sealed record PublishedModel(string Name, string Label, string Kind, int Capacity);
 
 internal static partial class CatalogRules
 {
@@ -23,7 +21,7 @@ internal static partial class CatalogRules
     internal static bool IsId(string? value) => value is not null && Identifier().IsMatch(value);
     internal static string Remote(string? value) => value is not null && RemoteIdentifier().IsMatch(value) ? value : throw Invalid("remoteName");
     internal static string Label(string? value) => value?.Trim() is { Length: > 0 and <= 100 } label && !label.Any(char.IsControl) ? label : throw Invalid("label");
-    internal static Binding Binding(string? provider, string? url, string? credential)
+    internal static ModelUpstreamBinding Binding(string? provider, string? url, string? credential)
     {
         if (provider is not ("openai-compatible" or "gpustack")) throw Invalid("provider");
         if (url is not { Length: > 0 and <= 1024 } || !Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
@@ -31,7 +29,7 @@ internal static partial class CatalogRules
             url.Contains('\\', StringComparison.Ordinal) || !string.Equals(url.Trim(), url, StringComparison.Ordinal)) throw Invalid("baseUrl");
         if (credential is not null && (!SecretReference.IsValid(credential) || !credential.StartsWith("secretRef://platform/models/", StringComparison.Ordinal) ||
             credential.Length > 200 || uri.Scheme != "https" || SecretReference.Parse(credential).ToString() != credential)) throw Invalid("credentialRef");
-        return new Binding(provider, uri.AbsoluteUri.TrimEnd('/'), credential);
+        return new ModelUpstreamBinding(provider, uri.AbsoluteUri.TrimEnd('/'), credential);
     }
     internal static bool IsRemote(string? value) => value is not null && RemoteIdentifier().IsMatch(value);
     internal static string[] Candidates(string[] values)

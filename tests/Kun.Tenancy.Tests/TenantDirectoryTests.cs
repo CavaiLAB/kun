@@ -13,7 +13,6 @@ using Kun.Runtime;
 using Kun.Testing.Containers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -29,7 +28,7 @@ public sealed partial class TenantDirectoryTests(PostgresFixture postgres) : ICl
     [Fact]
     public async Task 缺少租户事件处理器时主档与Outbox一起回滚()
     {
-        using var host = Host(withTenantEvents: false); await host.StartAsync(Ct); await Prepare(host);
+        using var host = Host(withTenantEvents: false); await Prepare(host); await host.StartAsync(Ct);
         await Assert.ThrowsAsync<InvalidOperationException>(() => Store(host).CreateAsync(new("rollback", "回滚"), Ct));
         Assert.Null(await Store(host).GetAsync("rollback", Ct));
     }
@@ -37,7 +36,7 @@ public sealed partial class TenantDirectoryTests(PostgresFixture postgres) : ICl
     [Fact]
     public async Task 真库创建待激活租户_目录跨宿主读取_并发同号只能创建一个()
     {
-        using var first = Host(); using var second = Host(); await first.StartAsync(Ct); await second.StartAsync(Ct); await Prepare(first);
+        using var first = Host(); using var second = Host(); await Prepare(first); await first.StartAsync(Ct); await second.StartAsync(Ct);
         var results = await Task.WhenAll(Create(Store(first)), Create(Store(second)));
         Assert.Single(results, x => x is null); Assert.Single(results, x => x == "CONFLICT");
         var descriptor = await Store(second).GetAsync("tenant1", Ct); Assert.NotNull(descriptor);
@@ -55,7 +54,7 @@ public sealed partial class TenantDirectoryTests(PostgresFixture postgres) : ICl
     [Fact]
     public async Task 主档编辑有并发令牌_过期版本失败_持久化后号与隔离不可变()
     {
-        using var host = Host(); await host.StartAsync(Ct); await Prepare(host); var store = Store(host);
+        using var host = Host(); await Prepare(host); await host.StartAsync(Ct); var store = Store(host);
         var created = await store.CreateAsync(new("tenant1", "旧名称"), Ct);
         await using var session = await host.Services.GetRequiredService<IDataService>().OpenAsync<TenancyDbContext>(Ct);
         var row = await session.Context.Tenants.SingleAsync(Ct); var revision = session.Context.Entry(row).Property<uint>(KunDataConventions.RowVersionPropertyName).CurrentValue;
@@ -71,7 +70,7 @@ public sealed partial class TenantDirectoryTests(PostgresFixture postgres) : ICl
     [Fact]
     public async Task 非法租户号或尚未支持的隔离策略不写入数据库()
     {
-        using var host = Host(); await host.StartAsync(Ct); await Prepare(host); var store = Store(host);
+        using var host = Host(); await Prepare(host); await host.StartAsync(Ct); var store = Store(host);
         foreach (var code in new[] { "", "TENANT", "a-b", "租户", "has space", new string('a', 65) })
             Assert.Equal("INPUT_INVALID", (await Assert.ThrowsAsync<ErrorException>(() => store.CreateAsync(new(code, "name"), Ct))).Error.Code.Code);
         foreach (var isolation in new[] { TenantIsolation.Schema, TenantIsolation.Database, (TenantIsolation)99 })
@@ -83,7 +82,7 @@ public sealed partial class TenantDirectoryTests(PostgresFixture postgres) : ICl
     [Fact]
     public async Task 管理员只保留成员指针_唯一管理员_ORM与原生SQL都隔离租户()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         var a = await Store(host).CreateAsync(new("a", "A"), Ct); var b = await Store(host).CreateAsync(new("b", "B"), Ct);
         foreach (var id in new[] { a.Id, b.Id })
         {
@@ -118,7 +117,7 @@ public sealed partial class TenantDirectoryTests(PostgresFixture postgres) : ICl
     [Fact]
     public async Task 真实Data与Tenancy插件挂载目录_卸载后旧消费者失效()
     {
-        using var host = Host(); await host.StartAsync(Ct); await Prepare(host); await Store(host).CreateAsync(new("a", "A"), Ct);
+        using var host = Host(); await Prepare(host); await host.StartAsync(Ct); await Store(host).CreateAsync(new("a", "A"), Ct);
         await using var runtime = new PluginLoader(host.Services); var consumer = new Consumer();
         await runtime.MountAsync([Definition("data", new DataPlugin(), [DataDefinition.Key]), Definition("tenancy", new TenancyPlugin(), [TenancyDefinition.Key]), Definition("consumer", consumer, [])], Ct);
         var directory = consumer.Context!.Tenancy();
@@ -145,9 +144,7 @@ public sealed partial class TenantDirectoryTests(PostgresFixture postgres) : ICl
     private async Task Prepare(IHost host)
     {
         using var scope = host.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<TenancyDbContext>();
-        var model = db.GetService<IDesignTimeModel>().Model;
-        var operations = db.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel());
-        var sql = string.Join('\n', db.GetService<IMigrationsSqlGenerator>().Generate(operations, model).Select(command => command.CommandText));
+        var sql = db.GetService<IMigrator>().GenerateScript();
         await using var admin = new NpgsqlConnection(postgres.ConnectionString); await admin.OpenAsync(Ct);
         await using var create = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_qian_tenancy CASCADE;\n" + sql + "\nGRANT USAGE ON SCHEMA plugin_qian_tenancy TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_tenancy TO qian_app;", admin);
         await create.ExecuteNonQueryAsync(Ct);

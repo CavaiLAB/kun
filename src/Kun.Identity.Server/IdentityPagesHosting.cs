@@ -39,7 +39,13 @@ public static class IdentityPagesHosting
             {
                 // 带扩展名却没被静态文件命中的是不存在的资源，不能回入口页（否则脚本请求会拿到 HTML）。
                 if (Path.HasExtension(rest.Value)) { Headers(http.Response, "no-store"); http.Response.StatusCode = StatusCodes.Status404NotFound; return; }
-                Headers(http.Response, "no-store"); http.Response.ContentType = "text/html; charset=utf-8";
+                Headers(http.Response, "no-store");
+                if ((rest.Value is null or "" or "/") && await IdentityFirstRun.Pending(http).ConfigureAwait(false))
+                {
+                    http.Response.Redirect(IdentityFirstRun.Page + http.Request.QueryString);
+                    return;
+                }
+                http.Response.ContentType = "text/html; charset=utf-8";
                 if (HttpMethods.IsHead(http.Request.Method)) return;
                 await http.Response.SendFileAsync(files.GetFileInfo("index.html"), http.RequestAborted).ConfigureAwait(false);
                 return;

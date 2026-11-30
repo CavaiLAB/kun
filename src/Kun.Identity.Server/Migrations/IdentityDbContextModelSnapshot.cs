@@ -1432,6 +1432,12 @@ namespace Kun.Identity.Server.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("failed_attempts");
 
+                    b.Property<bool>("FirstOperator")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("first_operator");
+
                     b.Property<long>("IdentityRevision")
                         .HasColumnType("bigint")
                         .HasColumnName("identity_revision");
@@ -1500,6 +1506,11 @@ namespace Kun.Identity.Server.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_persons");
+
+                    b.HasIndex("FirstOperator")
+                        .IsUnique()
+                        .HasDatabaseName("ix_persons_first_operator")
+                        .HasFilter("first_operator");
 
                     b.ToTable("persons", "plugin_qian_identity", t =>
                         {

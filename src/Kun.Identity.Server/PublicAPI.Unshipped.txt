@@ -1,4 +1,7 @@
 #nullable enable
+Kun.Identity.Server.IIdentityFirstRun
+Kun.Identity.Server.IIdentityFirstRun.InitializeAsync(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Guid>!>! prepareAccount, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+Kun.Identity.Server.IIdentityFirstRun.IsInitializedAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 Kun.Identity.Server.DeliveryIntegrations
 static Kun.Identity.Server.DeliveryIntegrations.AddDeliveryIntegrations(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
 static Kun.Identity.Server.DeliveryIntegrations.MapDeliveryIntegrations(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, System.Func<Kun.Runtime.IPluginContext!>! source) -> void

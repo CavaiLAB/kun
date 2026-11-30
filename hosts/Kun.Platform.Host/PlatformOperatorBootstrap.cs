@@ -1,9 +1,5 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
-using Kun.Audit;
-using Kun.Authorization.Rbac;
 using Kun.Core.MultiTenancy;
 using Kun.Identity.Abstractions;
 
@@ -19,7 +15,6 @@ namespace Kun.Platform.Host;
 internal static class PlatformOperatorBootstrap
 {
     internal const string Argument = "--bootstrap-operator";
-    private const string Actor = "platform-bootstrap";
 
     internal static bool IsRequested(IEnumerable<string> args) => args.Contains(Argument, StringComparer.Ordinal);
 
@@ -31,36 +26,30 @@ internal static class PlatformOperatorBootstrap
         var displayName = Required(configuration, "Bootstrap:DisplayName");
         var password = Encoding.UTF8.GetBytes(PlatformHostSettings.ReadSecret(Required(configuration, "Bootstrap:PasswordFile")));
         var runtime = app.Services.GetRequiredService<PlatformRuntime>();
-        var authz = runtime.Profile.Entries.SingleOrDefault(entry => entry.Id == "authz");
-        var platformRole = authz is not null && authz.Config.TryGetProperty("platformRole", out var role) && role.ValueKind == JsonValueKind.String ? role.GetString()!
-            : throw new InvalidOperationException("引导首个平台运营账号要求 authz 条目配置 platformRole（平台授权登录）。");
         var logger = app.Services.GetRequiredService<ILogger<PlatformRuntime>>();
         try
         {
             await runtime.StartAsync(ct).ConfigureAwait(false);
             using var neutral = app.Services.GetRequiredService<ITenantContext>().BeginScope(null);
-            if (await PlatformSuperadminBootstrap.ExistsAsync(app.Services, platformRole, ct).ConfigureAwait(false))
-                throw new InvalidOperationException("库里已有平台超管，引导拒绝执行：之后的平台超管授予与撤销走平台运营流程。");
-            var accounts = runtime.Global("identity").IdentityAccounts();
-            var person = await accounts.FindPersonAsync(username, ct).ConfigureAwait(false);
-            if (person is null)
+            var setup = new PlatformFirstRun(app.Services, runtime);
+            string? subject = null;
+            var assigned = await setup.InitializeAsync(async token =>
             {
-                using var proof = new AuthenticationProof(password);
-                person = await accounts.CreatePersonAsync(new CreatePerson(displayName, [new IdentifierInput(IdentifierKind.Username, username, true)])
-                { InitialPassword = proof, RequirePasswordChange = true, PlatformAccess = true }, ct).ConfigureAwait(false);
-            }
-            else if (!person.PlatformAccess || person.UserName != username)
-                throw new InvalidOperationException("用户名 " + username + " 已被一个不是平台身份的账号占用，引导拒绝执行。");
-            var subject = person.Id.ToString("D");
-            if (!await PlatformSuperadminBootstrap.AssignFirstAsync(app.Services, platformRole, subject, Actor, ct).ConfigureAwait(false))
-                throw new InvalidOperationException("库里已有平台超管，引导拒绝执行：之后的平台超管授予与撤销走平台运营流程。");
-            var producer = runtime.Global("authz");
-            using var payload = JsonDocument.Parse(JsonSerializer.Serialize(new { subject, role = "platform.superadmin", passwordChangeRequired = true }));
-            var trace = Activity.Current?.TraceId.ToHexString() ?? ActivityTraceId.CreateRandom().ToHexString();
-            await producer.Audit().AppendPlatformAsync(producer, new AuditRecord(Guid.CreateVersion7(), null, "service", Actor, null, "qian.authz:platform-role:bootstrap", "1.0.0",
-                Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(subject))), "job", "platform:superadmin/" + subject, "allowed", trace, DateTimeOffset.UtcNow,
-                payload.RootElement), ct).ConfigureAwait(false);
-            BootstrapLog.Assigned(logger, subject);
+                var accounts = runtime.Global("identity").IdentityAccounts();
+                var person = await accounts.FindPersonAsync(username, token).ConfigureAwait(false);
+                if (person is null)
+                {
+                    using var proof = new AuthenticationProof(password);
+                    person = await accounts.CreatePersonAsync(new CreatePerson(displayName, [new IdentifierInput(IdentifierKind.Username, username, true)])
+                    { InitialPassword = proof, RequirePasswordChange = true, PlatformAccess = true }, token).ConfigureAwait(false);
+                }
+                else if (!person.PlatformAccess || person.UserName != username)
+                    throw new InvalidOperationException("引导用户名已被其他身份占用。");
+                subject = person.Id.ToString("D");
+                return person.Id;
+            }, "job", true, ct).ConfigureAwait(false);
+            if (!assigned) throw new InvalidOperationException("库里已初始化平台超管，引导拒绝执行。");
+            BootstrapLog.Assigned(logger, subject!);
         }
         finally
         {

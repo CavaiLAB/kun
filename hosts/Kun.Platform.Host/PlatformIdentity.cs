@@ -66,6 +66,8 @@ public static class PlatformIdentity
         ArgumentNullException.ThrowIfNull(builder);
         if (!Enabled(builder.Configuration)) return;
         var pages = PagesDirectory("Identity:PagesRoot", builder.Configuration["Identity:PagesRoot"], required: true)!;
+        // 旧版认证页没有首次设置路由，保留其登录与部署 Job 入口。
+        if (File.Exists(Path.Combine(pages, "assets", "first-run-v1.json"))) builder.Services.AddSingleton<IIdentityFirstRun, PlatformFirstRun>();
         var signupPages = PagesDirectory("Identity:SignupPagesRoot", builder.Configuration["Identity:SignupPagesRoot"], required: false);
         builder.Services.AddSingleton<IStartupFilter>(new IdentityBranch(pages, signupPages, ProxyHeaders(builder.Configuration)));
     }

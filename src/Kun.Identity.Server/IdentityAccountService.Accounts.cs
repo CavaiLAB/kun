@@ -70,7 +70,10 @@ internal sealed partial class IdentityAccountService
 
     // ---- Person ----
 
-    public async ValueTask<Person> CreatePersonAsync(CreatePerson request, CancellationToken cancellationToken = default)
+    public ValueTask<Person> CreatePersonAsync(CreatePerson request, CancellationToken cancellationToken = default) =>
+        CreatePersonAsync(request, false, cancellationToken);
+
+    private async ValueTask<Person> CreatePersonAsync(CreatePerson request, bool firstOperator, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         var name = request.DisplayName?.Trim();
@@ -103,6 +106,7 @@ internal sealed partial class IdentityAccountService
                 Id = personId,
                 DisplayName = name,
                 PlatformAccess = request.PlatformAccess,
+                FirstOperator = firstOperator,
                 PasswordHash = hash,
                 PasswordChangedAt = hash is null ? null : now,
                 MustChangePassword = hash is not null && request.RequirePasswordChange

@@ -15,7 +15,7 @@ internal sealed class LifecycleHostModule : IPlatformHostModule
     {
         composition.AddEvents(events => events.RegisterLifecycleEvents())
             .AddMediator(mediator => mediator.AddKunLifecycleEvents())
-            .AddSecretPolicy((_, bindings) =>
+            .AddSecretPolicy(Component.Plugin, (_, bindings) =>
             {
                 bindings.Add(new SecretBinding("secretRef://platform/trust/platform", new KubernetesSecretLocation("qian", "trust-platform", "public-key")));
                 return new SecretAccessPolicy("qian.lifecycle", [new("trust/*", "platform")], [new("trust/*", "platform")]);

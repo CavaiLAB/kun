@@ -34,18 +34,6 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
     /// <summary>认证因子注册表：内置 password，其他因子由对应组件注册。</summary>
     internal IAuthenticatorFactorRegistry Factors => _factors;
 
-    internal const string PasswordFactorId = "password";
-
-    internal const string PasswordAmr = "pwd";
-
-    internal const string Persons = IdentitySql.Persons;
-
-    private const string Tickets = IdentitySql.Tickets;
-
-    private const string SelectionPurpose = "selection";
-
-    private const string PasswordChangePurpose = "password_change";
-
     private static readonly Regex DeviceTypePattern = new(@"\A[a-z][a-z0-9_-]{0,15}\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     private readonly FactorRegistry _factors = new();
@@ -104,15 +92,15 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
         // 连接器登录：外部断言已由统一回调校验并确认了绑定，这里只兑换服务端发出的一次性连接器票据（S1-IDP-007）。
         if (input.ConnectorId is not null) return await SignInWithConnectorAsync(input, context, cancellationToken).ConfigureAwait(false);
         var (kind, masked) = IdentifierRules.MaskInput(input.Identifier, _context.AccountOptions.DefaultPhoneCountryCode);
-        var subject = new AuditSubject("authenticate", input.ClientId, input.FactorId ?? PasswordFactorId, kind, masked, context);
+        var subject = new AuditSubject("authenticate", input.ClientId, input.FactorId ?? AccountCredentials.PasswordFactorId, kind, masked, context);
         var first = await AuthenticateFirstFactorAsync(input, subject, cancellationToken).ConfigureAwait(false);
         if (first.Failure is { } failure) return failure;
         var (person, client, verified) = (first.Person!, first.Client!, first.Verified!);
-        var amr = verified.Amr.Count == 0 ? [PasswordAmr] : verified.Amr.ToArray();
+        var amr = verified.Amr.Count == 0 ? [AccountCredentials.PasswordAmr] : verified.Amr.ToArray();
         // 认证所依据的身份修订取查找账号时读到的值（早于凭据验证）：此后修订一变，建立会话或兑现票据时就要求重新认证。
         var state = new AuthState(person.Id, client.Application.ClientId!, DeviceTypeOf(client, context), amr, verified.Acr, _context.Now, person.IdentityRevision);
         if (person.MustChangePassword)
-            return await IssueAsync(subject, state, PasswordChangePurpose, input.TenantId, [], null, null, cancellationToken).ConfigureAwait(false);
+            return await IssueAsync(subject, state, LoginTicketRow.PasswordChangePurpose, input.TenantId, [], null, null, cancellationToken).ConfigureAwait(false);
         return await ContinueAsync(subject, state, input.TenantId, null, null, false, cancellationToken).ConfigureAwait(false);
     }
 
@@ -122,7 +110,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
     // 本次调用的最终结果上写（登录建立会话或签发票据，确认绑定记一条「已验证」）。
     internal async Task<FirstFactor> AuthenticateFirstFactorAsync(LoginInput input, AuditSubject subject, CancellationToken cancellationToken)
     {
-        var factor = _factors.Find(input.FactorId ?? PasswordFactorId);
+        var factor = _factors.Find(input.FactorId ?? AccountCredentials.PasswordFactorId);
         if (factor is null)
             return new(await RejectAsync(subject, Field(PlatformErrors.ValueNotAllowed, "#/factor_id"), "method_unsupported", null, cancellationToken).ConfigureAwait(false));
         if (FindClient(input.ClientId) is not { } client)
@@ -137,7 +125,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
         if (person is null)
         {
             // 账号不存在也做一次等价成本的哈希，响应时间不泄露账号是否存在。
-            if (factor.Descriptor.Id == PasswordFactorId) { using var secret = PasswordSecret.From(input.Proof); _context.Hasher.BurnDummy(secret.Bytes); }
+            if (factor.Descriptor.Id == AccountCredentials.PasswordFactorId) { using var secret = PasswordSecret.From(input.Proof); _context.Hasher.BurnDummy(secret.Bytes); }
             return new(await RejectAsync(subject, new Error(IdentityErrors.InvalidCredentials), "unknown_account", null, cancellationToken).ConfigureAwait(false));
         }
         var now = _context.Now;
@@ -170,23 +158,23 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
         var subject = new AuditSubject("select", null, null, null, null, context);
         var hash = TicketHash(selection.Ticket);
         if (hash is null) return await RejectAsync(subject, new Error(IdentityErrors.LoginTicketInvalid), "ticket_invalid", null, cancellationToken).ConfigureAwait(false);
-        var ticket = await PeekTicketAsync(hash, SelectionPurpose, cancellationToken).ConfigureAwait(false);
+        var ticket = await PeekTicketAsync(hash, LoginTicketRow.SelectionPurpose, cancellationToken).ConfigureAwait(false);
         if (ticket is null) return await RejectAsync(subject, new Error(IdentityErrors.LoginTicketInvalid), "ticket_invalid", null, cancellationToken).ConfigureAwait(false);
         subject = subject with { ClientId = ticket.ClientId, Method = ticket.FromSession is null ? "selection" : "switch" };
         // 只能在签发时确认过的集合内选；集合外的成员 ID 既可能是篡改，也可能属于别的账号。
         var index = ticket.Choices.ToList().FindIndex(c => c.Membership == selection.MembershipId);
         if (index < 0) return await RejectAsync(subject, Field(PlatformErrors.ValueNotAllowed, "#/membership_id"), "choice_unknown", ticket.PersonId, cancellationToken).ConfigureAwait(false);
         var state = new AuthState(ticket.PersonId, ticket.ClientId, ticket.DeviceType, ticket.Amr, ticket.Acr, ticket.AuthenticatedAt, ticket.Revision);
-        return await EstablishAsync(subject with { Stage = ticket.FromSession is null ? "select" : "switch" }, state, ticket.Choices[index], hash, SelectionPurpose, ticket.FromSession, null, cancellationToken).ConfigureAwait(false);
+        return await EstablishAsync(subject with { Stage = ticket.FromSession is null ? "select" : "switch" }, state, ticket.Choices[index], hash, LoginTicketRow.SelectionPurpose, ticket.FromSession, null, cancellationToken).ConfigureAwait(false);
     }
 
     public async ValueTask<SignInResult> ChangeInitialPasswordAsync(InitialPasswordChange change, LoginContext context, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(change);
         context ??= new LoginContext();
-        var subject = new AuditSubject("change_password", null, PasswordFactorId, null, null, context);
+        var subject = new AuditSubject("change_password", null, AccountCredentials.PasswordFactorId, null, null, context);
         var hash = TicketHash(change.Ticket);
-        var ticket = hash is null ? null : await PeekTicketAsync(hash, PasswordChangePurpose, cancellationToken).ConfigureAwait(false);
+        var ticket = hash is null ? null : await PeekTicketAsync(hash, LoginTicketRow.PasswordChangePurpose, cancellationToken).ConfigureAwait(false);
         if (hash is null || ticket is null) return await RejectAsync(subject, new Error(IdentityErrors.LoginTicketInvalid), "ticket_invalid", null, cancellationToken).ConfigureAwait(false);
         subject = subject with { ClientId = ticket.ClientId };
         using var next = PasswordSecret.From(change.NewPassword);
@@ -196,13 +184,13 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
         long revision; string? refused = null;
         try
         {
-            using var neutral = _context.TenantScope(null); using var origin = AccountService.OpenOrigin(ticket.PersonId);
+            using var neutral = _context.TenantScope(null); using var origin = IdentityAccountContext.OpenOrigin(ticket.PersonId);
             await using var session = await _context.OpenAsync(cancellationToken).ConfigureAwait(false);
             var db = session.Context;
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
             // 先锁 Person 再消费票据，与重置、认领等「先锁 Person、再动票据」的写入同一顺序。改密与票据消费同事务：票据只能换一次密码，且改密失败不会烧掉票据。
-            var row = await AccountService.LockPersonAsync(db, ticket.PersonId, cancellationToken).ConfigureAwait(false);
-            if (!await ConsumeTicketAsync(db, hash, PasswordChangePurpose, now, cancellationToken).ConfigureAwait(false)) throw IdentityAccountContext.Error(IdentityErrors.LoginTicketInvalid);
+            var row = await IdentityAccountStore.LockPersonAsync(db, ticket.PersonId, cancellationToken).ConfigureAwait(false);
+            if (!await ConsumeTicketAsync(db, hash, LoginTicketRow.PasswordChangePurpose, now, cancellationToken).ConfigureAwait(false)) throw IdentityAccountContext.Error(IdentityErrors.LoginTicketInvalid);
             if (row.Status != AccountStatuses.Active) throw IdentityAccountContext.Error(IdentityErrors.AccountDisabled);
             // 票据签发所依据的那次认证之后身份修订变过：按票据失效处理，要求重新登录。
             if (row.IdentityRevision != ticket.Revision) { refused = "identity_changed"; throw IdentityAccountContext.Error(IdentityErrors.LoginTicketInvalid); }
@@ -211,7 +199,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
             row.IdentityRevision++;
             revision = row.IdentityRevision;
             await SessionCenterService.RevokeSessionRowsAsync(db, row.Id, null, null, "password_changed", now, cancellationToken).ConfigureAwait(false);
-            await AccountService.SaveAsync(session, row, new IdentityPasswordChangedEvent(row.Id, row.IdentityRevision), cancellationToken).ConfigureAwait(false);
+            await IdentityAccountStore.SaveAsync(session, row, new IdentityPasswordChangedEvent(row.Id, row.IdentityRevision), cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (ErrorException failure)
@@ -247,7 +235,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
 
     internal sealed class PasswordFactor(SignInPipelineService owner) : IAuthenticatorFactor
     {
-        public FactorDescriptor Descriptor { get; } = new(PasswordFactorId, "密码", PasswordAmr, false);
+        public FactorDescriptor Descriptor { get; } = new(AccountCredentials.PasswordFactorId, "密码", AccountCredentials.PasswordAmr, false);
 
         public Task<AuthenticationChallenge?> BeginAsync(AuthenticationFactorContext context, CancellationToken cancellationToken = default) => Task.FromResult<AuthenticationChallenge?>(null);
 
@@ -256,7 +244,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
             ArgumentNullException.ThrowIfNull(proof); ArgumentNullException.ThrowIfNull(context);
             using var secret = PasswordSecret.From(proof);
             return await owner._credentials.VerifyStoredPasswordAsync(context.PersonId, secret, cancellationToken).ConfigureAwait(false)
-                ? new AuthenticationResult(true, null, [PasswordAmr], null)
+                ? new AuthenticationResult(true, null, [AccountCredentials.PasswordAmr], null)
                 : new AuthenticationResult(false, new Error(IdentityErrors.InvalidCredentials), [], null);
         }
     }
@@ -365,7 +353,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
             var only = resolution.Choices[0];
             return await EstablishAsync(subject, state, (only.MembershipId, only.TenantId), null, null, null, reason, ct).ConfigureAwait(false);
         }
-        return await IssueAsync(subject, state, SelectionPurpose, tenantFilter, resolution.Choices, switchFrom, reason, ct).ConfigureAwait(false);
+        return await IssueAsync(subject, state, LoginTicketRow.SelectionPurpose, tenantFilter, resolution.Choices, switchFrom, reason, ct).ConfigureAwait(false);
     }
 
     private static string ChoiceKey(TenantChoice choice) => choice.IsPlatform ? "p" : $"m:{choice.MembershipId:D}:{choice.TenantId:D}";
@@ -375,7 +363,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
         Guid? fromSession, string? reason, CancellationToken ct)
     {
         var now = _context.Now; var token = Base64Url(RandomNumberGenerator.GetBytes(32));
-        var lifetime = purpose == SelectionPurpose ? _context.AccountOptions.Login.SelectionLifetime : _context.AccountOptions.Login.ChangeTicketLifetime;
+        var lifetime = purpose == LoginTicketRow.SelectionPurpose ? _context.AccountOptions.Login.SelectionLifetime : _context.AccountOptions.Login.ChangeTicketLifetime;
         var expires = now + lifetime;
         using var neutral = _context.TenantScope(null);
         await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
@@ -398,10 +386,10 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
             CreatedAt = now,
             ExpiresAt = expires
         });
-        session.Context.LoginAudits.Add(NewAudit(subject with { ClientId = state.ClientId }, purpose == SelectionPurpose ? "selection_required" : "password_change_required", reason, now, state.PersonId));
+        session.Context.LoginAudits.Add(NewAudit(subject with { ClientId = state.ClientId }, purpose == LoginTicketRow.SelectionPurpose ? "selection_required" : "password_change_required", reason, now, state.PersonId));
         await session.SaveChangesAsync(ct).ConfigureAwait(false);
-        var ticket = new LoginTicket(purpose == SelectionPurpose ? LoginTicketPurpose.Selection : LoginTicketPurpose.PasswordChange, token, expires);
-        return purpose == SelectionPurpose ? SignInResult.SelectionRequired(ticket, choices) : SignInResult.PasswordChangeRequired(ticket);
+        var ticket = new LoginTicket(purpose == LoginTicketRow.SelectionPurpose ? LoginTicketPurpose.Selection : LoginTicketPurpose.PasswordChange, token, expires);
+        return purpose == LoginTicketRow.SelectionPurpose ? SignInResult.SelectionRequired(ticket, choices) : SignInResult.PasswordChangeRequired(ticket);
     }
 
     // 建立账号会话。所有写入（票据消费、会话、审计、登录事件、切换时的旧会话吊销）在同一事务、
@@ -414,13 +402,13 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
         string? refused = null;
         try
         {
-            using var scope = _context.TenantScope(pick.Tenant); using var origin = AccountService.OpenOrigin(state.PersonId);
+            using var scope = _context.TenantScope(pick.Tenant); using var origin = IdentityAccountContext.OpenOrigin(state.PersonId);
             await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
             var db = session.Context;
             await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
             // 先锁 Person 再消费票据，与改密、重置、认领、解除外部身份绑定这些「先锁 Person、再动票据与会话」的写入同一顺序；
             // 从这里到提交，这个人的凭据与身份修订都不会再变。
-            var person = await AccountService.LockPersonAsync(db, state.PersonId, ct).ConfigureAwait(false);
+            var person = await IdentityAccountStore.LockPersonAsync(db, state.PersonId, ct).ConfigureAwait(false);
             if (ticketHash is not null && !await ConsumeTicketAsync(db, ticketHash, ticketPurpose!, now, ct).ConfigureAwait(false)) throw IdentityAccountContext.Error(IdentityErrors.LoginTicketInvalid);
             if (person.Status != AccountStatuses.Active) throw IdentityAccountContext.Error(IdentityErrors.AccountDisabled);
             // 认证所依据的身份修订已经变了（认证之后改过密码、被重置或认领、换过标识、解除过外部身份绑定等）：按票据失效处理，要求重新认证。
@@ -468,7 +456,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
             // 并发上限与单端模式：踢人和建会话在同一事务里，Person 行已锁，同一人的并发登录串行，上限不会被击穿。
             var evicted = await _sessions.EvictForNewSessionAsync(db, person.Id, state.DeviceType, now, ct).ConfigureAwait(false);
             db.LoginAudits.Add(NewAudit(subject, "success", reason, now, person.Id, member?.Id, pick.Tenant, sid));
-            await AccountService.SaveAsync(session, person, new IdentityLoginEvent(person.Id, revision, sid, state.ClientId, [.. state.Amr], member?.Id), ct).ConfigureAwait(false);
+            await IdentityAccountStore.SaveAsync(session, person, new IdentityLoginEvent(person.Id, revision, sid, state.ClientId, [.. state.Amr], member?.Id), ct).ConfigureAwait(false);
             await transaction.CommitAsync(ct).ConfigureAwait(false);
             // 提交之后才登记索引并唤醒旁路处理（被踢与被切换的会话）；索引不可用不影响登录。
             await _context.SessionIndex.TrackAsync(person.Id, sid, expires, ct).ConfigureAwait(false);
@@ -519,7 +507,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
     }
 
     private static async Task<bool> ConsumeTicketAsync(IdentityDbContext db, byte[] hash, string purpose, DateTimeOffset now, CancellationToken ct) =>
-        await IdentitySql.ExecuteAsync(db, $"UPDATE {Tickets} SET consumed_at = @now WHERE token_hash = @hash AND purpose = @purpose AND consumed_at IS NULL AND expires_at > @now", ct,
+        await IdentitySql.ExecuteAsync(db, $"UPDATE {IdentitySql.Tickets} SET consumed_at = @now WHERE token_hash = @hash AND purpose = @purpose AND consumed_at IS NULL AND expires_at > @now", ct,
             ("now", now), ("hash", hash), ("purpose", purpose)).ConfigureAwait(false) == 1;
 
     // SignInAsync 的连接器分支：只认服务端刚发的连接器票据，兑换与会话建立同一事务（票据只能用一次）。
@@ -533,7 +521,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
             return await RejectAsync(subject, Field(PlatformErrors.ValueNotAllowed, "#/connector_id"), "method_unsupported", null, ct).ConfigureAwait(false);
         var token = input.Proof is null ? null : TryAscii(input.Proof.Data.Span);
         var hash = TicketHash(token);
-        var ticket = hash is null ? null : await PeekTicketAsync(hash, ConnectorFlowService.ConnectorPurpose, ct).ConfigureAwait(false);
+        var ticket = hash is null ? null : await PeekTicketAsync(hash, LoginTicketRow.ConnectorPurpose, ct).ConfigureAwait(false);
         if (hash is null || ticket is null || ticket.ClientId != input.ClientId || ticket.Choices.Count != 1 || ticket.Choices[0].Tenant is not { } tenant || tenant != input.TenantId)
             return await RejectAsync(subject, new Error(IdentityErrors.LoginTicketInvalid), "ticket_invalid", ticket?.PersonId, ct).ConfigureAwait(false);
         PersonRow? person;
@@ -547,7 +535,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
         if (HasEnrolledFactors(person))
             return await RejectAsync(subject, new Error(IdentityErrors.MfaUnavailable), "mfa_unavailable", person.Id, ct).ConfigureAwait(false);
         var state = new AuthState(ticket.PersonId, ticket.ClientId, ticket.DeviceType, ticket.Amr, ticket.Acr, ticket.AuthenticatedAt, ticket.Revision);
-        return await EstablishAsync(subject, state, ticket.Choices[0], hash, ConnectorFlowService.ConnectorPurpose, null, ticket.Reason, ct).ConfigureAwait(false);
+        return await EstablishAsync(subject, state, ticket.Choices[0], hash, LoginTicketRow.ConnectorPurpose, null, ticket.Reason, ct).ConfigureAwait(false);
     }
 
     private static string? TryAscii(ReadOnlySpan<byte> data)

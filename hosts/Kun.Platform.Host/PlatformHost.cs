@@ -37,7 +37,7 @@ public static class PlatformHost
             await using var app = Build(args, extend, configure);
             if (KunDataMigrationExtensions.IsMigrateOnly(args))
             {
-                // K8s 迁移 Job 先行：配置了管理员连接时先做离线 DDL 与平台登录授权，再在 advisory lock 下执行包内迁移，最后授权给应用登录；不启动宿主，在线副本启动时只校验。
+                // 迁移 Job 接管旧库后在 advisory lock 下执行包内迁移，再由管理员授予应用和平台角色权限。在线副本启动时校验迁移。
                 await PlatformMigrations.RunAsync(app).ConfigureAwait(false);
                 return 0;
             }

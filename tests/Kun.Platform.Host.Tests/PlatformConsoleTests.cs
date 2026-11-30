@@ -18,7 +18,7 @@ namespace Kun.Platform.Host.Tests;
 // 平台控制台（S1-YUE-018）：平台组件（清单 scopes 只含 global）真实挂在全局 scope——租户运营 qian.tenancy 与开通申请 qian.tenancy.signup，
 // 各带制品快照里的 UI 清单；Authz 带平台角色登录与两份权限目录（管理面宿主同一套装配）。平台表面参考宿主复用同一 Runtime，按 Authz 的只读判定
 // 决定给平台身份哪些页面；外壳 bootstrap 经真实身份、网关 BFF 会话与按路由表换的 S2S 调它。
-public sealed class PlatformConsoleTests(PostgresFixture postgres) : CrmHostFixture(postgres), IClassFixture<PostgresFixture>
+public sealed partial class PlatformConsoleTests(PostgresFixture postgres) : CrmHostFixture(postgres), IClassFixture<PostgresFixture>
 {
     [Fact]
     public async Task 平台控制台目录只给持平台超管的平台身份_按只读判定列出平台组件的远程菜单与权限码_不写审计_租户主体Agent与不持角色的平台身份拿不到_租户外壳目录不含平台组件()

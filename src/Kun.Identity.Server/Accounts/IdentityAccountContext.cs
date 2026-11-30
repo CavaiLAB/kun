@@ -1,6 +1,7 @@
 using Kun.Core.MultiTenancy;
 using Kun.EntityFrameworkCore;
 using Kun.Errors;
+using Kun.EventBus;
 using Kun.Runtime;
 using Kun.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -44,6 +45,10 @@ internal sealed class IdentityAccountContext
     internal ValueTask<IDataSession<IdentityDbContext>> OpenAsync(CancellationToken ct) => Plugin.Data().OpenAsync<IdentityDbContext>(ct);
 
     internal ITenantDirectory Directory => Plugin.Tenancy();
+
+    // 集成事件的来源：调用方（如租户运营接口）已打开的作用域优先，否则以本组件的服务主体发布。
+    internal static IDisposable OpenOrigin(Guid? personId = null) => EventEnvelopeScope.Begin(new EventOrigin("qian.identity",
+        EventEnvelopeScope.Current?.Actor ?? (personId is { } id ? EventActor.User(id.ToString("D")) : EventActor.Service("qian.identity"))));
 
     internal IDisposable TenantScope(Guid? tenantId) => Tenant.BeginScope(tenantId);
 

@@ -35,7 +35,7 @@ public abstract partial class CrmHostFixture
         {
             var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
             await Admin($"CREATE ROLE \"{role}\" LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{password}';");
-            return new NpgsqlConnectionStringBuilder(postgres.AppConnectionString) { Username = role, Password = password }.ConnectionString;
+            return new NpgsqlConnectionStringBuilder(Postgres.AppConnectionString) { Username = role, Password = password }.ConnectionString;
         }
     }
 
@@ -105,34 +105,6 @@ public abstract partial class CrmHostFixture
                 if (category == "Kun.Tenancy.Operations" && eventId.Id == 1001 && state is IEnumerable<KeyValuePair<string, object?>> values)
                     entries.Enqueue(values.ToDictionary(pair => pair.Key, pair => pair.Value));
             }
-        }
-    }
-
-    // 平台链上的全部记录：分页读到末尾（每页 200）。只读第一页时，链上记录一多，Assert.All 与「没有新增」恒真，Assert.Contains 与条数误报失败（S1-QA-024）。
-    // CRM 测试读平台链只用这一个实现；PlatformIdentityHostTests 不在本类之下也要用，所以是 internal（S1-QA-025）。
-    internal static async Task<List<AuditChainEntry>> ReadPlatformChain(IPluginContext source)
-    {
-        var entries = new List<AuditChainEntry>(); long after = 0;
-        while (true)
-        {
-            var page = await source.Audit().ReadPlatformAsync(source, after, 200, cancellationToken: Ct);
-            entries.AddRange(page);
-            if (page.Count < 200) return entries;
-            after = page[^1].Sequence;
-        }
-    }
-
-    // 当前租户链上的全部记录：分页读到末尾（每页 200），调用方已进入要读的租户上下文。只读第一页时，链上记录一多，
-    // 「不含」「全部满足」「先筛再断言」「条数不变」这几类断言看不到第一页之后的记录（S1-QA-027）。CRM 测试里对读回结果做这几类断言的读取都走这里。
-    internal static async Task<List<AuditChainEntry>> ReadTenantChain(IAuditReader audit)
-    {
-        var entries = new List<AuditChainEntry>(); long after = 0;
-        while (true)
-        {
-            var page = await audit.ReadAsync(after, 200, cancellationToken: Ct);
-            entries.AddRange(page);
-            if (page.Count < 200) return entries;
-            after = page[^1].Sequence;
         }
     }
 }

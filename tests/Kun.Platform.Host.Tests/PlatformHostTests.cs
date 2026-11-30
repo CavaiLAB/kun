@@ -35,7 +35,7 @@ namespace Kun.Platform.Host.Tests;
 
 // 生产平台宿主（S1-DEP-009）：hosts/Kun.Platform.Host 的同一装配入口（PlatformHost.Build），按仓库交付的 platform profile、宿主 overlay 与一份环境 overlay
 // 装配平台插件树；参考应用作为 module 应用，经组合的扩展登记并进同一插件树。身份服务由参考宿主（同进程身份）充当，数据库与它共用。
-public sealed class PlatformHostTests(PostgresFixture postgres) : CrmHostFixture(postgres), IClassFixture<PostgresFixture>
+public sealed partial class PlatformHostTests(PostgresFixture postgres) : CrmHostFixture(postgres), IClassFixture<PostgresFixture>
 {
     [Fact]
     public async Task 生产平台宿主按platform_profile装配平台插件树_运行期连接都是受限登录_只收网关S2S且按匹配到的端点分受众_错误签发方受众过期算法签名与Cookie外部令牌都401_扩展端点兜底要求认证且未声明权限点缺省拒绝_平台身份访问租户表面401()

@@ -11,4 +11,9 @@
     <KunRole>contract</KunRole>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Kun.Storage.Local" KunPackageFriendReason="实现本地签名挂载的内部端口" />
+    <InternalsVisibleTo Include="Kun.Files" KunPackageFriendReason="按文件组件挂载配置连接本地签名传输" />
+  </ItemGroup>
+
 </Project>

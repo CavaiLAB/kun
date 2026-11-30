@@ -33,14 +33,10 @@ internal sealed partial class ConnectorFlowService
         _signIn = signIn;
     }
 
-    internal const string ConnectorPurpose = "connector";
-
     /// <summary>经上游身份源联合认证的 amr。</summary>
     internal const string FederatedAmr = "fed";
 
     private const string FlowPending = "pending", FlowProcessing = "processing", FlowBind = "bind", FlowCompleted = "completed", FlowFailed = "failed", FlowCancelled = "cancelled";
-
-    private const string ConnectorFlowsTable = IdentitySql.ConnectorFlows;
 
     // 出站与回调交给连接器的时限；与请求是否断开无关，避免流程卡在 processing。
     private static readonly TimeSpan ConnectorCallTimeout = TimeSpan.FromSeconds(30);
@@ -85,7 +81,7 @@ internal sealed partial class ConnectorFlowService
         {
             using var neutral = _context.TenantScope(null);
             await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
-            await IdentitySql.ExecuteAsync(session.Context, $"DELETE FROM {ConnectorFlowsTable} WHERE expires_at < @cutoff", ct, ("cutoff", now - TimeSpan.FromDays(1))).ConfigureAwait(false);
+            await IdentitySql.ExecuteAsync(session.Context, $"DELETE FROM {IdentitySql.ConnectorFlows} WHERE expires_at < @cutoff", ct, ("cutoff", now - TimeSpan.FromDays(1))).ConfigureAwait(false);
             session.Context.ConnectorFlows.Add(new ConnectorFlowRow
             {
                 Id = flowId,
@@ -231,7 +227,7 @@ internal sealed partial class ConnectorFlowService
         if (flow is null || !SameBrowser(flow, browserSecret)) return (null, SignInResult.Failure(new Error(PlatformErrors.NotFound)));
         var tenantId = TenantOf(flow);
         var (kind, masked) = IdentifierRules.MaskInput(input.Identifier, _context.AccountOptions.DefaultPhoneCountryCode);
-        var subject = new SignInPipelineService.AuditSubject("connector_verify", flow.ClientId, input.FactorId ?? SignInPipelineService.PasswordFactorId, kind, masked, context);
+        var subject = new SignInPipelineService.AuditSubject("connector_verify", flow.ClientId, input.FactorId ?? AccountCredentials.PasswordFactorId, kind, masked, context);
         if (await BindingGateAsync(flow, subject, tenantId, ct).ConfigureAwait(false) is { } closed) return (null, closed);
         var first = await _signIn.AuthenticateFirstFactorAsync(input with { ClientId = flow.ClientId, TenantId = tenantId, ConnectorId = null }, subject, ct).ConfigureAwait(false);
         if (first.Failure is { } failure) return (null, failure);
@@ -249,9 +245,9 @@ internal sealed partial class ConnectorFlowService
             await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
             // 连同这次认证所依据的身份修订（查找账号时读到的值）一起记进流程：确认绑定与随后签发会话都以它比对。
             var updated = await IdentitySql.ExecuteAsync(session.Context, $"""
-                UPDATE {ConnectorFlowsTable} SET person_id = @person, membership_id = @member, verified_at = @now, verified_amr = @amr, person_revision = @revision
+                UPDATE {IdentitySql.ConnectorFlows} SET person_id = @person, membership_id = @member, verified_at = @now, verified_amr = @amr, person_revision = @revision
                 WHERE id = @id AND status = '{FlowBind}'
-                """, ct, ("person", person.Id), ("member", member.Id), ("now", now), ("amr", first.Verified!.Amr.Count == 0 ? new[] { SignInPipelineService.PasswordAmr } : first.Verified.Amr.ToArray()),
+                """, ct, ("person", person.Id), ("member", member.Id), ("now", now), ("amr", first.Verified!.Amr.Count == 0 ? new[] { AccountCredentials.PasswordAmr } : first.Verified.Amr.ToArray()),
                 ("revision", person.IdentityRevision), ("id", flow.Id)).ConfigureAwait(false);
             if (updated != 1) return (null, await _signIn.RejectAsync(subject, new Error(IdentityErrors.ConnectorStateInvalid), "flow_state", person.Id, ct, null, tenantId).ConfigureAwait(false));
         }
@@ -274,7 +270,7 @@ internal sealed partial class ConnectorFlowService
         {
             using var neutral = _context.TenantScope(null);
             await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
-            await IdentitySql.ExecuteAsync(session.Context, $"UPDATE {ConnectorFlowsTable} SET status = '{FlowCancelled}', completed_at = @now WHERE id = @id AND status IN ('{FlowPending}', '{FlowBind}')",
+            await IdentitySql.ExecuteAsync(session.Context, $"UPDATE {IdentitySql.ConnectorFlows} SET status = '{FlowCancelled}', completed_at = @now WHERE id = @id AND status IN ('{FlowPending}', '{FlowBind}')",
                 ct, ("now", _context.Now), ("id", flow.Id)).ConfigureAwait(false);
             return null;
         }
@@ -331,7 +327,7 @@ internal sealed partial class ConnectorFlowService
     // revision 是绑定所依据的身份修订：确认绑定时是前一步认证记下的值，JIT 时是刚建出的 Person 的值。
     private async Task LinkFlowIdentityAsync(Guid tenantId, ConnectorFlowRow flow, Guid personId, Guid membershipId, long revision, CancellationToken ct)
     {
-        using var scope = _context.TenantScope(tenantId); using var origin = AccountService.OpenOrigin(personId);
+        using var scope = _context.TenantScope(tenantId); using var origin = IdentityAccountContext.OpenOrigin(personId);
         await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
         var db = session.Context;
         await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
@@ -409,7 +405,7 @@ internal sealed partial class ConnectorFlowService
             session.Context.LoginTickets.Add(new LoginTicketRow
             {
                 TokenHash = SHA256.HashData(Encoding.ASCII.GetBytes(token)),
-                Purpose = ConnectorPurpose,
+                Purpose = LoginTicketRow.ConnectorPurpose,
                 PersonId = personId,
                 ClientId = flow.ClientId,
                 DeviceType = flow.DeviceType,
@@ -505,7 +501,7 @@ internal sealed partial class ConnectorFlowService
         using var neutral = _context.TenantScope(null);
         await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
         return await IdentitySql.ExecuteAsync(session.Context, $"""
-            UPDATE {ConnectorFlowsTable} SET status = '{FlowProcessing}', callback_at = CASE WHEN @callback THEN @now ELSE callback_at END
+            UPDATE {IdentitySql.ConnectorFlows} SET status = '{FlowProcessing}', callback_at = CASE WHEN @callback THEN @now ELSE callback_at END
             WHERE id = @id AND status = @from AND (NOT @callback OR expires_at > @now) AND (@callback OR binding_expires_at > @now)
             """, ct, ("id", flowId), ("from", from), ("now", now), ("callback", callback)).ConfigureAwait(false) == 1;
     }
@@ -515,7 +511,7 @@ internal sealed partial class ConnectorFlowService
         using var neutral = _context.TenantScope(null);
         await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
         return await IdentitySql.ExecuteAsync(session.Context, $"""
-            UPDATE {ConnectorFlowsTable} SET status = @to, error_code = @error, error_detail = @detail, completed_at = @now WHERE id = @id AND status = @from
+            UPDATE {IdentitySql.ConnectorFlows} SET status = @to, error_code = @error, error_detail = @detail, completed_at = @now WHERE id = @id AND status = @from
             """, ct, ("to", to), ("error", error?.Code), ("detail", detail), ("now", _context.Now), ("id", flowId), ("from", from)).ConfigureAwait(false) == 1;
     }
 
@@ -529,7 +525,7 @@ internal sealed partial class ConnectorFlowService
         using var neutral = _context.TenantScope(null);
         await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
         await IdentitySql.ExecuteAsync(session.Context, $"""
-            UPDATE {ConnectorFlowsTable} SET status = '{FlowBind}', external_issuer = @issuer, external_subject = @subject, external_union_id = @union,
+            UPDATE {IdentitySql.ConnectorFlows} SET status = '{FlowBind}', external_issuer = @issuer, external_subject = @subject, external_union_id = @union,
                 external_profile = CAST(@profile AS jsonb), binding_expires_at = @expires
             WHERE id = @id AND status = '{FlowProcessing}'
             """, ct, ("issuer", assertion.Issuer), ("subject", assertion.Subject), ("union", assertion.UnionId), ("profile", WriteProfile(assertion.Profile)),

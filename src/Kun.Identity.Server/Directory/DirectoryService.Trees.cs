@@ -25,17 +25,17 @@ internal sealed partial class DirectoryService
     private async ValueTask<T> DirectoryWrite<T>(Func<IdentityDbContext, DirectoryEventBatch, CancellationToken, Task<T>> action, CancellationToken ct)
     {
         // 事件来源沿用调用方已打开的信封作用域（HTTP 入口是调用者本人）；进程内调用没有作用域时记为身份服务主体。
-        var tenant = _context.RequireTenant(); using var scope = _context.TenantScope(tenant); using var origin = AccountService.OpenOrigin();
+        var tenant = _context.RequireTenant(); using var scope = _context.TenantScope(tenant); using var origin = IdentityAccountContext.OpenOrigin();
         await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
         await using var transaction = await session.Context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-        var directoryLock = await LockDirectoryAsync(session.Context, tenant, ct).ConfigureAwait(false);
+        var directoryLock = await DirectoryEventBatch.LockDirectoryAsync(session.Context, tenant, ct).ConfigureAwait(false);
         try
         {
             var events = new DirectoryEventBatch();
             var result = await action(session.Context, events, ct).ConfigureAwait(false);
-            var changes = await RaiseDirectoryEventsAsync(session.Context, directoryLock, events, ct).ConfigureAwait(false);
+            var changes = await events.RaiseAsync(session.Context, directoryLock, ct).ConfigureAwait(false);
             await session.SaveChangesAsync(ct).ConfigureAwait(false);
-            EnsurePublished(changes);
+            DirectoryEventBatch.EnsurePublished(changes);
             await transaction.CommitAsync(ct).ConfigureAwait(false);
             return result;
         }

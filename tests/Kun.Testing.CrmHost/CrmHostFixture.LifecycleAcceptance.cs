@@ -120,7 +120,7 @@ public abstract partial class CrmHostFixture
 
     private protected async Task<(string?, string?, string?, string?)> InstallRow(string tenant)
     {
-        await using var connection = new NpgsqlConnection(postgres.ConnectionString); await connection.OpenAsync(Ct);
+        await using var connection = new NpgsqlConnection(Postgres.ConnectionString); await connection.OpenAsync(Ct);
         await using var command = new NpgsqlCommand($"SELECT state, version, updated_by, updated_at::text FROM plugin_qian_lifecycle.tenant_plugin_installs WHERE tenant_id = '{tenant}'", connection);
         await using var reader = await command.ExecuteReaderAsync(Ct);
         Assert.True(await reader.ReadAsync(Ct));
@@ -129,14 +129,14 @@ public abstract partial class CrmHostFixture
 
     private protected async Task<string?> Text(string sql)
     {
-        await using var connection = new NpgsqlConnection(postgres.ConnectionString); await connection.OpenAsync(Ct);
+        await using var connection = new NpgsqlConnection(Postgres.ConnectionString); await connection.OpenAsync(Ct);
         await using var command = new NpgsqlCommand(sql, connection);
         return (await command.ExecuteScalarAsync(Ct))?.ToString();
     }
 
     private protected async Task<string[]> EventTypes(string schema, string? tenant)
     {
-        await using var connection = new NpgsqlConnection(postgres.ConnectionString); await connection.OpenAsync(Ct);
+        await using var connection = new NpgsqlConnection(Postgres.ConnectionString); await connection.OpenAsync(Ct);
         await using var command = new NpgsqlCommand($"SELECT event_type_id FROM {schema}.outbox_messages WHERE tenant_id {(tenant is null ? "IS NULL" : "= '" + tenant + "'")} ORDER BY occurred_at", connection);
         await using var reader = await command.ExecuteReaderAsync(Ct);
         var types = new List<string>();

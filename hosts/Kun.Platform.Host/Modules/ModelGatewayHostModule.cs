@@ -43,7 +43,7 @@ internal sealed class ModelGatewayHostModule : IPlatformHostModule
         {
             if (runtime.Profile.Entries.Any(e => e.Id == "model-gateway")) routes.MapAvailableModels(() => runtime.Global("model-gateway"));
         });
-        composition.AddSecretPolicy((configuration, bindings) =>
+        composition.AddSecretPolicy(Component.Plugin, (configuration, bindings) =>
         {
             var keys = configuration.GetSection("ModelGateway:SecretKeys").GetChildren()
                 .Select(item => item.Value ?? throw new InvalidOperationException("模型凭据绑定缺少名称。")).ToArray();

@@ -63,7 +63,9 @@ internal static class LegacyMigrationBaseline
         foreach (var id in applied)
             await Execute(history.GetInsertScript(new HistoryRow(id, ProductInfo.GetVersion()))).ConfigureAwait(false);
         await Execute($"ALTER SCHEMA {Quote(schema)} OWNER TO {role}").ConfigureAwait(false);
-        foreach (var table in context.Model.GetRelationalModel().Tables.Select(table => table.Name).Append(HistoryRepository.DefaultTableName))
+        // 后续迁移可能会新增表。基线属主只移交已核对的实体表和刚登记的历史表。
+        var tables = await Objects("SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = @schema", schema).ConfigureAwait(false);
+        foreach (var table in tables.Order(StringComparer.Ordinal))
             await Execute($"ALTER TABLE {Quote(schema)}.{Quote(table)} OWNER TO {role}").ConfigureAwait(false);
         await transaction.CommitAsync(ct).ConfigureAwait(false);
 

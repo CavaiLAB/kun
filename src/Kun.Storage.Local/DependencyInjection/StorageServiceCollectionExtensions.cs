@@ -1,3 +1,4 @@
+using Kun.Storage.Internal;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -28,7 +29,7 @@ public static class StorageServiceCollectionExtensions
     public static IServiceCollection AddKunLocalStorageMounts(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<ISignedStorageMountFactory, LocalStorageMountFactory>());
+        services.TryAddSingleton<ILocalStorageMountFactory, LocalStorageMountFactory>();
         return services;
     }
 }

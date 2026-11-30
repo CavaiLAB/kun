@@ -36,11 +36,8 @@ using Npgsql;
 namespace Kun.Testing.CrmHost;
 
 // 参考应用与平台验收共用的宿主夹具，每个主题测试类持有独立的 PostgreSQL 容器。
-public abstract partial class CrmHostFixture(PostgresFixture postgres)
+public abstract partial class CrmHostFixture(PostgresFixture postgres) : PlatformTestFixture(postgres)
 {
-    private protected static CancellationToken Ct => TestContext.Current.CancellationToken;
-    // 主题类的主构造参数只转交基类；用例要直接用类夹具时经这里取，同一参数不在主题类里再捕获一份（CS9107）。
-    private protected PostgresFixture Postgres => postgres;
     private protected const string A = "01900000-0000-7000-8000-000000000001";
     private protected const string B = "01900000-0000-7000-8000-000000000002";
     private protected const string Writer = "crm-command-writer";
@@ -71,8 +68,8 @@ public abstract partial class CrmHostFixture
             await Admin($"CREATE ROLE \"{role}\" LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{password}'; CREATE ROLE \"{owner}\" NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;");
             // 能力上下文的迁移属主：与生产迁移任务一样是受限角色（NOSUPERUSER / NOBYPASSRLS），只多一项建 schema 的权限。
             if (platform) await Admin($"CREATE ROLE \"{migrator}\" LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{password}'; GRANT CONNECT, CREATE ON DATABASE {PostgresFixture.DatabaseName} TO \"{migrator}\";");
-            var connection = new NpgsqlConnectionStringBuilder(postgres.AppConnectionString) { Username = role, Password = password }.ConnectionString;
-            var migrations = new NpgsqlConnectionStringBuilder(postgres.AppConnectionString) { Username = migrator, Password = password }.ConnectionString;
+            var connection = new NpgsqlConnectionStringBuilder(Postgres.AppConnectionString) { Username = role, Password = password }.ConnectionString;
+            var migrations = new NpgsqlConnectionStringBuilder(Postgres.AppConnectionString) { Username = migrator, Password = password }.ConnectionString;
             var signing = RSA.Create(2048); using var publicKey = RSA.Create(); publicKey.ImportParameters(signing.ExportParameters(false));
             var key = new RsaSecurityKey(signing) { KeyId = "crm-command-key" };
             var jwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(new RsaSecurityKey(publicKey) { KeyId = key.KeyId });
@@ -93,7 +90,7 @@ public abstract partial class CrmHostFixture
                 }
                 else builder.WebHost.UseUrls(identityParts?.Issuer ?? "http://127.0.0.1:0");
                 if (identityParts is not null) ConfigureIdentity(builder, identityParts, relyingParty);
-                if (platform) ConfigureCapabilities(builder, postgres.AppConnectionString, connection, migrations);
+                if (platform) ConfigureCapabilities(builder, Postgres.AppConnectionString, connection, migrations);
                 if (lifecycle is not null) ConfigureLifecycle(builder, connection, lifecycle);
                 if (humanOnlyProbe is not null) PreviewAgentAuthorization(builder);
                 if (pathBase is not null) builder.Services.AddSingleton<IStartupFilter>(new PathBaseFilter(pathBase));
@@ -103,9 +100,9 @@ public abstract partial class CrmHostFixture
                 builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["ConnectionStrings:Crm"] = connection,
-                    ["ConnectionStrings:Authz"] = postgres.AppConnectionString,
-                    ["ConnectionStrings:Tenancy"] = postgres.AppConnectionString,
-                    ["ConnectionStrings:Audit"] = postgres.AppConnectionString,
+                    ["ConnectionStrings:Authz"] = Postgres.AppConnectionString,
+                    ["ConnectionStrings:Tenancy"] = Postgres.AppConnectionString,
+                    ["ConnectionStrings:Audit"] = Postgres.AppConnectionString,
                     ["S2S:Issuer"] = Issuer,
                     ["S2S:Audience"] = Audience,
                     ["S2S:PublicJwks"] = publicJwks,
@@ -200,7 +197,7 @@ public abstract partial class CrmHostFixture
     // 以管理员连接执行，返回受影响的行数。
     private protected async Task<int> Admin(string sql)
     {
-        await using var connection = new NpgsqlConnection(postgres.ConnectionString); await connection.OpenAsync(Ct);
+        await using var connection = new NpgsqlConnection(Postgres.ConnectionString); await connection.OpenAsync(Ct);
         await using var command = new NpgsqlCommand(sql, connection); return await command.ExecuteNonQueryAsync(Ct);
     }
     private protected sealed class ConcurrentSaveBarrier : SaveChangesInterceptor

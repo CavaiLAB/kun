@@ -63,7 +63,7 @@ public sealed class LoginRevisionTests(PostgresFixture postgres) : IClassFixture
     }
 
     private static IDisposable Between(AccountsHost.Running host, Func<Guid, Task> between) =>
-        host.Factors.Register(new RevisingFactor(host.Factors.Find(SignInPipelineService.PasswordFactorId)!, between));
+        host.Factors.Register(new RevisingFactor(host.Factors.Find(AccountCredentials.PasswordFactorId)!, between));
 
     private static string Describe(Exception error)
     {

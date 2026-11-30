@@ -20,13 +20,13 @@ using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 
-namespace Kun.Testing.CrmHost;
+namespace Kun.Platform.Host.Tests;
 
-public abstract partial class CrmHostFixture
+public sealed partial class PlatformConsoleTests
 {
     // 平台控制台的验收宿主：生命周期平台（管理面：Authz 带平台角色登录与 Tenancy / 开通申请两份权限目录，引导时给 root 授平台超管）+ 内置账号模型；
     // Tenancy 以带 UI 清单的包装重挂，开通申请组件（数据上下文与建表脚本同 S1-TEN-019 的验收宿主）带 UI 清单挂在全局 scope；平台表面参考宿主复用同一 Runtime。
-    private protected async Task<ConsoleHost> StartConsole(Uri? relyingParty = null, ConcurrentQueue<string>? seen = null, string? signupUi = null)
+    private async Task<ConsoleHost> StartConsole(Uri? relyingParty = null, ConcurrentQueue<string>? seen = null, string? signupUi = null)
     {
         var platform = new LifecyclePlatform { Management = true, Console = true, SignupUi = signupUi };
         RunningApp? business = null; WebApplication? management = null; WebApplication? surface = null;
@@ -78,29 +78,29 @@ public abstract partial class CrmHostFixture
         $"GRANT USAGE ON SCHEMA {TenancySignupDbContext.Schema} TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {TenancySignupDbContext.Schema} TO qian_app;";
 
     // 全部审计行（租户链、平台链与决策日志同一张表，管理员连接不受 RLS 限制）。
-    private protected async Task<long> AuditRows()
+    private async Task<long> AuditRows()
     {
-        await using var connection = new NpgsqlConnection(postgres.ConnectionString); await connection.OpenAsync(Ct);
+        await using var connection = new NpgsqlConnection(Postgres.ConnectionString); await connection.OpenAsync(Ct);
         await using var command = new NpgsqlCommand("SELECT count(*) FROM plugin_qian_audit.audit_entries", connection);
         return (long)(await command.ExecuteScalarAsync(Ct))!;
     }
 
     // 平台主体（tenant_id 为 null）的同形令牌：没有成员与身份修订；用户、服务与 Agent 都只能这样构造（身份服务在 S1 不签发 Agent 令牌）。
-    private protected static string SurfacePlatformToken(RunningApp host, string kind, string subject) =>
+    private static string SurfacePlatformToken(RunningApp host, string kind, string subject) =>
         SignSurfaceToken(host, new Dictionary<string, object?> { ["sub"] = subject, ["principal_kind"] = kind, ["tenant_id"] = null });
 
     // 租户用户主体的同形令牌（不经身份服务，没有成员与身份修订）。
-    private protected static string SurfaceUserToken(RunningApp host, string subject, string tenant) =>
+    private static string SurfaceUserToken(RunningApp host, string subject, string tenant) =>
         SignSurfaceToken(host, new Dictionary<string, object?> { ["sub"] = subject, ["principal_kind"] = "user", ["tenant_id"] = tenant });
 
-    private protected static async Task<HttpResponseMessage> SurfaceGet(HttpClient client, string path, string token)
+    private static async Task<HttpResponseMessage> SurfaceGet(HttpClient client, string path, string token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return await client.SendAsync(request, Ct);
     }
 
-    private protected static async Task<string> SurfaceText(HttpClient client, string path, string token)
+    private static async Task<string> SurfaceText(HttpClient client, string path, string token)
     {
         using var response = await SurfaceGet(client, path, token);
         var body = await response.Content.ReadAsStringAsync(Ct);
@@ -109,9 +109,9 @@ public abstract partial class CrmHostFixture
         return body;
     }
 
-    private protected static async Task<JsonNode> ConsoleCatalog(HttpClient client, string token) => JsonNode.Parse(await SurfaceText(client, "/api/capabilities/console", token))!;
+    private static async Task<JsonNode> ConsoleCatalog(HttpClient client, string token) => JsonNode.Parse(await SurfaceText(client, "/api/capabilities/console", token))!;
 
-    private protected sealed record ConsoleHost(LifecyclePlatform Platform, RunningApp Business, WebApplication Management, WebApplication Surface) : IAsyncDisposable
+    private sealed record ConsoleHost(LifecyclePlatform Platform, RunningApp Business, WebApplication Management, WebApplication Surface) : IAsyncDisposable
     {
         public async ValueTask DisposeAsync()
         {

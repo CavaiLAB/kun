@@ -291,10 +291,5 @@ public abstract partial class CrmHostFixture
             var file = Path.Combine(directory, path); Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllText(file, content);
         }
     }
-    private protected static string RepositoryRoot()
-    {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Kun.slnx"))) root = root.Parent;
-        return root?.FullName ?? throw new InvalidOperationException("找不到契约根目录。");
-    }
+
 }

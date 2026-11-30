@@ -13,7 +13,7 @@ internal sealed partial class DirectoryService
     private static IQueryable<MembershipRow> VisibleMembers(IdentityDbContext db) => db.Memberships.AsNoTracking().Where(row => !row.DirectoryDeleted && row.Status != AccountStatuses.Purged);
 
     private static async Task<IReadOnlyList<DirectoryMember>> MembersPage(IQueryable<MembershipRow> query, int offset, int limit, CancellationToken ct) =>
-        (await query.OrderBy(row => row.Account).ThenBy(row => row.Id).Skip(offset).Take(limit).ToArrayAsync(ct).ConfigureAwait(false)).Select(row => new DirectoryMember(AccountService.ToMembership(row), row.DirectoryDeleted)).ToArray();
+        (await query.OrderBy(row => row.Account).ThenBy(row => row.Id).Skip(offset).Take(limit).ToArrayAsync(ct).ConfigureAwait(false)).Select(row => new DirectoryMember(IdentityAccountStore.ToMembership(row), row.DirectoryDeleted)).ToArray();
 
     public ValueTask<IReadOnlyList<DirectoryMember>> ListMembersAsync(int offset = 0, int limit = 50, CancellationToken cancellationToken = default) =>
         QueryMembersAsync(new DirectoryMemberQuery { Offset = offset, Limit = limit }, cancellationToken);

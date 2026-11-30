@@ -2,12 +2,13 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Kun.Errors;
 using Kun.Storage;
+using Kun.Storage.Internal;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 namespace Kun.Files;
 
-internal sealed class FileStorageMount(ISignedStorageMount transfers, Uri endpoint) : IFileTransferGateway
+internal sealed class FileStorageMount(ILocalStorageMount transfers) : IFileTransferGateway
 {
     internal const string Local = "local";
     internal const string UploadSuffix = ".upload";
@@ -43,35 +44,35 @@ internal sealed class FileStorageMount(ISignedStorageMount transfers, Uri endpoi
                 throw new InvalidOperationException("非开发环境须配置 KunFilesOptions.LocalSigningKey。");
             signingKey = DevelopmentKey.Value;
         }
-        var factory = services.GetServices<ISignedStorageMountFactory>().SingleOrDefault(candidate => candidate.Kind == kind)
+        var factory = services.GetService<ILocalStorageMountFactory>()
             ?? throw new InvalidOperationException("文件宿主缺少存储后端登记：" + kind);
-        return new FileStorageMount(factory.Create(root, endpoint, FilesRuntime.UploadLifetime, signingKey, clock,
+        return new FileStorageMount(factory.Create(new LocalMountOptions(root, endpoint, FilesRuntime.UploadLifetime, signingKey, clock,
             key => ValidKey(key) && key.EndsWith(UploadSuffix, StringComparison.Ordinal),
-            key => ValidKey(key) && !key.EndsWith(UploadSuffix, StringComparison.Ordinal)), endpoint);
+            key => ValidKey(key) && !key.EndsWith(UploadSuffix, StringComparison.Ordinal))));
     }
 
     internal ValueTask<PresignedUploadUrl> CreateUploadAsync(string objectKey, string contentType, long maxBytes, TimeSpan lifetime, CancellationToken cancellationToken) =>
-        transfers.CreateUploadAsync(endpoint, objectKey, contentType, maxBytes, lifetime, cancellationToken);
+        transfers.CreateUploadAsync(objectKey, contentType, maxBytes, lifetime, cancellationToken);
 
     internal ValueTask<PresignedDownloadUrl> CreateDownloadAsync(string objectKey, string fileName, TimeSpan lifetime, CancellationToken cancellationToken) =>
-        transfers.CreateDownloadAsync(endpoint, objectKey, fileName, lifetime, cancellationToken);
+        transfers.CreateDownloadAsync(objectKey, fileName, lifetime, cancellationToken);
 
     public async ValueTask<FileTransferResult> ReceiveAsync(FileTransferRequest request, Stream content, CancellationToken cancellationToken = default)
     {
-        var result = await transfers.ReceiveAsync(new StorageTransferRequest(request.ObjectKey, request.Query, request.Headers), content, cancellationToken).ConfigureAwait(false);
+        var result = await transfers.ReceiveAsync(new LocalMountRequest(request.ObjectKey, request.Query, request.Headers), content, cancellationToken).ConfigureAwait(false);
         return result switch
         {
-            StorageTransferResult.Stored => FileTransferResult.Stored,
-            StorageTransferResult.Rejected => FileTransferResult.Rejected,
-            StorageTransferResult.Conflict => FileTransferResult.Conflict,
-            StorageTransferResult.TooLarge => FileTransferResult.TooLarge,
+            LocalMountResult.Stored => FileTransferResult.Stored,
+            LocalMountResult.Rejected => FileTransferResult.Rejected,
+            LocalMountResult.Conflict => FileTransferResult.Conflict,
+            LocalMountResult.TooLarge => FileTransferResult.TooLarge,
             _ => throw new InvalidOperationException("未识别的本地传输结果。")
         };
     }
 
     public async ValueTask<FileTransferDownload?> OpenAsync(FileTransferRequest request, CancellationToken cancellationToken = default)
     {
-        var read = await transfers.OpenAsync(new StorageTransferRequest(request.ObjectKey, request.Query, request.Headers), cancellationToken).ConfigureAwait(false);
+        var read = await transfers.OpenAsync(new LocalMountRequest(request.ObjectKey, request.Query, request.Headers), cancellationToken).ConfigureAwait(false);
         return read is null ? null : new FileTransferDownload(read.Content, read.Length, read.ContentType, read.ContentDisposition);
     }
 

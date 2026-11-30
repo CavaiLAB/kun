@@ -39,7 +39,7 @@ public sealed class PlatformHostComposition
     private readonly List<Action<KunMediatorBuilder>> _mediator = [];
     private readonly List<Func<string, string, IPluginLifecycleHooks?>> _hooks = [];
     private readonly List<PathString> _operations = [];
-    private readonly List<Func<IConfiguration, List<SecretBinding>, SecretAccessPolicy>> _secretPolicies = [];
+    private readonly List<(string? Plugin, Func<IConfiguration, List<SecretBinding>, SecretAccessPolicy> Create)> _secretPolicies = [];
     private readonly List<Action<IEndpointRouteBuilder, PlatformRuntime>> _operationEndpoints = [];
     private readonly List<Action<IEndpointRouteBuilder, PlatformRuntime>> _endpoints = [];
     private PlatformComposition? _composed;
@@ -72,11 +72,14 @@ public sealed class PlatformHostComposition
     }
 
     /// <summary>宿主配置 Secret 挂载时，从受信任的部署配置取得此模块的精确绑定与授权。</summary>
-    public PlatformHostComposition AddSecretPolicy(Func<IConfiguration, List<SecretBinding>, SecretAccessPolicy> policy)
+    public PlatformHostComposition AddSecretPolicy(Func<IConfiguration, List<SecretBinding>, SecretAccessPolicy> policy) =>
+        AddSecretPolicy(null, policy);
+
+    internal PlatformHostComposition AddSecretPolicy(string? plugin, Func<IConfiguration, List<SecretBinding>, SecretAccessPolicy> policy)
     {
         ArgumentNullException.ThrowIfNull(policy);
         Open();
-        _secretPolicies.Add(policy);
+        _secretPolicies.Add((plugin, policy));
         return this;
     }
 
@@ -195,7 +198,9 @@ public sealed class PlatformHostComposition
             // 平台信任根：公钥 PEM 在 K8s Secret 里，Trust:PlatformKeys 经 secretRef 引用；每次解析写平台审计链。
             services.AddSingleton<ISecretAccessObserver>(sp => new PlatformSecretAudit(() => sp.GetRequiredService<PlatformRuntime>().Global("config")));
             var bindings = new List<SecretBinding>();
-            var policies = _secretPolicies.Select(policy => policy(Builder.Configuration, bindings)).ToArray();
+            var policies = _secretPolicies
+                .Where(policy => policy.Plugin is null || composed.Components.Values.Any(component => component.Plugin == policy.Plugin))
+                .Select(policy => policy.Create(Builder.Configuration, bindings)).ToArray();
             services.AddKunSecrets(new SecretResolverOptions { MountRoot = mount, Bindings = bindings, Policies = policies });
         }
         GatewayS2s.Add(services, settings, _operations);

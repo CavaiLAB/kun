@@ -107,7 +107,7 @@ pnpm 工作区（`pnpm-workspace.yaml`）收的是下面前 11 项。都标了 `
 
 ### 5.1 npm：`@cavailab/qian-*`
 
-前端框架的 10 个包，发在 GitHub Packages（`npm.pkg.github.com`），关联的是已归档的 `CavaiLAB/qian`，每个包都有 `0.2.0` 与 `0.2.1` 两个版本。只读查的清单，2026-11-27。
+前端框架的 10 个包，发在 GitHub Packages（`npm.pkg.github.com`），关联的是已归档的 `CavaiLAB/qian`，每个包都有 `0.2.0` 与 `0.2.1` 两个版本。项目清单核对日期为 2026-12-01。
 
 | 包 | 本仓库里谁在用 | 去向 | 依据 |
 |---|---|---|---|
@@ -126,7 +126,7 @@ pnpm 工作区（`pnpm-workspace.yaml`）收的是下面前 11 项。都标了 `
 
 ### 5.2 NuGet：Kun 的包
 
-85 个包，都在 `Kun.slnx` 里、由 `release.yml` 发布（`python3 scripts/release_packages.py list` 列出的名单，内核档 42 个、平台档 43 个）。GitHub Packages 上每个包都有，关联的是本仓库；内核档另发 nuget.org，平台档只在 GitHub Packages，装的时候要带 `read:packages` 的令牌（[S1-DEC-047](../pm/tasks/S1-DEC-047.md) D4）。`Kun.Audit.EntityFrameworkCore` 是平台档，nuget.org 上同名的包只有旧线的 12 个版本（最后一个 `2026.10.25`）；`CHANGELOG.md` 写明原来从 nuget.org 引用它的项目改到 GitHub Packages（第 10 节第 4 项）。「谁在用」：都是本仓库的宿主、组件与测试经项目引用在用，匠心以后照包装；逐包的引用不在这里列。只读查的清单，2026-11-27。
+`python3 scripts/release_packages.py list` 从 `Kun.slnx` 列出 87 个可打包项目，内核档 42 个、平台档 45 个。发版时 `release.yml` 将两档包发布到本仓库的 GitHub Packages，内核档另发 nuget.org。安装平台档包需要 `read:packages` 的令牌（[S1-DEC-047](../pm/tasks/S1-DEC-047.md) D4）。`Kun.Audit.EntityFrameworkCore` 是平台档，nuget.org 上同名的包只有旧线的 12 个版本（最后一个 `2026.10.25`）；`CHANGELOG.md` 写明原来从 nuget.org 引用它的项目改到 GitHub Packages（第 10 节第 4 项）。「谁在用」：都是本仓库的宿主、组件与测试经项目引用在用，匠心以后照包装；逐包的引用不在这里列。项目清单核对日期为 2026-12-01。
 
 | 包 | 档位 | 角色 | 发在哪 | 去向 | 依据 |
 |---|---|---|---|---|---|
@@ -198,6 +198,8 @@ pnpm 工作区（`pnpm-workspace.yaml`）收的是下面前 11 项。都标了 `
 | `Kun.Lifecycle` | 平台档 | 提供者 | GitHub Packages | 留在 Kun 照旧维护 | 提议（照现行发布规则） |
 | `Kun.Lifecycle.Abstractions` | 平台档 | 契约 | GitHub Packages | 留在 Kun 照旧维护 | 提议（照现行发布规则） |
 | `Kun.Lifecycle.AspNetCore` | 平台档 | 提供者 | GitHub Packages | 留在 Kun 照旧维护 | 提议（照现行发布规则） |
+| `Kun.ModelGateway` | 平台档 | 提供者 | GitHub Packages | 留在 Kun 照旧维护 | 提议（照现行发布规则） |
+| `Kun.ModelGateway.Abstractions` | 平台档 | 契约 | GitHub Packages | 留在 Kun 照旧维护 | 提议（照现行发布规则） |
 | `Kun.Plugin.Sdk.AspNetCore` | 平台档 | 契约 | GitHub Packages | 留在 Kun 照旧维护 | 提议（照现行发布规则） |
 | `Kun.Plugin.Sdk.Commands` | 平台档 | 契约 | GitHub Packages | 留在 Kun 照旧维护 | 提议（照现行发布规则） |
 | `Kun.Profiles` | 平台档 | 提供者 | GitHub Packages | 留在 Kun 照旧维护 | 提议（照现行发布规则） |
@@ -218,7 +220,7 @@ pnpm 工作区（`pnpm-workspace.yaml`）收的是下面前 11 项。都标了 `
 
 ### 5.3 早先发过、仓库里已经没有的包
 
-本仓库已经不发、也不引用，但包源上还在的包。只读查的清单，2026-11-27。
+本仓库已经不发、也不引用，但包源上还在的包。项目清单核对日期为 2026-12-01。
 
 nuget.org 上停发的 8 个旧线 `Kun.*`：
 
@@ -382,7 +384,7 @@ nuget.org 上停发的 8 个旧线 `Kun.*`：
 | 命令 `qian` 与子命令 `init`、`add`、`list`、`remove`、`doctor`、`docs generate` | `packages/qian-cli`；工作流与 .NET 测试里调用 | 新方向；字面保留 |
 | 导入名 `@qian/*`（`@qian/surfaces`、`@qian/identity-ui`、`@qian/shell-kit`、`@qian/tenancy-ui`、`@qian/tenancy-signup-ui`、`@qian/sample-crm-ui`、`@qian/openapi-codegen`、`@qian/directory-e2e`） | 工作区包名 | 字面保留 |
 | 包名 `@cavailab/qian-*`（10 个） | 已发布，见 5.1 | 归档 D1 |
-| 包名 `Kun.*`（85 个） | 已发布，见 5.2 | 提议（照现行发布规则） |
+| 包名 `Kun.*`（87 个） | 当前可打包项目，见 5.2 | 提议（照现行发布规则） |
 | 组件 ID `qian.*` | `plugins/` 下的组件目录，`qian.sample.crm` | 字面保留 |
 | 清单与配置的文件名 `.qian-plugin/plugin.json`、`qian.profile.yml`、`qian.patch.yml`、`.qian/marketplace.json`、`ui/manifest.json` | 组件、profile、市场 | 字面保留 |
 | 契约里的扩展字段 `x-qian-side-effect`、`x-qian-capability` 等，UI 清单的 `engines.qian` | `contracts/`、`plugins/*/contracts/`、组件的 UI 清单 | 字面保留 |

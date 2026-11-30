@@ -12,6 +12,8 @@ namespace Kun.Identity.Server;
 /// </summary>
 internal static partial class IdentifierRules
 {
+    internal static readonly Regex AccountPattern = new(@"\A[a-z0-9][a-z0-9_.@\-]{0,63}\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
     internal const int MaxLength = 320;
 
     /// <summary>按语法判定输入串的类型并规范化；格式非法返回 null。</summary>

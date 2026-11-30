@@ -72,7 +72,7 @@ public abstract partial class CrmHostFixture
 
     private protected async Task<List<object[]>> AdminRows(string sql)
     {
-        await using var connection = new NpgsqlConnection(postgres.ConnectionString); await connection.OpenAsync(Ct);
+        await using var connection = new NpgsqlConnection(Postgres.ConnectionString); await connection.OpenAsync(Ct);
         await using var command = new NpgsqlCommand(sql, connection); await using var reader = await command.ExecuteReaderAsync(Ct);
         var rows = new List<object[]>();
         while (await reader.ReadAsync(Ct)) { var row = new object[reader.FieldCount]; reader.GetValues(row); rows.Add(row); }

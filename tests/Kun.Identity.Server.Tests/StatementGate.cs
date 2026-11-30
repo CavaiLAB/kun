@@ -45,7 +45,7 @@ internal sealed class StatementGate : DbCommandInterceptor
     /// <summary>连接器票据的写入：INSERT 进 login_tickets、用途为 connector。</summary>
     internal static bool ConnectorTicketInsert(DbCommand command) =>
         command.CommandText.Contains("INSERT INTO", StringComparison.OrdinalIgnoreCase) && command.CommandText.Contains("login_tickets", StringComparison.Ordinal) &&
-        command.Parameters.Cast<DbParameter>().Any(parameter => parameter.Value is string value && value == ConnectorFlowService.ConnectorPurpose);
+        command.Parameters.Cast<DbParameter>().Any(parameter => parameter.Value is string value && value == LoginTicketRow.ConnectorPurpose);
 
     /// <summary>连接器回调查找已绑定的外部身份：external_identities 联查 persons，绑定与 Person 的身份修订在这一条语句里读出。</summary>
     internal static bool BindingLookup(DbCommand command) =>

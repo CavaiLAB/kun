@@ -34,9 +34,9 @@ public abstract partial class CrmHostFixture
         builder.Services.AddSingleton<ITenantContext>(new AsyncLocalTenantContext());
         builder.Services.AddKunEventBus(registrar => registrar.RegisterTenancyEvents().RegisterRegistryEvents().RegisterAuthzEvents());
         builder.Services.AddKunMediator(mediator => mediator.AddKunTenancyEvents().AddKunRegistryEvents().AddKunAuthzEvents()); builder.Services.AddKunEvents();
-        builder.Services.AddKunData<TenancyDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(TenancyDbContext.Schema));
-        builder.Services.AddKunData<RegistryDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(RegistryDbContext.Schema));
-        builder.Services.AddKunData<AuditDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(AuditDbContext.Schema));
+        builder.Services.AddKunData<TenancyDbContext>((_, options) => options.UseNpgsql(Postgres.AppConnectionString).UseKunSchema(TenancyDbContext.Schema));
+        builder.Services.AddKunData<RegistryDbContext>((_, options) => options.UseNpgsql(Postgres.AppConnectionString).UseKunSchema(RegistryDbContext.Schema));
+        builder.Services.AddKunData<AuditDbContext>((_, options) => options.UseNpgsql(Postgres.AppConnectionString).UseKunSchema(AuditDbContext.Schema));
         var host = builder.Build(); await host.StartAsync(Ct); var loader = new PluginLoader(host.Services);
         var original = platform.RegistryOptions;
         var registry = new RegistryPlugin(new RegistryRuntimeOptions

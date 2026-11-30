@@ -36,7 +36,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
     {
         await using var ops = await StartOps();
         var (business, client) = (ops.Business, ops.Client);
-        var root = business.Token(null, "", "root", "user");
+        string RootToken() => business.Token(null, "", "root", "user");
         var source = business.App.Services.GetRequiredService<CrmCommandRuntime>().Loader.GetContext("tenancy", ScopeKey.Global);
         var phone = NewPhone();
         (HttpMethod Method, string Path, object? Body)[] endpoints =
@@ -54,51 +54,51 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         // 目标租户只取自路径：请求体任何一层带 tenantId / tenant_id / id 都在绑定时拒绝。
         foreach (var forbidden in new[] { "tenantId", "tenant_id", "id" })
         {
-            await Rejected(await Send(client, HttpMethod.Put, Admins(A), root, new Dictionary<string, object?> { ["items"] = new[] { new { subjectId = Guid.NewGuid() } }, [forbidden] = A }), HttpStatusCode.BadRequest, "BAD_REQUEST");
-            await Rejected(await Send(client, HttpMethod.Put, Admins(A), root, new { items = new[] { new Dictionary<string, object?> { ["subjectId"] = Guid.NewGuid(), [forbidden] = A } } }), HttpStatusCode.BadRequest, "BAD_REQUEST");
-            await Rejected(await Send(client, HttpMethod.Post, Accounts, root, new Dictionary<string, object?>
+            await Rejected(await Send(client, HttpMethod.Put, Admins(A), RootToken(), new Dictionary<string, object?> { ["items"] = new[] { new { subjectId = Guid.NewGuid() } }, [forbidden] = A }), HttpStatusCode.BadRequest, "BAD_REQUEST");
+            await Rejected(await Send(client, HttpMethod.Put, Admins(A), RootToken(), new { items = new[] { new Dictionary<string, object?> { ["subjectId"] = Guid.NewGuid(), [forbidden] = A } } }), HttpStatusCode.BadRequest, "BAD_REQUEST");
+            await Rejected(await Send(client, HttpMethod.Post, Accounts, RootToken(), new Dictionary<string, object?>
             { ["displayName"] = "甲", ["identifierKind"] = "phone", ["identifier"] = phone, ["initialPassword"] = TemporaryPassword, [forbidden] = A }), HttpStatusCode.BadRequest, "BAD_REQUEST");
-            await Rejected(await Send(client, HttpMethod.Post, Admins(A) + "/" + Guid.NewGuid() + ":reset-password", root, new Dictionary<string, object?> { ["newPassword"] = TemporaryPassword, [forbidden] = A }),
+            await Rejected(await Send(client, HttpMethod.Post, Admins(A) + "/" + Guid.NewGuid() + ":reset-password", RootToken(), new Dictionary<string, object?> { ["newPassword"] = TemporaryPassword, [forbidden] = A }),
                 HttpStatusCode.BadRequest, "BAD_REQUEST");
         }
-        Assert.Equal("#/items", await Rejected(await Send(client, HttpMethod.Put, Admins(A), root, new ReplaceTenantAdmins([])), HttpStatusCode.BadRequest, "INPUT_INVALID"));
-        Assert.Equal("#/items", await Rejected(await Send(client, HttpMethod.Put, Admins(A), root, new ReplaceTenantAdmins([new(Guid.NewGuid()), new(Guid.NewGuid())])), HttpStatusCode.BadRequest, "INPUT_INVALID"));
-        Assert.Equal("#/items/0/subjectId", await Rejected(await Send(client, HttpMethod.Put, Admins(A), root, new ReplaceTenantAdmins([new(Guid.Empty)])), HttpStatusCode.BadRequest, "INPUT_INVALID"));
-        Assert.Equal("#/initialPassword", await Rejected(await Send(client, HttpMethod.Post, Accounts, root, new CreateTenantAdminAccount("甲", TenantAdminIdentifierKind.Phone, phone, "short")),
+        Assert.Equal("#/items", await Rejected(await Send(client, HttpMethod.Put, Admins(A), RootToken(), new ReplaceTenantAdmins([])), HttpStatusCode.BadRequest, "INPUT_INVALID"));
+        Assert.Equal("#/items", await Rejected(await Send(client, HttpMethod.Put, Admins(A), RootToken(), new ReplaceTenantAdmins([new(Guid.NewGuid()), new(Guid.NewGuid())])), HttpStatusCode.BadRequest, "INPUT_INVALID"));
+        Assert.Equal("#/items/0/subjectId", await Rejected(await Send(client, HttpMethod.Put, Admins(A), RootToken(), new ReplaceTenantAdmins([new(Guid.Empty)])), HttpStatusCode.BadRequest, "INPUT_INVALID"));
+        Assert.Equal("#/initialPassword", await Rejected(await Send(client, HttpMethod.Post, Accounts, RootToken(), new CreateTenantAdminAccount("甲", TenantAdminIdentifierKind.Phone, phone, "short")),
             HttpStatusCode.BadRequest, "INPUT_INVALID"));
-        Assert.Equal("#/identifier", await Rejected(await Send(client, HttpMethod.Post, Accounts + ":lookup", root, new TenantAdminAccountLookup("")), HttpStatusCode.BadRequest, "INPUT_INVALID"));
+        Assert.Equal("#/identifier", await Rejected(await Send(client, HttpMethod.Post, Accounts + ":lookup", RootToken(), new TenantAdminAccountLookup("")), HttpStatusCode.BadRequest, "INPUT_INVALID"));
         Assert.Empty(await Bypasses(source)); // 401 / 403 / 400 都在超管旁路之前拒绝，平台链上没有放行记录。
 
         // 新建账号：一个登录标识加初始密码；响应只有掩码，没有原值与密码。身份组件的错误位置换成运营请求体的字段。
         string raw;
-        using (var response = await Send(client, HttpMethod.Post, Accounts, root, new CreateTenantAdminAccount("管理员甲", TenantAdminIdentifierKind.Phone, phone, TemporaryPassword)))
+        using (var response = await Send(client, HttpMethod.Post, Accounts, RootToken(), new CreateTenantAdminAccount("管理员甲", TenantAdminIdentifierKind.Phone, phone, TemporaryPassword)))
         { raw = await response.Content.ReadAsStringAsync(Ct); Assert.True(response.StatusCode == HttpStatusCode.Created, raw); Assert.Null(response.Headers.Location); }
         Assert.DoesNotContain(phone, raw, StringComparison.Ordinal); Assert.DoesNotContain(TemporaryPassword, raw, StringComparison.Ordinal);
         var accountA = JsonSerializer.Deserialize<TenantAdminAccount>(raw, JsonSerializerOptions.Web)!;
         Assert.Equal(("管理员甲", AccountStatuses.Active), (accountA.DisplayName, accountA.Status));
         var masked = Assert.Single(accountA.Identifiers);
         Assert.Equal((TenantAdminIdentifierKind.Phone, false), (masked.Kind, masked.Verified));
-        Assert.Null(await Rejected(await Send(client, HttpMethod.Post, Accounts, root, new CreateTenantAdminAccount("重复", TenantAdminIdentifierKind.Phone, phone, TemporaryPassword)),
+        Assert.Null(await Rejected(await Send(client, HttpMethod.Post, Accounts, RootToken(), new CreateTenantAdminAccount("重复", TenantAdminIdentifierKind.Phone, phone, TemporaryPassword)),
             HttpStatusCode.Conflict, "IDENTIFIER_IN_USE"));
-        Assert.Equal("#/identifier", await Rejected(await Send(client, HttpMethod.Post, Accounts, root, new CreateTenantAdminAccount("坏号", TenantAdminIdentifierKind.Phone, "12", TemporaryPassword)),
+        Assert.Equal("#/identifier", await Rejected(await Send(client, HttpMethod.Post, Accounts, RootToken(), new CreateTenantAdminAccount("坏号", TenantAdminIdentifierKind.Phone, "12", TemporaryPassword)),
             HttpStatusCode.BadRequest, "INPUT_INVALID"));
-        Assert.Equal("#/initialPassword", await Rejected(await Send(client, HttpMethod.Post, Accounts, root, new CreateTenantAdminAccount("空白", TenantAdminIdentifierKind.Phone, NewPhone(), " " + TemporaryPassword)),
+        Assert.Equal("#/initialPassword", await Rejected(await Send(client, HttpMethod.Post, Accounts, RootToken(), new CreateTenantAdminAccount("空白", TenantAdminIdentifierKind.Phone, NewPhone(), " " + TemporaryPassword)),
             HttpStatusCode.UnprocessableEntity, "PASSWORD_POLICY_VIOLATION"));
         // 查找：按登录标识（放在请求体）找到可任管理员的账号；不存在与具备平台访问资格的都是 404。
         Assert.Equal((accountA.SubjectId, "管理员甲"), await Lookup(phone));
-        await Rejected(await Send(client, HttpMethod.Post, Accounts + ":lookup", root, new TenantAdminAccountLookup(NewPhone())), HttpStatusCode.NotFound, "NOT_FOUND");
+        await Rejected(await Send(client, HttpMethod.Post, Accounts + ":lookup", RootToken(), new TenantAdminAccountLookup(NewPhone())), HttpStatusCode.NotFound, "NOT_FOUND");
         var (superadmin, superPhone) = await NewPerson(business, "平台超管", platform: true);
-        await Rejected(await Send(client, HttpMethod.Post, Accounts + ":lookup", root, new TenantAdminAccountLookup(superPhone)), HttpStatusCode.NotFound, "NOT_FOUND");
+        await Rejected(await Send(client, HttpMethod.Post, Accounts + ":lookup", RootToken(), new TenantAdminAccountLookup(superPhone)), HttpStatusCode.NotFound, "NOT_FOUND");
 
         // 新建的账号作开户管理员：它的手机号没有经本人验证，开户请求必须带初始密码（R163）。缺了就 400，什么都不建，账号的密码不变。
         var memberA = Guid.CreateVersion7();
-        Assert.Equal("#/administrator/initialPassword", await Rejected(await Send(client, HttpMethod.Post, "/api/tenancy/tenants", root,
+        Assert.Equal("#/administrator/initialPassword", await Rejected(await Send(client, HttpMethod.Post, "/api/tenancy/tenants", RootToken(),
             new CreateTenant("admins", "管理员租户") { Administrator = new(memberA, accountA.SubjectId.ToString("D")) }), HttpStatusCode.BadRequest, "INPUT_INVALID"));
         Assert.Equal("0", await Text("SELECT count(*)::text FROM plugin_qian_tenancy.tenants WHERE code = 'admins'"));
         var pending = await SignInAs(phone, TemporaryPassword);
         Assert.Equal(SignInStatus.PasswordChangeRequired, pending.Status);
         // 带了初始密码：开户前把账号的密码重置为它、下次登录强制修改；之后成员、指针与 tenant.owner 由开通编排第 05–07 步完成。初始密码不进保存的开户输入。
-        var tenant = await Read<TenantDescriptor>(await Send(client, HttpMethod.Post, "/api/tenancy/tenants", root,
+        var tenant = await Read<TenantDescriptor>(await Send(client, HttpMethod.Post, "/api/tenancy/tenants", RootToken(),
             new CreateTenant("admins", "管理员租户") { Administrator = new(memberA, accountA.SubjectId.ToString("D")) { InitialPassword = DesignatedPassword } }), HttpStatusCode.Created);
         // 重置之前登录拿到的改密票据随之作废，不能用它改掉运营设的初始密码。
         using (var through = new AuthenticationProof(Encoding.UTF8.GetBytes("Through-Old-Ticket-1")))
@@ -107,19 +107,19 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         Assert.Equal(SignInStatus.PasswordChangeRequired, (await SignInAs(phone, DesignatedPassword)).Status);
         Assert.Equal("0", await Text($"SELECT count(*)::text FROM plugin_qian_tenancy.tenants WHERE code = 'admins' AND provision_input::text LIKE '%{DesignatedPassword}%'"));
         var id = tenant.Id.ToString();
-        var initial = Assert.Single((await Read<TenantAdminList>(await Send(client, HttpMethod.Get, Admins(id), root), HttpStatusCode.OK)).Items);
+        var initial = Assert.Single((await Read<TenantAdminList>(await Send(client, HttpMethod.Get, Admins(id), RootToken()), HttpStatusCode.OK)).Items);
         Assert.Equal((memberA, accountA.SubjectId, "管理员甲", AccountStatuses.Active), (initial.MembershipId, initial.SubjectId, initial.DisplayName, initial.Status));
         Assert.Equal(TenantAdminIdentifierKind.Phone, Assert.Single(initial.Identifiers).Kind);
         Assert.Equal(accountA.SubjectId.ToString("D"), await Owners(id));
         // 运营列表（S1-TEN-018）：管理员列取当前成员的显示名，用量经身份侧计数端口统计，开户管理员计 1。
-        var listed = Assert.Single((await Read<JsonElement>(await Send(client, HttpMethod.Get, "/api/tenancy/tenants?keyword=admins", root), HttpStatusCode.OK)).GetProperty("items").EnumerateArray());
+        var listed = Assert.Single((await Read<JsonElement>(await Send(client, HttpMethod.Get, "/api/tenancy/tenants?keyword=admins", RootToken()), HttpStatusCode.OK)).GetProperty("items").EnumerateArray());
         Assert.Equal(("管理员甲", 1), (listed.GetProperty("administratorName").GetString(), listed.GetProperty("usersUsed").GetInt32()));
 
         // 替换为已有账号：新管理员建立成员并得到 tenant.owner；原管理员撤销 owner 与管理员标志，成员身份保留。
         // 乙的手机号经本人验证过，不需要初始密码，凭据也不动。
         var (personB, phoneB) = await NewPerson(business, "管理员乙");
         Assert.Equal((personB.Id, "管理员乙"), await Lookup(phoneB));
-        var replaced = Assert.Single((await Read<TenantAdminList>(await Send(client, HttpMethod.Put, Admins(id), root, new ReplaceTenantAdmins([new(personB.Id)])), HttpStatusCode.OK)).Items);
+        var replaced = Assert.Single((await Read<TenantAdminList>(await Send(client, HttpMethod.Put, Admins(id), RootToken(), new ReplaceTenantAdmins([new(personB.Id)])), HttpStatusCode.OK)).Items);
         var memberB = replaced.MembershipId;
         Assert.Equal((personB.Id, "管理员乙"), (replaced.SubjectId, replaced.DisplayName)); Assert.NotEqual(memberA, memberB);
         Assert.Equal(memberB.ToString(), await Text($"SELECT membership_id::text FROM plugin_qian_tenancy.tenant_admins WHERE tenant_id = '{id}'"));
@@ -128,31 +128,31 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         // 乙的密码没有被重置：原密码照常通过第一因子，只因唯一的租户还待激活而进不去（TENANT_NOT_ACTIVE，不是 INVALID_CREDENTIALS）。
         Assert.Equal("TENANT_NOT_ACTIVE", (await SignInAs(phoneB, IdentityPassword)).Error!.Code.Code);
         // 同一请求重试收敛：成员与指针不变，不重复记审计。
-        Assert.Equal(memberB, Assert.Single((await Read<TenantAdminList>(await Send(client, HttpMethod.Put, Admins(id), root, new ReplaceTenantAdmins([new(personB.Id)])), HttpStatusCode.OK)).Items).MembershipId);
+        Assert.Equal(memberB, Assert.Single((await Read<TenantAdminList>(await Send(client, HttpMethod.Put, Admins(id), RootToken(), new ReplaceTenantAdmins([new(personB.Id)])), HttpStatusCode.OK)).Items).MembershipId);
         Assert.Equal("2", await Text($"SELECT count(*)::text FROM plugin_qian_identity.memberships WHERE tenant_id = '{id}'"));
 
         // 不能指定的人：不存在、具备平台访问资格、已停用的账号；与开户不同的租户路径不存在时 404。
         foreach (var subject in new[] { Guid.NewGuid(), superadmin.Id, await Disabled() })
-            Assert.Equal("#/items/0/subjectId", await Rejected(await Send(client, HttpMethod.Put, Admins(id), root, new ReplaceTenantAdmins([new(subject)])), HttpStatusCode.BadRequest, "INPUT_INVALID"));
-        await Rejected(await Send(client, HttpMethod.Get, Admins(Guid.NewGuid().ToString()), root), HttpStatusCode.NotFound, "NOT_FOUND");
-        await Rejected(await Send(client, HttpMethod.Put, Admins(Guid.NewGuid().ToString()), root, new ReplaceTenantAdmins([new(personB.Id)])), HttpStatusCode.NotFound, "NOT_FOUND");
+            Assert.Equal("#/items/0/subjectId", await Rejected(await Send(client, HttpMethod.Put, Admins(id), RootToken(), new ReplaceTenantAdmins([new(subject)])), HttpStatusCode.BadRequest, "INPUT_INVALID"));
+        await Rejected(await Send(client, HttpMethod.Get, Admins(Guid.NewGuid().ToString()), RootToken()), HttpStatusCode.NotFound, "NOT_FOUND");
+        await Rejected(await Send(client, HttpMethod.Put, Admins(Guid.NewGuid().ToString()), RootToken(), new ReplaceTenantAdmins([new(personB.Id)])), HttpStatusCode.NotFound, "NOT_FOUND");
         // 开通第 05–07 步没有全部成功时先续跑开通，替换返回 409。
         await Admin($"UPDATE plugin_qian_tenancy.tenant_provision_steps SET status = 'failed' WHERE tenant_id = '{id}' AND step = '07:owner';");
-        await Rejected(await Send(client, HttpMethod.Put, Admins(id), root, new ReplaceTenantAdmins([new(accountA.SubjectId)])), HttpStatusCode.Conflict, "CONFLICT");
+        await Rejected(await Send(client, HttpMethod.Put, Admins(id), RootToken(), new ReplaceTenantAdmins([new(accountA.SubjectId)])), HttpStatusCode.Conflict, "CONFLICT");
         await Admin($"UPDATE plugin_qian_tenancy.tenant_provision_steps SET status = 'succeeded' WHERE tenant_id = '{id}' AND step = '07:owner';");
         Assert.Equal(personB.Id.ToString("D"), await Owners(id));
 
         // 满额：新成员经身份组件的配额判定被拒，什么都没改；已是成员的原管理员不占新名额，可以换回。
         await Admin($"UPDATE plugin_qian_tenancy.tenants SET quotas = '{{\"users\":2}}' WHERE id = '{id}'::uuid;");
         var (personC, _) = await NewPerson(business, "管理员丙");
-        await Rejected(await Send(client, HttpMethod.Put, Admins(id), root, new ReplaceTenantAdmins([new(personC.Id)])), HttpStatusCode.UnprocessableEntity, "CARDINALITY_USER_LIMIT");
+        await Rejected(await Send(client, HttpMethod.Put, Admins(id), RootToken(), new ReplaceTenantAdmins([new(personC.Id)])), HttpStatusCode.UnprocessableEntity, "CARDINALITY_USER_LIMIT");
         Assert.Equal((memberB.ToString(), personB.Id.ToString("D"), "0"), (await Text($"SELECT membership_id::text FROM plugin_qian_tenancy.tenant_admins WHERE tenant_id = '{id}'"),
             await Owners(id), await Text($"SELECT count(*)::text FROM plugin_qian_identity.memberships WHERE tenant_id = '{id}' AND person_id = '{personC.Id}'")));
         // 换回甲：他的手机号仍没有经本人验证，同样必须给初始密码；缺了就 400，指针与 owner 都不变。
-        Assert.Equal("#/items/0/initialPassword", await Rejected(await Send(client, HttpMethod.Put, Admins(id), root,
+        Assert.Equal("#/items/0/initialPassword", await Rejected(await Send(client, HttpMethod.Put, Admins(id), RootToken(),
             new ReplaceTenantAdmins([new(accountA.SubjectId)])), HttpStatusCode.BadRequest, "INPUT_INVALID"));
         Assert.Equal((memberB.ToString(), personB.Id.ToString("D")), (await Text($"SELECT membership_id::text FROM plugin_qian_tenancy.tenant_admins WHERE tenant_id = '{id}'"), await Owners(id)));
-        Assert.Equal(memberA, Assert.Single((await Read<TenantAdminList>(await Send(client, HttpMethod.Put, Admins(id), root,
+        Assert.Equal(memberA, Assert.Single((await Read<TenantAdminList>(await Send(client, HttpMethod.Put, Admins(id), RootToken(),
             new ReplaceTenantAdmins([new(accountA.SubjectId) { InitialPassword = TemporaryPassword }])), HttpStatusCode.OK)).Items).MembershipId);
         Assert.Equal(accountA.SubjectId.ToString("D"), await Owners(id));
         Assert.Equal(SignInStatus.Failed, (await SignInAs(phone, DesignatedPassword)).Status);
@@ -190,7 +190,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
 
         async Task<(Guid, string)> Lookup(string identifier)
         {
-            var account = await Read<TenantAdminAccount>(await Send(client, HttpMethod.Post, Accounts + ":lookup", root, new TenantAdminAccountLookup(identifier)), HttpStatusCode.OK);
+            var account = await Read<TenantAdminAccount>(await Send(client, HttpMethod.Post, Accounts + ":lookup", RootToken(), new TenantAdminAccountLookup(identifier)), HttpStatusCode.OK);
             return (account.SubjectId, account.DisplayName);
         }
         Task<string?> Owners(string tenantId) => Text("SELECT string_agg(a.subject_id, ',' ORDER BY a.subject_id) FROM plugin_qian_authz.role_assignments a " +
@@ -214,31 +214,31 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
     {
         await using var ops = await StartOps();
         var (business, client) = (ops.Business, ops.Client);
-        var root = business.Token(null, "", "root", "user");
+        string RootToken() => business.Token(null, "", "root", "user");
         var source = business.App.Services.GetRequiredService<CrmCommandRuntime>().Loader.GetContext("tenancy", ScopeKey.Global);
         var identity = business.Identity.Loader!.GetContext("identity", ScopeKey.Global).Inject<IIdentityService>(IdentityDefinition.Key);
         var (former, formerPhone) = await NewPerson(business, "原管理员");
         var formerMember = Guid.CreateVersion7();
-        var tenant = await Read<TenantDescriptor>(await Send(client, HttpMethod.Post, "/api/tenancy/tenants", root,
+        var tenant = await Read<TenantDescriptor>(await Send(client, HttpMethod.Post, "/api/tenancy/tenants", RootToken(),
             new CreateTenant("resets", "重置租户") { Administrator = new(formerMember, former.Id.ToString("D")) }), HttpStatusCode.Created);
         var id = tenant.Id.ToString();
-        await Read<TenantDescriptor>(await Send(client, HttpMethod.Post, $"/api/tenancy/tenants/{id}:activate", root, new ActivateTenant()), HttpStatusCode.OK);
+        await Read<TenantDescriptor>(await Send(client, HttpMethod.Post, $"/api/tenancy/tenants/{id}:activate", RootToken(), new ActivateTenant()), HttpStatusCode.OK);
         var (admin, phone) = await NewPerson(business, "现任管理员");
-        var member = Assert.Single((await Read<TenantAdminList>(await Send(client, HttpMethod.Put, Admins(id), root, new ReplaceTenantAdmins([new(admin.Id)])), HttpStatusCode.OK)).Items).MembershipId;
+        var member = Assert.Single((await Read<TenantAdminList>(await Send(client, HttpMethod.Put, Admins(id), RootToken(), new ReplaceTenantAdmins([new(admin.Id)])), HttpStatusCode.OK)).Items).MembershipId;
         var before = await SignInAs(phone, IdentityPassword);
         Assert.Equal((SignInStatus.Authenticated, tenant.Id, member), (before.Status, before.Session!.TenantId, before.Session.MembershipId));
         Assert.NotEmpty(await identity.ListSessionsAsync(admin.Id, Ct));
 
         // 只对当前管理员：原管理员、不存在的成员、别的租户路径都是 404；策略不允许的临时密码按运营请求体的字段报错。
         foreach (var target in new[] { formerMember, Guid.NewGuid() })
-            await Rejected(await Send(client, HttpMethod.Post, Reset(id, target), root, new ResetTenantAdminPassword(TemporaryPassword)), HttpStatusCode.NotFound, "NOT_FOUND");
-        await Rejected(await Send(client, HttpMethod.Post, Reset(A, member), root, new ResetTenantAdminPassword(TemporaryPassword)), HttpStatusCode.NotFound, "NOT_FOUND");
-        Assert.Equal("#/newPassword", await Rejected(await Send(client, HttpMethod.Post, Reset(id, member), root, new ResetTenantAdminPassword("short")), HttpStatusCode.BadRequest, "INPUT_INVALID"));
-        Assert.Equal("#/newPassword", await Rejected(await Send(client, HttpMethod.Post, Reset(id, member), root, new ResetTenantAdminPassword(TemporaryPassword + " ")),
+            await Rejected(await Send(client, HttpMethod.Post, Reset(id, target), RootToken(), new ResetTenantAdminPassword(TemporaryPassword)), HttpStatusCode.NotFound, "NOT_FOUND");
+        await Rejected(await Send(client, HttpMethod.Post, Reset(A, member), RootToken(), new ResetTenantAdminPassword(TemporaryPassword)), HttpStatusCode.NotFound, "NOT_FOUND");
+        Assert.Equal("#/newPassword", await Rejected(await Send(client, HttpMethod.Post, Reset(id, member), RootToken(), new ResetTenantAdminPassword("short")), HttpStatusCode.BadRequest, "INPUT_INVALID"));
+        Assert.Equal("#/newPassword", await Rejected(await Send(client, HttpMethod.Post, Reset(id, member), RootToken(), new ResetTenantAdminPassword(TemporaryPassword + " ")),
             HttpStatusCode.UnprocessableEntity, "PASSWORD_POLICY_VIOLATION"));
         Assert.Equal((SignInStatus.Authenticated, 1), ((await SignInAs(formerPhone, IdentityPassword)).Status, (await identity.ListSessionsAsync(former.Id, Ct)).Count));
 
-        using (var reset = await Send(client, HttpMethod.Post, Reset(id, member), root, new ResetTenantAdminPassword(TemporaryPassword)))
+        using (var reset = await Send(client, HttpMethod.Post, Reset(id, member), RootToken(), new ResetTenantAdminPassword(TemporaryPassword)))
             Assert.True(reset.StatusCode == HttpStatusCode.NoContent, await reset.Content.ReadAsStringAsync(Ct));
         // 旧密码立即失效、该自然人的会话全部吊销；临时密码登录必须先改密（与开户初始密码同一语义）。
         Assert.Empty(await identity.ListSessionsAsync(admin.Id, Ct));
@@ -263,7 +263,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         Assert.All(await ReadPlatformChain(source), entry => Assert.DoesNotContain(TemporaryPassword, entry.Record.Payload.GetRawText(), StringComparison.Ordinal));
 
         // 机器可读的操作描述：替换与重置都不对模型暴露（humanOnly）且要求确认，页面据此弹出二次确认。
-        var machine = await Read<JsonElement>(await Send(client, HttpMethod.Get, "/api/tenancy/meta/state-machine", root), HttpStatusCode.OK);
+        var machine = await Read<JsonElement>(await Send(client, HttpMethod.Get, "/api/tenancy/meta/state-machine", RootToken()), HttpStatusCode.OK);
         foreach (var name in new[] { "assign-admin", "reset-admin-password" })
         {
             var action = machine.GetProperty("actions").EnumerateArray().Single(item => item.GetProperty("name").GetString() == name);
@@ -379,14 +379,14 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         var grants = new OperatorGrants(); var logs = new OperationsLog();
         await using var ops = await StartOps(grants, logs);
         var (business, client) = (ops.Business, ops.Client);
-        var root = business.Token(null, "", "root", "user");
+        string RootToken() => business.Token(null, "", "root", "user");
         var source = business.App.Services.GetRequiredService<CrmCommandRuntime>().Loader.GetContext("tenancy", ScopeKey.Global);
         var tenants = business.App.Services.GetRequiredService<ITenantContext>();
         // 两位运营都持平台超管，经 OperatorGrants 只留下各自的权限点：opener 只能开户，assigner 只能指定管理员。
         var roles = new PostgresPlatformRoleStore(business.App.Services.GetRequiredService<IDataService>(), tenants, ops.Platform.AuthzRole);
         foreach (var name in new[] { "opener", "assigner" }) await roles.AssignSuperadminAsync(name, "operator", Ct);
         grants.Limit("opener", CreatePermission); grants.Limit("assigner", AssignPermission);
-        var (opener, assigner) = (business.Token(null, "", "opener", "user"), business.Token(null, "", "assigner", "user"));
+        string OperatorToken(string subject) => business.Token(null, "", subject, "user");
         Task<HttpResponseMessage> Open(string token, string code, Guid subject, string? initialPassword) => Send(client, HttpMethod.Post, "/api/tenancy/tenants", token,
             new CreateTenant(code, "凭据权限 " + code) { Administrator = new(Guid.CreateVersion7(), subject.ToString("D")) { InitialPassword = initialPassword } });
         Task<HttpResponseMessage> Replace(string token, string tenant, Guid subject, string? initialPassword) => Send(client, HttpMethod.Put, Admins(tenant), token,
@@ -404,7 +404,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         async Task<(Guid Subject, string Phone)> Unverified(string name)
         {
             var phone = NewPhone();
-            var account = await Read<TenantAdminAccount>(await Send(client, HttpMethod.Post, Accounts, root, new CreateTenantAdminAccount(name, TenantAdminIdentifierKind.Phone, phone, TemporaryPassword)), HttpStatusCode.Created);
+            var account = await Read<TenantAdminAccount>(await Send(client, HttpMethod.Post, Accounts, RootToken(), new CreateTenantAdminAccount(name, TenantAdminIdentifierKind.Phone, phone, TemporaryPassword)), HttpStatusCode.Created);
             return (account.SubjectId, phone);
         }
         // 平台链上这位运营的旁路放行，按链上顺序列出权限点与资源。
@@ -422,16 +422,16 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
             using (tenants.BeginScope(Guid.ParseExact(A, "D"))) await business.Identity.Accounts.LinkExternalIdentityAsync(new ExternalIdentityLink(elsewhere.Id, "oidc", "upstream-" + Guid.NewGuid().ToString("N")), Ct);
         }
         await Link();
-        Assert.Equal("#/administrator/initialPassword", await Rejected(await Open(opener, "credopen", subject, DesignatedPassword), HttpStatusCode.Forbidden, "AUTHZ_DENIED"));
+        Assert.Equal("#/administrator/initialPassword", await Rejected(await Open(OperatorToken("opener"), "credopen", subject, DesignatedPassword), HttpStatusCode.Forbidden, "AUTHZ_DENIED"));
         Assert.Equal(("0", "1"), (await Tenants("credopen"), await Links(subject)));
         Assert.Equal((SignInStatus.PasswordChangeRequired, SignInStatus.Failed), (await SignInAs(phone, TemporaryPassword), await SignInAs(phone, DesignatedPassword)));
         Assert.DoesNotContain(await ReadPlatformChain(source), entry => entry.Record.CapabilityId == "qian.tenancy/admin.reset-password");
         // 不带初始密码的开户不受影响：手机号经本人验证的账号直接任管理员。
         var (vouched, _) = await NewPerson(business, "已验证");
-        await Read<TenantDescriptor>(await Open(opener, "credplain", vouched.Id, null), HttpStatusCode.Created);
+        await Read<TenantDescriptor>(await Open(OperatorToken("opener"), "credplain", vouched.Id, null), HttpStatusCode.Created);
         // 两项权限都有时照常：同一租户号开户成功（前面被拒的请求没有留下开户输入），账号的密码设为初始密码，外部身份绑定解除，平台链记下重置。
         grants.Limit("opener", CreatePermission, CredentialPermission);
-        var credited = (await Read<TenantDescriptor>(await Open(opener, "credopen", subject, DesignatedPassword), HttpStatusCode.Created)).Id.ToString();
+        var credited = (await Read<TenantDescriptor>(await Open(OperatorToken("opener"), "credopen", subject, DesignatedPassword), HttpStatusCode.Created)).Id.ToString();
         Assert.Equal("0", await Links(subject));
         Assert.Equal((SignInStatus.PasswordChangeRequired, SignInStatus.Failed), (await SignInAs(phone, DesignatedPassword), await SignInAs(phone, TemporaryPassword)));
         Assert.Equal(subject, Assert.Single(await ReadPlatformChain(source), entry => entry.Record.CapabilityId == "qian.tenancy/admin.reset-password").Record.Payload.GetProperty("subjectId").GetGuid());
@@ -442,7 +442,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         await Link();
         var (other, otherPhone) = await Unverified("另一位");
         foreach (var target in new[] { subject, other, vouched.Id })
-            Assert.Equal("#/items/0/initialPassword", await Rejected(await Replace(assigner, credited, target, NextPassword), HttpStatusCode.Forbidden, "AUTHZ_DENIED"));
+            Assert.Equal("#/items/0/initialPassword", await Rejected(await Replace(OperatorToken("assigner"), credited, target, NextPassword), HttpStatusCode.Forbidden, "AUTHZ_DENIED"));
         // 什么都没改：指针不变，另一位没有成为成员，两人的密码与现任管理员的外部身份绑定都在，租户链上没有重置记录。
         Assert.Equal((current, "0", "1"), (await Pointer(credited), await Members(credited, other), await Links(subject)));
         Assert.Equal((SignInStatus.PasswordChangeRequired, SignInStatus.Failed), (await SignInAs(phone, DesignatedPassword), await SignInAs(phone, NextPassword)));
@@ -450,15 +450,15 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         using (tenants.BeginScope(Guid.ParseExact(credited, "D")))
             Assert.DoesNotContain(await ReadTenantChain(source.Audit()), entry => entry.Record.CapabilityId == "qian.tenancy/admin.reset-password");
         // 不带初始密码的更换不受影响。
-        var plain = Assert.Single((await Read<TenantAdminList>(await Replace(assigner, credited, vouched.Id, null), HttpStatusCode.OK)).Items);
+        var plain = Assert.Single((await Read<TenantAdminList>(await Replace(OperatorToken("assigner"), credited, vouched.Id, null), HttpStatusCode.OK)).Items);
         Assert.Equal(plain.MembershipId.ToString(), await Pointer(credited));
         // 重置管理员密码本就要这一项：assigner 没有，403。本操作的权限点先判：opener 没有指定权限，带初始密码也只在这一步被拒。两处都不带 pointer。
-        Assert.Null(await Rejected(await Send(client, HttpMethod.Post, Reset(credited, plain.MembershipId), assigner, new ResetTenantAdminPassword(TemporaryPassword)),
+        Assert.Null(await Rejected(await Send(client, HttpMethod.Post, Reset(credited, plain.MembershipId), OperatorToken("assigner"), new ResetTenantAdminPassword(TemporaryPassword)),
             HttpStatusCode.Forbidden, "AUTHZ_DENIED"));
-        Assert.Null(await Rejected(await Replace(opener, credited, subject, NextPassword), HttpStatusCode.Forbidden, "AUTHZ_DENIED"));
+        Assert.Null(await Rejected(await Replace(OperatorToken("opener"), credited, subject, NextPassword), HttpStatusCode.Forbidden, "AUTHZ_DENIED"));
         // 两项权限都有时照常：换回原管理员，密码设为新的初始密码、外部身份绑定解除，租户链记下带自然人 id 的重置。
         grants.Limit("assigner", AssignPermission, CredentialPermission);
-        var restored = Assert.Single((await Read<TenantAdminList>(await Replace(assigner, credited, subject, NextPassword), HttpStatusCode.OK)).Items);
+        var restored = Assert.Single((await Read<TenantAdminList>(await Replace(OperatorToken("assigner"), credited, subject, NextPassword), HttpStatusCode.OK)).Items);
         Assert.Equal((subject, restored.MembershipId.ToString(), "0"), (restored.SubjectId, await Pointer(credited), await Links(subject)));
         Assert.Equal((SignInStatus.PasswordChangeRequired, SignInStatus.Failed), (await SignInAs(phone, NextPassword), await SignInAs(phone, DesignatedPassword)));
         using (tenants.BeginScope(Guid.ParseExact(credited, "D")))

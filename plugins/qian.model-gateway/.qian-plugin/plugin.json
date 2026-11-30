@@ -55,7 +55,7 @@
         "$generated": true,
         "component": "qian.model-gateway",
         "source": "Kun.ModelGateway.ModelGatewayComponent, Kun.ModelGateway",
-        "sha256": "91b7a29e804cd2112336c6b357fe974fa95e6c23220f299d0fc48401af42b8dc",
+        "sha256": "bab0b9d83281c0b93aa2bc4c6861c80cfce9c13addd33d9aaebaf1ab30d04b31",
         "fields": [
           ""
         ]

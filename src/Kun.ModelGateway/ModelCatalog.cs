@@ -198,10 +198,17 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
             var current = row.Capabilities ?? new ModelCapabilities();
             if (metadata) current = current with
             {
-                Input = patch.Input, Output = patch.Output, ContextTokens = patch.ContextTokens,
-                MaxInputTokens = patch.MaxInputTokens, MaxOutputTokens = patch.MaxOutputTokens,
-                Streaming = patch.Streaming, ToolCalling = patch.ToolCalling, Reasoning = patch.Reasoning,
-                StructuredOutput = patch.StructuredOutput, Gui = patch.Gui, Efforts = patch.Efforts
+                Input = patch.Input,
+                Output = patch.Output,
+                ContextTokens = patch.ContextTokens,
+                MaxInputTokens = patch.MaxInputTokens,
+                MaxOutputTokens = patch.MaxOutputTokens,
+                Streaming = patch.Streaming,
+                ToolCalling = patch.ToolCalling,
+                Reasoning = patch.Reasoning,
+                StructuredOutput = patch.StructuredOutput,
+                Gui = patch.Gui,
+                Efforts = patch.Efforts
             };
             if (credits) current = current with { Credits = patch.Credits };
             if (tpm) current = current with { Tpm = patch.Tpm };

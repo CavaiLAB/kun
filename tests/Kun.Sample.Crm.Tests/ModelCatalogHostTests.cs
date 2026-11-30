@@ -130,25 +130,50 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : CustomerCo
             var noneOnly = new[] { "none" };
             var pricedModel = new
             {
-                name = "priced", model.label, model.upstreamId, model.remoteName, model.kind, model.capacity,
+                name = "priced",
+                model.label,
+                model.upstreamId,
+                model.remoteName,
+                model.kind,
+                model.capacity,
                 capabilities = new
                 {
-                    input = text, contextTokens = 1024, reasoning = true, efforts = lowHigh, tpm = 0m,
+                    input = text,
+                    contextTokens = 1024,
+                    reasoning = true,
+                    efforts = lowHigh,
+                    tpm = 0m,
                     credits = new { mode = "unified", unified = new { input = 10.25m, output = 20m, cache = 1.5m } }
                 },
-                model.allTenants, model.tenants, model.revision
+                model.allTenants,
+                model.tenants,
+                model.revision
             };
             var overCredit = new
             {
-                name = "over-credit", model.label, model.upstreamId, model.remoteName, model.kind, model.capacity,
+                name = "over-credit",
+                model.label,
+                model.upstreamId,
+                model.remoteName,
+                model.kind,
+                model.capacity,
                 capabilities = new { contextTokens = 1024, credits = new { mode = "unified", unified = new { input = 5001m } } },
-                model.allTenants, model.tenants, model.revision
+                model.allTenants,
+                model.tenants,
+                model.revision
             };
             var onlyNone = new
             {
-                name = "only-none", model.label, model.upstreamId, model.remoteName, model.kind, model.capacity,
+                name = "only-none",
+                model.label,
+                model.upstreamId,
+                model.remoteName,
+                model.kind,
+                model.capacity,
                 capabilities = new { contextTokens = 1024, reasoning = true, efforts = noneOnly },
-                model.allTenants, model.tenants, model.revision
+                model.allTenants,
+                model.tenants,
+                model.revision
             };
             await Send("models", pricedModel);
             var priced = JsonNode.Parse(await PlatformText(client, Prefix + "/models", root))!.AsArray().Single(x => (string?)x!["name"] == "priced")!;

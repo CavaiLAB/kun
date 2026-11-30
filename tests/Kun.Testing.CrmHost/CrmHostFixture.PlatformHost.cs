@@ -16,6 +16,7 @@ using Kun.Platform.Host;
 using Kun.Plugin.Sdk;
 using Kun.Registry;
 using Kun.Runtime;
+using Kun.Tenancy;
 using Kun.Testing.Containers;
 using Kun.Testing.Gateway;
 using Microsoft.AspNetCore.Builder;
@@ -94,7 +95,7 @@ public abstract partial class CrmHostFixture
 
     // 起生产平台宿主：受限登录（应用登录、平台授权与平台审计登录、审计函数属主、迁移属主）各建一个，连接串写成 0600 的 Secret 文件；
     // 环境 overlay 给两个平台登录的角色名、events 不接 broker（Outbox 用 skip-locked 领取）；参考应用以 module 应用的组件文件夹与扩展 overlay 加进全局 scope。
-    // 没有包内迁移的 Registry 由管理员建表，Capabilities / Lifecycle 经宿主的 IDataMigrator 以迁移属主执行（与 --migrate-only 同一入口），之后才授权、启动。
+    // Registry、Capabilities 和 Lifecycle 经宿主的 IDataMigrator 以迁移属主执行（与 --migrate-only 同一入口），之后才授权、启动。
     // extend 在参考应用之后再加扩展登记（用例自己的扩展端点等）。
     private protected async Task<PlatformHostRun> StartPlatformHost(RunningApp business, Uri jwks, LoopbackPort.Reservation? port = null, ConcurrentQueue<string>? seen = null,
         Action<PlatformHostComposition>? extend = null)
@@ -168,11 +169,12 @@ public abstract partial class CrmHostFixture
             });
             try
             {
-                using (var scope = host.Services.CreateScope())
-                    await Admin("DROP SCHEMA IF EXISTS plugin_qian_registry CASCADE; DROP SCHEMA IF EXISTS plugin_qian_capabilities CASCADE; DROP SCHEMA IF EXISTS plugin_qian_lifecycle CASCADE;" +
-                        scope.ServiceProvider.GetRequiredService<RegistryDbContext>().Database.GenerateCreateScript());
+                await Admin("DROP SCHEMA IF EXISTS plugin_qian_registry CASCADE; DROP SCHEMA IF EXISTS plugin_qian_capabilities CASCADE; DROP SCHEMA IF EXISTS plugin_qian_lifecycle CASCADE;");
+                // 业务夹具已迁移三个共享 schema。此宿主的独立迁移登录只需读取它们的历史。
+                foreach (var schema in new[] { TenancyDbContext.Schema, AuthzDbContext.Schema, AuditDbContext.Schema })
+                    await Admin($"GRANT USAGE ON SCHEMA {schema} TO {migrator}; GRANT SELECT ON {schema}.\"__EFMigrationsHistory\" TO {migrator};");
                 var reports = await host.Services.GetRequiredService<IDataMigrator>().MigrateAsync(Ct);
-                foreach (var context in new[] { typeof(CapabilitiesDbContext), typeof(LifecycleDbContext) })
+                foreach (var context in new[] { typeof(RegistryDbContext), typeof(CapabilitiesDbContext), typeof(LifecycleDbContext) })
                     Assert.NotEmpty(Assert.Single(reports, report => report.ContextType == context).Applied);
                 const string Schemas = "plugin_qian_tenancy, plugin_qian_authz, plugin_qian_audit, plugin_qian_registry, plugin_qian_capabilities, plugin_qian_lifecycle, plugin_qian_sample_crm";
                 await Admin($"GRANT USAGE ON SCHEMA {Schemas} TO \"{app}\"; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {Schemas} TO \"{app}\";");

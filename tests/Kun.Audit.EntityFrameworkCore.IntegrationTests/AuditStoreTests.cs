@@ -7,7 +7,6 @@ using Kun.MultiTenancy;
 using Kun.Testing.Containers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -26,7 +25,7 @@ public sealed partial class AuditStoreTests(PostgresFixture postgres) : IClassFi
     public async Task 两个真实宿主并发追加一千条_无断号无分叉_重试同一事件幂等()
     {
         var a = new AsyncLocalTenantContext(); var b = new AsyncLocalTenantContext();
-        using var first = Host(a); using var second = Host(b); await first.StartAsync(Ct); await second.StartAsync(Ct); await Prepare(first);
+        using var first = Host(a); using var second = Host(b); await Prepare(first); await first.StartAsync(Ct); await second.StartAsync(Ct);
         async Task Write(IHost host, AsyncLocalTenantContext tenant)
         {
             using var scope = tenant.BeginScope(Guid.ParseExact(A, "D")); var store = Store(host, tenant);
@@ -45,7 +44,7 @@ public sealed partial class AuditStoreTests(PostgresFixture postgres) : IClassFi
     [Fact]
     public async Task Agent委托字段可分页查询_原生SQL隔离租户_缺租户不能进入平台链()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host); var store = Store(host, tenant);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct); var store = Store(host, tenant);
         Assert.Equal("UNAUTHENTICATED", (await Assert.ThrowsAsync<ErrorException>(() => store.AppendAsync(CanonicalizerTests.Record(), Ct))).Error.Code.Code);
         using (tenant.BeginScope(Guid.ParseExact(A, "D")))
         {
@@ -67,7 +66,7 @@ public sealed partial class AuditStoreTests(PostgresFixture postgres) : IClassFi
     [Fact]
     public async Task 插入失败回滚记录和链头_下一条不跳号_不同内容不能复用事件ID()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host); var store = Store(host, tenant);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct); var store = Store(host, tenant);
         using var scope = tenant.BeginScope(Guid.ParseExact(A, "D")); var first = await store.AppendAsync(CanonicalizerTests.Record(), Ct);
         await Admin("CREATE FUNCTION plugin_qian_audit.reject_append() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test rollback'; END $$; CREATE TRIGGER reject_append BEFORE INSERT ON plugin_qian_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_qian_audit.reject_append();");
         await Assert.ThrowsAsync<DbUpdateException>(() => store.AppendAsync(CanonicalizerTests.Record(), Ct));
@@ -80,7 +79,7 @@ public sealed partial class AuditStoreTests(PostgresFixture postgres) : IClassFi
     [Fact]
     public async Task 数据库JSONB重排不破坏哈希_篡改历史内容精确定位()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host); var store = Store(host, tenant);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct); var store = Store(host, tenant);
         using var scope = tenant.BeginScope(Guid.ParseExact(A, "D"));
         for (var i = 0; i < 4; i++) await store.AppendAsync(CanonicalizerTests.Record(payload: "{\"z\":1e3,\"huge\":9007199254740993,\"a\":1.00}"), Ct);
         Assert.Equal(new AuditChainVerification(true, 4, null, null), await store.VerifyAsync(Ct));
@@ -90,7 +89,7 @@ public sealed partial class AuditStoreTests(PostgresFixture postgres) : IClassFi
     [Fact]
     public async Task 等待链锁时取消不会留下记录或泄漏锁_损坏链头拒绝继续追加()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         using var scope = tenant.BeginScope(Guid.ParseExact(A, "D")); var store = Store(host, tenant);
         await using var holder = new NpgsqlConnection(postgres.ConnectionString); await holder.OpenAsync(Ct);
         await using (var acquire = new NpgsqlCommand("SELECT pg_advisory_lock(hashtextextended(@key, 0))", holder))
@@ -125,7 +124,7 @@ public sealed partial class AuditStoreTests(PostgresFixture postgres) : IClassFi
     [Fact]
     public async Task 脱敏策略产生的输入哈希真实落库_原输入没有进入审计记录()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         using var scope = tenant.BeginScope(Guid.ParseExact(A, "D"));
         var policy = new AuditInputPolicy(CanonicalizerTests.Json("""{"type":"object","properties":{"name":{"type":"string"},"password":{"type":"string","sensitive":true}}}"""), true);
         var input = CanonicalizerTests.Json("""{"name":"customer","password":"audit-only-private-sentinel"}""");
@@ -153,9 +152,7 @@ public sealed partial class AuditStoreTests(PostgresFixture postgres) : IClassFi
     private async Task Prepare(IHost host)
     {
         using var scope = host.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
-        var model = db.GetService<IDesignTimeModel>().Model;
-        var operations = db.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel());
-        var sql = string.Join('\n', db.GetService<IMigrationsSqlGenerator>().Generate(operations, model).Select(command => command.CommandText));
+        var sql = db.GetService<IMigrator>().GenerateScript();
         await using var admin = new NpgsqlConnection(postgres.ConnectionString); await admin.OpenAsync(Ct);
         await using var create = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_qian_audit CASCADE;\n" + sql + "\nGRANT USAGE ON SCHEMA plugin_qian_audit TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_audit TO qian_app;", admin);
         await create.ExecuteNonQueryAsync(Ct);

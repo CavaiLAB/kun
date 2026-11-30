@@ -26,7 +26,6 @@ public sealed partial class PatchPersistenceTests
             AddAuthz(services, checker: false);
             services.AddSingleton<ISurfaceReader, SurfaceValidator>();
         });
-        await PrepareAuthz(running.Host);
         var data = running.Host.Services.GetRequiredService<IDataService>(); var registry = running.Host.Services.GetRequiredService<IPermissionRegistry>();
         await running.Runtime.MountAsync([
             new PluginDefinition(new PluginEntry("tenancy", "qian.tenancy", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new TenancyPlugin(), [TenancyDefinition.Key]),

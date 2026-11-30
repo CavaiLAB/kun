@@ -13,7 +13,7 @@ namespace Kun.Platform.Host;
 // 在同一事务里生成各历史形状、比对、登记及交接属主；未知结构或失败时数据库保持原状。
 internal static class LegacyMigrationBaseline
 {
-    internal static async Task AdoptAsync(KunStrictDbContext context, string lastLegacyMigration, string admin, string migrationConnection, CancellationToken ct)
+    internal static async Task AdoptAsync(KunStrictDbContext context, string lastLegacyMigration, string admin, string migrationConnection, IEnumerable<string> policyUpgrades, CancellationToken ct)
     {
         var schema = context.Model.GetDefaultSchema()!;
         await using var db = new NpgsqlConnection(admin);
@@ -30,7 +30,7 @@ internal static class LegacyMigrationBaseline
         if (await Scalar($"SELECT to_regnamespace('{schema}') IS NULL") is true ||
             (await Scalar($"SELECT to_regclass('{historyName}') IS NOT NULL") is true && await Scalar($"SELECT EXISTS (SELECT FROM {historyName})") is true)) return;
 
-        var actual = await Structure(schema).ConfigureAwait(false);
+        var actual = await Objects(CompareObjects, schema).ConfigureAwait(false);
         if (actual.Count == 0) return;
         var scratch = "kun_baseline_" + Guid.NewGuid().ToString("N");
         var migrator = context.GetService<IMigrator>();
@@ -45,7 +45,11 @@ internal static class LegacyMigrationBaseline
             var script = migrator.GenerateScript(previous, id, MigrationsSqlGenerationOptions.NoTransactions);
             await Execute(script.Replace(schema, scratch, StringComparison.Ordinal)).ConfigureAwait(false);
             applied.Add(id);
-            if (actual.SetEquals(await Structure(scratch).ConfigureAwait(false))) break;
+            if (actual.SetEquals(await Objects(CompareObjects, scratch).ConfigureAwait(false)))
+            {
+                await VerifyPolicies().ConfigureAwait(false);
+                break;
+            }
             if (id == lastLegacyMigration) throw new InvalidOperationException("既有 schema " + schema + " 与已知的离线表结构不符，不能登记迁移历史。");
             previous = id;
         }
@@ -75,9 +79,22 @@ internal static class LegacyMigrationBaseline
             await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
 
-        async Task<HashSet<string>> Structure(string name)
+        async Task VerifyPolicies()
         {
-            await using var command = new NpgsqlCommand(CompareObjects, db, transaction);
+            var existing = await Objects(ComparePolicies, schema).ConfigureAwait(false);
+            if (existing.SetEquals(await Objects(ComparePolicies, scratch).ConfigureAwait(false))) return;
+            // 历史平台角色及原生审计曾在基础策略上叠加授权。用同一批正式脚本在保存点内推导允许的谓词。
+            foreach (var upgrade in policyUpgrades)
+            {
+                await Execute(upgrade.Replace(schema, scratch, StringComparison.Ordinal)).ConfigureAwait(false);
+                if (existing.SetEquals(await Objects(ComparePolicies, scratch).ConfigureAwait(false))) return;
+            }
+            throw new InvalidOperationException("既有 schema " + schema + " 的 RLS 策略与部署角色不符，不能登记迁移历史。");
+        }
+
+        async Task<HashSet<string>> Objects(string sql, string name)
+        {
+            await using var command = new NpgsqlCommand(sql, db, transaction);
             command.Parameters.AddWithValue("schema", name);
             command.Parameters.AddWithValue("history", HistoryRepository.DefaultTableName);
             await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -90,6 +107,13 @@ internal static class LegacyMigrationBaseline
     private static string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
     // 比较物理列、缺省值、键、约束及索引，不依赖 OID、列序号或索引页等物理布局。
+    private const string ComparePolicies = """
+        SELECT jsonb_build_array(c.relname, p.polname, p.polcmd, p.polpermissive, p.polroles,
+            replace(pg_get_expr(p.polqual,c.oid), @schema || '.', ''), replace(pg_get_expr(p.polwithcheck,c.oid), @schema || '.', ''))::text
+        FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+        WHERE n.nspname=@schema AND c.relname <> @history
+        """;
+
     private const string CompareObjects = """
         WITH tables AS (
           SELECT c.* FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace

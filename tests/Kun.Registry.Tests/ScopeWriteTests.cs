@@ -39,7 +39,6 @@ public sealed partial class PatchPersistenceTests
             await AdminExec("DROP SCHEMA IF EXISTS plugin_qian_lifecycle CASCADE;" + scope.ServiceProvider.GetRequiredService<LifecycleDbContext>().GetService<IMigrator>().GenerateScript() +
                 "GRANT USAGE ON SCHEMA plugin_qian_lifecycle TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_lifecycle TO qian_app;");
         });
-        await PrepareAuthz(running.Host); await PrepareAudit(running.Host);
         await AdminExec("BEGIN;" + AuthzPlatformAccess.CreateMigrationSql(role) + "COMMIT;");
         using var active = await GrantRegistryRoles(running, tenant);
         await new PostgresPlatformRoleStore(running.Host.Services.GetRequiredService<IDataService>(), tenant, role).AssignSuperadminAsync("root", "operator", Ct);

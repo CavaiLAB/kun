@@ -19,7 +19,7 @@ public sealed partial class SuperadminBypassTests
     {
         var role = Login("qian_authz_platform_"); var platform = await CreateLogin(role);
         var auditRole = Login("qian_audit_platform_"); var auditPlatform = await CreateLogin(auditRole);
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant, platform, auditPlatform); await host.StartAsync(Ct); await Prepare(host, role, auditRole);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant, platform, auditPlatform); await Prepare(host, role, auditRole); await host.StartAsync(Ct);
         var data = host.Services.GetRequiredService<IDataService>();
         var tenancy = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("qian.tenancy", "1.0.0",
             JsonSerializer.Deserialize<JsonElement>("""[{"resource":"tenant","actions":["read","create"],"risk":{"create":"critical"}}]"""), JsonSerializer.Deserialize<JsonElement>("[]"));

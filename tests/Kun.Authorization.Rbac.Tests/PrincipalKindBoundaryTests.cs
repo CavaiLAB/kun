@@ -28,7 +28,7 @@ public sealed partial class PermissionCatalogPersistenceTests
         var userTenant = new AsyncLocalTenantContext(); var serviceTenant = new AsyncLocalTenantContext();
         var registry = new PermissionRegistry(); var catalog = Catalog(); using var active = registry.Register("1.0.0", catalog.Permissions);
         using var userHost = PrincipalHost("user", userTenant, registry); using var serviceHost = PrincipalHost("service", serviceTenant, registry);
-        await userHost.StartAsync(Ct); await serviceHost.StartAsync(Ct); await Prepare(userHost); await Store(userHost).PutAsync(catalog, Ct);
+        await Prepare(userHost); await userHost.StartAsync(Ct); await serviceHost.StartAsync(Ct); await Store(userHost).PutAsync(catalog, Ct);
         using var userScope = userTenant.BeginScope(Tenants.A); using var serviceScope = serviceTenant.BeginScope(Tenants.A);
         var roles = new PostgresTenantRoleStore(userHost.Services.GetRequiredService<IDataService>(), userTenant);
         await roles.EnsureBuiltinsAsync("bootstrap", Ct); await roles.AssignAsync("tenant.user", "user", "shared-id", "bootstrap", Ct);

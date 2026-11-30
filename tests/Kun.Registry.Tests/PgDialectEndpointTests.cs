@@ -34,8 +34,6 @@ public sealed partial class PatchPersistenceTests
             AddAuthz(services, checker: false);
             services.AddKunData<AuditDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(AuditDbContext.Schema));
         });
-        await PrepareAuthz(running.Host);
-        await PrepareAudit(running.Host);
         await running.Runtime.MountAsync([
             new PluginDefinition(new PluginEntry("audit", "qian.audit", "1.0.0", ScopeKey.Global, 0, Patch("{}")), new AuditPlugin(), [AuditDefinition.Key]),
             new PluginDefinition(new PluginEntry("authz", "qian.authz", "1.1.0", ScopeKey.Global, 0, Patch("{}")), new AuthzPlugin(), [AuthzEnforcement.Key])

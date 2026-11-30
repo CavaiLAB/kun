@@ -1,26 +1,14 @@
 using System.Text.Json;
-using Kun.Audit;
-using Kun.Authorization.Rbac;
 using Kun.Authorization.Rbac.Abstractions;
-using Kun.Capabilities;
-using Kun.Configuration.Platform;
 using Kun.Data;
 using Kun.EntityFrameworkCore;
 using Kun.EntityFrameworkCore.Extensions;
-using Kun.EventBus;
-using Kun.EventBus.EntityFrameworkCore;
-using Kun.EventBus.RabbitMQ;
-using Kun.Lifecycle;
-using Kun.ModelGateway;
 using Kun.Profiles.Abstractions;
 using Kun.Registry;
 using Kun.Runtime;
 using Kun.Surfaces;
 using Kun.Surfaces.Abstractions;
-using Kun.Tenancy;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using StackExchange.Redis;
 
 namespace Kun.Platform.Host;
 
@@ -109,92 +97,25 @@ public sealed class PlatformActivation
 /// <summary>平台插件树的内置目录：S1 平台表面与运营接口需要的实际 Provider。</summary>
 public static class PlatformComponents
 {
+    internal static IReadOnlyList<IPlatformHostModule> Modules { get; } =
+    [
+        new DataHostModule(),
+        new EventsHostModule(),
+        new ModelGatewayHostModule(),
+        new TenancyHostModule(),
+        new AuthzHostModule(),
+        new AuditHostModule(),
+        new ConfigurationHostModule(),
+        new RegistryHostModule(),
+        new CapabilitiesHostModule(),
+        new LifecycleHostModule()
+    ];
+
     /// <summary>
     /// Data / Events / Tenancy / Authz / Audit / Config / Registry / Capabilities / Lifecycle。除 Authz 外都用清单 <c>runtime.entry</c> 指向的分发入口；
     /// Authz 的分发入口不预置权限目录，平台宿主改用同一 Provider 的程序化入口，传入预装组件 metadata 编译出的目录（inject 与清单相同）。
     /// </summary>
-    public static IReadOnlyList<PlatformComponent> BuiltIn { get; } =
-    [
-        new("qian.data", "Kun.Data.DataPlugin, Kun.Data", _ => new DataPlugin(), services =>
-        {
-            // 平台宿主按登录分别绑定上下文（应用登录、平台授权登录、平台审计登录）：data 条目不能再用 connection 把它们收窄到一个引用。
-            if (services.ConfigString("connection") is not null)
-                throw new InvalidOperationException("platform 宿主按登录分别绑定数据上下文，data 条目不能指定 connection；用宿主 overlay 的 data 配置。");
-        }),
-        new("qian.events", "Kun.EventBus.EntityFrameworkCore.EventsPlugin, Kun.EventBus.EntityFrameworkCore", _ => new EventsPlugin(), RegisterEvents),
-        new("qian.model-gateway", "Kun.ModelGateway.ModelGatewayComponent, Kun.ModelGateway", _ => new ModelGatewayComponent(), services =>
-        {
-            services.AddAppData<ModelCatalogDbContext>(ModelCatalogDbContext.Schema);
-            services.Services.AddHttpClient("kun-model-discovery", client =>
-            {
-                client.Timeout = TimeSpan.FromSeconds(8);
-                client.MaxResponseContentBufferSize = 1024 * 1024;
-            }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
-            services.Services.AddHttpClient("kun-provider-directory", client =>
-            {
-                client.Timeout = TimeSpan.FromSeconds(90);
-                client.MaxResponseContentBufferSize = 32 * 1024 * 1024;
-            }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, AutomaticDecompression = System.Net.DecompressionMethods.Brotli | System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate });
-            services.Services.AddHttpClient("kun-model-probe", client =>
-            {
-                client.Timeout = TimeSpan.FromSeconds(60);
-                client.MaxResponseContentBufferSize = 1024 * 1024;
-            }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
-            services.Services.AddHttpClient("kun-model-chat", client => client.Timeout = Timeout.InfiniteTimeSpan)
-                .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
-                {
-                    AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(10),
-                    ActivityHeadersPropagator = null
-                });
-        }),
-        new("qian.tenancy", "Kun.Tenancy.TenancyComponent, Kun.Tenancy", _ => new TenancyComponent(),
-            services => services.AddAppData<TenancyDbContext>(TenancyDbContext.Schema)),
-        new("qian.authz", "Kun.Authorization.Rbac.AuthzComponent, Kun.Authorization.Rbac", activation => new AuthzPlugin(activation.Permissions), services =>
-        {
-            services.AddAppData<AuthzDbContext>(AuthzDbContext.Schema);
-            // 配置了平台授权登录（platformRole）才有平台超管旁路与平台控制台的只读判定；登录凭据只在这里绑定。
-            if (services.ConfigString("platformRole") is not null) services.AddData<PlatformAuthzDbContext>(AuthzDbContext.Schema, "PlatformAuthz");
-        }),
-        new("qian.audit", "Kun.Audit.AuditComponent, Kun.Audit.EntityFrameworkCore", _ => new AuditComponent(), services =>
-        {
-            services.AddAppData<AuditDbContext>(AuditDbContext.Schema);
-            if (services.ConfigString("chain", "platformRole") is not null) services.AddData<PlatformAuditDbContext>(AuditDbContext.Schema, "PlatformAudit");
-        }),
-        new("qian.config", "Kun.Configuration.Platform.ConfigurationPlugin, Kun.Configuration.Platform", _ => new ConfigurationPlugin()),
-        new("qian.registry", "Kun.Registry.RegistryComponent, Kun.Registry", _ => new RegistryComponent(), services =>
-        {
-            services.AddAppData<RegistryDbContext>(RegistryDbContext.Schema);
-            services.Services.AddSingleton(sp => sp.GetRequiredService<PlatformRuntime>().RegistryOptions);
-        }),
-        new("qian.capabilities", "Kun.Capabilities.CapabilitiesComponent, Kun.Capabilities", _ => new CapabilitiesComponent(), services =>
-        {
-            services.AddAppData<CapabilitiesDbContext>(CapabilitiesDbContext.Schema);
-            services.Services.AddKunCapabilities();
-        }),
-        new("qian.lifecycle", "Kun.Lifecycle.LifecycleComponent, Kun.Lifecycle", _ => new LifecycleComponent(), services =>
-        {
-            services.AddAppData<LifecycleDbContext>(LifecycleDbContext.Schema);
-            services.Services.AddSingleton(sp => sp.GetRequiredService<PlatformRuntime>().LifecycleOptions);
-        })
-    ];
-
-    // Outbox 的领取方式与 broker 引用由条目配置决定，宿主装配必须与之一致（EventsPlugin 挂载时核对）：redis 领取要 Redis 连接，broker 要 AMQP 地址的 Secret 文件。
-    private static void RegisterEvents(PlatformServices services)
-    {
-        var mode = services.ConfigString("outbox", "lock") ?? "skip-locked";
-        if (mode == "redis")
-        {
-            var settings = services.Settings;
-            services.Services.TryAddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(settings.Connection("Redis")));
-        }
-        services.Services.AddKunEvents(options => options.OutboxLock = mode == "redis" ? OutboxLockMode.Redis : OutboxLockMode.SkipLocked);
-        if (services.ConfigString("broker") is { } broker)
-        {
-            var settings = services.Settings;
-            services.Services.AddKunEventsBroker(_ => settings.Connection("EventsBroker"), broker);
-            services.Services.AddKunOutboxRelay();
-        }
-    }
+    public static IReadOnlyList<PlatformComponent> BuiltIn { get; } = Modules.Select(module => module.Component).ToArray();
 
     // 宿主自身需要的共用端口：表面解析与校验、工具契约散列（Capabilities 与 Registry 共用）。
     internal static void RegisterShared(IServiceCollection services)

@@ -26,7 +26,7 @@ public sealed partial class SuperadminBypassTests
     [Fact]
     public async Task 执行端口经唯一判定点判定_放行与拒绝都写决策审计并可解释_主体与租户边界fail_closed_采样只省放行_审计不可用即拒绝()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         var data = host.Services.GetRequiredService<IDataService>(); var catalog = Catalog();
         await new PostgresPermissionCatalogStore(data).PutAsync(catalog, Ct);
         using var active = host.Services.GetRequiredService<IPermissionRegistry>().Register(catalog.Version, catalog.Permissions);
@@ -137,7 +137,7 @@ public sealed partial class SuperadminBypassTests
         await using var oneServices = CacheServices("memory", prefix); await using var twoServices = CacheServices("memory", prefix);
         var oneCache = new CountingCache(oneServices.GetRequiredService<IKunCache>()); var twoCache = new CountingCache(twoServices.GetRequiredService<IKunCache>());
         using var first = Host(firstTenant, cache: oneCache); using var second = Host(secondTenant, cache: twoCache);
-        await first.StartAsync(Ct); await second.StartAsync(Ct); await Prepare(first);
+        await Prepare(first); await first.StartAsync(Ct); await second.StartAsync(Ct);
         var catalog = Catalog(); await new PostgresPermissionCatalogStore(first.Services.GetRequiredService<IDataService>()).PutAsync(catalog, Ct);
         using var oneLease = first.Services.GetRequiredService<IPermissionRegistry>().Register(catalog.Version, catalog.Permissions);
         using var twoLease = second.Services.GetRequiredService<IPermissionRegistry>().Register(catalog.Version, catalog.Permissions);
@@ -182,7 +182,7 @@ public sealed partial class SuperadminBypassTests
     [Fact]
     public async Task 授权变更与租户授权修订同事务发出authz事件_信封带修订号与代操作者_无变更不发事件_宿主漏装处理器时写入回滚()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         var data = host.Services.GetRequiredService<IDataService>(); var catalog = Catalog(); await new PostgresPermissionCatalogStore(data).PutAsync(catalog, Ct);
         var roles = new PostgresTenantRoleStore(data, tenant);
         using (tenant.BeginScope(Guid.ParseExact(A, "D")))
@@ -226,7 +226,7 @@ public sealed partial class SuperadminBypassTests
     [Fact]
     public async Task 租户专属权限点不可绑定到子作用域_最后一个成员管理绑定不可移除或降级_经组件端口返回结构化错误且不落库()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         var data = host.Services.GetRequiredService<IDataService>(); var catalog = Catalog(); await new PostgresPermissionCatalogStore(data).PutAsync(catalog, Ct);
         using var active = host.Services.GetRequiredService<IPermissionRegistry>().Register(catalog.Version, catalog.Permissions);
         await using var runtime = new PluginLoader(host.Services); var observer = new DecisionObserver();
@@ -269,7 +269,7 @@ public sealed partial class SuperadminBypassTests
     [Fact]
     public async Task 卸载authz组件时waterfall监听器与执行端口按登记逆序撤销_无残留_重装后只有一个命令PEP监听器()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         var catalog = Catalog(); await new PostgresPermissionCatalogStore(host.Services.GetRequiredService<IDataService>()).PutAsync(catalog, Ct);
         var errors = host.Services.GetRequiredService<ErrorCatalog>();
         var registered = new List<string>(); var revoked = new List<string>(); var codesAtListenerRevocation = new List<bool>();

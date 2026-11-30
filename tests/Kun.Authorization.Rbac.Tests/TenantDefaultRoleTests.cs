@@ -12,7 +12,7 @@ public sealed partial class PermissionCatalogPersistenceTests
     [Fact]
     public async Task 组件默认策略安装后已有Owner获得三项授权_使用者只读_另一租户不继承()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         await Store(host).PutAsync(Catalog(), Ct);
         var roles = new PostgresTenantRoleStore(host.Services.GetRequiredService<IDataService>(), tenant);
         var anonymous = await Assert.ThrowsAsync<ErrorException>(() => roles.EnsureBuiltinsAsync("operator", Ct)); Assert.Equal("UNAUTHENTICATED", anonymous.Error.Code.Code);
@@ -49,7 +49,7 @@ public sealed partial class PermissionCatalogPersistenceTests
     [Fact]
     public async Task 同一主体在两个租户的直接角色不同_有效期在服务端真实查询中生效()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host); await Store(host).PutAsync(Catalog(), Ct);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct); await Store(host).PutAsync(Catalog(), Ct);
         var roles = new PostgresTenantRoleStore(host.Services.GetRequiredService<IDataService>(), tenant);
         foreach (var id in new[] { Tenants.AText, Tenants.BText })
         {
@@ -74,7 +74,7 @@ public sealed partial class PermissionCatalogPersistenceTests
     public async Task 升级授权写入失败会恢复旧授权与版本_并发安装同版本不重复授予()
     {
         var firstTenant = new AsyncLocalTenantContext(); var secondTenant = new AsyncLocalTenantContext();
-        using var first = Host(firstTenant); using var second = Host(secondTenant); await first.StartAsync(Ct); await second.StartAsync(Ct); await Prepare(first);
+        using var first = Host(firstTenant); using var second = Host(secondTenant); await Prepare(first); await first.StartAsync(Ct); await second.StartAsync(Ct);
         await Store(first).PutAsync(Catalog(), Ct); await Store(first).PutAsync(Catalog("2.0.0", "critical"), Ct);
         var one = new PostgresTenantRoleStore(first.Services.GetRequiredService<IDataService>(), firstTenant);
         var two = new PostgresTenantRoleStore(second.Services.GetRequiredService<IDataService>(), secondTenant);
@@ -98,7 +98,7 @@ public sealed partial class PermissionCatalogPersistenceTests
     public async Task 首个宿主租户作用域退出后_另一个宿主仍使用自己的上下文查询角色()
     {
         var firstTenant = new AsyncLocalTenantContext(); var secondTenant = new AsyncLocalTenantContext();
-        using var first = Host(firstTenant); using var second = Host(secondTenant); await first.StartAsync(Ct); await second.StartAsync(Ct); await Prepare(first);
+        using var first = Host(firstTenant); using var second = Host(secondTenant); await Prepare(first); await first.StartAsync(Ct); await second.StartAsync(Ct);
         await Store(first).PutAsync(Catalog(), Ct);
         var one = new PostgresTenantRoleStore(first.Services.GetRequiredService<IDataService>(), firstTenant);
         var two = new PostgresTenantRoleStore(second.Services.GetRequiredService<IDataService>(), secondTenant);
@@ -120,7 +120,7 @@ public sealed partial class PermissionCatalogPersistenceTests
     [Fact]
     public async Task 保留可空平台角色列_普通租户与缺省上下文均不能读取平台行()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         await using var admin = new NpgsqlConnection(postgres.ConnectionString); await admin.OpenAsync(Ct);
         await using (var seed = new NpgsqlCommand("INSERT INTO plugin_qian_authz.roles(id, tenant_id, code, builtin) VALUES (@id, NULL, 'platform.superadmin', true)", admin))
         { seed.Parameters.AddWithValue("id", Guid.CreateVersion7()); await seed.ExecuteNonQueryAsync(Ct); }

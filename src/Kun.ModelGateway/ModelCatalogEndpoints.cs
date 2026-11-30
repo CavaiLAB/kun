@@ -86,10 +86,10 @@ public static class ModelCatalogEndpoints
         ArgumentNullException.ThrowIfNull(source);
         ModelCatalog Catalog() => source().Inject<ModelCatalog>(ModelGatewayComponent.CatalogKey);
         var group = endpoints.MapGroup("/api/models").RequireAuthorization();
-        group.MapGet("/available", (HttpContext http, CancellationToken ct) => Catalog().VisibleAsync(WorkspaceTenant(http), ct));
+        group.MapGet("/available", (HttpContext http, CancellationToken ct) => source().ModelCatalog().VisibleAsync(WorkspaceTenant(http), ct));
         group.MapGet("/v1/models", async (HttpContext http, CancellationToken ct) =>
         {
-            var models = await Catalog().VisibleAsync(WorkspaceTenant(http), ct).ConfigureAwait(false);
+            var models = await source().ModelCatalog().VisibleAsync(WorkspaceTenant(http), ct).ConfigureAwait(false);
             return Results.Ok(new
             {
                 @object = "list",

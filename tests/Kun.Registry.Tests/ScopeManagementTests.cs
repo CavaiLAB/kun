@@ -26,6 +26,8 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -51,7 +53,6 @@ public sealed partial class PatchPersistenceTests
     {
         var tenant = new AsyncLocalTenantContext();
         await using var running = await CreateRunningRegistry(tenant, services: services => AddAuthz(services, checker: true));
-        await PrepareAuthz(running.Host);
         using var active = await GrantRegistryRoles(running, tenant);
         await using var http = await StartManagementHost(running, tenant);
         var scopeA = new ScopeKey("tenant", HttpTenantA); var scopeB = new ScopeKey("tenant", HttpTenantB);
@@ -145,7 +146,6 @@ public sealed partial class PatchPersistenceTests
     {
         var tenant = new AsyncLocalTenantContext();
         await using var running = await CreateRunningRegistry(tenant, services: services => AddAuthz(services, checker: false));
-        await PrepareAuthz(running.Host);
         using var active = await GrantRegistryRoles(running, tenant);
         // 授予本身真实有效：直接用真实判定器求值为放行。
         var checker = new RbacPermissionChecker(running.Host.Services.GetRequiredService<IDataService>(), tenant, running.Host.Services.GetRequiredService<IPermissionRegistry>());
@@ -180,7 +180,7 @@ public sealed partial class PatchPersistenceTests
     private async Task PrepareAuthz(IHost host)
     {
         using var scope = host.Services.CreateScope();
-        var sql = "DROP SCHEMA IF EXISTS " + AuthzDbContext.Schema + " CASCADE;\n" + scope.ServiceProvider.GetRequiredService<AuthzDbContext>().Database.GenerateCreateScript() +
+        var sql = "DROP SCHEMA IF EXISTS " + AuthzDbContext.Schema + " CASCADE;\n" + scope.ServiceProvider.GetRequiredService<AuthzDbContext>().GetService<IMigrator>().GenerateScript() +
             $"\nGRANT USAGE ON SCHEMA {AuthzDbContext.Schema} TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {AuthzDbContext.Schema} TO qian_app;";
         await using var admin = new NpgsqlConnection(postgres.ConnectionString); await admin.OpenAsync(Ct);
         await using var create = new NpgsqlCommand(sql, admin); await create.ExecuteNonQueryAsync(Ct);

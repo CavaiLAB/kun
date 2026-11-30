@@ -45,8 +45,9 @@ internal static class WorkspaceChat
         {
             throw CatalogRules.Invalid("body");
         }
-        var (binding, remote) = await catalog.ChatRouteAsync(tenant, logical, ct).ConfigureAwait(false);
-        input["model"] = remote;
+        var route = await catalog.ChatRouteAsync(tenant, logical, ct).ConfigureAwait(false);
+        var binding = catalog.GetApprovedBinding(route.UpstreamId);
+        input["model"] = route.RemoteName;
         using var request = new HttpRequestMessage(HttpMethod.Post, binding.BaseUrl + "/chat/completions") { Content = JsonContent.Create(input) };
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));

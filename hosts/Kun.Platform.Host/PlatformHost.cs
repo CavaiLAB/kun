@@ -5,18 +5,15 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kun.Audit;
 using Kun.Authorization.AspNetCore;
-using Kun.Capabilities.AspNetCore;
 using Kun.Configuration;
 using Kun.Core.MultiTenancy;
 using Kun.Data;
 using Kun.Errors;
 using Kun.Errors.AspNetCore;
-using Kun.ModelGateway;
 using Kun.MultiTenancy;
 using Kun.MultiTenancy.Middleware;
 using Kun.Plugin.Sdk.AspNetCore;
 using Kun.Runtime;
-using Kun.Tenancy.AspNetCore;
 
 namespace Kun.Platform.Host;
 
@@ -112,13 +109,7 @@ public static class PlatformHost
     {
         ArgumentNullException.ThrowIfNull(builder); ArgumentNullException.ThrowIfNull(args);
         var composition = new PlatformHostComposition(builder, PlatformHostSettings.Read(builder.Configuration, args));
-        composition.AddOperations("/api/model-gateway", (routes, runtime) =>
-        {
-            if (runtime.Profile.Entries.Any(e => e.Id == "model-gateway")) routes.MapModelOperations(() => runtime.Global("model-gateway"));
-        }).MapEndpoints((routes, runtime) =>
-        {
-            if (runtime.Profile.Entries.Any(e => e.Id == "model-gateway")) routes.MapAvailableModels(() => runtime.Global("model-gateway"));
-        });
+        foreach (var module in PlatformComponents.Modules) module.Configure(composition);
         extend?.Invoke(composition);
         composition.Compose();
         return composition;
@@ -150,13 +141,9 @@ public static class PlatformHost
         app.MapGet("/healthz", () => Results.Text("ok")).AllowAnonymous().ExcludeFromDescription();
         app.MapGet("/readyz", () => runtime.IsReady ? Results.Text("ready") : Results.Text("starting", statusCode: StatusCodes.Status503ServiceUnavailable))
             .AllowAnonymous().ExcludeFromDescription();
-        app.MapKunCapabilities(http => Scoped(http, "capabilities"));
-        app.MapKunPlatformConsole(http => Console(http, runtime));
-        app.MapKunAuthz(http => Scoped(http, "authz"));
         foreach (var map in composition.Endpoints) map(app, runtime);
         // 运营端点组：不加路由前缀，只给组里每个端点加运营受众元数据，认证按匹配到的端点选方案（GatewayS2s.Select）。
         var operations = app.MapGroup("").WithMetadata(OperationsAudience.Instance);
-        operations.MapKunTenancy(_ => runtime.Global("tenancy"));
         foreach (var map in composition.OperationEndpoints) map(operations, runtime);
         GatewayS2s.CheckOperations(app, composition.OperationPrefixes);
         return app;
@@ -170,14 +157,7 @@ public static class PlatformHost
         return http.RequestServices.GetRequiredService<PlatformRuntime>().Global(id).Scoped(new ScopeKey("tenant", tenant!));
     }
 
-    // 平台控制台目录用 Capabilities 的全局上下文，只给不带租户的请求（平台身份）；租户成员的请求按不存在拒绝。
-    // 这是纵深防御，与目录服务自己的主体检查重叠（验收复核 M4 判为等价突变）：NavigationService.GetConsoleAsync 一开始就对带租户、非用户或带委托的主体按不存在拒绝，
-    // 去掉这里结果不变（同为 404 NOT_FOUND）；外部契约由 PlatformHostTests 第一例「租户主体访问平台控制台目录 404」钉住。
-    private static IPluginContext Console(HttpContext http, PlatformRuntime runtime)
-    {
-        if (http.RequestServices.GetRequiredService<ITenantContext>().TenantId is not null) throw new ErrorException(new Error(PlatformErrors.NotFound));
-        return runtime.Global("capabilities");
-    }
+
 }
 
 /// <summary>秘密访问的审计接收端：每次解析（含拒绝）写平台审计链，写失败不返回密钥（与网关宿主同一做法）。</summary>

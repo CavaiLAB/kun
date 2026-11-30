@@ -21,7 +21,6 @@ using Kun.Testing.Containers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -42,7 +41,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
     public async Task 真实受限应用角色_租户读写隔离并与文件patch保留相同字段语义()
     {
         var tenant = new AsyncLocalTenantContext();
-        using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         var repository = Repository(host, tenant);
         await AssertCode(PlatformErrors.Unauthenticated, () => repository.ListAsync(TenantA, Ct));
         using (tenant.BeginScope(Tenants.A))
@@ -81,7 +80,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
     public async Task 撤销后重建修订继续增长_旧客户端不能覆盖新条目_重复相同内容无额外写入()
     {
         var tenant = new AsyncLocalTenantContext();
-        using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         using var current = tenant.BeginScope(Tenants.A); var repository = Repository(host, tenant);
         var initial = Patch("""{"id":"files","config":{"value":1},"note":"not-for-logs"}""");
         var first = await repository.PutAsync(TenantA, "files", initial, 0, "actor", Ct);
@@ -103,7 +102,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
     public async Task 两个独立工作单元同时提交_数据库只接受一个预期修订(bool existing)
     {
         var tenant = new AsyncLocalTenantContext(); var barrier = new ReadBarrier();
-        using var host = Host(tenant, barrier); await host.StartAsync(Ct); await Prepare(host);
+        using var host = Host(tenant, barrier); await Prepare(host); await host.StartAsync(Ct);
         using var current = tenant.BeginScope(Tenants.A);
         var firstRepository = Repository(host, tenant); var secondRepository = Repository(host, tenant);
         if (existing) await firstRepository.PutAsync(TenantA, "files", Patch("""{"id":"files","config":{}}"""), 0, "initial", Ct);
@@ -128,7 +127,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
     public async Task patch语法和路径身份被共用校验拒绝_错误不包含输入值()
     {
         var tenant = new AsyncLocalTenantContext();
-        using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         using var current = tenant.BeginScope(Tenants.A); var repository = Repository(host, tenant);
         foreach (var invalid in new[]
         {
@@ -151,7 +150,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
     public async Task 提交后真实PG通知只含修订定位信息_通知失败时整笔写入回滚()
     {
         var tenant = new AsyncLocalTenantContext(); var failure = new NotifyFailure();
-        using var host = Host(tenant, failure); await host.StartAsync(Ct); await Prepare(host);
+        using var host = Host(tenant, failure); await Prepare(host); await host.StartAsync(Ct);
         using var current = tenant.BeginScope(Tenants.A); var repository = Repository(host, tenant);
         await using var listener = new NpgsqlConnection(postgres.AppConnectionString); await listener.OpenAsync(Ct);
         await using (var listen = new NpgsqlCommand("LISTEN " + PostgresPatchRepository.ChangeChannel, listener)) await listen.ExecuteNonQueryAsync(Ct);
@@ -173,7 +172,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
     public async Task 数据库patch作为最后一层_租户A整体替换配置_租户B与文件原件不变()
     {
         var tenant = new AsyncLocalTenantContext();
-        using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         using var profile = new TestProfile();
         var repository = Repository(host, tenant);
         var composer = new RegistryProfileComposer(repository, new ProfileLoader(new SurfaceValidator()), profile.Options);
@@ -201,7 +200,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
     public async Task 禁用与撤销的真库层保留隐藏定位_无效组件配置不能产出可运行快照()
     {
         var tenant = new AsyncLocalTenantContext();
-        using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         using var profile = new TestProfile(); using var current = tenant.BeginScope(Tenants.A);
         var repository = Repository(host, tenant);
         var composer = new RegistryProfileComposer(repository, new ProfileLoader(new SurfaceValidator()), profile.Options);
@@ -223,7 +222,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
     public async Task 服务准入在事务内拒绝非法配置_保留修订与原始配置_不发通知()
     {
         var tenant = new AsyncLocalTenantContext();
-        using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         using var profile = new TestProfile(); using var current = tenant.BeginScope(Tenants.A);
         var repository = Repository(host, tenant);
         var writer = new RegistryPatchWriter(repository, new RegistryProfileComposer(repository, new ProfileLoader(new SurfaceValidator()), profile.Options));
@@ -245,7 +244,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
     {
         var tenant = new AsyncLocalTenantContext(); var otherTenant = new AsyncLocalTenantContext(); var contention = new ScopeLockContention();
         using var host = Host(tenant, contention); using var otherHost = Host(otherTenant, contention);
-        await host.StartAsync(Ct); await otherHost.StartAsync(Ct); await Prepare(host);
+        await Prepare(host); await host.StartAsync(Ct); await otherHost.StartAsync(Ct);
         using var profile = new TestProfile(); using var current = tenant.BeginScope(Tenants.A);
         var repository = Repository(host, tenant); var otherRepository = Repository(otherHost, otherTenant);
         var writer = new RegistryPatchWriter(repository, new RegistryProfileComposer(repository, new ProfileLoader(new SurfaceValidator()), profile.Options));
@@ -273,7 +272,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
     {
         var writerTenant = new AsyncLocalTenantContext(); var readerTenant = new AsyncLocalTenantContext();
         using var writerHost = Host(writerTenant); using var readerHost = Host(readerTenant);
-        await writerHost.StartAsync(Ct); await readerHost.StartAsync(Ct); await Prepare(writerHost);
+        await Prepare(writerHost); await writerHost.StartAsync(Ct); await readerHost.StartAsync(Ct);
         var repository = Repository(writerHost, writerTenant); var reader = Repository(readerHost, readerTenant);
         var updates = System.Threading.Channels.Channel.CreateUnbounded<int>();
         var inheritedTenant = false; var calls = 0;
@@ -315,7 +314,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
     public async Task 监听器前置上下文不支持作用域时立即失败_不无限等待就绪()
     {
         var tenant = new UnsupportedTenantContext();
-        using var host = Host(tenant); await host.StartAsync(Ct);
+        using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Ct); deadline.CancelAfter(TimeSpan.FromSeconds(3));
         await Assert.ThrowsAsync<NotSupportedException>(() => PostgresPatchListener.StartAsync(
             host.Services.GetRequiredService<IDataService>(), tenant, _ => ValueTask.CompletedTask, NullLogger.Instance, deadline.Token));
@@ -325,7 +324,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
     public async Task 重新读取失败会重试_日志不包含底层异常中的配置原文()
     {
         var tenant = new AsyncLocalTenantContext();
-        using var host = Host(tenant); await host.StartAsync(Ct);
+        using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         var logs = new RecordingLogger(); var recovered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var calls = 0;
         await using var listener = await PostgresPatchListener.StartAsync(host.Services.GetRequiredService<IDataService>(), tenant, _ =>
         {
@@ -421,10 +420,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
     private async Task Prepare(IHost host)
     {
         using var scope = host.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<RegistryDbContext>();
-        var model = db.GetService<IDesignTimeModel>().Model;
-        var operations = db.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel());
-        var commands = db.GetService<IMigrationsSqlGenerator>().Generate(operations, model);
-        var sql = string.Join('\n', commands.Select(command => command.CommandText));
+        var sql = db.GetService<IMigrator>().GenerateScript();
         Assert.Contains("FORCE ROW LEVEL SECURITY", sql, StringComparison.Ordinal);
         await using var admin = new NpgsqlConnection(postgres.ConnectionString); await admin.OpenAsync(Ct);
         await using var create = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_qian_registry CASCADE;\n" + sql + "\nGRANT USAGE ON SCHEMA plugin_qian_registry TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_registry TO qian_app;", admin);

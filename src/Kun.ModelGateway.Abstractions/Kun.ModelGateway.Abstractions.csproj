@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <KunTier>platform</KunTier>
+    <KunRole>contract</KunRole>
+    <Description>平台模型目录、路由与已批准的上游凭据绑定契约。</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Kun.Runtime/Kun.Runtime.csproj" />
+  </ItemGroup>
+</Project>

@@ -18,7 +18,7 @@ public sealed partial class AuditStoreTests
     [Fact]
     public async Task 卸载审计组件时waterfall监听器按登记逆序撤销_先于审计服务释放与错误码撤销_无残留且重装后只有一个监听器()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         var catalog = host.Services.GetRequiredService<ErrorCatalog>();
         var registered = new List<string>(); var revoked = new List<string>(); var codesAtListenerRevocation = new List<bool>();
         var recorder = new RecordingPlugin(new AuditPlugin(), registered, revoked,

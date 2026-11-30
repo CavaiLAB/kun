@@ -12,7 +12,6 @@ using Kun.Runtime;
 using Kun.Testing.Containers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -55,8 +54,7 @@ public sealed class RealApolloReleaseAuditTests(RealApolloPortalFixture apollo, 
             builder.Services.AddKunConfiguration(configuration);
             builder.Services.AddKunData<AuditDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(AuditDbContext.Schema));
             builder.Services.AddKunData<PlatformAuditDbContext>((_, options) => options.UseNpgsql(platformConnection).UseKunSchema(AuditDbContext.Schema));
-            using var host = builder.Build(); await host.StartAsync(Ct);
-            await Prepare(host);
+            using var host = builder.Build(); await Prepare(host); await host.StartAsync(Ct);
             await Admin("BEGIN;" + AuditPlatformAccess.CreateMigrationSql(role) + "COMMIT;");
 
             await using var runtime = new PluginLoader(host.Services); var reader = new AuditReader();
@@ -125,9 +123,7 @@ public sealed class RealApolloReleaseAuditTests(RealApolloPortalFixture apollo, 
     private async Task Prepare(IHost host)
     {
         using var scope = host.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
-        var model = db.GetService<IDesignTimeModel>().Model;
-        var operations = db.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel());
-        var sql = string.Join('\n', db.GetService<IMigrationsSqlGenerator>().Generate(operations, model).Select(command => command.CommandText));
+        var sql = db.GetService<IMigrator>().GenerateScript();
         await Admin("DROP SCHEMA IF EXISTS plugin_qian_audit CASCADE;\n" + sql +
             "\nGRANT USAGE ON SCHEMA plugin_qian_audit TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_audit TO qian_app;");
     }

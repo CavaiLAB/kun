@@ -96,9 +96,6 @@ internal sealed class FilesPlatform : IAsyncDisposable
         builder.Services.AddKunData<PlatformAuditDbContext>((_, options) => options.UseNpgsql(AuditConnection).UseKunSchema(AuditDbContext.Schema));
     }
 
-    internal static string SchemaSql(IServiceProvider services) =>
-        $"DROP SCHEMA IF EXISTS {RegistryDbContext.Schema} CASCADE;\n" + services.GetRequiredService<RegistryDbContext>().Database.GenerateCreateScript();
-
     internal string AccessSql =>
         $"GRANT USAGE ON SCHEMA {RegistryDbContext.Schema} TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {RegistryDbContext.Schema} TO qian_app;\n" +
         "BEGIN;" + AuthzPlatformAccess.CreateMigrationSql(AuthzRole) + AuditPlatformAccess.CreateMigrationSql(AuditRole) + "COMMIT;";

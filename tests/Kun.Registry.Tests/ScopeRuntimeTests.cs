@@ -1,5 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
+using Kun.Audit;
+using Kun.Authorization.Rbac;
 using Kun.Data;
 using Kun.EntityFrameworkCore;
 using Kun.Errors;
@@ -149,7 +151,11 @@ public sealed partial class PatchPersistenceTests
     {
         var host = Host(tenant, capabilityChecks: capabilityChecks, services: services, events: events);
         if (prepareHost is not null) await prepareHost(host);
-        await host.StartAsync(Ct); await Prepare(host);
+        var contexts = host.Services.GetRequiredService<IDataContextCatalog>().ContextTypes;
+        if (contexts.Contains(typeof(AuthzDbContext))) await PrepareAuthz(host);
+        if (contexts.Contains(typeof(AuditDbContext))) await PrepareAudit(host);
+        await Prepare(host);
+        await host.StartAsync(Ct);
         var profile = new RuntimeProfile(); var validator = new SurfaceValidator(); var profiles = new ProfileLoader(validator);
         var logger = new RecordingLogger(); var runtime = new PluginLoader(host.Services, logger);
         RegistryPlugin? registry = null;

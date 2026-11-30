@@ -23,7 +23,7 @@ public sealed partial class SuperadminBypassTests
     [Fact]
     public async Task 授予变更提交后经同进程身份端口递增user主体修订并同步抬高PEP下限_非user非GUID与无成员身份跳过_瞬时故障退避重试_持续失败不回滚_角色级变更不扇出()
     {
-        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await host.StartAsync(Ct); await Prepare(host);
+        var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         var data = host.Services.GetRequiredService<IDataService>(); var catalog = Catalog();
         await new PostgresPermissionCatalogStore(data).PutAsync(catalog, Ct);
         using var active = host.Services.GetRequiredService<IPermissionRegistry>().Register(catalog.Version, catalog.Permissions);

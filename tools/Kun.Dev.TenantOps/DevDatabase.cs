@@ -69,18 +69,23 @@ internal sealed class DevDatabase
         string Login(string role) => new NpgsqlConnectionStringBuilder(adminConnection) { Database = Name, Username = role, Password = passwords[role] }.ConnectionString;
     }
 
-    // 与集成测试的建库顺序一致：无包内迁移的上下文用 EF 建表脚本，Capabilities / Lifecycle 经迁移器在 advisory lock 内迁移。
+    internal static readonly IReadOnlySet<Type> MigratedContexts = new HashSet<Type>
+    {
+        typeof(AuthzDbContext), typeof(TenancyDbContext), typeof(AuditDbContext), typeof(RegistryDbContext), typeof(CapabilitiesDbContext), typeof(LifecycleDbContext)
+    };
+
+    // CRM 参考应用使用开发建表脚本，各业务包使用受限迁移属主；所有授权均在目标表存在后执行。
     internal async Task CreateSchemasAsync(IServiceProvider services, CancellationToken ct)
     {
         using (var scope = services.CreateScope())
         {
-            var sql = scope.ServiceProvider.GetRequiredService<CrmDbContext>().Database.GenerateCreateScript()
-                + scope.ServiceProvider.GetRequiredService<AuthzDbContext>().Database.GenerateCreateScript()
-                + scope.ServiceProvider.GetRequiredService<TenancyDbContext>().Database.GenerateCreateScript()
-                + scope.ServiceProvider.GetRequiredService<AuditDbContext>().Database.GenerateCreateScript()
-                + scope.ServiceProvider.GetRequiredService<RegistryDbContext>().Database.GenerateCreateScript();
+            var sql = scope.ServiceProvider.GetRequiredService<CrmDbContext>().Database.GenerateCreateScript();
             await ExecuteAsync(_admin, sql, ct).ConfigureAwait(false);
         }
+        var reports = await services.GetRequiredService<IDataMigrator>().MigrateAsync(ct).ConfigureAwait(false);
+        foreach (var context in MigratedContexts)
+            if (!reports.Any(report => report.ContextType == context && report.Applied.Count > 0))
+                throw new InvalidOperationException("包内迁移没有执行：" + context.Name);
         await ExecuteAsync(_admin, $"""
             GRANT USAGE ON SCHEMA {CrmDbContext.Schema} TO {BusinessRole};
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {CrmDbContext.Schema} TO {BusinessRole};
@@ -90,10 +95,6 @@ internal sealed class DevDatabase
         await ExecuteAsync(_admin, "BEGIN;" + AuditTransactionAccess.CreateMigrationSql(AuditOwnerRole, BusinessRole) + "COMMIT;", ct).ConfigureAwait(false);
         // 平台审计链：三参重载另建平台链的同事务函数（属主同上），Lifecycle 的业务登录只获执行权，平台级生命周期操作与状态变更同一事务入链（S1-AUD-009）。
         await ExecuteAsync(_admin, "BEGIN;" + AuthzPlatformAccess.CreateMigrationSql(AuthzPlatformRole) + AuditPlatformAccess.CreateMigrationSql(AuditPlatformRole, AuditOwnerRole, BusinessRole) + "COMMIT;", ct).ConfigureAwait(false);
-        var reports = await services.GetRequiredService<IDataMigrator>().MigrateAsync(ct).ConfigureAwait(false);
-        foreach (var context in new[] { typeof(CapabilitiesDbContext), typeof(LifecycleDbContext) })
-            if (!reports.Any(report => report.ContextType == context && report.Applied.Count > 0))
-                throw new InvalidOperationException("包内迁移没有执行：" + context.Name);
         await ExecuteAsync(_admin, $"""
             GRANT USAGE ON SCHEMA {CapabilitiesDbContext.Schema}, {LifecycleDbContext.Schema} TO {BusinessRole};
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {CapabilitiesDbContext.Schema}, {LifecycleDbContext.Schema} TO {BusinessRole};

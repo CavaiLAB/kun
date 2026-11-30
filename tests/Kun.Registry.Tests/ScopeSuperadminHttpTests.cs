@@ -26,7 +26,6 @@ public sealed partial class PatchPersistenceTests
             services.AddKunData<PlatformAuthzDbContext>((_, options) => options.UseNpgsql(platform).UseKunSchema(AuthzDbContext.Schema));
             services.AddKunData<AuditDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(AuditDbContext.Schema));
         });
-        await PrepareAuthz(running.Host); await PrepareAudit(running.Host);
         await AdminExec("BEGIN;" + AuthzPlatformAccess.CreateMigrationSql(role) + "COMMIT;");
         using var active = await GrantRegistryRoles(running, tenant);
         using (tenant.BeginScope(Guid.ParseExact(HttpTenantA, "D")))

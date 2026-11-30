@@ -10,6 +10,7 @@
     <EmbeddedResource Include="provider-catalog.json.gz" LogicalName="Kun.ModelGateway.provider-catalog.json.gz" />
     <None Update="models-dev.LICENSE" Pack="true" PackagePath="licenses/models-dev.LICENSE" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Kun.ModelGateway.Abstractions/Kun.ModelGateway.Abstractions.csproj" />
     <ProjectReference Include="../Kun.EntityFrameworkCore/Kun.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../Kun.Authorization.Rbac.Abstractions/Kun.Authorization.Rbac.Abstractions.csproj" />
     <ProjectReference Include="../Kun.Configuration.Abstractions/Kun.Configuration.Abstractions.csproj" />

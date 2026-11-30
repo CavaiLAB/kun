@@ -27,7 +27,7 @@ public sealed partial class TenantDirectoryTests
         Assert.True(JsonElement.DeepEquals(config, published));
         var configured = JsonNode.Parse(config.GetRawText())!;
         configured["initializationCapabilities"] = new JsonArray("qian.sample.crm/customer.list");
-        using var host = Host(); await host.StartAsync(Ct); await Prepare(host);
+        using var host = Host(); await Prepare(host); await host.StartAsync(Ct);
         await using var loader = new PluginLoader(host.Services);
         await loader.MountAsync([Definition("data", new DataPlugin(), [DataDefinition.Key])], Ct);
         var otherProfiles = ConfigurationProfiles.Select(name =>
@@ -70,7 +70,7 @@ public sealed partial class TenantDirectoryTests
     public async Task 非法部署配置在实际Apply拒绝(string json)
     {
         if (json == "overlong") json = JsonSerializer.Serialize(new { initializationCapabilities = new[] { "qian.test/" + new string('a', 375) } });
-        using var host = Host(); await host.StartAsync(Ct);
+        using var host = Host(); await Prepare(host); await host.StartAsync(Ct);
         await using var loader = new PluginLoader(host.Services);
         var definition = Definition("tenancy", new TenancyPlugin(), [TenancyDefinition.Key]);
         await loader.MountAsync([Definition("data", new DataPlugin(), [DataDefinition.Key]),

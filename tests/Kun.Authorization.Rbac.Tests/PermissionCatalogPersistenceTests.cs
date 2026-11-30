@@ -12,7 +12,6 @@ using Kun.Surfaces;
 using Kun.Testing.Containers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -39,7 +38,7 @@ public sealed partial class PermissionCatalogPersistenceTests(PostgresFixture po
     [Fact]
     public async Task 受限角色真实保存权限资源与策略包_版本不可变且重复登记幂等()
     {
-        using var host = Host(); await host.StartAsync(Ct); await Prepare(host);
+        using var host = Host(); await Prepare(host); await host.StartAsync(Ct);
         var store = Store(host); var metadata = Catalog(); await store.PutAsync(metadata, Ct); await store.PutAsync(metadata, Ct);
         var roles = JsonSerializer.SerializeToElement(metadata.Roles.Select(role => new { role = role.Role, grant = role.Patterns }));
         var attributed = new PermissionCatalogCompiler(new SurfaceValidator()).FromAttributes("qian.sample.crm", "1.0.0",
@@ -64,7 +63,7 @@ public sealed partial class PermissionCatalogPersistenceTests(PostgresFixture po
     [Fact]
     public async Task 两个真实宿主竞争同一目录版本_冲突不会覆盖已提交元数据()
     {
-        using var first = Host(); using var second = Host(); await first.StartAsync(Ct); await second.StartAsync(Ct); await Prepare(first);
+        using var first = Host(); using var second = Host(); await Prepare(first); await first.StartAsync(Ct); await second.StartAsync(Ct);
         var results = await Task.WhenAll(Write(Store(first), "high"), Write(Store(second), "critical"));
         Assert.Single(results, result => result is null); Assert.Single(results, result => result == "CONFLICT");
         await using var session = await first.Services.GetRequiredService<IDataService>().OpenAsync<AuthzDbContext>(Ct);
@@ -80,7 +79,7 @@ public sealed partial class PermissionCatalogPersistenceTests(PostgresFixture po
     [Fact]
     public async Task 数据库在策略包写入阶段拒绝时_整批目录与权限都回滚()
     {
-        using var host = Host(); await host.StartAsync(Ct); await Prepare(host);
+        using var host = Host(); await Prepare(host); await host.StartAsync(Ct);
         await using var admin = new NpgsqlConnection(postgres.ConnectionString); await admin.OpenAsync(Ct);
         await using (var trigger = new NpgsqlCommand("""
             CREATE FUNCTION plugin_qian_authz.reject_pack() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -111,9 +110,7 @@ public sealed partial class PermissionCatalogPersistenceTests(PostgresFixture po
     private async Task Prepare(IHost host)
     {
         using var scope = host.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<AuthzDbContext>();
-        var model = db.GetService<IDesignTimeModel>().Model;
-        var operations = db.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel());
-        var sql = string.Join('\n', db.GetService<IMigrationsSqlGenerator>().Generate(operations, model).Select(command => command.CommandText));
+        var sql = db.GetService<IMigrator>().GenerateScript();
         await using var admin = new NpgsqlConnection(postgres.ConnectionString); await admin.OpenAsync(Ct);
         await using var create = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_qian_authz CASCADE;\n" + sql + "\nGRANT USAGE ON SCHEMA plugin_qian_authz TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_authz TO qian_app;", admin);
         await create.ExecuteNonQueryAsync(Ct);

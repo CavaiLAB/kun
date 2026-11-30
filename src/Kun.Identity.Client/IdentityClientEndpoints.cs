@@ -30,12 +30,18 @@ internal static partial class IdentityClientEndpoints
         "request_not_supported", "request_uri_not_supported", "registration_not_supported", "invalid_target"
     };
 
-    internal static async Task LoginAsync(HttpContext http)
+    internal static Task LoginAsync(HttpContext http)
     {
-        var services = http.RequestServices; var options = services.GetRequiredService<IdentityClientOptions>();
+        var options = http.RequestServices.GetRequiredService<IdentityClientOptions>();
         var returnTo = ReturnPath(options, http.Request.Query["returnTo"]);
         // prompt 只透传白名单里的 select_account（外壳切换租户：发行方跳同源选择页后签新授权码）；其余值不转发，也不让调用方借 none 把登录改成静默探测。
-        var prompt = http.Request.Query["prompt"] is { Count: 1 } prompts && prompts[0] == "select_account" ? "select_account" : null;
+        var selectAccount = Single(http.Request.Query, "prompt") == "select_account";
+        return BeginLoginAsync(http, options, returnTo, selectAccount, remember: BrowserLoginRecovery.IsDocument(http.Request));
+    }
+
+    private static async Task BeginLoginAsync(HttpContext http, IdentityClientOptions options, string returnTo, bool selectAccount, bool remember)
+    {
+        var services = http.RequestServices;
         string url;
         try
         {
@@ -51,7 +57,8 @@ internal static partial class IdentityClientEndpoints
         // RFC 8707：规范模式在授权请求里带 resource，发行方据此把访问令牌受众收窄到 Resource；任意发行方模式不带。
         // Kun 的换码请求（OidcCodeExchange）与刷新不能追加参数，两者沿用授权码已绑定的资源。
         if (options.Resource is { } resource) url += "&resource=" + Uri.EscapeDataString(resource);
-        if (prompt is not null) url += "&prompt=" + prompt;
+        if (selectAccount) url += "&prompt=select_account";
+        if (remember) services.GetRequiredService<BrowserLoginRecovery>().Remember(http, url, returnTo, selectAccount);
         http.Response.Redirect(url);
     }
 
@@ -94,13 +101,23 @@ internal static partial class IdentityClientEndpoints
     {
         var services = http.RequestServices; var options = services.GetRequiredService<IdentityClientOptions>(); var ct = http.RequestAborted;
         var query = http.Request.Query;
-        // 先消费事务：无论后续成败，事务 Cookie 都已删除、state 已作废。
-        var transaction = await services.GetRequiredService<ChallengeHelper>().ConsumeAsync(http, Single(query, "state") ?? "", ct).ConfigureAwait(false);
+        var state = Single(query, "state") ?? "";
+        var transaction = await services.GetRequiredService<ChallengeHelper>().ConsumeAsync(http, state, ct).ConfigureAwait(false);
+        var recovery = services.GetRequiredService<BrowserLoginRecovery>();
         if (transaction is null || transaction.Client != IdentityClientDefaults.ProviderName || transaction.RedirectUri != options.RedirectUri!.AbsoluteUri)
         {
-            await Reject(http, "state", IdentityErrors.ConnectorStateInvalid).ConfigureAwait(false);
+            // 旧授权码始终丢弃。只有本浏览器的原始落点可以发起一次全新的 PKCE 授权。
+            if (BrowserLoginRecovery.IsDocument(http.Request) && !query.ContainsKey("error") && Single(query, "code") is { Length: > 0 and <= 2048 } &&
+                await recovery.TakeAsync(http, state, forRetry: true).ConfigureAwait(false) is { } destination)
+            {
+                var logger = Logger(http);
+                Log.CallbackRejected(logger, "state");
+                await BeginLoginAsync(http, options, ReturnPath(options, destination.Path), destination.SelectAccount, remember: false).ConfigureAwait(false);
+            }
+            else await Reject(http, "state", IdentityErrors.ConnectorStateInvalid).ConfigureAwait(false);
             return;
         }
+        await recovery.TakeAsync(http, state, forRetry: false).ConfigureAwait(false);
         var runtime = services.GetRequiredService<IdentityClientRuntime>();
         IOidcClient client; OidcConfiguration discovery;
         try { client = await runtime.ClientAsync(ct).ConfigureAwait(false); discovery = await client.DiscoverAsync(ct).ConfigureAwait(false); }
@@ -194,6 +211,8 @@ internal static partial class IdentityClientEndpoints
     {
         var logger = Logger(http);
         Log.CallbackRejected(logger, reason);
+        if (code == IdentityErrors.ConnectorStateInvalid && BrowserLoginRecovery.IsDocument(http.Request))
+            return BrowserLoginRecovery.ShowRestartAsync(http, http.RequestServices.GetRequiredService<IdentityClientOptions>().LoginPath);
         return Error(http, code);
     }
 

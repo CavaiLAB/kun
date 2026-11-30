@@ -138,7 +138,6 @@ public sealed class ChallengeHelper
     {
         ArgumentNullException.ThrowIfNull(context);
         var raw = context.Request.Cookies[ChallengeCookieName];
-        context.Response.Cookies.Delete(ChallengeCookieName, new CookieOptions { Path = "/", HttpOnly = true, Secure = true, SameSite = SameSiteMode.None });
         if (string.IsNullOrEmpty(raw) || raw.Length > 4096 || string.IsNullOrWhiteSpace(state)) return null;
         try
         {
@@ -146,6 +145,8 @@ public sealed class ChallengeHelper
             if (protectedParts.Length != 2 || !long.TryParse(protectedParts[0], CultureInfo.InvariantCulture, out var expiry) || expiry <= _timeProvider.GetUtcNow().ToUnixTimeSeconds()) return null;
             if (!ChallengePayload.TryParse(protectedParts[1], out var payload) || payload is null || !IsLocalReturnUrl(payload.ReturnUrl) || string.IsNullOrEmpty(payload.RedirectUri)) return null;
             if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(payload.State), Encoding.UTF8.GetBytes(state))) return null;
+            // 另一页迟到的回调不能清掉浏览器里较新的登录事务。
+            context.Response.Cookies.Delete(ChallengeCookieName, new CookieOptions { Path = "/", HttpOnly = true, Secure = true, SameSite = SameSiteMode.None });
             if (!await _registry.TryUseNonceAsync("oidc-challenge:" + payload.Client, payload.State, ChallengeCookieTtl, cancellationToken).ConfigureAwait(false)) return null;
             return payload;
         }

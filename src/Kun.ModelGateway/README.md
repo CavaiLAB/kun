@@ -24,14 +24,16 @@
 | 管理目录 | `GET /api/model-gateway/upstreams` 与 `GET /api/model-gateway/models` |
 | 新增、修改上游 | `POST /api/model-gateway/upstreams` 与 `PUT /api/model-gateway/upstreams/{id}` |
 | 检查并发现模型 | `POST /api/model-gateway/upstreams/{id}:sync`，读取已评审出口的 `GET /models` |
-| 查询供应商参考目录 | `GET /api/model-gateway/provider-catalog/{provider}`，封装 Models.dev，返回规格、价格、缓存来源时间和过期状态。公共目录与账号权限分开。 |
+| 查询供应商参考目录 | `GET /api/model-gateway/provider-catalog/{provider}`，返回 Models.dev 模型规格、价格、缓存时间和过期状态。来源提供 OpenAI 兼容地址时返回 `baseUrl`，其余为 `null`。 |
 | 测试指定模型 | `POST /api/model-gateway/upstreams/{id}:test-model`，提交 remoteName、kind 和 revision，读取供应商记录的 probe 得到耗时及结果。请求通过已批准的凭据发送。 |
 | 新增、修改逻辑模型 | `POST /api/model-gateway/models` 与 `PUT /api/model-gateway/models/{name}` |
 | 上线、下线 | `POST /api/model-gateway/models/{name}:enable` 与 `:disable` |
 | 移除 | `DELETE /api/model-gateway/models/{name}` 与 `DELETE /api/model-gateway/upstreams/{id}`，先下线模型并解除引用 |
 | 用户可选目录 | `GET /api/models/available`，平台受众，从已认证租户上下文选择已上线模型，仅返回名称、用途和容量 |
 
-管理面支持全部租户和指定租户。模型可附带输入输出模态、Token 上限、工具调用和思考能力等元数据。
+新增、修改上游时，`candidateModels` 可随连接保存最多 4096 个远端模型 ID，每项最长 200 个字符。返回值按首次选择的顺序去重。编辑时省略该字段会保留现有选择，传空数组会清空。升级已有数据库时先运行新版宿主的 `--migrate-only`，旧连接的候选列表初始为空。
+
+管理员从候选列表登记逻辑模型后，可以向全部租户或指定租户开放。模型可附带输入输出模态、Token 上限、工具调用和思考能力等元数据。
 
 ## 工作区对话
 

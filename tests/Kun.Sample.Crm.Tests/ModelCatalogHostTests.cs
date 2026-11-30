@@ -13,6 +13,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http;
+using Microsoft.Extensions.Options;
 
 namespace Kun.Sample.Crm.Tests;
 
@@ -63,6 +65,18 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : CustomerCo
             string Operations(string subject, string? tenant = null) => PlatformS2s(signing, tenant, subject, audience: PlatformHostSettings.OperationsAudience);
             var root = Operations("catalog-root");
             const string Prefix = "/api/model-gateway", Visible = "/api/models/available";
+            platform.Services.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>().Get("kun-provider-directory")
+                .HttpClientActions.Add(_ => throw new HttpRequestException("公开目录离线"));
+            var reference = JsonNode.Parse(await PlatformText(client, Prefix + "/provider-catalog/deepseek", root))!;
+            Assert.True((bool)reference["stale"]!);
+            Assert.Equal("https://api.deepseek.com", (string?)reference["baseUrl"]);
+            Assert.NotEmpty(reference["models"]!.AsArray());
+            foreach (var providerId in new[] { "openai", "minimax" })
+            {
+                var fallback = JsonNode.Parse(await PlatformText(client, Prefix + "/provider-catalog/" + providerId, root))!;
+                Assert.Null(fallback["baseUrl"]);
+                Assert.NotEmpty(fallback["models"]!.AsArray());
+            }
             await AssertHttp(await PlatformGet(client, Prefix + "/models", null), HttpStatusCode.Unauthorized, "UNAUTHENTICATED");
             await AssertHttp(await PlatformGet(client, Prefix + "/models", Operations("unprivileged")), HttpStatusCode.Forbidden, "AUTHZ_DENIED");
             var provider = new { id = "fixture", label = "测试服务", provider = "openai-compatible", baseUrl = address, credentialRef = (string?)null, revision = 0 };
@@ -75,6 +89,25 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : CustomerCo
             var sources = JsonNode.Parse(await PlatformText(client, Prefix + "/upstreams", root))!.AsArray();
             Assert.Equal("healthy", (string?)sources.Single()!["health"]);
             Assert.Equal("fixture-chat", (string?)sources.Single()!["discovered"]![0]);
+            Assert.Empty(sources.Single()!["candidateModels"]!.AsArray());
+
+            var selection = new { id = "selection", provider.label, provider.provider, provider.baseUrl, provider.credentialRef, revision = 0, candidateModels = new[] { "owner/Chat", "embed-v1", "owner/Chat" } };
+            await Send("upstreams", selection);
+            await Send("upstreams/selection", provider with { id = "selection", revision = 1 }, method: HttpMethod.Put);
+            await Send("upstreams/selection", selection with { revision = 2, candidateModels = [new string('a', 201)] }, HttpStatusCode.BadRequest, method: HttpMethod.Put);
+            await Send("upstreams/selection", selection with { revision = 2, candidateModels = Enumerable.Repeat("same", 4097).ToArray() }, HttpStatusCode.BadRequest, method: HttpMethod.Put);
+            var persisted = await SelectedCandidates();
+            Assert.Collection(persisted, id => Assert.Equal("owner/Chat", (string?)id), id => Assert.Equal("embed-v1", (string?)id));
+            Assert.Empty(JsonNode.Parse(await PlatformText(client, Prefix + "/models", root))!.AsArray());
+            Assert.Empty(JsonNode.Parse(await PlatformText(client, Visible, PlatformS2s(signing, A, "member")))!.AsArray());
+            await Send("upstreams/selection", selection with { revision = 2, candidateModels = ["replacement"] }, method: HttpMethod.Put);
+            Assert.Equal("replacement", (string?)Assert.Single(await SelectedCandidates()));
+            await Send("upstreams/selection", selection with { revision = 3, candidateModels = [] }, method: HttpMethod.Put);
+            Assert.Empty(await SelectedCandidates());
+
+            async Task<JsonArray> SelectedCandidates() =>
+                JsonNode.Parse(await PlatformText(client, Prefix + "/upstreams", root))!.AsArray().Single(x => (string?)x!["id"] == "selection")!["candidateModels"]!.AsArray();
+
             var model = new
             {
                 name = "chat",

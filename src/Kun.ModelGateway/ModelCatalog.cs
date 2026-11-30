@@ -34,6 +34,7 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
                 row.BaseUrl,
                 row.CredentialRef,
                 row.CatalogId,
+                row.CandidateModels,
                 row.Revision,
                 Probe = active != null && active == new Binding(row.Provider, row.BaseUrl, row.CredentialRef) && Digest(active) == row.ProbeBinding && row.ProbeJson != null
                     ? JsonSerializer.Deserialize<ProbeResult>(row.ProbeJson, JsonSerializerOptions.Web) : null,
@@ -97,6 +98,7 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         var binding = CatalogRules.Binding(input.Provider, input.BaseUrl, input.CredentialRef);
         if (row == null) { row = new Upstream { Id = key }; db.Upstreams.Add(row); }
         if (input.CatalogId is not null) row.CatalogId = CatalogRules.Id(input.CatalogId);
+        if (input.CandidateModels is not null) row.CandidateModels = CatalogRules.Candidates(input.CandidateModels);
         row.Label = CatalogRules.Label(input.Label);
         row.Provider = binding.Provider;
         row.BaseUrl = binding.BaseUrl;
@@ -177,7 +179,7 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
             using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             using var document = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false));
-            if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("data", out var models) || models.ValueKind != JsonValueKind.Array || models.GetArrayLength() > 4096)
+            if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("data", out var models) || models.ValueKind != JsonValueKind.Array || models.GetArrayLength() > CatalogRules.MaxModelIds)
                 throw new JsonException();
             var ids = new SortedSet<string>(StringComparer.Ordinal);
             foreach (var model in models.EnumerateArray())

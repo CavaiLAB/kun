@@ -130,7 +130,7 @@ PRD §14.2 规定集成测试层的 Apollo 用 mock server。[apollo_mock.py](..
 
 ### CRM 参考宿主验收的用例写法
 
-`Kun.Sample.Crm.Tests` 的 `CustomerCommandTests` 是抽象的公共基类：`Start()` 起完整宿主，另有各主题共用的辅助方法、常量与探针类型，本身不含用例。用例分在八个 sealed 主题类里，各自一个 `PostgresFixture` 容器，主题之间并行、主题内串行（S1-QA-017）；主题类与各自的范围见 [CustomerCommandTests.cs](Kun.Sample.Crm.Tests/CustomerCommandTests.cs) 开头的注释。
+CRM 参考应用用例在 `Kun.Sample.Crm.Tests`，生产宿主装配与首次启动在 `Kun.Platform.Host.Tests`，跨组件行为在 `Kun.Platform.AcceptanceTests`。三个项目共用 [CrmHostFixture](Kun.Testing.CrmHost/CrmHostFixture.cs) 启动参考应用与受限数据库连接。每个主题类独占一个 PostgreSQL 容器，类内顺序执行。
 
 - 新用例写进对应的主题类，即文件里 `public sealed partial class <主题类>` 那一部分；配套的辅助方法、常量与探针类型照旧写进同一文件里基类的 `public abstract partial class CustomerCommandTests` 部分。
 - 基类不放 `[Fact]` / `[Theory]`：xUnit 按继承发现测试方法，写在基类的用例会在八个主题类各跑一遍。
@@ -221,7 +221,7 @@ PRD §14.2 规定集成测试层的 Apollo 用 mock server。[apollo_mock.py](..
 | 重新纳入 | 读取方 |
 |---|---|
 | `docs/generated/**` | `Kun.Tenancy.Tests` 的 `TenancyConfigurationTests` 读 `docs/generated/config-catalog.md`，核对 tenancy 的实际配置与发布的配置目录一致。`Kun.Docs.Tests` 只用样例项目测生成器，不读这个目录；派生文档与源码是否一致（新鲜度）由仓库根的 [qian-documentation.yml](../.github/workflows/qian-documentation.yml) 重新生成后比对，它所在的 documentation 区域含 `docs/generated/**` |
-| `docs/ops/configuration-runbook.md` | `Kun.Sample.Crm.Tests` 的 `CapabilityInvokeTests` 原样执行手册里的过期回执清理 SQL |
+| `docs/ops/configuration-runbook.md` | `Kun.Platform.AcceptanceTests` 的 `CapabilityInvokeTests` 原样执行手册里的过期回执清理 SQL |
 
 测试或门禁新读一个这类文件时，把它加进那一组（写相对本目录的路径）。门禁作业的触发过滤自检（`python3 scripts/dotnet_ci.py paths-check`）读这一组，按各组匹配式与全局触发清单，从下面三处核对引用的仓库文件，对得上 git 跟踪的文件、而只改该文件的 PR 不跑 dotnet 区域的作业即失败：
 

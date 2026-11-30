@@ -92,6 +92,8 @@ class AreaTableTests(unittest.TestCase):
             "src/Kun.Capabilities/README.md": ({"dotnet", "docs-and-pm"}, set()),
             "hosts/Kun.Platform.Host/README.md": ({"docs-and-pm"}, {"images"}),
             "tests/Kun.Sample.Crm.Tests/CustomerCommandTests.cs": ({"dotnet", "docs-and-pm"}, {"docs-site", "images"}),
+            "tests/Kun.Platform.Host.Tests/PlatformHostTests.cs": ({"dotnet", "docs-and-pm"}, {"docs-site", "images"}),
+            "tests/Kun.Platform.AcceptanceTests/TenantManagementTests.cs": ({"dotnet", "docs-and-pm"}, {"docs-site", "images"}),
             "tests/Kun.ModelGateway.Tests/ModelCatalogHostTests.cs": ({"dotnet", "docs-and-pm"}, {"docs-site", "images"}),
             "tools/Kun.Configuration.Secrets.Tool/README.md": ({"docs-and-pm"}, {"docs-site"}),
             "samples/Kun.Sample.Catalog/README.md": ({"docs-and-pm"}, {"images"}),

@@ -9,12 +9,11 @@ using Kun.EventBus;
 using Kun.Testing.Containers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 using RabbitMQ.Client;
 
 namespace Kun.Sample.Crm.Tests;
 
-public sealed partial class EventTests(PostgresFixture postgres) : CustomerCommandTests(postgres), IClassFixture<PostgresFixture>
+public sealed partial class EventTests(PostgresFixture postgres) : CrmHostFixture(postgres), IClassFixture<PostgresFixture>
 {
     [Fact]
     public async Task 参考应用创建客户后Outbox加一条v1信封_RabbitMQ恰好收到一条()
@@ -80,17 +79,5 @@ public sealed partial class EventTests(PostgresFixture postgres) : CustomerComma
         Assert.Equal("qian.sample.crm", delivered.BasicProperties.AppId);
         Assert.Null(await channel.BasicGetAsync(queue, autoAck: true, Ct));
         Assert.Equal(1, await OutboxCount());
-    }
-}
-
-public abstract partial class CustomerCommandTests
-{
-    private protected async Task<long> OutboxCount() => await Scalar("SELECT count(*) FROM plugin_qian_sample_crm.outbox_messages");
-
-    private protected async Task<long> Scalar(string sql)
-    {
-        await using var connection = new NpgsqlConnection(postgres.ConnectionString); await connection.OpenAsync(Ct);
-        await using var command = new NpgsqlCommand(sql, connection);
-        return Convert.ToInt64(await command.ExecuteScalarAsync(Ct), System.Globalization.CultureInfo.InvariantCulture);
     }
 }

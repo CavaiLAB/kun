@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Kun.Errors;
 using Kun.Runtime;
+using Kun.Storage.Local.DependencyInjection;
 using Kun.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -139,7 +140,7 @@ public sealed class FilesUnitTests
         try
         {
             using var storage = JsonDocument.Parse(JsonSerializer.Serialize(new { kind = "local", root, endpoint = "http://127.0.0.1:5000/files/blobs" }));
-            var backend = FileStorageMount.Create("local", storage.RootElement, clock, new ServiceCollection().BuildServiceProvider(), new byte[32]);
+            var backend = FileStorageMount.Create("local", storage.RootElement, clock, new ServiceCollection().AddKunLocalStorageMounts().BuildServiceProvider(), new byte[32]);
             const string Key = "tenants/t1/acme.crm/2026/10/a.upload";
             var upload = await backend.CreateUploadAsync(Key, "text/plain", 3, TimeSpan.FromMinutes(15), Ct);
             var later = await backend.CreateUploadAsync("tenants/t1/acme.crm/2026/10/b.upload", "text/plain", 3, TimeSpan.FromMinutes(15), Ct);
@@ -188,7 +189,7 @@ public sealed class FilesUnitTests
         try
         {
             using var storage = JsonDocument.Parse(JsonSerializer.Serialize(new { kind = "local", root, endpoint = "http://127.0.0.1:5000/files/blobs" }));
-            var backend = FileStorageMount.Create("local", storage.RootElement, TimeProvider.System, new ServiceCollection().BuildServiceProvider(), new byte[32]);
+            var backend = FileStorageMount.Create("local", storage.RootElement, TimeProvider.System, new ServiceCollection().AddKunLocalStorageMounts().BuildServiceProvider(), new byte[32]);
             await Assert.ThrowsAsync<ArgumentException>(async () => await backend.CreateUploadAsync("other/t1/a.upload", "text/plain", 3, TimeSpan.FromMinutes(15), Ct));
             await Assert.ThrowsAsync<ArgumentException>(async () => await backend.CreateDownloadAsync("other/t1/a.txt", "a.txt", TimeSpan.FromMinutes(5), Ct));
             // 同样的相对路径放在 tenants/ 下即可签发。
@@ -205,9 +206,9 @@ public sealed class FilesUnitTests
         try
         {
             using var config = JsonDocument.Parse(JsonSerializer.Serialize(new { kind = "local", root = directory.FullName, endpoint = "https://files.test/objects" }));
-            using var production = new HostBuilder().UseEnvironment(Environments.Production).Build();
+            using var production = new HostBuilder().UseEnvironment(Environments.Production).ConfigureServices(services => services.AddKunLocalStorageMounts()).Build();
             Assert.Throws<InvalidOperationException>(() => FileStorageMount.Create("local", config.RootElement, TimeProvider.System, production.Services, default));
-            using var development = new HostBuilder().UseEnvironment(Environments.Development).Build();
+            using var development = new HostBuilder().UseEnvironment(Environments.Development).ConfigureServices(services => services.AddKunLocalStorageMounts()).Build();
             var issuer = FileStorageMount.Create("local", config.RootElement, TimeProvider.System, development.Services, default);
             var receiver = FileStorageMount.Create("local", config.RootElement, TimeProvider.System, development.Services, default);
             const string key = "tenants/example/shared.upload";

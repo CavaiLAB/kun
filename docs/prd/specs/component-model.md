@@ -780,10 +780,12 @@ TS 侧服务键小驼峰（`files`），.NET 侧大驼峰（`Files`）；两侧 
 using Kun.Files;
 using Kun.Mediator;
 using Kun.Runtime;
+using Kun.Storage.Local.DependencyInjection;
 
 static void RegisterFileCapabilities(KunMediatorBuilder registry,
     Func<IServiceProvider, IPluginContext> requestScope, ReadOnlyMemory<byte> signingKey)
 {
+    registry.Services.AddKunLocalStorageMounts();
     registry.AddKunFiles(requestScope, options => options.LocalSigningKey = signingKey);
 }
 ```

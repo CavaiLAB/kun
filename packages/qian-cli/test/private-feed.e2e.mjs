@@ -74,9 +74,9 @@ const host=program('using Kun.EventBus.DependencyInjection;\nusing Kun.EventBus;
 // AddKunEventBus 登记文件事件，AddKunMediator 登记文件能力（能力源取 files 条目的上下文）。
 // 本门只验 Provider 挂载到 Ready（R100）；能力的命令管道还要当前主体与数据会话等宿主装配，归 S1-QA-005 的独立样例，
 // 所以这里不在构建时校验整棵依赖树。
-const filesHost=program('using Kun.Core.MultiTenancy;\nusing Kun.EventBus.DependencyInjection;\nusing Kun.Mediator.DependencyInjection;\nusing Kun.MultiTenancy;\nusing Kun.Files;\n',
+const filesHost=program('using Kun.Core.MultiTenancy;\nusing Kun.EventBus.DependencyInjection;\nusing Kun.Mediator.DependencyInjection;\nusing Kun.MultiTenancy;\nusing Kun.Files;\nusing Kun.Storage.Local.DependencyInjection;\n',
  'builder.Host.UseDefaultServiceProvider(options => options.ValidateOnBuild = false);\nbuilder.Services.AddSingleton<ITenantContext>(new AsyncLocalTenantContext());\n' +
- 'builder.Services.AddKunEventBus(registrar => registrar.RegisterFilesEvents());\nbuilder.Services.AddKunMediator(registry => registry.AddKunFiles(_ => loader!.GetContext("files", ScopeKey.Global)));\n');
+ 'builder.Services.AddKunLocalFileStorage(_ => { });\nbuilder.Services.AddKunEventBus(registrar => registrar.RegisterFilesEvents());\nbuilder.Services.AddKunMediator(registry => registry.AddKunFiles(_ => loader!.GetContext("files", ScopeKey.Global)));\n');
 // 公开客户端只需要 Identity.Client 的宿主装配；发行方和 clientId 与 profile 配置一致，不创建替身 Provider。
 const identityHost=program('using Kun.Identity.Abstractions;\nusing Kun.Identity.Client;\n',
  'builder.Services.AddKunIdentityClient(new IdentityClientOptions { Authority = new Uri("https://id.qian.test/"), ClientId = "qian-public", RedirectUri = new Uri("https://rp.qian.test/auth/callback"), UseInMemorySessionStore = true });\n',
@@ -234,7 +234,7 @@ test('空白 ASP.NET Core 项目经签名市场把已发布的 data / files 装�
   nugetConfig(project,cache);
   // 文件宿主选择事件总线和租户上下文的实现，并按同一发布版本登记。
   const hostVersion='['+entryPackage('qian.files').version+']';
-  for(const dependency of ['Kun.EventBus','Kun.MultiTenancy']){
+  for(const dependency of ['Kun.EventBus','Kun.MultiTenancy','Kun.Storage.Local']){
    const added=dotnet(project,'add','Shop.csproj','package',dependency,'--version',hostVersion,'--no-restore');
    assert.equal(added.status,0,added.stdout+added.stderr);
   }

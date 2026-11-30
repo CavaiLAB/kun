@@ -26,6 +26,7 @@ using Kun.Registry;
 using Kun.Runtime;
 using Kun.Security.Authentication;
 using Kun.Security.DependencyInjection;
+using Kun.Storage.Local.DependencyInjection;
 using Kun.Surfaces;
 using Kun.Surfaces.Abstractions;
 using Kun.Tenancy;
@@ -140,6 +141,7 @@ internal sealed class FilesHost : IAsyncDisposable
             registrar.RegisterFilesEvents().RegisterTenancyEvents().RegisterAuthzEvents();
             if (operations is not null) registrar.RegisterRegistryEvents();
         });
+        builder.Services.AddKunLocalStorageMounts();
         builder.Services.AddKunEvents();
         builder.Services.AddKunData<FilesDbContext>((_, options) => options.UseNpgsql(business).UseKunSchema(FilesDbContext.Schema));
         builder.Services.AddKunData<AuthzDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(AuthzDbContext.Schema));

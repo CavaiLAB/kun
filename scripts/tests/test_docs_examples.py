@@ -29,6 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import docs_examples as docs  # noqa: E402
+from kun_doc_examples import settings as example_settings  # noqa: E402
 import release_feed  # noqa: E402
 
 ROOT = docs.ROOT
@@ -266,7 +267,7 @@ class JsonTests(unittest.TestCase):
         self.assertTrue(docs.compare_json({"id": "not-a-guid"}, {"id": "0190a6e4-0000-7000-8000-000000000000"}, {"id": docs.GUID_V7}))
 
     def test_annotations_escape_what_github_actions_would_cut(self) -> None:
-        with unittest.mock.patch.object(docs, "say") as say:
+        with unittest.mock.patch.object(example_settings, "say") as say:
             docs.annotate("error", "使用文档示例", "100% 不对\n第二行")
         say.assert_called_once_with("::error title=使用文档示例::100%25 不对%0A第二行")
 
@@ -392,7 +393,7 @@ class LocaleTests(unittest.TestCase):
         self.folder = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.folder)
         # 一个哪台机器上都没有的区域，模拟 CI 的 runner 没生成 zh_CN：GNU bash 从环境变量继承它会打 cannot change locale 的警告。
-        patcher = unittest.mock.patch.object(docs, "READER_LOCALE", "xx_XX.UTF-8")
+        patcher = unittest.mock.patch.object(example_settings, "READER_LOCALE", "xx_XX.UTF-8")
         patcher.start()
         self.addCleanup(patcher.stop)
         self.machine = {**os.environ, "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8", "LC_MESSAGES": "en_US.UTF-8",

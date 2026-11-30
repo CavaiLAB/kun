@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import dotnet_ci  # noqa: E402
+from kun_ci import config as ci_config  # noqa: E402
 
 # 两个 .NET 作业都在仓库根运行。镜像作业读取的文件只由镜像区域负责。
 WORKFLOW = """\
@@ -164,7 +165,7 @@ class Sandbox:
 
     def patched(self) -> contextlib.AbstractContextManager:
         subprocess.run(["git", "-C", str(self.repo), "add", "-A"], check=True)
-        return mock.patch.multiple(dotnet_ci, ROOT=self.repo,
+        return mock.patch.multiple(ci_config, ROOT=self.repo,
                                    WORKFLOW=self.repo / ".github" / "workflows" / "ci.yml",
                                    CI_CHANGES=self.repo / "scripts" / "ci_changes.py",
                                    KUN_UNIT=self.repo / "tests" / "kun-unit.slnf", KUN_INTEGRATION=[KUN_INTEGRATION],
@@ -367,6 +368,17 @@ class PythonReferenceTests(unittest.TestCase):
         self.assertIn("tests/gates/test_sample.py:14 读取 pm/tasks/S1-QA-001.md，", message)  # 模块顶层的名字在用到它的地方算
         self.assertIn("scripts/helper.py:7 读取 AGENTS.md，", message)
 
+    def test_package_relative_imports_preserve_path_references(self) -> None:
+        self.box.write("scripts/gate.py", "from jobs.check import read\nread()\n")
+        self.box.write("scripts/jobs/__init__.py", "")
+        self.box.write("scripts/jobs/paths.py", "from pathlib import Path\nROOT = Path(__file__).resolve().parents[2]\n")
+        self.box.write("scripts/jobs/check.py", "from . import paths\nfrom .paths import ROOT as base\n"
+                                               "def read():\n    (paths.ROOT / 'AGENTS.md').read_text()\n"
+                                               "    (base / 'README.md').read_text()\n")
+        issue = self.box.blocked()
+        self.assertIn("scripts/jobs/check.py:4 读取 AGENTS.md", issue)
+        self.assertIn("scripts/jobs/check.py:5 读取 README.md", issue)
+
     def test_paths_on_other_anchors_and_scripts_the_workflow_does_not_run_pass(self) -> None:
         self.box.write("tests/gates/test_sample.py", textwrap.dedent("""\
             import tempfile
@@ -494,7 +506,7 @@ class VerifyTests(unittest.TestCase):
         return target
 
     def verify(self):
-        with self.box.patched(), mock.patch.object(dotnet_ci, "SHARDS", {"a": None}):
+        with self.box.patched(), mock.patch.object(ci_config, "SHARDS", {"a": None}):
             return dotnet_ci.verify(self.results)
 
     def test_gates_samples_dedicated_jobs_and_support_projects_are_not_reported(self) -> None:
@@ -510,7 +522,7 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(1, len(problems))
         self.assertIn("tests/Extra.Tests/Extra.Tests.csproj", problems[0])
         output, errors = io.StringIO(), io.StringIO()
-        with self.box.patched(), mock.patch.object(dotnet_ci, "SHARDS", {"a": None}), contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+        with self.box.patched(), mock.patch.object(ci_config, "SHARDS", {"a": None}), contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
             self.assertEqual(1, dotnet_ci.main(["verify", str(self.results), "--summary", str(self.box.root / "summary.md")]))
         self.assertIn("没有着落", errors.getvalue())
 
@@ -635,7 +647,7 @@ class KunShardTests(unittest.TestCase):
     def test_a_module_cannot_be_both_in_the_solution_filter_and_in_shard_k(self) -> None:
         self.box.write("tests/kun-platform.slnf", '{"solution": {"path": "../Kun.slnx", "projects": ["tests/Kun.Sample.Tests/Kun.Sample.Tests.csproj"]}}\n')
         self.box.write("tests/Kun.Sample.Tests/Kun.Sample.Tests.csproj", XUNIT_PROJECT)
-        with self.box.patched(), mock.patch.object(dotnet_ci, "SHARDS", {"a": None}), self.assertRaises(dotnet_ci.ToolError):
+        with self.box.patched(), mock.patch.object(ci_config, "SHARDS", {"a": None}), self.assertRaises(dotnet_ci.ToolError):
             dotnet_ci.expected_shards()
 
 
@@ -716,7 +728,7 @@ class ImagesTests(unittest.TestCase):
 
     def run_main(self, *argv: str) -> tuple:
         output, errors = io.StringIO(), io.StringIO()
-        with self.box.patched(), mock.patch.object(dotnet_ci, "SHARDS", self.SHARDS), self.environment(), \
+        with self.box.patched(), mock.patch.object(ci_config, "SHARDS", self.SHARDS), self.environment(), \
                 contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
             code = dotnet_ci.main(list(argv))
         return code, output.getvalue(), errors.getvalue()
@@ -760,7 +772,7 @@ class ImagesTests(unittest.TestCase):
     def test_prefetch_only_records_failed_pulls_and_unlistable_images(self) -> None:
         state = self.box.repo / "prefetch"
         failed = subprocess.CompletedProcess(["docker"], 1, "", "Error response from daemon: toomanyrequests\n")
-        with self.box.patched(), mock.patch.object(dotnet_ci, "SHARDS", self.SHARDS), self.environment(), \
+        with self.box.patched(), mock.patch.object(ci_config, "SHARDS", self.SHARDS), self.environment(), \
                 mock.patch.object(dotnet_ci.subprocess, "run", return_value=failed) as pull:
             self.assertEqual(0, dotnet_ci.main(["prefetch", "a", "--state", str(state)]))
         pull.assert_called_once_with(["docker", "pull", "--quiet", "postgres:16-alpine"], capture_output=True, text=True)
@@ -771,7 +783,7 @@ class ImagesTests(unittest.TestCase):
         # 后台预拉列不出镜像也只记录：拦下来的是工作流在它前面同步跑的 images
         shutil.rmtree(self.box.root / "src" / "Kun.Testing.Containers")
         state = self.box.repo / "prefetch-again"
-        with self.box.patched(), mock.patch.object(dotnet_ci, "SHARDS", self.SHARDS):
+        with self.box.patched(), mock.patch.object(ci_config, "SHARDS", self.SHARDS):
             self.assertEqual(0, dotnet_ci.main(["prefetch", "a", "--state", str(state)]))
         self.assertTrue((state / "done").exists())
         self.assertIn("无法列出分片 a的镜像：容器夹具目录", (state / "pulls.log").read_text(encoding="utf-8"))
@@ -785,7 +797,7 @@ class RegistrationTests(unittest.TestCase):
         self.box.write("tests/Sample.AotTests/Sample.AotTests.csproj", XUNIT_PROJECT)  # 由沙箱 ci.yml 的 native-aot 作业运行
 
     def check(self, *integration: str) -> tuple:
-        with self.box.patched(), mock.patch.object(dotnet_ci, "KUN_INTEGRATION", [KUN_INTEGRATION, *integration]):
+        with self.box.patched(), mock.patch.object(ci_config, "KUN_INTEGRATION", [KUN_INTEGRATION, *integration]):
             return dotnet_ci.registration()
 
     def problems(self) -> str:
@@ -822,7 +834,7 @@ class RegistrationTests(unittest.TestCase):
         project = "tests/Kun.Moved.Tests/Kun.Moved.Tests.csproj"
         self.box.write_repo(project, XUNIT_PROJECT)
         self.box.write_repo("tests/kun-platform.slnf", json.dumps({"solution": {"path": "../Kun.slnx", "projects": ["tests/Sample.Tests/Sample.Tests.csproj", project]}}))
-        with self.box.patched(), mock.patch.object(dotnet_ci, "SHARDS", {"a": ["Kun.Moved.Tests"], "b": None}):
+        with self.box.patched(), mock.patch.object(ci_config, "SHARDS", {"a": ["Kun.Moved.Tests"], "b": None}):
             self.assertEqual("a", dotnet_ci.expected_shards()["Kun.Moved.Tests"])
             destination = self.box.repo / "build/test.slnf"
             with contextlib.redirect_stdout(io.StringIO()):
@@ -955,7 +967,7 @@ class RegistrationTests(unittest.TestCase):
         rows, problems, counts = dotnet_ci.registration()
         self.assertEqual([], problems)
         places = dict(rows)
-        for project, reason in dotnet_ci.NOT_IN_CI.items():
+        for project, reason in ci_config.NOT_IN_CI.items():
             self.assertEqual(f"不进 CI（NOT_IN_CI）：{reason}", places[project])
         self.assertTrue(all(counts[kind] for kind in ("单元", "集成", "专属作业")), counts)
         self.assertEqual(len(dotnet_ci.platform_projects()), counts["平台分片"])

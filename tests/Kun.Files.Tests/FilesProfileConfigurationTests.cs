@@ -34,7 +34,8 @@ public sealed class FilesProfileConfigurationTests
             var storage = JsonNode.Parse(settings.Storage.GetRawText())!.AsObject();
             Assert.True(Path.IsPathFullyQualified(storage["root"]!.GetValue<string>()));
             storage["root"] = root;
-            Assert.NotNull(FileStorageMount.Create("local", JsonSerializer.SerializeToElement(storage), TimeProvider.System, new ServiceCollection().AddKunLocalStorageMounts().BuildServiceProvider(), new byte[32]));
+            using var services = new ServiceCollection().AddKunLocalFileStorage(_ => { }).BuildServiceProvider();
+            Assert.NotNull(FileStorageMount.Create("local", JsonSerializer.SerializeToElement(storage), TimeProvider.System, services, new byte[32]));
         }
         finally { Directory.Delete(root, recursive: true); }
     }

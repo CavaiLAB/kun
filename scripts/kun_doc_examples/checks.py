@@ -1,4 +1,4 @@
-"""文档示例的示例与页面内容核对。"""
+"""核对文档页面与配套示例。"""
 from __future__ import annotations
 
 import json

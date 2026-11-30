@@ -1,4 +1,4 @@
-"""CI 门禁的Python 路径与模块解析。"""
+"""CI 门禁的 Python 路径与模块解析。"""
 from __future__ import annotations
 
 import ast

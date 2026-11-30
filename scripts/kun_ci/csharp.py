@@ -1,4 +1,4 @@
-"""CI 门禁的C# 和 MSBuild 路径解析。"""
+"""CI 门禁的 C# 和 MSBuild 路径解析。"""
 from __future__ import annotations
 
 import bisect

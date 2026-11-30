@@ -9,6 +9,9 @@ internal sealed record Binding(string Provider, string BaseUrl, string? Credenti
 internal sealed record UpstreamInput(string Id, string Label, string Provider, string BaseUrl, string? CredentialRef, int Revision, string? CatalogId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? CandidateModels = null);
 internal sealed record ModelInput(string Name, string Label, string UpstreamId, string RemoteName, string Kind, int Capacity, bool AllTenants, Guid[] Tenants, int Revision, ModelCapabilities? Capabilities = null);
+internal sealed record UpstreamBundle(UpstreamInput Upstream, ModelInput[] Models);
+internal sealed record ModelBatchTarget(string Name, int Revision);
+internal sealed record ModelBatchInput(ModelBatchTarget[] Models, string[] Modules, ModelCapabilities? Capabilities = null, bool? AllTenants = null, Guid[]? Tenants = null);
 internal sealed record RevisionInput(int Revision);
 internal sealed record PublishedModel(string Name, string Label, string Kind, int Capacity);
 
@@ -16,7 +19,8 @@ internal static partial class CatalogRules
 {
     internal const int MaxModelIds = 4096;
 
-    internal static string Id(string? value) => value is not null && Identifier().IsMatch(value) ? value : throw Invalid("id");
+    internal static string Id(string? value) => IsId(value) ? value! : throw Invalid("id");
+    internal static bool IsId(string? value) => value is not null && Identifier().IsMatch(value);
     internal static string Remote(string? value) => value is not null && RemoteIdentifier().IsMatch(value) ? value : throw Invalid("remoteName");
     internal static string Label(string? value) => value?.Trim() is { Length: > 0 and <= 100 } label && !label.Any(char.IsControl) ? label : throw Invalid("label");
     internal static Binding Binding(string? provider, string? url, string? credential)

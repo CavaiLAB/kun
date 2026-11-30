@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kun.Authorization.Rbac;
 using Kun.Core.MultiTenancy;
@@ -124,6 +125,71 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : CustomerCo
             await Send("models", model);
             var saved = JsonNode.Parse(await PlatformText(client, Prefix + "/models", root))!.AsArray().Single()!;
             Assert.Equal(1024, (int?)saved["capabilities"]!["contextTokens"]);
+            var text = new[] { "text" };
+            var lowHigh = new[] { "low", "high" };
+            var noneOnly = new[] { "none" };
+            var pricedModel = new
+            {
+                name = "priced",
+                model.label,
+                model.upstreamId,
+                model.remoteName,
+                model.kind,
+                model.capacity,
+                capabilities = new
+                {
+                    input = text,
+                    contextTokens = 1024,
+                    reasoning = true,
+                    efforts = lowHigh,
+                    tpm = 0m,
+                    credits = new { mode = "unified", unified = new { input = 10.25m, output = 20m, cache = 1.5m } }
+                },
+                model.allTenants,
+                model.tenants,
+                model.revision
+            };
+            var overCredit = new
+            {
+                name = "over-credit",
+                model.label,
+                model.upstreamId,
+                model.remoteName,
+                model.kind,
+                model.capacity,
+                capabilities = new { contextTokens = 1024, credits = new { mode = "unified", unified = new { input = 5001m } } },
+                model.allTenants,
+                model.tenants,
+                model.revision
+            };
+            var onlyNone = new
+            {
+                name = "only-none",
+                model.label,
+                model.upstreamId,
+                model.remoteName,
+                model.kind,
+                model.capacity,
+                capabilities = new { contextTokens = 1024, reasoning = true, efforts = noneOnly },
+                model.allTenants,
+                model.tenants,
+                model.revision
+            };
+            await Send("models", pricedModel);
+            var priced = JsonNode.Parse(await PlatformText(client, Prefix + "/models", root))!.AsArray().Single(x => (string?)x!["name"] == "priced")!;
+            Assert.Equal(10.25m, priced["capabilities"]!["credits"]!["unified"]!["input"]!.GetValue<decimal>());
+            Assert.True(priced["capabilities"]!["tpm"] is null || priced["capabilities"]!["tpm"]!.GetValueKind() == JsonValueKind.Null);
+            await Send("models", overCredit, HttpStatusCode.BadRequest);
+            await Send("models", onlyNone, HttpStatusCode.BadRequest);
+            var pricedTargets = new[] { new { name = "priced", revision = 1 } };
+            var tpmModule = new[] { "tpm" };
+            await Send("models:batch", new { models = pricedTargets, modules = tpmModule, capabilities = new { tpm = 2.5m } });
+            priced = JsonNode.Parse(await PlatformText(client, Prefix + "/models", root))!.AsArray().Single(x => (string?)x!["name"] == "priced")!;
+            Assert.Equal(2.5m, priced["capabilities"]!["tpm"]!.GetValue<decimal>());
+            Assert.Equal(10.25m, priced["capabilities"]!["credits"]!["unified"]!["input"]!.GetValue<decimal>());
+            var bundleModels = new[] { model with { name = "bundle-chat", upstreamId = "bundle", label = "成组模型" } };
+            await Send("upstreams:configure", new { upstream = provider with { id = "bundle", label = "成组供应商" }, models = bundleModels });
+            Assert.Equal("bundle-chat", (string?)JsonNode.Parse(await PlatformText(client, Prefix + "/models", root))!.AsArray().Single(x => (string?)x!["upstreamId"] == "bundle")!["name"]);
             await Send("models/chat:enable", new { revision = 1 });
             await Send("models/chat:disable", new { revision = 1 }, HttpStatusCode.Conflict);
             var visible = JsonNode.Parse(await PlatformText(client, Visible, PlatformS2s(signing, A, "member")))!.AsArray();
@@ -176,6 +242,7 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : CustomerCo
             var deletion = Guid.NewGuid();
             await Send("models/chat", new { revision = 3 }, key: deletion, method: HttpMethod.Delete);
             await Send("models/chat", new { revision = 3 }, key: deletion, method: HttpMethod.Delete);
+            await Send("models/priced", new { revision = 2 }, method: HttpMethod.Delete);
             await Send("upstreams/fixture", new { revision = 3 }, method: HttpMethod.Delete);
 
             async Task<HttpResponseMessage> Chat(string tenant, string name, bool stream = false)

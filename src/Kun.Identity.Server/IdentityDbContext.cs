@@ -56,6 +56,8 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             entity.Property(row => row.DisplayName).HasMaxLength(200).IsRequired();
             entity.Property(row => row.Status).HasMaxLength(16).IsRequired();
             entity.Property(row => row.PasswordHash).HasMaxLength(512);
+            entity.Property(row => row.FirstOperator).HasDefaultValue(false);
+            entity.HasIndex(row => row.FirstOperator).HasFilter("first_operator").IsUnique();
             entity.Property(row => row.MfaFactors).HasColumnType("jsonb").HasDefaultValue("[]");
             entity.Property(row => row.TenantIds).HasColumnType("text[]");
             entity.Property(row => row.CreatedBy).HasMaxLength(200); entity.Property(row => row.UpdatedBy).HasMaxLength(200);

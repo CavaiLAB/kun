@@ -33,7 +33,7 @@ internal sealed class PostgresPlatformRoleStore(IDataService data, ITenantContex
         }, ct);
     }
 
-    // 库里是否已有平台超管授予（不论有效期）：引导前的只读预检，授予时同一把锁里还会再判一次。
+    // 内置平台角色在首次授予时创建，撤销最后一个授予也保留。它同时标记安装已初始化。
     internal async Task<bool> AnySuperadminAsync(CancellationToken ct)
     {
         using var neutral = tenant.BeginScope(null);
@@ -41,22 +41,21 @@ internal sealed class PostgresPlatformRoleStore(IDataService data, ITenantContex
         var db = session.Context;
         await db.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
         await AuthzPlatformAccess.ValidateConnectionAsync(db.Database.GetDbConnection(), platformRole, ct).ConfigureAwait(false);
-        return await (from assignment in db.RoleAssignments.AsNoTracking()
-                      join role in db.Roles.AsNoTracking() on assignment.RoleId equals role.Id
-                      where role.Code == PlatformRoles.Superadmin
-                      select assignment.Id).AnyAsync(ct).ConfigureAwait(false);
+        return await db.Roles.AsNoTracking().AnyAsync(role => role.Code == PlatformRoles.Superadmin, ct).ConfigureAwait(false);
     }
 
     // 首个平台超管的一次性引导（S1-DEP-011，R150 ③）：与授予同一把平台角色锁、同一个事务里先确认库里没有任何平台超管授予（不论有效期），再授予。
     // 已有任何授予即不改动、返回 false，所以引导入口不能拿来给第二个人提权；之后的授予与撤销仍走平台运营流程。
-    internal async Task<bool> AssignFirstSuperadminAsync(string userId, string actor, CancellationToken ct)
+    internal async Task<bool> AssignFirstSuperadminAsync(Func<CancellationToken, Task<string>> createSubject, string actor, CancellationToken ct)
     {
-        Identifier(userId); var assigned = false;
+        var assigned = false;
         await Write(actor, async db =>
         {
             var role = await db.Roles.SingleOrDefaultAsync(row => row.Code == PlatformRoles.Superadmin, ct).ConfigureAwait(false);
-            if (role is not null && await db.RoleAssignments.AnyAsync(row => row.RoleId == role.Id, ct).ConfigureAwait(false)) return;
-            if (role is null) db.Roles.Add(role = new AuthzRoleRow { TenantId = null, Code = PlatformRoles.Superadmin, Builtin = true });
+            if (role is not null) return;
+            var userId = await createSubject(ct).ConfigureAwait(false);
+            Identifier(userId);
+            db.Roles.Add(role = new AuthzRoleRow { TenantId = null, Code = PlatformRoles.Superadmin, Builtin = true });
             db.RoleAssignments.Add(new RoleAssignmentRow { TenantId = null, RoleId = role.Id, SubjectType = "user", SubjectId = userId, AssignedBy = actor });
             assigned = true;
         }, ct).ConfigureAwait(false);

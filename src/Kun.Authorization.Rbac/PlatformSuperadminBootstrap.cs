@@ -11,7 +11,7 @@ namespace Kun.Authorization.Rbac;
 /// </summary>
 public static class PlatformSuperadminBootstrap
 {
-    /// <summary>库里是否已有平台超管授予（不论有效期）；引导前的只读预检，经同一个专用平台授权登录读取。</summary>
+    /// <summary>是否已完成首次平台角色授予（含最后一份授权已撤销）；引导前的只读预检，经同一个专用平台授权登录读取。</summary>
     public static Task<bool> ExistsAsync(IServiceProvider services, string platformRole, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -26,9 +26,16 @@ public static class PlatformSuperadminBootstrap
     /// </summary>
     public static Task<bool> AssignFirstAsync(IServiceProvider services, string platformRole, string userId, string actor, CancellationToken cancellationToken = default)
     {
+        return InitializeAsync(services, platformRole, _ => Task.FromResult(userId), actor, cancellationToken);
+    }
+
+    /// <summary>在平台角色锁内核对首次安装，再建立身份与记录审计。已初始化时不调用回调。</summary>
+    public static Task<bool> InitializeAsync(IServiceProvider services, string platformRole, Func<CancellationToken, Task<string>> createSubject, string actor, CancellationToken cancellationToken = default)
+    {
         ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(createSubject);
         AuthzPlatformAccess.ValidateRoleName(platformRole);
         return new PostgresPlatformRoleStore(services.GetRequiredService<IDataService>(), services.GetRequiredService<ITenantContext>(), platformRole)
-            .AssignFirstSuperadminAsync(userId, actor, cancellationToken);
+            .AssignFirstSuperadminAsync(createSubject, actor, cancellationToken);
     }
 }

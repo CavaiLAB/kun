@@ -55,7 +55,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : IClass
         try
         {
             await using var redis = new RedisFixture(); await redis.InitializeAsync(TestContext.Current.CancellationToken);
-            var (settings, clientSecret) = await Prepare(directory.FullName, issuer, shell);
+            var (settings, clientSecret) = await Prepare(postgres, directory.FullName, issuer, shell);
             string[] args = ["--environment=Development", "--patch", Path.Combine(directory.FullName, "environment.yml")];
             // 网关先起（身份发行方的元数据按需取），平台宿主再取网关公开的 JWKS 验 S2S。
             var (routes, clusters) = ProductionRoutes(issuer);
@@ -302,11 +302,11 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : IClass
 
     // 部署侧建角色（S1-DEP-001 基线之后、迁移 Job 之前）：迁移属主可建 schema，两个平台登录与网关审计登录是独立的 NOINHERIT 受限登录，审计函数属主是没有成员关系的 NOLOGIN 角色；
     // 库的 CONNECT 照基线收回 PUBLIC，逐个授予。再写 Secret 文件（连接串、身份证书与私钥、网关客户端密钥、引导密码）、环境 overlay 与宿主配置。
-    private async Task<(Dictionary<string, string?> Settings, string ClientSecret)> Prepare(string directory, Uri issuer, Uri shell)
+    internal static async Task<(Dictionary<string, string?> Settings, string ClientSecret)> Prepare(PostgresFixture postgres, string directory, Uri issuer, Uri shell)
     {
         var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         const string Restricted = "NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION";
-        await Admin($"""
+        await Admin(postgres, $"""
             CREATE ROLE {Migrator} LOGIN {Restricted} PASSWORD '{password}';
             CREATE ROLE {AuthzRole} LOGIN {Restricted} PASSWORD '{password}';
             CREATE ROLE {AuditRole} LOGIN {Restricted} PASSWORD '{password}';
@@ -438,7 +438,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : IClass
         return "sha256:" + Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(inventory)));
     }
 
-    private static WebApplication Build(string[] args, IReadOnlyDictionary<string, string?> settings, int? port = null) =>
+    internal static WebApplication Build(string[] args, IReadOnlyDictionary<string, string?> settings, int? port = null) =>
         PlatformHost.Build(args, PlatformIdentity.Extend, builder => Configure(builder, settings, port));
 
     private static void Configure(WebApplicationBuilder builder, IReadOnlyDictionary<string, string?> settings, int? port)
@@ -449,7 +449,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : IClass
     }
 
     // 网关宿主交付的路由表与簇（hosts/Kun.Gateway.Host/appsettings.json），簇地址换成本宿主的回环地址；开通申请的两条运营路由进运营簇。
-    private static (GatewayRoute[] Routes, GatewayCluster[] Clusters) ProductionRoutes(Uri platform)
+    internal static (GatewayRoute[] Routes, GatewayCluster[] Clusters) ProductionRoutes(Uri platform)
     {
         var configuration = new ConfigurationBuilder().AddJsonFile(Path.Combine(RepositoryRoot(), "hosts/Kun.Gateway.Host/appsettings.json"), optional: false, reloadOnChange: false).Build();
         var routes = configuration.GetSection("Gateway:Routes").GetChildren().Select(item => new GatewayRoute(item["Id"] ?? "", item["Path"] ?? "", item["Cluster"] ?? "")
@@ -460,7 +460,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : IClass
     }
 
     // 在发行方的账号接口完成密码登录：先取防伪令牌；要求首登改密时换成 newPassword，要求选择时选 tenant 的成员身份。返回第一步的状态。
-    private static async Task<string> SignIn(HttpClient browser, Uri issuer, string identifier, string password, Guid? tenant, string? newPassword)
+    internal static async Task<string> SignIn(HttpClient browser, Uri issuer, string identifier, string password, Guid? tenant, string? newPassword)
     {
         using var csrf = await browser.GetAsync(new Uri(issuer, "api/identity/csrf"), Ct); csrf.EnsureSuccessStatusCode();
         var token = await csrf.Content.ReadFromJsonAsync<JsonElement>(Ct);
@@ -573,7 +573,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : IClass
         }
     }
 
-    private async Task Admin(string sql)
+    internal static async Task Admin(PostgresFixture postgres, string sql)
     {
         await using var connection = new NpgsqlConnection(postgres.ConnectionString); await connection.OpenAsync(Ct);
         await using var command = new NpgsqlCommand(sql, connection); await command.ExecuteNonQueryAsync(Ct);

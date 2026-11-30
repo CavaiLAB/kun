@@ -13,6 +13,7 @@ internal sealed class PersonRow : IAuditedObject<string>, IAggregateRoot
     public string DisplayName { get; set; } = "";
     public string Status { get; set; } = AccountStatuses.Active;
     public bool PlatformAccess { get; set; }
+    public bool FirstOperator { get; set; }
     public string? PasswordHash { get; set; }
     public DateTimeOffset? PasswordChangedAt { get; set; }
     public bool MustChangePassword { get; set; }

@@ -42,6 +42,7 @@ public static class IdentityAccountEndpoints
         IdentitySessionEndpoints.Map(endpoints);
         IdentityDirectoryEndpoints.Map(endpoints);
         IdentityConnectorEndpoints.Map(endpoints);
+        IdentityFirstRun.Map(endpoints);
         IdentityRegistrationEndpoints.Map(endpoints);
         IdentityCodeEndpoints.Map(endpoints);
         WechatSignInEndpoints.Map(endpoints);

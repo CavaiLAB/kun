@@ -73,6 +73,37 @@ describe('规范路径 /api 的前缀映射与写请求防伪', () => {
   });
 });
 
+describe('HTTP 错误类型 URI 兼容', () => {
+  const detail = {
+    title: '输入有误', status: 422, code: 'INPUT_INVALID', message: '请检查字段', trace_id: 'a'.repeat(32),
+    pointer: '#/name', errors: [{ code: 'REQUIRED', message: '请输入名称', pointer: '#/name' }],
+  };
+
+  function request(type: string) {
+    const client = new PlatformClient({
+      baseUrl: 'https://shell.test',
+      transport: async () => Response.json({ ...detail, type }, {
+        status: detail.status, headers: { 'content-type': 'application/problem+json' },
+      }),
+    });
+    return fetchBootstrap(client, '/api/shell/bootstrap');
+  }
+
+  it.each(['kun.zcclaw.cn', 'qian.dev'])('保留 %s 的问题类型、错误码和字段错误', async host => {
+    const type = `https://${host}/problems/business/INPUT_INVALID`;
+    await expect(request(type)).rejects.toMatchObject({ name: 'PlatformError', detail: { ...detail, type } });
+  });
+
+  it.each([
+    'https://kun.zcclaw.cn.example.org/problems/business/INPUT_INVALID',
+    'https://kun.zcclaw.cn/problems/business/extra/INPUT_INVALID',
+    'https://qian.dev/problems/business/NOT_FOUND',
+    'https://kun.zcclaw.cn/problems/protocol/INPUT_INVALID',
+  ])('拒绝与契约不匹配的类型 %s', async type => {
+    await expect(request(type)).rejects.toMatchObject({ name: 'HttpResponseError', status: 422 });
+  });
+});
+
 describe('BFF 会话客户端（浏览器零令牌）', () => {
   it('快照来自 GET session、401 即无会话、写请求先取防伪令牌并带头、刷新失败返回 false', async () => {
     let alive = true; let refreshes = 0;

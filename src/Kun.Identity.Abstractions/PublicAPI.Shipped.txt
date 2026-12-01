@@ -614,6 +614,11 @@ Kun.Identity.Abstractions.IIdentityAccounts.SetPersonStatusAsync(System.Guid per
 Kun.Identity.Abstractions.IIdentityAccounts.SetTenantAdministratorAsync(System.Guid membershipId, bool administrator, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Identity.Abstractions.Membership!>
 Kun.Identity.Abstractions.IIdentityAccounts.UnbindIdentifierAsync(System.Guid personId, Kun.Identity.Abstractions.IdentifierKind kind, string! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Identity.Abstractions.Person!>
 Kun.Identity.Abstractions.IIdentityAccounts.UnlinkExternalIdentityAsync(System.Guid membershipId, string! connectorId, string! subject, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Kun.Identity.Abstractions.IIdentityCodeDelivery
+Kun.Identity.Abstractions.IIdentityCodeDelivery.IsAvailable(string! channel) -> bool
+Kun.Identity.Abstractions.IIdentityCodeDelivery.IsAvailableAsync(string! channel, string! purpose, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task<bool>!
+Kun.Identity.Abstractions.IIdentityCodeDelivery.SendAsync(string! channel, string! destination, string! code, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task!
+Kun.Identity.Abstractions.IIdentityCodeDelivery.SendAsync(string! channel, string! purpose, string! destination, string! code, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task!
 Kun.Identity.Abstractions.IIdentityConnector
 Kun.Identity.Abstractions.IIdentityConnector.BeginSignInAsync(Kun.Identity.Abstractions.ConnectorContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kun.Identity.Abstractions.ChallengeResult!>!
 Kun.Identity.Abstractions.IIdentityConnector.CompleteSignInAsync(Kun.Identity.Abstractions.ConnectorCallback! callback, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kun.Identity.Abstractions.ExternalAssertion!>!

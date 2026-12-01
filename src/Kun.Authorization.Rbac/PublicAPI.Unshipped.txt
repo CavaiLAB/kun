@@ -1,2 +1,1 @@
 #nullable enable
-static Kun.Authorization.Rbac.PlatformSuperadminBootstrap.InitializeAsync(System.IServiceProvider! services, string! platformRole, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<string!>!>! createSubject, string! actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!

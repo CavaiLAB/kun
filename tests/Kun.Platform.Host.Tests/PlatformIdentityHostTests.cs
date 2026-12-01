@@ -43,7 +43,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
     private const string OperatorName = "ops", OperatorInitial = "Bootstrap-Horse-2026", OperatorPassword = "Operator-Horse-2026";
     private const string AdminInitial = "Initial-Horse-2026", AdminPassword = "Admin-Horse-2026";
     // 同进程形状下宿主预装的 system 级组件：platform profile 启用的条目加身份扩展换装与新增的两个。
-    private static readonly string[] PreinstalledSystem = ["qian.audit", "qian.authz", "qian.capabilities", "qian.config", "qian.data", "qian.events", "qian.identity.server",
+    internal static readonly string[] PreinstalledSystem = ["qian.audit", "qian.authz", "qian.capabilities", "qian.config", "qian.data", "qian.events", "qian.identity.server",
         "qian.lifecycle", "qian.registry", "qian.tenancy", "qian.tenancy.signup"];
 
     [Fact]
@@ -390,13 +390,14 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
     }
 
     // 桌面端的一次登录：浏览器（已带身份分支的账号 Cookie）按本机临时端口上的回调走授权请求，人在确认页上点「允许」以后，桌面端在回调上收下授权码，不带密钥、凭 PKCE 校验串换令牌。
-    private static async Task<JsonElement> DesktopSignIn(HttpClient browser, Uri issuer)
+    // 别的用例登记了另外的公开客户端时传它的编号与显示名。
+    internal static async Task<JsonElement> DesktopSignIn(HttpClient browser, Uri issuer, string clientId = DesktopClientId, string displayName = DesktopDisplayName)
     {
         var redirect = $"http://127.0.0.1:{Random.Shared.Next(49152, 65535)}/callback";
         var verifier = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         using var authorize = await browser.GetAsync(new Uri(issuer, QueryHelpers.AddQueryString("connect/authorize", new Dictionary<string, string?>
         {
-            ["client_id"] = DesktopClientId,
+            ["client_id"] = clientId,
             ["redirect_uri"] = redirect,
             ["response_type"] = "code",
             ["scope"] = "openid offline_access qian.api",
@@ -409,7 +410,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
         Assert.True(authorize.StatusCode == HttpStatusCode.Redirect && page.StartsWith("/login/consent?flow=", StringComparison.Ordinal), (int)authorize.StatusCode + " " + page);
         var consent = QueryHelpers.ParseQuery(page[page.IndexOf('?', StringComparison.Ordinal)..]);
         var shown = await browser.GetFromJsonAsync<JsonElement>(new Uri(issuer, "connect/consent?flow=" + consent["flow"]), Ct);
-        Assert.Equal((DesktopClientId, DesktopDisplayName, true), (shown.GetProperty("client").GetProperty("id").GetString(), shown.GetProperty("client").GetProperty("name").GetString(),
+        Assert.Equal((clientId, displayName, true), (shown.GetProperty("client").GetProperty("id").GetString(), shown.GetProperty("client").GetProperty("name").GetString(),
             shown.GetProperty("redirect").GetProperty("loopback").GetBoolean()));
         // 点「允许」：POST 决定（防伪令牌、同源），再回到原来的授权请求，这一次才签发。
         using var csrf = await browser.GetAsync(new Uri(issuer, "api/identity/csrf"), Ct); csrf.EnsureSuccessStatusCode();
@@ -422,11 +423,11 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
         var location = resumed.Headers.Location?.OriginalString ?? "";
         Assert.True(resumed.StatusCode == HttpStatusCode.Redirect && location.StartsWith(redirect + "?", StringComparison.Ordinal), (int)resumed.StatusCode + " " + location);
         var code = QueryHelpers.ParseQuery(new Uri(location).Query)["code"].ToString();
-        return await DesktopToken(issuer, new() { ["grant_type"] = "authorization_code", ["client_id"] = DesktopClientId, ["code"] = code, ["redirect_uri"] = redirect, ["code_verifier"] = verifier },
+        return await DesktopToken(issuer, new() { ["grant_type"] = "authorization_code", ["client_id"] = clientId, ["code"] = code, ["redirect_uri"] = redirect, ["code_verifier"] = verifier },
             HttpStatusCode.OK);
     }
 
-    private static async Task<JsonElement> DesktopToken(Uri issuer, Dictionary<string, string> form, HttpStatusCode expected)
+    internal static async Task<JsonElement> DesktopToken(Uri issuer, Dictionary<string, string> form, HttpStatusCode expected)
     {
         using var client = new HttpClient();
         using var response = await client.PostAsync(new Uri(issuer, "connect/token"), new FormUrlEncodedContent(form), Ct);
@@ -627,20 +628,23 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
         }
     }
 
-    private static async Task<Guid> NewAdmin(HttpClient browser, Uri shell, (string Header, string Token) csrf, string displayName, string username) =>
+    // 别的用例可以传自己在运行时生成的初始密码。
+    internal static async Task<Guid> NewAdmin(HttpClient browser, Uri shell, (string Header, string Token) csrf, string displayName, string username, string initialPassword = AdminInitial) =>
         Guid.Parse((string)(await Send(browser, shell, csrf, HttpMethod.Post, "api/tenancy/admin-accounts",
-            new { displayName, identifierKind = "username", identifier = username, initialPassword = AdminInitial }, HttpStatusCode.Created))["subjectId"]!);
+            new { displayName, identifierKind = "username", identifier = username, initialPassword }, HttpStatusCode.Created))["subjectId"]!);
 
     // 开户并激活（运营新建的用户名账号没有经本人验证的联系方式，开户带初始密码，R163）；开通编排的步骤里没有失败，成员（05）与 tenant.owner（07）两步都成功——这两步要同进程的身份端口与 Authz。
-    private static async Task<Guid> OpenTenant(HttpClient browser, Uri shell, (string Header, string Token) csrf, PlatformRuntime runtime, string code, string name, Guid administrator)
+    // 环境 overlay 另外启用了 system 级组件的用例传 preinstalled（宿主预装的全部 system 级组件）。
+    internal static async Task<Guid> OpenTenant(HttpClient browser, Uri shell, (string Header, string Token) csrf, PlatformRuntime runtime, string code, string name, Guid administrator,
+        string initialPassword = AdminInitial, IReadOnlyCollection<string>? preinstalled = null)
     {
         var created = await Send(browser, shell, csrf, HttpMethod.Post, "api/tenancy/tenants",
-            new { code, name, administrator = new { membershipId = Guid.CreateVersion7(), subjectId = administrator.ToString("D"), initialPassword = AdminInitial } }, HttpStatusCode.Created);
+            new { code, name, administrator = new { membershipId = Guid.CreateVersion7(), subjectId = administrator.ToString("D"), initialPassword } }, HttpStatusCode.Created);
         var id = Guid.Parse((string)created["id"]!);
         var steps = await runtime.Global("tenancy").Inject<ITenantProvisioning>(TenantProvisioning.Key).GetStepsAsync(id, Ct);
         Assert.DoesNotContain(steps, step => step.Status == "failed");
         // 第 03 步把每个预装的 system 级组件开通进租户（Lifecycle：已激活修订 + system 级恒视为已授权，R151）。
-        Assert.Equal(PreinstalledSystem.Select(plugin => "03:component:" + plugin + "|succeeded").Order(StringComparer.Ordinal),
+        Assert.Equal((preinstalled ?? PreinstalledSystem).Select(plugin => "03:component:" + plugin + "|succeeded").Order(StringComparer.Ordinal),
             steps.Where(step => step.Step.StartsWith("03:component:", StringComparison.Ordinal)).Select(step => step.Step + "|" + step.Status).Order(StringComparer.Ordinal));
         Assert.Equal(["succeeded", "succeeded"], steps.Where(step => step.Step is "05:membership" or "07:owner").Select(step => step.Status));
         var active = await Send(browser, shell, csrf, HttpMethod.Post, $"api/tenancy/tenants/{id}:activate", new { }, HttpStatusCode.OK);
@@ -648,7 +652,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
         return id;
     }
 
-    private static async Task<(string Header, string Token)> Csrf(HttpClient browser, Uri shell)
+    internal static async Task<(string Header, string Token)> Csrf(HttpClient browser, Uri shell)
     {
         var csrf = JsonNode.Parse(await Text(browser, shell, "auth/csrf"))!;
         return ((string)csrf["headerName"]!, (string)csrf["token"]!);

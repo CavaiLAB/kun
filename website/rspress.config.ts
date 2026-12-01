@@ -17,8 +17,23 @@ export default defineConfig({
   description: '在 .NET 应用中安装 Kun，处理业务错误、编写请求处理器并接入 ASP.NET Core。',
   logoText: 'Kun 使用指南',
   route: { cleanUrls: false },
-  builderConfig: { resolve: { alias: { 'flexsearch$': searchBundle } } },
-  llms: true,
+  builderConfig: {
+    resolve: { alias: { 'flexsearch$': searchBundle } },
+    // 同一工作目录可以先构建 PR 子路径再构建正式站，页面链接必须随 base 变更。
+    performance: { buildCache: false },
+  },
+  llms: {
+    llmsTxt: ({ title, description, sections, base, siteOrigin }) => {
+      // Rspress 的分组会跳过首页，补上实际生成的 index.md。
+      const pages = sections.flatMap(section => section.pages);
+      return [
+        `# ${title}`, '', `> ${description}`, '', '## 使用指南', '',
+        `- [框架概览](${siteOrigin}${base}index.md)`,
+        ...pages.map(page => `- [${page.title}](${page.link}) — ${page.description}`),
+        '',
+      ].join('\n');
+    },
+  },
   markdown: {
     rehypePlugins: [rehypeAccessibleAnchors],
     link: { checkDeadLinks: true },

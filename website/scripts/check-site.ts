@@ -54,12 +54,20 @@ export function checkSite() {
   const publicFiles = files.filter(file => !file.startsWith('static/'));
   assert.deepEqual(new Set(publicFiles), expected, '发布目录含有未登记的内容或缺少指南文件');
   for (const file of files) {
-    assert.ok(!file.endsWith('.map'), `不发布源码映射：${file}`);
-    if (/\.(?:md|html|js|json|txt|xml|css|svg)$/i.test(file)) checkPublicText(file, read(file));
+    if (file.startsWith('static/')) {
+      const publicAsset = /^static\/(?:js\/(?:async\/)?[\w.-]+\.[a-f0-9]+\.js(?:\.LICENSE\.txt)?|css\/[\w.-]+\.[a-f0-9]+\.css|search_index\.zh\.[a-f0-9]+\.json)$/;
+      assert.match(file, publicAsset, `未知静态资源：${file}`);
+    }
+    checkPublicText(file, read(file));
   }
 
   const kb: KbIndex = JSON.parse(read('kb-index.json'));
   assert.deepEqual(new Set(kb.pages.map(page => page.route)), routes, '知识库收录与侧栏不一致');
+  const markdownUrls = new Set(kb.pages.map(page => `${kb.siteUrl}${page.md}`));
+  const listedUrls = [...read('llms.txt').matchAll(/^- \[[^\]]+\]\(([^)]+)\)/gm)].map(match => match[1]);
+  const fullUrls = [...read('llms-full.txt').matchAll(/^url: (\S+)$/gm)].map(match => match[1]);
+  assert.deepEqual(new Set(listedUrls), markdownUrls, 'Markdown 目录与知识库不一致');
+  assert.deepEqual(new Set(fullUrls), markdownUrls, '全文收录与知识库不一致');
   for (const page of kb.pages) {
     assert.equal(page.sha256, sha256(read(routeMd(page.route))));
   }

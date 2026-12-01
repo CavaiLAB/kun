@@ -46,9 +46,9 @@ internal static partial class AccountSupport
         return await host.Accounts.CreateMembershipAsync(new CreateMembership(person, name) { IsTenantAdministrator = admin, Account = account, MembershipId = id }, Ct);
     }
 
-    internal static async Task<World> TwoTenants(PostgresFixture postgres, IdentityAccountOptions? options = null)
+    internal static async Task<World> TwoTenants(PostgresFixture postgres, IdentityAccountOptions? options = null, IReadOnlyList<IdentityClientRegistration>? clients = null)
     {
-        var host = await AccountsHost.Start(postgres, options);
+        var host = await AccountsHost.Start(postgres, options, clients: clients);
         var a = host.Tenants.Add("alpha"); var b = host.Tenants.Add("beta");
         var (person, phone) = await CreatePerson(host);
         return new World(host, a, b, person, phone, await Join(host, a, person.Id, "甲方成员"), await Join(host, b, person.Id, "乙方成员"));

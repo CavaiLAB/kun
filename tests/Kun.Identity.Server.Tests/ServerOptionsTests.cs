@@ -104,13 +104,52 @@ public sealed class ServerOptionsTests
         Check(application, accepted);
     }
 
+    // 同意类型跟着客户端类型走（S1-IDP-045）：公开客户端的每一次授权请求都要人确认，只能登记为 explicit；机密客户端只能登记为 implicit。
+    // 宿主没有办法把公开客户端登记成不用确认——登记成别的启动就失败；授权端点另按客户端类型判，不看这个登记。
+    [Theory]
+    [InlineData(OpenIddictConstants.ClientTypes.Public, OpenIddictConstants.ConsentTypes.Explicit, true)]
+    [InlineData(OpenIddictConstants.ClientTypes.Public, OpenIddictConstants.ConsentTypes.Implicit, false)]
+    [InlineData(OpenIddictConstants.ClientTypes.Public, OpenIddictConstants.ConsentTypes.External, false)]
+    [InlineData(OpenIddictConstants.ClientTypes.Public, OpenIddictConstants.ConsentTypes.Systematic, false)]
+    [InlineData(OpenIddictConstants.ClientTypes.Public, null, false)]
+    [InlineData(OpenIddictConstants.ClientTypes.Confidential, OpenIddictConstants.ConsentTypes.Implicit, true)]
+    [InlineData(OpenIddictConstants.ClientTypes.Confidential, OpenIddictConstants.ConsentTypes.Explicit, false)]
+    [InlineData(OpenIddictConstants.ClientTypes.Confidential, null, false)]
+    public void 公开客户端只能登记为显式同意_机密客户端只能登记为隐式同意(string clientType, string? consentType, bool accepted)
+    {
+        var application = Application(clientType, null);
+        application.ConsentType = consentType;
+        application.RedirectUris.Add(new Uri("https://app.example/callback"));
+        Check(application, accepted);
+    }
+
+    [Theory]
+    [InlineData("/login/consent", true)]
+    [InlineData("/login/confirm-sign-in", true)]
+    [InlineData("/login/consent?step=1", false)]
+    [InlineData("/login/consent#top", false)]
+    [InlineData("//evil.example/consent", false)]
+    [InlineData("https://evil.example/consent", false)]
+    [InlineData("login/consent", false)]
+    [InlineData("", false)]
+    public void 确认页路径必须是不带查询串与片段的同源相对路径(string path, bool accepted)
+    {
+        using var rsa = RSA.Create(2048);
+        using var cert = new CertificateRequest("CN=options-test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+            .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
+        var options = new IdentityServerOptions { Issuer = new Uri("https://identity.example/"), SigningCertificates = [cert], EncryptionCertificates = [cert], ConsentPath = path };
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = "Production" });
+        if (accepted) builder.Services.AddKunIdentityServer(options, builder.Environment);
+        else Assert.Throws<ArgumentException>(() => builder.Services.AddKunIdentityServer(options, builder.Environment));
+    }
+
     private static OpenIddictApplicationDescriptor Application(string clientType, string? applicationType) => new()
     {
         ClientId = "desktop",
         ClientType = clientType,
         ApplicationType = applicationType,
         ClientSecret = clientType == OpenIddictConstants.ClientTypes.Confidential ? "secret" : null,
-        ConsentType = OpenIddictConstants.ConsentTypes.Implicit
+        ConsentType = clientType == OpenIddictConstants.ClientTypes.Public ? OpenIddictConstants.ConsentTypes.Explicit : OpenIddictConstants.ConsentTypes.Implicit
     };
 
     private static void Check(OpenIddictApplicationDescriptor application, bool accepted)

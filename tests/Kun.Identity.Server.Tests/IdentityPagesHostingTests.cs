@@ -28,7 +28,7 @@ public sealed class IdentityPagesHostingTests
             app.MapGet("/login-status", () => "next");
             await app.StartAsync(Ct);
             using var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
-            foreach (var path in new[] { "/login", "/login/", "/login/select-tenant?return_url=%2Fconnect%2Fauthorize", "/login/connector/dex?flow=abc", "/login/index.html" })
+            foreach (var path in new[] { "/login", "/login/", "/login/select-tenant?return_url=%2Fconnect%2Fauthorize", "/login/consent?flow=abc&return_url=%2Fconnect%2Fauthorize", "/login/connector/dex?flow=abc", "/login/index.html" })
                 using (var page = await http.GetAsync(path, Ct))
                 {
                     await AssertBody(page, HttpStatusCode.OK, "no-store", "<!doctype html><title>login</title>");
@@ -57,6 +57,10 @@ public sealed class IdentityPagesHostingTests
             var outside = WebApplication.CreateBuilder();
             outside.Services.AddSingleton(new IdentityServerOptions { Issuer = new Uri("https://id.qian.test/"), Accounts = new IdentityAccountOptions { SelectionPath = "/select-tenant" } });
             Assert.Throws<InvalidOperationException>(() => outside.Build().UseKunIdentityPages(root.FullName));
+            // 确认页（公开客户端的每一次授权请求都先到这里，S1-IDP-045）同样必须落在托管路径下。
+            var consent = WebApplication.CreateBuilder();
+            consent.Services.AddSingleton(new IdentityServerOptions { Issuer = new Uri("https://id.qian.test/"), ConsentPath = "/consent" });
+            Assert.Throws<InvalidOperationException>(() => consent.Build().UseKunIdentityPages(root.FullName));
             var empty = WebApplication.CreateBuilder();
             empty.Services.AddSingleton(new IdentityServerOptions { Issuer = new Uri("https://id.qian.test/") });
             Assert.Throws<ArgumentException>(() => empty.Build().UseKunIdentityPages(Path.Combine(root.FullName, "missing")));

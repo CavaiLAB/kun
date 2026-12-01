@@ -19,6 +19,7 @@
 - **自己维护网关路由表的部署，加两条运营路由。** 网关宿主的缺省配置新增 `/api/integrations/{**rest}` 与 `/api/model-gateway/{**rest}` 两条路由，都指到运营受众 `qian-operations`，集成中心与模型管理只收运营受众的请求。用自己的 `Gateway:Routes` 的部署照样加上，与缺省配置一样放在兜底的 `/api/{**rest}` 之前。（S1-IDP-035、S1-MGW-012）
 - **身份服务多了三个第三方依赖。** `Kun.Identity.Server` 新增依赖 `MailKit` 4.17.0、`AlibabaCloud.SDK.Dysmsapi20170525` 3.1.0 与 `TencentCloudSDK.Sms` 3.0.1545，用于邮件与短信投递；做依赖与许可审查的，把它们算进去。（S1-IDP-034、S1-IDP-035）
 - **自己装配身份服务、给客户端设了 `ApplicationType` 的宿主，核对一下取值。** `Kun.Identity.Server` 的启动校验新增一条：`ApplicationType` 只能不设、`web` 或 `native`；设成 `native` 的只能是公开客户端，回调与退出回跳只能是 `http://127.0.0.1` 或 `http://[::1]` 上的地址。不符合的宿主升级后启动失败，见下文「平台宿主登记公开客户端」一节。本仓库里没有这样的用法，平台宿主的现有配置不用改。（S1-IDP-044）
+- **公开客户端每次登录都要人确认；自己装配身份服务的宿主改一下公开客户端的同意类型。** `Kun.Identity.Server` 新增一次迁移（授权确认记录的表 `consent_requests`），照上面第一条先跑迁移。启动校验新增一条：公开客户端的 `ConsentType` 必须是 `explicit`，机密客户端必须是 `implicit`，登记成别的启动失败；平台宿主按 `ClientType` 自动登记，配置不用改。公开客户端的授权请求从本版起先到确认页 `/login/consent`，认证页的构建产物里要有这一页；自动化脚本里直接拿公开客户端授权码的，要加上确认这一步。见下文「公开客户端每次登录都要人在浏览器里确认」。（S1-IDP-045）
 - **开验证码或微信扫码登录的部署要 Redis，多副本要共用数据保护密钥。** 开了这两种渠道时，身份服务用 `ConnectionFiles:Redis` 共享挑战与限流的状态；多副本共用同一个 Redis 与数据保护密钥目录。集成中心里管理端新增的凭据用 ASP.NET Core Data Protection 加密后存库，各副本要共享并持久化 `Identity:DataProtectionKeysDirectory`，备份、还原库时一并保留密钥环。（S1-IDP-034、S1-IDP-035）
 
 ### Changed — 首位平台超管的判据（S1-IDP-036）
@@ -61,6 +62,14 @@
 - 公开客户端按本机应用登记，回调只能是 `http://127.0.0.1` 或 `http://[::1]` 上的地址，不接受 `localhost`。登记时不写端口，授权请求里的回调可以带任意端口（RFC 8252 §7.3）；写了端口就只认这个端口。
 - 两种客户端都只开授权码加 PKCE（S256）与刷新，不开客户端凭据；访问令牌的受众按登记的 `Resource` 收窄，刷新照现有规则轮换。配置写法与样例见[平台宿主说明](https://github.com/CavaiLAB/kun/blob/main/hosts/Kun.Platform.Host/README.md)。
 - `Kun.Identity.Server` 的启动校验把回环端口的放宽限定在标为本机应用（`ApplicationType = native`）的公开客户端。协议库（OpenIddict 7.7.2）对 native 应用不比回环回调的端口，也把 `localhost` 当回环、机密客户端标了 native 也一样放宽。别的客户端与地址照旧逐字比对。
+
+### Added — 公开客户端每次登录都要人在浏览器里确认（S1-IDP-045）
+
+- 公开客户端（桌面端这类存不住密钥的程序）的每一次授权请求，身份服务都先让人在浏览器里确认，点了「允许」才签发授权码（RFC 8252 §8.6）。浏览器里已经登录也一样，不记住上次的选择；按客户端类型判，没有配置项能关掉。机密客户端的行为不变。
+- 授权端点把人带到同源的确认页（`IdentityServerOptions.ConsentPath`，缺省 `/login/consent`），附流程编号与授权请求原地址。新增两个给确认页用的接口：`GET /connect/consent?flow=` 读要显示的内容（登记的应用显示名、当前账号与工作空间、令牌回到的地址），`POST /connect/consent` 提交 `{flow, decision}`（JSON、防伪令牌、同源）。拒绝时带 `error=access_denied` 与原 `state` 回到已校验的回调地址。这两个接口没有进 `contracts/` 下的公开契约。
+- 允许只对这一次请求有效：绑定全部请求参数（客户端、回调地址含端口、PKCE 的 challenge 等）与发起它的账号会话和工作空间，存在数据库里、多副本共用，5 分钟内有效，用一次就作废。允许与拒绝各留一条登录审计（阶段 `consent`）。
+- `prompt=none` 的公开客户端请求回 `consent_required`，不静默签发。发现文档的 `prompt_values_supported` 不再列 `consent`（授权端点对 `prompt=consent` 照旧回 `interaction_required`）。
+- 确认页在匠心的认证页里；本仓库里冻结的认证页（`packages/qian-identity-ui`）没有加这一页。
 
 ### Added — 网关按下游配转发的空闲超时（S1-MGW-014）
 

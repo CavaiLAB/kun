@@ -10,7 +10,7 @@ public sealed class IdentityMigrationTests
     public void 协议持久表和后通道队列有完整迁移且模型无漂移()
     {
         using var context = new IdentityDesignTimeFactory().CreateDbContext([]);
-        Assert.False(context.Database.HasPendingModelChanges()); Assert.Equal(9, context.Database.GetMigrations().Count());
+        Assert.False(context.Database.HasPendingModelChanges()); Assert.Equal(10, context.Database.GetMigrations().Count());
         var script = context.GetService<IMigrator>().GenerateScript();
         Assert.Contains("plugin_qian_identity", script, StringComparison.Ordinal);
         Assert.Contains("logout_deliveries", script, StringComparison.Ordinal);
@@ -40,6 +40,19 @@ public sealed class IdentityMigrationTests
         Assert.Contains("ix_person_identifiers_kind_value", script, StringComparison.Ordinal);
         Assert.Contains("ix_memberships_tenant_id_person_id", script, StringComparison.Ordinal);
         Assert.Contains("ix_external_identities_tenant_id_connector_id_subject", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 授权确认记录表是全局表_一次请求一条_流程编号唯一_只存哈希()
+    {
+        using var context = new IdentityDesignTimeFactory().CreateDbContext([]);
+        var script = context.GetService<IMigrator>().GenerateScript();
+        // 公开客户端的授权确认记录（S1-IDP-045）：主键是这一次请求的绑定哈希，流程编号的哈希唯一；与登录票据一样不启用 RLS，租户只是可空的属性。
+        Assert.Contains("CREATE TABLE plugin_qian_identity.consent_requests (", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("ALTER TABLE plugin_qian_identity.consent_requests ENABLE ROW LEVEL SECURITY", script, StringComparison.Ordinal);
+        Assert.Contains("CONSTRAINT pk_consent_requests PRIMARY KEY (binding_hash)", script, StringComparison.Ordinal);
+        Assert.Contains("CREATE UNIQUE INDEX ix_consent_requests_flow_hash", script, StringComparison.Ordinal);
+        Assert.Contains("status IN ('pending', 'allowed', 'denied')", script, StringComparison.Ordinal);
     }
 
     [Fact]

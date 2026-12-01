@@ -579,6 +579,13 @@ flowchart TD
 
 ### 4.16 授权同意 `/consent?flow=`（条件：Q5 / Q22 / Q25 / IDP-012）
 
+> 2026-12-01 补记（[S1-IDP-045](../../../pm/tasks/S1-IDP-045.md)）：本节的最小形态已经做了，只给公开客户端（桌面端这类存不住密钥的程序）。产品负责人 2026-12-01 定：先做确认页。每次都问、不记住上次的选择，是照 RFC 8252 §8.6 的做法。正文不改，做到哪一步记在这里；接口与记录的细节见[身份服务说明](../../../src/Kun.Identity.Server/README.md)「协议与客户端边界」。
+>
+> - 做到的：公开客户端的每一次授权请求都问（RFC 8252 §8.6），由身份服务强制，机密客户端不出本页；客户端名称取登记的显示名，不渲染请求自报的文字；页面显示当前账号、工作空间与令牌回到的地址；不预勾选、不自动同意、没有「记住此决定」；请求 5 分钟过期，过期按没有同意处理；决定用 POST 提交、带防伪令牌，不进 URL；拒绝以 `error=access_denied` 回到已校验的回调；允许与拒绝进登录审计（阶段 `consent`）；`frame-ancestors 'none'`。
+> - 与正文不同的：页面路由是 `/login/consent?flow=&return_url=`（认证页同源托管在 `/login` 下），§2 路由表里写的是 `/consent?flow=`；接口是 `GET /connect/consent?flow=` 与 `POST /connect/consent`，不是 `getFlow` 与 `POST /account/consent/{flow}`；读不到请求（过期、已经决定过、不是这个会话发起的）时接口一律回 404，没有登记 `AUTH_CONSENT_EXPIRED`；审计用现有的登录审计，没有另登记 `identity.consent.v1` 事件；页面打开时焦点不落在任何一个按钮上。
+> - 没做的：scope 与 resource 的列表、委托段、有效期与撤销途径、客户端类型与信任等级的徽标、破坏性 scope 的勾选、设备码上下文、页面上切换账号、acr 不足时先做第二因子、第三方与 Agent 客户端、§4.17 的 `/connect/error`。
+> - 页面在匠心的认证页里；本仓库冻结的认证页（`packages/qian-identity-ui`）没有加这一页。
+
 **用途**：第三方 / CLI / Agent 客户端授权；展示 client、scope、resource、委托与有效期；公开客户端每次同意（RFC 8252 §8.6）；官方受信 implicit-consent 客户端不出现本页（`Kun.Identity.Server` README：S1 只接受此类客户端，显式同意需 IDP-012 放开 `ConsentType` 校验）。
 
 **版式**：同外框，内容列 32rem；客户端卡 → 身份行 → 权限分组 → 资源 → 委托 → 有效期 → 按钮行（拒绝在前）。

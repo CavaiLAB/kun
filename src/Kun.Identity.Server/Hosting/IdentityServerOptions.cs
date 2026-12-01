@@ -22,6 +22,12 @@ public sealed class IdentityServerOptions
     public IReadOnlyList<IdentityClientRegistration> Clients { get; init; } = [];
     /// <summary>只允许 Development 环境且 issuer 为 loopback 时关闭传输要求。</summary>
     public bool AllowLoopbackHttp { get; init; }
+    /// <summary>
+    /// 同源的授权确认页路径。公开客户端的每一次授权请求，<c>/connect/authorize</c> 都先 302 到这里并附 <c>flow</c>（这一次请求的流程编号）与
+    /// <c>return_url</c>（授权请求原地址，同源相对路径）；页面调 <c>GET /connect/consent?flow=</c> 读取要显示的内容、<c>POST /connect/consent</c> 提交决定后回到 return_url。
+    /// 必须是不含查询串与片段的同源相对路径。
+    /// </summary>
+    public string ConsentPath { get; init; } = "/login/consent";
     /// <summary>账号模型与统一登录流水线的参数；宿主自带账号服务（<c>new IdentityServerPlugin(accounts)</c>）时不使用。</summary>
     public IdentityAccountOptions Accounts { get; init; } = new();
     /// <inheritdoc />

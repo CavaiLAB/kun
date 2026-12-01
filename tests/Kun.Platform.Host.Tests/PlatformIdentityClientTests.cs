@@ -64,7 +64,8 @@ public sealed class PlatformIdentityClientTests
             ["Scopes:0"] = "qian.desktop"
         }));
         var application = registration.Application;
-        Assert.Equal(("desktop", ClientTypes.Public, ApplicationTypes.Native, (string?)null, ConsentTypes.Implicit, "桌面端"),
+        // 公开客户端登记为显式同意：每一次授权请求都要人确认，没有配置项能改（S1-IDP-045）。
+        Assert.Equal(("desktop", ClientTypes.Public, ApplicationTypes.Native, (string?)null, ConsentTypes.Explicit, "桌面端"),
             (application.ClientId, application.ClientType, application.ApplicationType, application.ClientSecret, application.ConsentType, application.DisplayName));
         Assert.Equal([redirect], application.RedirectUris.Select(uri => uri.OriginalString));
         Assert.Empty(application.PostLogoutRedirectUris);

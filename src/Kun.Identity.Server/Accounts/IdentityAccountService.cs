@@ -29,6 +29,9 @@ internal sealed class IdentityAccountService : IIdentityService, IDisposable
     internal DirectoryService Directory { get; }
     internal ConnectorFlowService ConnectorFlows { get; }
 
+    /// <summary>租户的名称（确认页显示当前所进的工作空间用）；目录里查不到时为 null。</summary>
+    internal async Task<string?> TenantNameAsync(Guid tenantId, CancellationToken ct) => (await Context.Directory.GetByIdAsync(tenantId, ct).ConfigureAwait(false))?.Name;
+
     internal TimeProvider Clock { get => Context.Clock; set => Context.Clock = value; }
     internal Func<Guid> PersonIds { get => Context.PersonIds; set => Context.PersonIds = value; }
     public Principal? CurrentPrincipal => null;

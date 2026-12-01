@@ -1,4 +1,6 @@
 #nullable enable
+Kun.Identity.Server.IdentityServerOptions.ConsentPath.get -> string!
+Kun.Identity.Server.IdentityServerOptions.ConsentPath.init -> void
 Kun.Identity.Server.IIdentityFirstRun
 Kun.Identity.Server.IIdentityFirstRun.InitializeAsync(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Guid>!>! prepareAccount, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 Kun.Identity.Server.IIdentityFirstRun.IsInitializedAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!

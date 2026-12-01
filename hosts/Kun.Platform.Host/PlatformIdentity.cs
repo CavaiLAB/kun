@@ -149,7 +149,8 @@ public static class PlatformIdentity
             ClientSecret = publicClient ? null : PlatformHostSettings.ReadSecret(Required(section, "SecretFile")),
             ClientType = publicClient ? ClientTypes.Public : ClientTypes.Confidential,
             ApplicationType = publicClient ? ApplicationTypes.Native : null,
-            ConsentType = ConsentTypes.Implicit,
+            // 公开客户端的每一次授权请求都要人在浏览器里确认（RFC 8252 §8.6），登记为 explicit；没有配置项能改。DisplayName 是确认页上显示的名字。
+            ConsentType = publicClient ? ConsentTypes.Explicit : ConsentTypes.Implicit,
             DisplayName = section["DisplayName"] is { Length: > 0 } name ? name : id
         };
         var redirect = new Uri(Required(section, "RedirectUri"), UriKind.Absolute);

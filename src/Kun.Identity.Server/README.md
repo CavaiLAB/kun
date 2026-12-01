@@ -34,7 +34,7 @@
 
 ## 账号模型
 
-全局表（不适用 RLS；其中 `sessions`、`login_audits`、`login_tickets`、`connector_flows` 只带可空的 `tenant_id` 作记录）：`persons`、`person_identifiers`、`password_history`、`clients`、`sessions`、`login_audits`、`login_tickets`、`login_captchas`、`connector_flows`。租户表（`tenant_id` 列，强制 RLS，只能在对应租户上下文中读写）：`memberships`、`external_identities` 及目录的七张表（见下）。
+全局表（不适用 RLS；其中 `sessions`、`login_audits`、`login_tickets`、`connector_flows`、`consent_requests` 只带可空的 `tenant_id` 作记录）：`persons`、`person_identifiers`、`password_history`、`clients`、`sessions`、`login_audits`、`login_tickets`、`login_captchas`、`connector_flows`、`consent_requests`（公开客户端的授权确认记录，见「协议与客户端边界」）。租户表（`tenant_id` 列，强制 RLS，只能在对应租户上下文中读写）：`memberships`、`external_identities` 及目录的七张表（见下）。
 
 - **Person** 是全局自然人，`Id` 即令牌的 `sub`，创建后永不改写；换绑标识不改 `sub`。`sub` 用 UUID v7 生成，主键冲突时换号重试，绝不覆盖既有账号；并发创建同一标识只有一个成功。
 - **标识**：手机（规范化为 E.164，缺省国家码取 `DefaultPhoneCountryCode`）、邮箱（小写）、用户名（字母开头 3–32 位，不会形似手机或邮箱，所以按语法即可判定类型，无需用户选择）。同一标识同一时刻只属于一个有效 Person（唯一索引加软删除，解绑后释放）。
@@ -182,8 +182,17 @@
 
 - 每环境一个规范 issuer；生产只接受 HTTPS。`AllowLoopbackHttp` 只有 Development 且 loopback issuer 时有效，不能用于生产反向代理。代理须正确恢复原始 HTTPS scheme。
 - 授权码一律 PKCE S256；openid 请求必须有 nonce。access token 为 15 分钟，授权码为 5 分钟，refresh 为 14 天并逐次轮换。复用旧 refresh 会吊销同授权族。关闭实体缓存，跨副本从数据库读取当前吊销状态。
-- 客户端从宿主可信注册配置持久化，注册过程用数据库锁协调副本。S1 只接受官方受信的 implicit-consent 客户端；grant、scope 与 redirect URI 仍由 OpenIddict 检查。服务主体 sub=client_id，tenant 与 plugin 来自注册配置。
+- 客户端从宿主可信注册配置持久化，注册过程用数据库锁协调副本。同意类型跟着客户端类型走，不是可以另配的选项：机密客户端是宿主确认过的官方客户端，登记为 implicit，不出确认页；公开客户端登记为 explicit，每一次授权请求都要人确认（见下一条）。登记成别的，启动校验失败。grant、scope 与 redirect URI 仍由 OpenIddict 检查。服务主体 sub=client_id，tenant 与 plugin 来自注册配置。
 - 公开客户端（不带密钥，`ClientType = public`）同样走授权码 + PKCE，换码与刷新只带 `client_id`，带了密钥按客户端认证失败处理；不能用 client_credentials（启动校验不许给它这项权限，协议库也拒绝）。令牌规则与机密客户端相同。
+- 公开客户端的每一次授权请求都先要人在浏览器里确认（RFC 8252 §8.6，S1-IDP-045）。公开客户端存不住密钥，身份服务认不出发起请求的程序，所以授权端点按客户端类型判：没有「这一次请求对应的、还没用过的允许」就不签发授权码，浏览器里已经登录也一样，不记住上次的选择；没有配置项能关掉。机密客户端不经过这一步。
+  - 流程：`/connect/authorize` 记一条等待确认的记录，302 到同源的确认页 `ConsentPath`（缺省 `/login/consent`），附 `flow`（流程编号）与 `return_url`（授权请求原地址，同源相对路径）。页面调 `GET /connect/consent?flow=` 读要显示的内容，`POST /connect/consent` 提交 `{flow, decision}`（`decision` 为 `allow` 或 `deny`；JSON、防伪令牌、同源），然后回到 return_url：允许则签发；拒绝则由协议库带 `error=access_denied`、原 `state` 与 `iss` 回到它已校验的回调地址。决定只在服务端的记录里，不进任何地址。
+  - `GET /connect/consent?flow=` 回 `client {id, name}`、`account {display_name}`、`tenant {id, name}`（平台身份没有这一项，`platform` 为 true）、`redirect {host, loopback}` 与 `expires_at`。客户端的名字取登记的 `DisplayName`（没给就是 `ClientId`），账号与租户取当前会话的事实，回调取这一次请求里协议库已校验过的地址；请求里自报的文字都不显示。宿主自带账号服务时没有显示名与租户名。
+  - 记录绑定这一次请求：全部请求参数（客户端、完整的回调地址含端口、PKCE 的 challenge、scope、state、nonce 等；`prompt` 不算，回去的授权地址不带它）加发起它的账号、账号会话、租户与成员，合成一个 SHA-256 作主键。换一个端口、换一个 challenge 的请求是另一条记录，沾不到别的请求得到的允许；切换工作空间以后是新的会话，原来的允许不作数。记录只有发起它的那个会话读得到、决定得了，别的会话一律 404。
+  - 记录存在 `consent_requests`（PostgreSQL，多副本共用），只存哈希与要显示的几项，不存请求参数与流程编号的原文。等人确认的时限 5 分钟，过了按没有同意处理；决定以后要在 1 分钟内回到授权请求用掉。授权端点读走决定的同时删掉记录，一个决定只用一次；同一个请求再来一遍，换一个流程编号重新问。过期的记录在下一次建记录时清掉。
+  - `prompt=none` 的公开客户端请求不能让人确认，已登录时回 `consent_required`（OIDC Core 3.1.2.6），不静默签发；没登录时照旧是 `login_required`。
+  - 允许与拒绝各留一条登录审计（`login_audits`，阶段 `consent`，结果 `allowed` / `denied`），记客户端、账号、成员、租户与会话的哈希。超时不留审计。
+  - 两个接口在 `/connect` 下，随 `MapKunIdentityServer()` 映射，不依赖内置账号模型：宿主自带账号服务时一样强制确认，确认页与防伪令牌的发放由宿主自己出。内置账号模型下，接口每次都对照数据库校验账号会话。这两个接口没有进 `contracts/` 下的公开契约，与 `/api/identity` 下的账号接口相同。
+  - 确认页由认证页的构建产物提供。本仓库里冻结的认证页（`packages/qian-identity-ui`）没有这一页；用它托管时，公开客户端的登录会停在它的无效入口上。
 - 本机回环回调（RFC 8252 §7.3）只给标为本机应用（`ApplicationType = native`）的公开客户端。这类客户端登记不带端口的回环回调（如 `http://127.0.0.1/callback`），授权请求里的回调可以带任意端口；scheme、主机、路径与查询串仍须与登记的一致，登记时写了端口就只认这个端口。
   - OpenIddict 7.7.2 对 native 应用这样比对。它把 `localhost` 也当回环，机密客户端标了 native 也一样放宽。
   - 所以启动校验只许公开客户端标 native，它的回调与退出回跳只能是 `http://127.0.0.1` 或 `http://[::1]` 上不带用户信息、查询串与片段的地址。别的客户端与地址照旧逐字比对。
@@ -192,7 +201,8 @@
   ```csharp
   var desktop = new OpenIddictApplicationDescriptor
   {
-      ClientId = "jiangxin-desktop", ClientType = ClientTypes.Public, ApplicationType = ApplicationTypes.Native, ConsentType = ConsentTypes.Implicit
+      ClientId = "jiangxin-desktop", ClientType = ClientTypes.Public, ApplicationType = ApplicationTypes.Native, ConsentType = ConsentTypes.Explicit,
+      DisplayName = "桌面端"
   };
   desktop.RedirectUris.Add(new Uri("http://127.0.0.1/callback"));
   desktop.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.GrantTypes.AuthorizationCode,
@@ -205,7 +215,7 @@
   - 不带 `resource` 时，单资源客户端按登记缺省；多资源客户端必须指定，否则 `invalid_target`，免得一张令牌带上全部受众、在资源服务器之间重放。显式请求多个资源时令牌带多个受众。
   - 换码与 refresh 可以用 `resource` 在原授权内收窄，不能扩大；收窄后的集合也是新 refresh token 的上限。被拒的 refresh 请求不消耗 refresh token。
 - client_credentials 签发身份 access token，内部调用仍经 Kun.Gateway 的 S2sTokenIssuer 换成冻结的短期 S2S 契约；不把 15 分钟外部令牌直接当作 S2S。令牌不携带权限码；业务授权仍由 Authz 判断。
-- 默认交互、prompt=none 与 prompt=select_account 受支持。`select_account`（外壳切换租户，S1-YUE-002）：账号 Cookie 仍有效时 302 到同源选择页 `Accounts.SelectionPath`（缺省 `/login/select-tenant`），附 `return_url` = 去掉 prompt 的授权请求原地址（同源相对路径，不是开放重定向）；页面经 `POST /api/identity/session/switch` 与 `/login/select` 换会话后回到 return_url 签新授权码。没有 Cookie 时仍是登录挑战，ReturnUrl 同样去掉 prompt，登录完成后不会再要求选一次；没有内置账号模型的宿主没有选择页，按 interaction_required 拒绝。`none` 不得与 `select_account` 并用（invalid_request）。明确要求重新认证（login）或同意（consent）时返回 interaction_required，不能静默复用旧 Cookie。max_age 缺少可信 auth_time 或已过期时拒绝。
+- 默认交互、prompt=none 与 prompt=select_account 受支持。`select_account`（外壳切换租户，S1-YUE-002）：账号 Cookie 仍有效时 302 到同源选择页 `Accounts.SelectionPath`（缺省 `/login/select-tenant`），附 `return_url` = 去掉 prompt 的授权请求原地址（同源相对路径，不是开放重定向）；页面经 `POST /api/identity/session/switch` 与 `/login/select` 换会话后回到 return_url 签新授权码。没有 Cookie 时仍是登录挑战，ReturnUrl 同样去掉 prompt，登录完成后不会再要求选一次；没有内置账号模型的宿主没有选择页，按 interaction_required 拒绝。`none` 不得与 `select_account` 并用（invalid_request）。明确要求重新认证（login）或同意（consent）时返回 interaction_required，不能静默复用旧 Cookie；要不要确认由客户端类型决定，不由请求指定，所以发现文档的 `prompt_values_supported` 不列 `consent`。公开客户端带 `none` 且已登录时回 consent_required（见上文公开客户端的确认）。max_age 缺少可信 auth_time 或已过期时拒绝。
 - id_token 带标准 `name` claim：成员显示名，平台身份取自然人显示名；换码与刷新时按账号会话校验的当下事实覆盖。访问令牌与用户信息端点不带 name，资源服务器不该依赖显示名。
 - OAuth/OIDC 协议错误由 OpenIddict 按协议输出；宿主自己的 CSRF 等错误使用 ErrorDetail。
 
@@ -247,7 +257,7 @@ S1-IDP-017 的用例同样跑在真实环境里：
 - `DirectoryMemberContractTests`：成员管理契约与实际端点、请求体和响应逐字段一致。
 - `CustomerCommandTests.DirectoryMemberAdd.cs`：在真实 Authz、Audit 与能力目录下验证初始角色 `tenant.user` 的实际判定、能力元数据（write、confirm、pii、不对 Agent 暴露）、回执口径、标识已被占用时不授予角色、恢复原成员后只留 `tenant.user`，以及标准入口与 HTTP 入口审计记录的操作人、成员与条数。
 
-真实 PostgreSQL（受限应用角色、强制 RLS）、真实 Redis、Kestrel、OpenIddict 与已发布 Kun 2026.10.14 客户端：协议面（PKCE、nonce、refresh 轮换与跨宿主整族吊销、机器身份、受众、撤销与内省、CSRF 与后通道验签；RFC 8707 resource 的白名单、两层检查、多资源客户端必须指定与收窄见 `ResourceIndicatorTests`；公开客户端不带密钥换码与刷新、本机回环回调的端口、不带 PKCE 与客户端凭据被拒、会话吊销与账号停用后刷新失败见 `PublicClientTests`）；账号模型（并发创建不碰撞、绑定守卫的结构化错误、历史不可复用、状态与修订、外部身份）；登录流水线（审计、限流与并发、强制改密、选择与切换、租户状态、平台身份、MFA 不降级、其他因子、验证码、会话有效性；`LoginRevisionTests`：包一层真实的密码因子，在密码验证通过之后、建立会话或签发票据之前改变身份修订，以及在票据签发之后、兑换之前改变，覆盖直接建立会话、选择、切换与首次改密，兑换与重置并发不死锁；没有记下修订的票据一律不兑换，修订仍为 0 的账号也一样）；账号 HTTP 面端到端（登录 → 选择 → 授权码 → 令牌 → 切换 → 旧刷新被拒）；会话中心（改密 / 强制下线 / 登出后即时失效与旁路送达、并发上限含并发登录、单端模式、修订递增与旧令牌被拒、租户冻结的处理器与对账、Redis 索引的登记 / 墓碑 / 修复 / 宕机降级、管理面三种视角、两个副本竞争同一批吊销时事件恰好一条、日志卫生）；连接器登录（`ConnectorFlowTests`：假连接器 TCK 的清单校验、state 篡改拒绝、回调幂等含并发，确认绑定、冲突不泄露、过期与重新认证窗口、取消、重置密码后待确认的流程作废与可选解除绑定、解除绑定与签发会话的先后（测试宿主的语句闸门停在查找绑定的语句执行完之后、或连接器票据写入之前，其间解除绑定；会话写入停住、建立会话的事务持有 Person 行锁时发起逐租户解除，解除在它提交之后完成并吊销这个新会话）、逐租户解除之后旁路收尾照常送达且立即唤醒会话中心的处理器、确认绑定以认证时的身份修订为准、JIT 与配额、租户 scope 过滤与遮蔽、详情不回传密钥；`AuthentikConnectorTests`：容器里的真实 Authentik 经通用 OIDC 连接器走完首次绑定、再次登录与同租户重复绑定被拒）。CRM 联调把本组件挂进真实的 Tenancy 宿主：开通编排第 5 步、用户配额 5 的第 6 个成员被拒、真实租户目录对 pending 租户拒绝登录，以及租户管理员登录后只看到本租户数据、以 A 的令牌请求 B 的记录是 404，以及真实 Tenancy 状态机冻结租户后该租户会话立即失效、refresh 被拒、对账持久吊销并发出事件，恢复后可重新登录。
+真实 PostgreSQL（受限应用角色、强制 RLS）、真实 Redis、Kestrel、OpenIddict 与已发布 Kun 2026.10.14 客户端：协议面（PKCE、nonce、refresh 轮换与跨宿主整族吊销、机器身份、受众、撤销与内省、CSRF 与后通道验签；RFC 8707 resource 的白名单、两层检查、多资源客户端必须指定与收窄见 `ResourceIndicatorTests`；公开客户端不带密钥换码与刷新、本机回环回调的端口、不带 PKCE 与客户端凭据被拒、会话吊销与账号停用后刷新失败见 `PublicClientTests`；公开客户端每次授权都要人确认见 `PublicClientConsentTests`：已登录也不静默签发、允许只对这一次请求且只用一次、换端口或换 challenge 的请求沾不到、切换工作空间后不作数、拒绝回 `access_denied`、超时作废、决定只能带防伪令牌 POST、`prompt=none` 回 `consent_required`、机密客户端不问、审计与日志）；账号模型（并发创建不碰撞、绑定守卫的结构化错误、历史不可复用、状态与修订、外部身份）；登录流水线（审计、限流与并发、强制改密、选择与切换、租户状态、平台身份、MFA 不降级、其他因子、验证码、会话有效性；`LoginRevisionTests`：包一层真实的密码因子，在密码验证通过之后、建立会话或签发票据之前改变身份修订，以及在票据签发之后、兑换之前改变，覆盖直接建立会话、选择、切换与首次改密，兑换与重置并发不死锁；没有记下修订的票据一律不兑换，修订仍为 0 的账号也一样）；账号 HTTP 面端到端（登录 → 选择 → 授权码 → 令牌 → 切换 → 旧刷新被拒）；会话中心（改密 / 强制下线 / 登出后即时失效与旁路送达、并发上限含并发登录、单端模式、修订递增与旧令牌被拒、租户冻结的处理器与对账、Redis 索引的登记 / 墓碑 / 修复 / 宕机降级、管理面三种视角、两个副本竞争同一批吊销时事件恰好一条、日志卫生）；连接器登录（`ConnectorFlowTests`：假连接器 TCK 的清单校验、state 篡改拒绝、回调幂等含并发，确认绑定、冲突不泄露、过期与重新认证窗口、取消、重置密码后待确认的流程作废与可选解除绑定、解除绑定与签发会话的先后（测试宿主的语句闸门停在查找绑定的语句执行完之后、或连接器票据写入之前，其间解除绑定；会话写入停住、建立会话的事务持有 Person 行锁时发起逐租户解除，解除在它提交之后完成并吊销这个新会话）、逐租户解除之后旁路收尾照常送达且立即唤醒会话中心的处理器、确认绑定以认证时的身份修订为准、JIT 与配额、租户 scope 过滤与遮蔽、详情不回传密钥；`AuthentikConnectorTests`：容器里的真实 Authentik 经通用 OIDC 连接器走完首次绑定、再次登录与同租户重复绑定被拒）。CRM 联调把本组件挂进真实的 Tenancy 宿主：开通编排第 5 步、用户配额 5 的第 6 个成员被拒、真实租户目录对 pending 租户拒绝登录，以及租户管理员登录后只看到本租户数据、以 A 的令牌请求 B 的记录是 404，以及真实 Tenancy 状态机冻结租户后该租户会话立即失效、refresh 被拒、对账持久吊销并发出事件，恢复后可重新登录。
 
 ## 模型体验
 

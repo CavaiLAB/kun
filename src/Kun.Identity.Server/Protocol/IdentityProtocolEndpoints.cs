@@ -5,7 +5,6 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Kun.Errors;
 using Kun.Errors.AspNetCore;
-using Kun.Identity.Abstractions;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
@@ -31,7 +30,10 @@ public static class IdentityProtocolEndpoints
     private const string Server = OpenIddictServerAspNetCoreDefaults.AuthenticationScheme;
     private static readonly string[] UserClaims = ["sub", "tenant_id", "membership_id", "identity_revision", "sid", "amr", "acr", "auth_time"];
 
-    /// <summary>映射授权、换签、用户投影、登出与公开客户端的授权确认接口（<c>/connect/consent</c>）；其余协议端点由 OpenIddict 处理。</summary>
+    /// <summary>
+    /// 映射授权、换签、用户投影、登出、公开客户端的授权确认接口（<c>/connect/consent</c>）与带密钥的客户端结束账号会话的接口
+    /// （<c>/connect/session/end</c>）；其余协议端点由 OpenIddict 处理。
+    /// </summary>
     public static IEndpointRouteBuilder MapKunIdentityServer(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapMethods("/connect/authorize", ["GET", "POST"], (Delegate)Authorize);
@@ -39,6 +41,7 @@ public static class IdentityProtocolEndpoints
         endpoints.MapMethods("/connect/userinfo", ["GET", "POST"], (Delegate)UserInfo);
         endpoints.MapMethods("/connect/logout", ["GET", "POST"], (Delegate)Logout);
         IdentityConsent.Map(endpoints);
+        IdentityClientSessionEnd.Map(endpoints);
         return endpoints;
     }
 
@@ -214,12 +217,7 @@ public static class IdentityProtocolEndpoints
         var scheme = string.IsNullOrEmpty(http.GetOpenIddictServerRequest()!.IdTokenHint) ? options.SignInScheme : Server;
         var principal = (await http.AuthenticateAsync(scheme).ConfigureAwait(false)).Principal;
         if (principal?.GetClaim(Claims.Subject) is { } subject && principal.GetClaim("sid") is { } sid)
-        {
-            if (http.RequestServices.GetRequiredService<IdentityAccountGate>().Service is { } accounts && Guid.TryParseExact(subject, "D", out var person) && Guid.TryParseExact(sid, "D", out var sessionId))
-                await accounts.RevokeSessionsAsync(new SessionRevocation(person, sessionId, "logout", "logout:" + sid), http.RequestAborted).ConfigureAwait(false);
-            // 协议侧收尾与会话中心的旁路处理共用同一段：授权族、令牌与后通道登出投递，幂等。这里同步做完，登出响应返回时 RP 的 refresh 已经失效。
-            await IdentityProtocolSessions.RevokeAsync(http.RequestServices, options, subject, sid, http.RequestAborted).ConfigureAwait(false);
-        }
+            await IdentityProtocolSessions.EndAsync(http.RequestServices, options, subject, sid, http.RequestAborted).ConfigureAwait(false);
         await http.SignOutAsync(options.SignInScheme).ConfigureAwait(false);
         return Results.SignOut(authenticationSchemes: [Server]);
     }

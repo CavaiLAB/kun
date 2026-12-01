@@ -98,6 +98,63 @@ public sealed class KunOidcClientTests
     }
 
     [Fact]
+    public async Task EndSession_PostsSubjectAndSessionWithClientAuthentication_AndMapsProviderAnswers()
+    {
+        using var provider = new ProtocolFixture();
+        var ct = TestContext.Current.CancellationToken;
+        // 发现文档没有公布结束会话的端点（别的发行方，或旧版本的身份服务）：走不了这条路，也不发任何请求。
+        (await provider.Client.DiscoverAsync(ct)).SessionEndEndpoint.Should().BeNull();
+        (await provider.Client.EndSessionAsync("user-a", "provider-session", ct)).Should().Be(OidcSessionEndResult.NotSupported);
+        provider.Handler.LastForm.Should().BeNull();
+
+        // 公布了以后：表单只有 sub 与 sid，客户端凭据与令牌端点同一种方式（这里是 Basic），不带任何令牌。
+        provider.Handler.SessionEndEndpoint = ProtocolFixture.Authority + "/session/end";
+        provider.Clock.Advance(TimeSpan.FromMinutes(6));
+        (await provider.Client.DiscoverAsync(ct)).SessionEndEndpoint.Should().Be(ProtocolFixture.Authority + "/session/end");
+        (await provider.Client.EndSessionAsync("user-a", "provider session", ct)).Should().Be(OidcSessionEndResult.Ended);
+        provider.Handler.LastPath.Should().Be("/session/end");
+        provider.Handler.LastForm.Should().Be("sub=user-a&sid=provider+session");
+        provider.Handler.LastAuthorization.Should().Be("Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("test-client:s%3Ae+c")));
+
+        // 发行方答复「这个客户端名下没有这个会话」：不是故障，调用方照常清自己的会话。
+        provider.Handler.SessionEnd = (HttpStatusCode.NotFound, "{\"code\":\"NOT_FOUND\",\"status\":404}", "application/problem+json");
+        (await provider.Client.EndSessionAsync("user-a", "provider-session", ct)).Should().Be(OidcSessionEndResult.NotFound);
+
+        // 其余一律是故障：不带这个错误码的 404（代理、组件未挂载）、凭据被拒、发行方出错。会话有没有结束不知道，交给调用方决定。
+        foreach (var failure in new (HttpStatusCode, string, string)[]
+        {
+            (HttpStatusCode.NotFound, "", "text/plain"), (HttpStatusCode.NotFound, "{\"code\":\"TENANT_NOT_FOUND\"}", "application/problem+json"),
+            (HttpStatusCode.NotFound, "not json", "application/problem+json"), (HttpStatusCode.Unauthorized, "{\"code\":\"UNAUTHENTICATED\"}", "application/problem+json"),
+            (HttpStatusCode.InternalServerError, "", "text/plain"), (HttpStatusCode.Redirect, "", "text/plain")
+        })
+        {
+            provider.Handler.SessionEnd = failure;
+            var call = () => provider.Client.EndSessionAsync("user-a", "provider-session", ct);
+            (await call.Should().ThrowAsync<HttpRequestException>()).Which.StatusCode.Should().Be(failure.Item1);
+        }
+        var blank = () => provider.Client.EndSessionAsync("user-a", " ", ct);
+        await blank.Should().ThrowAsync<ArgumentException>();
+    }
+
+    [Fact]
+    public async Task EndSession_PublicClientCannotUseIt_AndInsecureEndpointIsRejected()
+    {
+        // 公开客户端没有密钥，证明不了自己：不发请求。
+        using (var open = new ProtocolFixture(secret: ""))
+        {
+            open.Handler.SessionEndEndpoint = ProtocolFixture.Authority + "/session/end";
+            (await open.Client.EndSessionAsync("user-a", "provider-session", TestContext.Current.CancellationToken)).Should().Be(OidcSessionEndResult.NotSupported);
+            open.Handler.LastForm.Should().BeNull();
+        }
+        // 端点与其他发行方端点守同一条规则：不是 HTTPS 的地址整份发现文档不认，客户端密钥不会发到明文地址。
+        using var insecure = new ProtocolFixture();
+        insecure.Handler.SessionEndEndpoint = "http://idp.test/session/end";
+        var call = () => insecure.Client.EndSessionAsync("user-a", "provider-session", TestContext.Current.CancellationToken);
+        await call.Should().ThrowAsync<InvalidOperationException>();
+        insecure.Handler.LastForm.Should().BeNull();
+    }
+
+    [Fact]
     public async Task LegacyExchange_RejectsFlowWithoutPkceAndNonce()
     {
         using var provider = new ProtocolFixture();
@@ -118,7 +175,7 @@ public sealed class KunOidcClientTests
         private readonly string _algorithm;
         private readonly bool _additionalAudience;
 
-        public ProtocolFixture(string algorithm = SecurityAlgorithms.RsaSha256, bool additionalAudience = false)
+        public ProtocolFixture(string algorithm = SecurityAlgorithms.RsaSha256, bool additionalAudience = false, string secret = "s:e c")
         {
             _algorithm = algorithm;
             _additionalAudience = additionalAudience;
@@ -126,7 +183,7 @@ public sealed class KunOidcClientTests
             var key = _key.ExportParameters(false);
             var jwks = JsonSerializer.Serialize(new { keys = new[] { new { kty = "RSA", kid = "test-key", alg = algorithm, use = "sig", n = Base64UrlEncoder.Encode(key.Modulus!), e = Base64UrlEncoder.Encode(key.Exponent!) } } });
             Handler = new ProtocolHandler(jwks) { Token = Token() };
-            Client = new KunOidcClient(new KunOidcClientOptions { Name = "test", Authority = Authority, ClientId = "test-client", ClientSecret = "s:e c", AllowedSigningAlgorithms = [algorithm], AllowAdditionalAudiences = additionalAudience }, new Factory(Handler), Clock);
+            Client = new KunOidcClient(new KunOidcClientOptions { Name = "test", Authority = Authority, ClientId = "test-client", ClientSecret = secret, AllowedSigningAlgorithms = [algorithm], AllowAdditionalAudiences = additionalAudience }, new Factory(Handler), Clock);
         }
         internal string Token(string? fault = null, bool logout = false)
         {
@@ -167,16 +224,30 @@ public sealed class KunOidcClientTests
         internal string TokenPath { get; set; } = "/token";
         internal string? LastForm { get; private set; }
         internal string? LastAuthorization { get; private set; }
+        internal string? LastPath { get; private set; }
         internal int DiscoveryCalls { get; private set; }
+        /// <summary>发现文档里公布的结束会话端点（Kun 私有的元数据）；null 时不公布。</summary>
+        internal string? SessionEndEndpoint { get; set; }
+        /// <summary>结束会话端点的答复：状态码、响应体与媒体类型。</summary>
+        internal (HttpStatusCode Status, string Body, string MediaType) SessionEnd { get; set; } = (HttpStatusCode.NoContent, "", "text/plain");
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             string body;
             if (request.RequestUri!.AbsolutePath == "/.well-known/openid-configuration")
             {
                 DiscoveryCalls++;
-                body = JsonSerializer.Serialize(new { issuer = ProtocolFixture.Authority, authorization_endpoint = ProtocolFixture.Authority + "/auth", token_endpoint = ProtocolFixture.Authority + TokenPath, jwks_uri = ProtocolFixture.Authority + "/jwks" });
+                body = JsonSerializer.Serialize(new { issuer = ProtocolFixture.Authority, authorization_endpoint = ProtocolFixture.Authority + "/auth", token_endpoint = ProtocolFixture.Authority + TokenPath, jwks_uri = ProtocolFixture.Authority + "/jwks", kun_session_end_endpoint = SessionEndEndpoint });
             }
             else if (request.RequestUri.AbsolutePath == "/jwks") body = jwks;
+            else if (request.RequestUri.AbsolutePath == "/session/end")
+            {
+                LastPath = request.RequestUri.AbsolutePath;
+                LastForm = await request.Content!.ReadAsStringAsync(cancellationToken);
+                LastAuthorization = request.Headers.Authorization?.ToString();
+                var answer = new HttpResponseMessage(SessionEnd.Status);
+                if (SessionEnd.Body.Length > 0) answer.Content = new StringContent(SessionEnd.Body, Encoding.UTF8, SessionEnd.MediaType);
+                return answer;
+            }
             else
             {
                 LastForm = await request.Content!.ReadAsStringAsync(cancellationToken);

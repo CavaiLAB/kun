@@ -1,0 +1,120 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Kun.Errors;
+using Kun.Errors.AspNetCore;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using OpenIddict.Abstractions;
+using static OpenIddict.Abstractions.OpenIddictConstants;
+
+namespace Kun.Identity.Server;
+
+/// <summary>
+/// 带密钥的客户端不靠浏览器结束账号会话：<c>POST /connect/session/end</c>。这是 Kun 私有的端点，不是 OIDC 标准的一部分——标准的结束会话端点
+/// （<c>/connect/logout</c>）是浏览器流程，没有客户端认证这一步，照旧保留。网关（依赖方）在人点「退出登录」时服务端对服务端地调它，
+/// 浏览器不离开页面，任何令牌都不进地址。
+/// <list type="bullet">
+/// <item>请求是表单：<c>sub</c>（账号）与 <c>sid</c>（账号会话），都取自客户端登录时验过签的 id_token。不带令牌，所以访问令牌与身份令牌过期以后照样能用。</item>
+/// <item>客户端用登记的密钥认证（<c>Authorization: Basic</c> 或表单里的 <c>client_id</c> + <c>client_secret</c>，只能用一种），并且要有结束会话端点的权限。
+/// 公开客户端没有密钥，不能用。</item>
+/// <item>只能结束签给这个客户端的会话：它在这个会话上持有过授权才行。只签给别的客户端的会话与不存在的会话得到同一个答复，不透露会话存不存在。</item>
+/// <item>幂等：会话已经结束时照样成功。吊销与浏览器里的登出走同一处（<see cref="IdentityProtocolSessions.EndAsync"/>）。</item>
+/// </list>
+/// 错误一律是 ErrorDetail。
+/// </summary>
+internal static partial class IdentityClientSessionEnd
+{
+    internal const string Path = "/connect/session/end";
+
+    /// <summary>发现文档里公布这个端点地址的元数据名（Kun 私有）；依赖方据它知道身份服务有这条路，不用另配地址。</summary>
+    internal const string Metadata = "kun_session_end_endpoint";
+
+    /// <summary>表单字段与客户端标识的长度上限；客户端密钥另有上限。与契约里登记的一致。</summary>
+    internal const int MaxValueLength = 255, MaxSecretLength = 1024;
+
+    internal static void Map(IEndpointRouteBuilder endpoints) => endpoints.MapPost(Path, (Delegate)End);
+
+    private static async Task<IResult> End(HttpContext http)
+    {
+        var ct = http.RequestAborted;
+        if (!http.Request.HasFormContentType) return Error(PlatformErrors.UnsupportedMediaType);
+        IFormCollection form;
+        try { form = await http.Request.ReadFormAsync(ct).ConfigureAwait(false); }
+        catch (InvalidDataException) { return Error(PlatformErrors.InputInvalid); }
+
+        // 客户端认证只认一种方式（RFC 6749 §2.3）：请求头与表单并用的请求不合规。
+        var header = http.Request.Headers.Authorization;
+        if (header.Count > 0 && (form.ContainsKey("client_id") || form.ContainsKey("client_secret"))) return Error(PlatformErrors.InputInvalid);
+        var options = http.RequestServices.GetRequiredService<IdentityServerOptions>();
+        var applications = http.RequestServices.GetRequiredService<IOpenIddictApplicationManager>();
+        var logger = http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Kun.Identity.Server.ClientLogout");
+        (string? Id, string? Secret) credentials = header.Count > 0 ? Basic(header.Count == 1 ? header[0] : null) : (Value(form, "client_id"), Value(form, "client_secret", MaxSecretLength));
+        // 只认宿主登记的、带密钥的客户端；客户端不存在、是公开客户端、密钥不对，答复都一样。
+        var application = credentials.Id is { } id && options.Clients.Any(client => client.Application.ClientId == id)
+            ? await applications.FindByClientIdAsync(id, ct).ConfigureAwait(false) : null;
+        if (application is null || credentials.Secret is not { } secret ||
+            !await applications.HasClientTypeAsync(application, ClientTypes.Confidential, ct).ConfigureAwait(false) ||
+            !await applications.ValidateClientSecretAsync(application, secret, ct).ConfigureAwait(false))
+        {
+            Rejected(logger, "credentials");
+            http.Response.Headers.WWWAuthenticate = "Basic";
+            return Error(PlatformErrors.Unauthenticated);
+        }
+        if (!await applications.HasPermissionAsync(application, Permissions.Endpoints.EndSession, ct).ConfigureAwait(false))
+        {
+            Rejected(logger, "permission");
+            return Error(PlatformErrors.AuthzDenied);
+        }
+        if (Value(form, "sub") is not { } subject || Value(form, "sid") is not { } sid) return Error(PlatformErrors.InputInvalid);
+
+        // 这个客户端在这个会话上持有过授权才算数。先看还有效的（通常就在这里）；会话已经结束时授权已吊销，再看全部状态，重复调用因此照样成功。
+        var authorizations = http.RequestServices.GetRequiredService<IOpenIddictAuthorizationManager>();
+        var applicationId = await applications.GetIdAsync(application, ct).ConfigureAwait(false);
+        if (!await HoldsAsync(authorizations, subject, applicationId!, Statuses.Valid, sid, ct).ConfigureAwait(false) &&
+            !await HoldsAsync(authorizations, subject, applicationId!, null, sid, ct).ConfigureAwait(false))
+        {
+            Rejected(logger, "not_held");
+            return Error(PlatformErrors.NotFound);
+        }
+        await IdentityProtocolSessions.EndAsync(http.RequestServices, options, subject, sid, ct).ConfigureAwait(false);
+        return Results.NoContent();
+    }
+
+    // 授权登记时记下了它所属的账号会话（授权端点写的 sid 属性）；先取全再逐个看，不在查询还开着的时候做别的事。
+    private static async Task<bool> HoldsAsync(IOpenIddictAuthorizationManager authorizations, string subject, string applicationId, string? status, string sid, CancellationToken ct)
+    {
+        var candidates = new List<object>();
+        await foreach (var authorization in authorizations.FindAsync(subject, applicationId, status, AuthorizationTypes.AdHoc, null, ct).ConfigureAwait(false)) candidates.Add(authorization);
+        foreach (var authorization in candidates)
+        {
+            var properties = await authorizations.GetPropertiesAsync(authorization, ct).ConfigureAwait(false);
+            if (properties.TryGetValue("sid", out var value) && value.ValueKind == JsonValueKind.String && value.GetString() == sid) return true;
+        }
+        return false;
+    }
+
+    // Authorization: Basic base64(client_id:client_secret)，两段各自按表单编码（RFC 6749 §2.3.1）。格式不对、不是 Basic 都按没有凭据处理。
+    private static (string? Id, string? Secret) Basic(string? header)
+    {
+        if (header is null || header.Length > 4 * MaxSecretLength || !header.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase)) return default;
+        string pair;
+        try { pair = Encoding.UTF8.GetString(Convert.FromBase64String(header["Basic ".Length..].Trim())); }
+        catch (FormatException) { return default; }
+        var split = pair.IndexOf(':', StringComparison.Ordinal);
+        if (split <= 0) return default;
+        return (Checked(WebUtility.UrlDecode(pair[..split]), MaxValueLength), Checked(WebUtility.UrlDecode(pair[(split + 1)..]), MaxSecretLength));
+    }
+
+    private static string? Value(IFormCollection form, string name, int max = MaxValueLength) => form[name] is { Count: 1 } values ? Checked(values[0], max) : null;
+
+    private static string? Checked(string? value, int max) => value is { Length: > 0 } && value.Length <= max && !value.Any(char.IsControl) ? value : null;
+
+    private static KunErrorResult Error(ErrorCode code) => KunResults.Error(new Error(code));
+
+    [LoggerMessage(EventId = 2301, Level = LogLevel.Information, Message = "客户端发起的结束登录被拒；Reason={Reason}")]
+    private static partial void Rejected(ILogger logger, string reason);
+}

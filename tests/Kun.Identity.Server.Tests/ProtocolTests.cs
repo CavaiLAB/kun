@@ -127,6 +127,47 @@ public sealed partial class ProtocolTests(PostgresFixture postgres) : IClassFixt
     }
 
     [Fact]
+    public async Task 宿主自带账号服务时_带密钥的客户端经Kun客户端结束会话_授权族吊销并发出后通道登出_公开与机器客户端走不了()
+    {
+        // 宿主自带账号服务：没有内置的会话表，结束会话落在协议侧——吊销这个会话名下的授权与令牌、登记后通道登出。
+        await using var host = await Start(); using var client = host.Kun("web"); var code = await host.Code();
+        var tokens = await client.ExchangeCodeAsync(new(code.Code, host.Redirect, code.Verifier, code.Nonce) { ResponseIssuer = code.ResponseIssuer }, Ct);
+        var subject = host.Person.ToString(); var sid = host.SessionId.ToString();
+        Assert.Equal(host.Issuer + "connect/session/end", (await client.DiscoverAsync(Ct)).SessionEndEndpoint);
+
+        // 公开客户端没有密钥：Kun 的客户端不发请求；只开客户端凭据的 machine 没有结束会话端点的权限，身份服务拒绝（按故障抛出）。
+        var publicCode = await host.Code("public");
+        using var open = host.Kun("public");
+        await open.ExchangeCodeAsync(new(publicCode.Code, host.Issuer + "public-callback", publicCode.Verifier, publicCode.Nonce) { ResponseIssuer = publicCode.ResponseIssuer }, Ct);
+        Assert.Equal(OidcSessionEndResult.NotSupported, await open.EndSessionAsync(subject, sid, Ct));
+        using var machine = host.Kun("machine");
+        Assert.Equal(HttpStatusCode.Forbidden, (await Assert.ThrowsAsync<HttpRequestException>(() => machine.EndSessionAsync(subject, sid, Ct))).StatusCode);
+        // 这个客户端名下没有的会话：身份服务答复没有，不是故障。
+        Assert.Equal(OidcSessionEndResult.NotFound, await client.EndSessionAsync(subject, Guid.CreateVersion7().ToString(), Ct));
+        Assert.Equal(OidcSessionEndResult.NotFound, await client.EndSessionAsync(Guid.CreateVersion7().ToString(), sid, Ct));
+        using (var alive = await host.Grant("web", new() { ["grant_type"] = "refresh_token", ["refresh_token"] = tokens.RefreshToken! }))
+        {
+            Assert.True(alive.IsSuccessStatusCode, await alive.Content.ReadAsStringAsync(Ct));
+            tokens = tokens with { RefreshToken = JsonDocument.Parse(await alive.Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("refresh_token").GetString() };
+        }
+
+        // web 结束自己持有授权的会话：refresh 立即被拒，后通道登出令牌送达；再调一次照样成功。
+        Assert.Equal(OidcSessionEndResult.Ended, await client.EndSessionAsync(subject, sid, Ct));
+        using (var refresh = await host.Grant("web", new() { ["grant_type"] = "refresh_token", ["refresh_token"] = tokens.RefreshToken! }))
+            Assert.Equal(HttpStatusCode.BadRequest, refresh.StatusCode);
+        Assert.Equal(OidcSessionEndResult.Ended, await client.EndSessionAsync(subject, sid, Ct));
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
+        while (host.LogoutTokens.IsEmpty && DateTimeOffset.UtcNow < deadline) await Task.Delay(25, Ct);
+        var verified = await client.ValidateLogoutTokenAsync(Assert.Single(host.LogoutTokens), Ct);
+        Assert.Equal((subject, sid), (verified.Subject, verified.SessionId));
+        Assert.All(host.Logs.Messages, message =>
+        {
+            Assert.DoesNotContain(sid, message, StringComparison.Ordinal);
+            Assert.DoesNotContain(host.Secret, message, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public async Task 公开客户端也强制PKCE_重启轮换保留旧钥并用新钥签发_JWKS不泄露私钥()
     {
         var clock = new AccountsHost.ManualClock(DateTimeOffset.UtcNow);

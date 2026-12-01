@@ -23,6 +23,8 @@ internal sealed class OidcDiscoveryDocument
     [JsonPropertyName("token_endpoint_auth_methods_supported")] public string[]? AuthenticationMethods { get; set; }
     [JsonPropertyName("authorization_response_iss_parameter_supported")] public bool RequiresIssuerParameter { get; set; }
     [JsonPropertyName("jwks_uri")] public string JwksUri { get; set; } = string.Empty;
+    // Kun 身份服务私有的元数据：带密钥的客户端结束账号会话的端点。别的发行方没有这一项。
+    [JsonPropertyName("kun_session_end_endpoint")] public string? SessionEndEndpoint { get; set; }
 }
 
 internal sealed class OidcTokenDocument

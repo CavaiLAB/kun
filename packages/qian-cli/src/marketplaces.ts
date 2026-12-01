@@ -35,7 +35,7 @@ function safeRegistrationSource(source:string):boolean {
 export function marketDiagnostic(file:string,pointer:string,message:string,code='SURFACE_POLICY_DENIED',severity:'error'|'warning'='error'):SurfaceDiagnostic {
  file=diagnosticFile(file);
  const location=file.replaceAll('\\','/').split('/').map(encodeURIComponent).join('/')+'#'+pointer,detail='输入不符合该能力的输入 Schema，逐项错误见 errors。';
- return{file,line:1,severity,error:{type:'https://qian.dev/problems/protocol/INPUT_INVALID',title:'输入不符合契约',status:400,code:'INPUT_INVALID',message:detail,detail,trace_id:randomBytes(16).toString('hex'),pointer:location,errors:[{code,message,pointer:location}]}};
+ return{file,line:1,severity,error:{type:'https://kun.zcclaw.cn/problems/protocol/INPUT_INVALID',title:'输入不符合契约',status:400,code:'INPUT_INVALID',message:detail,detail,trace_id:randomBytes(16).toString('hex'),pointer:location,errors:[{code,message,pointer:location}]}};
 }
 function fail(file:string,pointer:string,message:string,code?:string):never{throw new MarketplaceFailure([marketDiagnostic(file,pointer,message,code)]);}
 function readConfig(file:string):Obj {

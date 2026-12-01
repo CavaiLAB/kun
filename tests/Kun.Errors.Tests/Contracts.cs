@@ -112,8 +112,8 @@ internal static partial class Contracts
                             errors.Add($"codes 须按 code 升序且不重复：{previous} → {code}");
                         previous = code;
                         var kind = entry.GetProperty("kind").GetString();
-                        if (entry.TryGetProperty("type", out var type) && type.GetString() != $"{ErrorCode.TypeBaseUri}{kind}/{code}")
-                            errors.Add($"{code} 的 type 须为 {ErrorCode.TypeBaseUri}{kind}/{code}");
+                        if (entry.TryGetProperty("type", out var type) && !type.GetString()!.EndsWith($"/{kind}/{code}", StringComparison.Ordinal))
+                            errors.Add($"{code} 的 type 末尾须为 /{kind}/{code}");
                         var placeholders = entry.GetProperty("message").EnumerateObject()
                             .Select(p => string.Join(",", Placeholder().Matches(p.Value.GetString()!).Select(m => m.Value).Distinct().Order(StringComparer.Ordinal)))
                             .Distinct()

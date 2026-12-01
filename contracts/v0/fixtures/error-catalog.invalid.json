@@ -29,7 +29,7 @@
           "code": "QUOTA_EXCEEDED",
           "kind": "business",
           "status": 400,
-          "type": "https://qian.dev/problems/business/QUOTA_EXCEEDED",
+          "type": "https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED",
           "owner": "qian.files",
           "retryable": false,
           "title": {
@@ -53,7 +53,7 @@
           "code": "QUOTA_EXCEEDED",
           "kind": "protocol",
           "status": 409,
-          "type": "https://qian.dev/problems/protocol/QUOTA_EXCEEDED",
+          "type": "https://kun.zcclaw.cn/problems/protocol/QUOTA_EXCEEDED",
           "owner": "qian.files",
           "retryable": false,
           "title": {
@@ -100,7 +100,7 @@
           "code": "QUOTA_EXCEEDED",
           "kind": "business",
           "status": 422,
-          "type": "https://qian.dev/problems/business/QUOTA_EXCEEDED",
+          "type": "https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED",
           "owner": "qian.files",
           "retryable": false,
           "title": {
@@ -123,7 +123,7 @@
           "code": "QUOTA_EXCEEDED",
           "kind": "business",
           "status": 422,
-          "type": "https://qian.dev/problems/business/QUOTA_EXCEEDED",
+          "type": "https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED",
           "owner": "qian.files",
           "retryable": false,
           "title": {
@@ -147,7 +147,7 @@
           "code": "QUOTA_EXCEEDED",
           "kind": "business",
           "status": 422,
-          "type": "https://qian.dev/problems/business/QUOTA_EXCEEDED",
+          "type": "https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED",
           "owner": "Files",
           "retryable": false,
           "title": {

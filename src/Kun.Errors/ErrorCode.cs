@@ -16,8 +16,8 @@ public sealed partial class ErrorCode : IEquatable<ErrorCode>
     /// <summary>必填的默认语言。</summary>
     public const string DefaultLocale = "zh-CN";
 
-    /// <summary>问题类型 URI 的前缀：<c>https://qian.dev/problems/&lt;kind&gt;/&lt;code&gt;</c>。</summary>
-    public const string TypeBaseUri = "https://qian.dev/problems/";
+    /// <summary>问题类型 URI 的前缀：<c>https://kun.zcclaw.cn/problems/&lt;kind&gt;/&lt;code&gt;</c>。</summary>
+    public const string TypeBaseUri = "https://kun.zcclaw.cn/problems/";
 
     private readonly SortedDictionary<string, string> _title;
     private readonly SortedDictionary<string, string> _message;

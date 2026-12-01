@@ -3,7 +3,7 @@ import { PlatformClient } from '@cavailab/qian-sdk';
 import { apiPrefixMiddleware, createBffSessionClient, createSessionExpiryGuard, csrfMiddleware, fetchBootstrap, isShellBootstrap, loadAppConfig, mapApiPath, parseAppConfig, toMenu, type BffSession, type NavigationCatalogItem } from './index';
 import { createIdentityAuthProvider, PLATFORM_TENANT } from './identity-provider';
 
-const problem = (status: number, code = 'UNAUTHENTICATED') => Response.json({ type: `https://qian.dev/problems/protocol/${code}`, title: code, status, code, message: '未认证', trace_id: 'a'.repeat(32) }, { status, headers: { 'content-type': 'application/problem+json' } });
+const problem = (status: number, code = 'UNAUTHENTICATED') => Response.json({ type: `https://kun.zcclaw.cn/problems/protocol/${code}`, title: code, status, code, message: '未认证', trace_id: 'a'.repeat(32) }, { status, headers: { 'content-type': 'application/problem+json' } });
 type Call = { url: string; init: RequestInit | undefined };
 function fakeFetch(handler: (url: string, init: RequestInit | undefined, calls: Call[]) => Response | Promise<Response>) {
   const calls: Call[] = [];
@@ -70,6 +70,37 @@ describe('规范路径 /api 的前缀映射与写请求防伪', () => {
       { url: 'https://shell.test/api-alt/capabilities/qian.sample.crm/customer.create/invoke', method: 'POST', csrf: null, key: 'k-3', body: '{"name":"客户 3"}' },
     ]);
     expect(session.csrf).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('HTTP 错误类型 URI 兼容', () => {
+  const detail = {
+    title: '输入有误', status: 422, code: 'INPUT_INVALID', message: '请检查字段', trace_id: 'a'.repeat(32),
+    pointer: '#/name', errors: [{ code: 'REQUIRED', message: '请输入名称', pointer: '#/name' }],
+  };
+
+  function request(type: string) {
+    const client = new PlatformClient({
+      baseUrl: 'https://shell.test',
+      transport: async () => Response.json({ ...detail, type }, {
+        status: detail.status, headers: { 'content-type': 'application/problem+json' },
+      }),
+    });
+    return fetchBootstrap(client, '/api/shell/bootstrap');
+  }
+
+  it.each(['kun.zcclaw.cn', 'qian.dev'])('保留 %s 的问题类型、错误码和字段错误', async host => {
+    const type = `https://${host}/problems/business/INPUT_INVALID`;
+    await expect(request(type)).rejects.toMatchObject({ name: 'PlatformError', detail: { ...detail, type } });
+  });
+
+  it.each([
+    'https://kun.zcclaw.cn.example.org/problems/business/INPUT_INVALID',
+    'https://kun.zcclaw.cn/problems/business/extra/INPUT_INVALID',
+    'https://qian.dev/problems/business/NOT_FOUND',
+    'https://kun.zcclaw.cn/problems/protocol/INPUT_INVALID',
+  ])('拒绝与契约不匹配的类型 %s', async type => {
+    await expect(request(type)).rejects.toMatchObject({ name: 'HttpResponseError', status: 422 });
   });
 });
 

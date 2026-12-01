@@ -4,7 +4,7 @@ description: 用组件开发包写一个带代码的组件：声明服务与能�
 part: start
 project: platform
 audience: [developer, agent]
-updated: 2026-11-26
+updated: 2026-12-02
 ---
 
 # 写一个组件
@@ -13,7 +13,7 @@ updated: 2026-11-26
 
 这一页做一个带代码的组件 `com.example.notes`：它提供一个笔记服务，声明一项「新建笔记」的能力；清单里能从代码推出来的字段交给清单工具派生；最后写一个小宿主把它装上。末尾另讲[无代码的组件](#no-code)怎么起步。
 
-下面的命令与输出在 2026-11-26 用 .NET SDK 10.0.404、Kun 2026.11.24 照着跑过一遍。
+下面的命令与输出在 2026-12-02 用 .NET SDK 10.0.300、Kun 2026.12.2 照着跑过一遍。
 
 这一页让你写进文件的代码，在 Kun 仓库的 [samples/docs/write-a-component](https://github.com/CavaiLAB/kun/tree/main/samples/docs/write-a-component) 里有一份。仓库的 CI 照第 1 至 5 步做一遍：平时用当前源码打的包和当前源码构建的清单工具，每次发版用刚发布的包和发布标签，清单工具的输出与宿主的输出都要和页面上的对得上。
 
@@ -31,9 +31,9 @@ mkdir notes-demo && cd notes-demo
 dotnet new classlib -n Acme.Notes
 rm Acme.Notes/Class1.cs
 cd Acme.Notes
-dotnet add package Kun.Runtime --version 2026.11.24
-dotnet add package Kun.Plugin.Sdk --version 2026.11.24
-dotnet add package Kun.Plugin.Sdk.Generators --version 2026.11.24
+dotnet add package Kun.Runtime --version 2026.12.2
+dotnet add package Kun.Plugin.Sdk --version 2026.12.2
+dotnet add package Kun.Plugin.Sdk.Generators --version 2026.12.2
 cd ..
 ```
 
@@ -140,16 +140,16 @@ mkdir -p notes/.qian-plugin notes/tools
 
 ```bash
 dotnet build Acme.Notes -c Release
-git clone --depth 1 --branch v2026.11.24 https://github.com/CavaiLAB/kun.git kun-v2026.11.24
-dotnet build kun-v2026.11.24/tools/Kun.Plugin.Tool -c Release -p:Version=2026.11.24
+git clone --depth 1 --branch v2026.12.2 https://github.com/CavaiLAB/kun.git kun-v2026.12.2
+dotnet build kun-v2026.12.2/tools/Kun.Plugin.Tool -c Release -p:Version=2026.12.2
 ```
 
-清单工具与组件要用同一个版本的 Kun。发布的包里程序集版本是 `2026.11.24.0`，从源码构建工具时用 `-p:Version=2026.11.24` 对上；对不上，工具加载不了组件的程序集。
+清单工具与组件要用同一个版本的 Kun。发布的包里程序集版本是 `2026.12.2.0`，从源码构建工具时用 `-p:Version=2026.12.2` 对上；对不上，工具加载不了组件的程序集。
 
 先只读地比对：
 
 ```bash
-TOOL=kun-v2026.11.24/tools/Kun.Plugin.Tool/bin/Release/net10.0/Kun.Plugin.Tool.dll
+TOOL=kun-v2026.12.2/tools/Kun.Plugin.Tool/bin/Release/net10.0/Kun.Plugin.Tool.dll
 DLL=Acme.Notes/bin/Release/net10.0/Acme.Notes.dll
 dotnet "${TOOL}" check "${DLL}" notes
 ```

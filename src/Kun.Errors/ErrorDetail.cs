@@ -12,7 +12,7 @@ namespace Kun.Errors;
 /// </summary>
 public sealed class ErrorDetail
 {
-    /// <summary>问题类型 URI：<c>https://qian.dev/problems/&lt;protocol|business&gt;/&lt;code&gt;</c>。</summary>
+    /// <summary>问题类型 URI：<c>https://kun.zcclaw.cn/problems/&lt;protocol|business&gt;/&lt;code&gt;</c>。</summary>
     [JsonPropertyName("type")]
     [JsonPropertyOrder(0)]
     public required string Type { get; init; }

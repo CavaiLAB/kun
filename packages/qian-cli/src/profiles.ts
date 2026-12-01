@@ -304,7 +304,7 @@ class Composition {
     const display=this.display(file),prefix=display.split('/').map(encodeURIComponent).join('/'),full=prefix+'#'+pointer;
     let location=pointer;const lines=this.sources.get(display)?.lines??{};while(!(location in lines)&&location)location=location.slice(0,location.lastIndexOf('/'));
     const general='输入不符合该能力的输入 Schema，逐项错误见 errors。';
-    this.diagnostics.push({file:display,line:lines[location]??1,severity,error:{type:'https://qian.dev/problems/protocol/INPUT_INVALID',title:'输入不符合契约',status:400,code:'INPUT_INVALID',message:general,detail:general,trace_id:this.trace,pointer:full,errors:[{code:'PROFILE_INVALID',message,pointer:full}]}});
+    this.diagnostics.push({file:display,line:lines[location]??1,severity,error:{type:'https://kun.zcclaw.cn/problems/protocol/INPUT_INVALID',title:'输入不符合契约',status:400,code:'INPUT_INVALID',message:general,detail:general,trace_id:this.trace,pointer:full,errors:[{code:'PROFILE_INVALID',message,pointer:full}]}});
   }
   private fail(file:string,pointer:string,message:string):never{this.error(file,pointer,message);throw new CompositionFailed();}
   private display(file:string):string{return path.relative(this.root,path.resolve(this.root,file)).replaceAll('\\','/');}

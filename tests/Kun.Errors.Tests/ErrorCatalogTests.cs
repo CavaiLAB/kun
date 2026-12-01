@@ -23,11 +23,11 @@ public sealed class ErrorCatalogTests
                 case ErrorKind.Protocol:
                     Assert.NotNull(code.Status);
                     Assert.False(ErrorCode.IsBusinessStatus(code.Status.Value), $"{code} 是协议错误却用了 {code.Status}");
-                    Assert.Equal($"https://qian.dev/problems/protocol/{code.Code}", code.Type);
+                    Assert.Equal($"https://kun.zcclaw.cn/problems/protocol/{code.Code}", code.Type);
                     break;
                 case ErrorKind.Business:
                     Assert.True(code.Status is 409 or 422, $"{code} 是业务错误却用了 {code.Status}");
-                    Assert.Equal($"https://qian.dev/problems/business/{code.Code}", code.Type);
+                    Assert.Equal($"https://kun.zcclaw.cn/problems/business/{code.Code}", code.Type);
                     break;
                 default:
                     Assert.Null(code.Status);

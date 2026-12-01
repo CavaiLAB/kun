@@ -9,6 +9,10 @@ packages:
   - tools/openapi-codegen
   - tests/directory-e2e
 
+# 归档 SDK 的所有 PlatformClient 共用同一错误解码器，兼容 Kun 新旧两种问题类型 URI。
+patchedDependencies:
+  "@cavailab/qian-sdk@0.2.1": packages/qian-shell-kit/patches/qian-sdk-0.2.1-error-type.patch
+
 # 允许跑 postinstall 的依赖（pnpm 12 默认拒绝未审核的构建脚本）：unrs-resolver 只在预编译二进制缺失时才编译。
 allowBuilds:
   unrs-resolver: true

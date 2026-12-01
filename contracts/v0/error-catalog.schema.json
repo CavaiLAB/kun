@@ -28,9 +28,9 @@
         },
         "status": { "type": "integer", "minimum": 400, "maximum": 599 },
         "type": {
-          "description": "protocol / business 的问题类型 URI，等于 https://qian.dev/problems/<kind>/<code>。",
+          "description": "protocol / business 的问题类型 URI，新版导出 https://kun.zcclaw.cn/problems/<kind>/<code>，读取时也接受旧版的 qian.dev。",
           "type": "string",
-          "pattern": "^https://qian\\.dev/problems/(protocol|business)/[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+          "pattern": "^https://(?:kun\\.zcclaw\\.cn|qian\\.dev)/problems/(protocol|business)/[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
         },
         "owner": {
           "description": "登记该错误码的组件 id（平台内置为 qian.runtime）。",

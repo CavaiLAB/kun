@@ -29,7 +29,7 @@ export class PackageCommandFailure extends MarketplaceFailure {
   const message=!terminationConfirmed?'包管理器进程尚未确认停止；事务锁、日志和备份必须保留。'+timeoutMessage:
    timeoutMessage||'包管理器未完成操作；检查工具、包源与宿主配置。';
   const diagnostic=marketDiagnostic('package-manager','',message,'SURFACE_PACKAGE_UNAVAILABLE');
-  diagnostic.error={...diagnostic.error,type:'https://qian.dev/problems/protocol/UNAVAILABLE',code:'UNAVAILABLE',status:503,
+  diagnostic.error={...diagnostic.error,type:'https://kun.zcclaw.cn/problems/protocol/UNAVAILABLE',code:'UNAVAILABLE',status:503,
    title:'服务暂不可用',message,detail:message,errors:[{code:'SURFACE_PACKAGE_UNAVAILABLE',message:label+'：'+message,pointer:'package-manager#'}]};
   super([diagnostic]);
  }

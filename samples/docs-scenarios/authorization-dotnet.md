@@ -4,14 +4,14 @@ description: 给命令与 HTTP 端点声明权限点，在业务代码之前判�
 part: start
 project: platform
 audience: [developer, agent]
-updated: 2026-11-26
+updated: 2026-12-02
 ---
 
 # 在 .NET 里接权限
 
 平台上不论做什么系统，权限都走 Kun 这一套（已定，2026-11-26 的平台级裁定，Kun 一侧登记在 [S1-DEC-043](https://github.com/CavaiLAB/kun/blob/main/pm/tasks/S1-DEC-043.md) D7）。这一页讲代码用 .NET 写、跑在自己的 ASP.NET Core 宿主或 Kun 的宿主里时怎么接。Kun 宿主以外的系统怎么问权限，现在还没有现成的接口，见文末[还没有的](#planned)。
 
-第 1 至 5 步在 2026-11-26 用 .NET SDK 10.0.404、Kun 2026.11.24 照着跑过一遍；第 6 节讲的平台模式，对照的是仓库里客户参考应用的测试。
+第 1 至 5 步在 2026-12-02 用 .NET SDK 10.0.300、Kun 2026.12.2 照着跑过一遍；第 6 节讲的平台模式，对照的是仓库里客户参考应用的测试。
 
 第 2 步的代码在 Kun 仓库的 [samples/docs/authorization-dotnet](https://github.com/CavaiLAB/kun/tree/main/samples/docs/authorization-dotnet) 里有一份。仓库的 CI 照第 1 至 5 步做一遍：平时用当前源码打的包，每次发版用刚发布的包，页面上贴的状态码、响应体、错误码和第 5 步的表都要对得上。
 
@@ -34,9 +34,9 @@ updated: 2026-11-26
 ```bash
 dotnet new web -n Notes.Authz
 cd Notes.Authz
-dotnet add package Kun.Mediator --version 2026.11.24
-dotnet add package Kun.Errors.AspNetCore --version 2026.11.24
-dotnet add package Kun.Security --version 2026.11.24
+dotnet add package Kun.Mediator --version 2026.12.2
+dotnet add package Kun.Errors.AspNetCore --version 2026.12.2
+dotnet add package Kun.Security --version 2026.12.2
 ```
 
 三个都是内核档的包，在 nuget.org 上。`Kun.Security` 提供从已认证身份读主体的 `ICurrentUser`，并带上了 ASP.NET Core 的 JWT 认证包。
@@ -176,11 +176,11 @@ curl -s -X POST "${BASE}/notes/export" -H "Authorization: Bearer ${ALICE}" -w '\
 不带令牌是 401，bob 只有读权限是 403，alice 有导出权限是 200：
 
 ```json
-{"type":"https://qian.dev/problems/protocol/UNAUTHENTICATED","title":"未认证","status":401,"detail":"缺少有效凭据或令牌已失效，请重新认证。","instance":"/notes/export","code":"UNAUTHENTICATED","message":"缺少有效凭据或令牌已失效，请重新认证。","trace_id":"1bc697f1545c1b9604d230334544d66a"}
+{"type":"https://kun.zcclaw.cn/problems/protocol/UNAUTHENTICATED","title":"未认证","status":401,"detail":"缺少有效凭据或令牌已失效，请重新认证。","instance":"/notes/export","code":"UNAUTHENTICATED","message":"缺少有效凭据或令牌已失效，请重新认证。","trace_id":"1bc697f1545c1b9604d230334544d66a"}
 ```
 
 ```json
-{"type":"https://qian.dev/problems/protocol/AUTHZ_DENIED","title":"无权执行","status":403,"detail":"当前主体无权执行该操作。可调用权限解释接口查看缺少的权限点。","instance":"/notes/export","code":"AUTHZ_DENIED","message":"当前主体无权执行该操作。可调用权限解释接口查看缺少的权限点。","trace_id":"2811c7a2f3b2c71476f97ad6aa7a6571"}
+{"type":"https://kun.zcclaw.cn/problems/protocol/AUTHZ_DENIED","title":"无权执行","status":403,"detail":"当前主体无权执行该操作。可调用权限解释接口查看缺少的权限点。","instance":"/notes/export","code":"AUTHZ_DENIED","message":"当前主体无权执行该操作。可调用权限解释接口查看缺少的权限点。","trace_id":"2811c7a2f3b2c71476f97ad6aa7a6571"}
 ```
 
 ```json
@@ -198,10 +198,10 @@ HTTP 端点的执行点 `RequireKunPermission` 在平台档的包 `Kun.Authoriza
 先停掉服务，在项目目录里放上发布页附带的包源映射，设好凭据再加包：
 
 ```bash
-curl -fsSL -o NuGet.config https://github.com/CavaiLAB/kun/releases/download/v2026.11.24/NuGet.config
+curl -fsSL -o NuGet.config https://github.com/CavaiLAB/kun/releases/download/v2026.12.2/NuGet.config
 export KUN_PLATFORM_FEED_USER=<你的 GitHub 用户名>
 export KUN_PLATFORM_FEED_TOKEN=<带 read:packages 权限的令牌>
-dotnet add package Kun.Authorization.AspNetCore --version 2026.11.24
+dotnet add package Kun.Authorization.AspNetCore --version 2026.12.2
 ```
 
 这份 `NuGet.config` 写好了两个包源与逐包的映射：内核档从 nuget.org，平台档从 GitHub Packages，凭据从上面两个环境变量读，令牌不落进文件。

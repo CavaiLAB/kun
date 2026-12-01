@@ -114,7 +114,11 @@ internal sealed class ClientRow
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-/// <summary>账号会话（SSO 会话）。Id 即令牌的 sid：内部失效关联字段，日志只记其哈希。吊销先写 RevokedAt（即时生效），旁路处理随后由会话中心完成。</summary>
+/// <summary>
+/// 账号会话（SSO 会话）。Id 即令牌的 sid：内部失效关联字段，日志只记其哈希。吊销先写 RevokedAt（即时生效），旁路处理随后由会话中心完成。
+/// 有两种：浏览器的账号会话（登录流水线建立，账号 Cookie 指向它，带密钥的客户端的授权都挂在它上面），以及公开客户端自己的会话
+/// （它的授权码换成令牌时建立，只有它自己的授权挂在上面）。后一种带 <see cref="OriginSessionId"/> 与 <see cref="AuthorizationId"/>，前一种两个都为空。
+/// </summary>
 internal sealed class SessionRow
 {
     public Guid Id { get; set; }
@@ -138,6 +142,13 @@ internal sealed class SessionRow
     public string? RevokedBy { get; set; }
     // 吊销后的旁路处理（协议授权族、后通道登出、Redis 索引、集成事件）完成的时刻；吊销本身已即时生效，null 表示旁路尚待处理。
     public DateTimeOffset? RevocationProcessedAt { get; set; }
+    // 客户端自己的会话才有：批准它的那份浏览器会话（人在那份会话里点了「允许」）。只是来历，不是从属：那份浏览器会话结束，这一份不跟着结束。
+    public Guid? OriginSessionId { get; set; }
+    // 客户端自己的会话才有：它对应的协议授权记录。授权记录失效（授权码或刷新令牌被重放后整族吊销）而会话还在时，对账据此把会话结束。
+    public string? AuthorizationId { get; set; }
+
+    /// <summary>是不是客户端自己的会话。</summary>
+    internal bool OwnedByClient => OriginSessionId is not null;
 }
 
 /// <summary>登录审计：每次登录请求恰好一条；标识只存类型与掩码，不存凭据、验证码或原始 sid。</summary>

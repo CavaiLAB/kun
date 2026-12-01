@@ -347,7 +347,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
 
             // 十二、桌面端这样的公开客户端（S1-IDP-044）：Identity:Clients:1 以 ClientType=public 登记，协议库里是不带密钥的公开本机应用，Kun 的客户端镜像记为 public。
             //      已在身份分支登录的浏览器每次都先到确认页（S1-IDP-045），点了「允许」才在本机任意端口的回调上拿到授权码，桌面端不带密钥、凭 PKCE 换码，访问令牌的受众是登记的资源；刷新逐次轮换，复用旧的刷新令牌被拒；
-            //      账号停用之后刷新失败。
+            //      账号停用之后刷新失败。桌面端登录后有自己的一份账号会话（S1-IDP-047），吊销自己的刷新令牌时只结束这一份。
             Assert.Equal(["public|native||public"], await Strings($"""
                 SELECT o.client_type || '|' || coalesce(o.application_type, '') || '|' || coalesce(o.client_secret, '') || '|' || c.type
                 FROM plugin_qian_identity.open_iddict_applications o JOIN plugin_qian_identity.clients c ON c.client_id = o.client_id WHERE o.client_id = '{DesktopClientId}'
@@ -362,6 +362,24 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
                 Assert.NotEqual(refresh, rotated.GetProperty("refresh_token").GetString());
                 await DesktopToken(issuer, new() { ["grant_type"] = "refresh_token", ["client_id"] = DesktopClientId, ["refresh_token"] = refresh }, HttpStatusCode.BadRequest);
                 var second = await DesktopSignIn(desktop, issuer);
+                // 桌面端登录后有它自己的一份账号会话（S1-IDP-047）：令牌的 sid 指向的那一行，客户端是它自己，端类型是宿主对公开客户端的缺省 desktop，
+                // 记着由哪份浏览器会话批准而来；Kun 的客户端镜像里端类型同样是 desktop。
+                var secondSid = new JsonWebToken(second.GetProperty("access_token").GetString()).GetClaim("sid").Value;
+                Assert.Equal([$"{DesktopClientId}|desktop|true|desktop"], await Strings($"""
+                    SELECT s.client_id || '|' || s.device_type || '|' || (s.origin_session_id IS NOT NULL)::text || '|' || c.device_type
+                    FROM plugin_qian_identity.sessions s JOIN plugin_qian_identity.clients c ON c.client_id = s.client_id WHERE s.id = '{secondSid}'
+                    """));
+                // 桌面端退出登录：吊销自己的刷新令牌。它自己那份会话随即结束（原因 logout），刷新被拒；浏览器里的登录还在。
+                var third = await DesktopSignIn(desktop, issuer);
+                var thirdSid = new JsonWebToken(third.GetProperty("access_token").GetString()).GetClaim("sid").Value;
+                using (var client = new HttpClient())
+                using (var revoked = await client.PostAsync(new Uri(issuer, "connect/revocation"), new FormUrlEncodedContent(new Dictionary<string, string>
+                { ["token"] = third.GetProperty("refresh_token").GetString()!, ["token_type_hint"] = "refresh_token", ["client_id"] = DesktopClientId }), Ct))
+                    Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
+                Assert.Equal(["logout"], await Strings($"SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = '{thirdSid}'"));
+                await DesktopToken(issuer, new() { ["grant_type"] = "refresh_token", ["client_id"] = DesktopClientId, ["refresh_token"] = third.GetProperty("refresh_token").GetString()! },
+                    HttpStatusCode.BadRequest);
+                using (var me = await desktop.GetAsync(new Uri(issuer, "api/identity/me"), Ct)) Assert.Equal(HttpStatusCode.OK, me.StatusCode);
                 var operatorPerson = (await runtime.Global("identity").IdentityAccounts().FindPersonAsync(OperatorName, Ct))!;
                 await runtime.Global("identity").IdentityAccounts().SetPersonStatusAsync(operatorPerson.Id, AccountStatuses.Disabled, "ops", Ct);
                 await DesktopToken(issuer, new() { ["grant_type"] = "refresh_token", ["client_id"] = DesktopClientId, ["refresh_token"] = second.GetProperty("refresh_token").GetString()! },

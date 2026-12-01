@@ -63,6 +63,17 @@ internal static partial class SessionSupport
         return (Guid.ParseExact(new JsonWebToken(tokens.AccessToken).GetClaim("sid").Value, "D"), tokens);
     }
 
+    /// <summary>
+    /// 浏览器当前的账号会话（会话列表里带 current 标记的那一行）。公开客户端（如 mobile）换到的令牌指向它自己那份会话（S1-IDP-047），
+    /// 批准它的浏览器会话是另一行，要单独取。
+    /// </summary>
+    internal static async Task<Guid> CookieSession(AccountsHost.Browser browser)
+    {
+        var list = await browser.Json(HttpMethod.Get, "api/identity/sessions");
+        Assert.Equal(HttpStatusCode.OK, list.Status);
+        return Assert.Single(list.Body.GetProperty("sessions").EnumerateArray(), row => row.GetProperty("current").GetBoolean()).GetProperty("id").GetGuid();
+    }
+
     /// <summary>走完 OIDC 登出：先取确认页拿到防伪字段，再提交；返回提交的状态码（成功是 302 跳回登出后地址）。</summary>
     internal static async Task<HttpStatusCode> Logout(AccountsHost.Running host, AccountsHost.Browser browser, string? idToken)
     {

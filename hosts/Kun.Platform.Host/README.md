@@ -84,7 +84,7 @@ profile 的合成顺序是：platform profile 的组合包（base / shell / mode
 | `Identity:Channels:Wechat` | 配置 `Enabled`、`AppId` 和 `AppSecretFile`。小程序配置与发布说明见产品仓库，`EnvironmentVersion` 默认 `release`。 |
 | `Identity:PagesRoot`、`Identity:SignupPagesRoot` | 认证页族与开通申请公开页的构建产物目录（必须带 `index.html`；镜像里在 `/app/web` 下）。认证页族必填，公开页可省。 |
 | `Identity:SigningCertificate` / `Identity:SigningKey`、`Identity:EncryptionCertificate` / `Identity:EncryptionKey` | 身份服务签名与加密证书、私钥的 PEM Secret 文件（RSA，绝对路径）。 |
-| `Identity:Clients:N:{ClientId,ClientType,SecretFile,RedirectUri,Resource,DisplayName,Scopes}` | 官方客户端：授权码 + PKCE 与 refresh，不开客户端凭据，回调与 resource 精确登记。`ClientType` 缺省为 `confidential`（网关 BFF）：密钥只从 Secret 文件读，可选的同级字段 `PostLogoutRedirectUri` 精确登记退出后的回跳地址。`ClientType` 为 `public` 时登记不带密钥的公开客户端，见下文「登记桌面端这样的公开客户端」。 |
+| `Identity:Clients:N:{ClientId,ClientType,SecretFile,RedirectUri,Resource,DisplayName,DeviceType,Scopes}` | 官方客户端：授权码 + PKCE 与 refresh，不开客户端凭据，回调与 resource 精确登记。可选的 `DeviceType` 是端类型（会话列表与单端模式按它算；小写字母开头，最长 16 位，只含小写字母、数字、`_` 与 `-`）：不写时机密客户端是 `pc`，公开客户端是 `desktop`。`ClientType` 缺省为 `confidential`（网关 BFF）：密钥只从 Secret 文件读，可选的同级字段 `PostLogoutRedirectUri` 精确登记退出后的回跳地址。`ClientType` 为 `public` 时登记不带密钥的公开客户端，见下文「登记桌面端这样的公开客户端」。 |
 | `Identity:DataProtectionKeysDirectory` | 账号 Cookie 与防伪令牌的数据保护密钥目录。只读根文件系统下必须给出可写目录；多副本时须共享。 |
 | `Identity:TrustedProxyNetworks`、`Identity:ForwardLimit` | 身份分支信任的反向代理网段（CIDR 数组，前缀长度不能为 0）与从右往左回溯的跳数上限（1–5，缺省 1；每回溯一跳，上一跳都必须在这些网段里）。恢复出的 scheme 与客户端地址供 OIDC 的 HTTPS 要求、Secure Cookie、登录审计、会话与申请人限流使用。staging 的取值与理由见[运维手册](../../docs/ops/staging-first-deploy.md)。 |
 | `Identity:Overlay` | 替换内置扩展 overlay 的路径（缺省为程序目录下的 `identity.overlay.yml`）。 |
@@ -121,6 +121,13 @@ dotnet run --project hosts/Kun.Platform.Host -c Release -- --urls http://0.0.0.0
   - 确认页上显示的应用名字是这里登记的 `DisplayName`（没给就显示 `ClientId`），所以给公开客户端写一个人看得懂的名字。
   - 确认页由 `Identity:PagesRoot` 指向的认证页构建产物提供。产物里要有这一页；本仓库里冻结的认证页（`packages/qian-identity-ui`）没有，用它时公开客户端登录不了。
   - `prompt=none` 的请求不会静默通过，回 `consent_required`。接口与记录的细节见[身份服务说明](../../src/Kun.Identity.Server/README.md)「协议与客户端边界」。
+- 登录后它在身份服务里有自己的一份账号会话（S1-IDP-047），不挂在浏览器那次登录的会话上。
+  - 浏览器里退出、切换工作空间，不影响它；它退出登录（吊销自己的刷新令牌）时只结束自己这一份，不动浏览器里的登录。
+  - 会话列表（`GET /api/identity/sessions`）里它单独一行：`client_id` 是它自己，`device_type` 是这里登记的 `DeviceType`（不写是 `desktop`），`kind` 是 `client`。本人和管理员可以单独让它下线，下线后它的刷新立刻失败。
+  - 改密码、重置密码、停用账号、成员停用、租户冻结或到期、全部下线，照旧把它一起下线。
+  - 它占一个并发名额（`MaxConcurrentSessions`）。开了单端模式（`SingleSessionPerDeviceType`）时按端类型算：同一个人第二台电脑上的桌面端登录，挤掉第一台的；不挤浏览器里的登录。
+  - 由它发起的登录（登录页带的 `client_id` 是它），浏览器那份账号会话的端类型也取这里登记的 `DeviceType`。
+  - 细节见[身份服务说明](../../src/Kun.Identity.Server/README.md)「会话中心」的「公开客户端自己的会话」。
 - 令牌规则与网关 BFF 相同。访问令牌 15 分钟，受众是登记的 `Resource`。刷新令牌 14 天，每次刷新都换新的；复用换过的旧刷新令牌，整个授权族一起吊销。会话被吊销、账号停用以后，刷新失败。
 
 配置样例，与网关 BFF 并列（客户端编号由部署定，`jiangxin-desktop` 只是例子）：

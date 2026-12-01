@@ -46,7 +46,10 @@ public sealed class IdentityClientRegistration
     public Guid? TenantId { get; init; }
     /// <summary>机器主体的组件标识；来自受信客户端注册表。</summary>
     public string? PluginId { get; init; }
-    /// <summary>登录端类型（如 pc、mobile），用于会话的单端策略与审计；字母开头、最长 16 位小写字母数字或 _-，缺省 pc。</summary>
+    /// <summary>
+    /// 登录端类型（如 pc、mobile、desktop），用于会话的单端策略与审计；字母开头、最长 16 位小写字母数字或 _-，缺省 pc。
+    /// 由这个客户端发起的登录，浏览器的账号会话取它；公开客户端登录后自己的那份账号会话也取它。
+    /// </summary>
     public string DeviceType { get; init; } = "pc";
     /// <summary>已登记的后通道登出端点；只有精确的此地址可被服务端调用。</summary>
     public Uri? BackchannelLogoutUri { get; init; }

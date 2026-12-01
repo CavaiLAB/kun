@@ -26,10 +26,15 @@ export default defineConfig({
     llmsTxt: ({ title, description, sections, base, siteOrigin }) => {
       // Rspress 的分组会跳过首页，补上实际生成的 index.md。
       const pages = sections.flatMap(section => section.pages);
+      const links = (agentSection: boolean) => pages
+        .filter(page => (page.frontmatter.section === 'agents') === agentSection)
+        .map(page => `- [${page.title}](${page.link}) — ${page.description}`);
       return [
-        `# ${title}`, '', `> ${description}`, '', '## 使用指南', '',
+        `# ${title}`, '', `> ${description}`, '', '## 供 AI 编程助手使用', '',
+        ...links(true),
+        '', '## 使用指南', '',
         `- [框架概览](${siteOrigin}${base}index.md)`,
-        ...pages.map(page => `- [${page.title}](${page.link}) — ${page.description}`),
+        ...links(false),
         '',
       ].join('\n');
     },
@@ -37,7 +42,7 @@ export default defineConfig({
   markdown: {
     rehypePlugins: [rehypeAccessibleAnchors],
     link: { checkDeadLinks: true },
-    shiki: { langs: ['csharp', 'bash', 'json', 'xml'] },
+    shiki: { langs: ['csharp', 'bash', 'json', 'xml', 'python'] },
   },
   themeConfig: {
     socialLinks: [{ icon: 'github', mode: 'link', content: REPO_URL }],

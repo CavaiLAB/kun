@@ -117,7 +117,7 @@ describe('对真实仓库生成', () => {
     }
     for (const file of files.filter((f) => f.path.endsWith('.md'))) {
       assert.deepEqual(relativeLinks(file.content), [], file.path);
-      assert.match(file.content, /本页由构建脚本镜像自仓库/, file.path);
+      assert.match(file.content, /本页由(?:构建脚本镜像自仓库|仓库文档整理成公开版)/, file.path);
     }
   });
 
@@ -129,6 +129,15 @@ describe('对真实仓库生成', () => {
       const slug = path.posix.basename(source, '.md');
       assert.deepEqual(files.filter((file) => file.path.includes(slug) || file.content.includes(slug)), []);
     }
+  });
+
+  it('design/：公开整理版仅显示文字说明，未整理的镜像页保留源文档链接', () => {
+    const files = syncDesign();
+    const edited = files.find((file) => file.path === 'adr/adr-017-deployment.md')?.content ?? '';
+    const unchanged = files.find((file) => file.path === 'ops/configuration-runbook.md')?.content ?? '';
+    assert.match(edited, /本页由仓库文档整理成公开版/);
+    assert.doesNotMatch(edited, /github\.com[^\s)]*ADR-017-deployment\.md/);
+    assert.match(unchanged, /github\.com[^\s)]*configuration-runbook\.md/);
   });
 
   it('cli/：每个规格章节一页，正文不剩相对链接', () => {

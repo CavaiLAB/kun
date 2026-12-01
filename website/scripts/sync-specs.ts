@@ -218,7 +218,8 @@ export function mirrorDoc(repoRelPath: string, source: string, repoRoot: string 
     .replace(/`([^`\n]+)`/g, (span, value: string) =>
       internalDesignDocNames.includes(path.posix.basename(value)) ? '内部资料' : span);
   const rewritten = rewriteLinks(publicBody, makeDocsResolver(repoRelPath, repoRoot));
-  const withNote = insertAfterTitle(rewritten, sourceNote(repoRelPath, repoRoot));
+  const note = publicBody === body ? sourceNote(repoRelPath, repoRoot) : '> 本页由仓库文档整理成公开版。';
+  const withNote = insertAfterTitle(rewritten, note);
   return `---\n${designFrontmatter(repoRelPath, frontmatter, publicBody, repoRoot)}\n---\n${withNote}`;
 }
 

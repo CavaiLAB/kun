@@ -189,6 +189,8 @@ internal static class IdentityConsent
         Add(holder.Tenant, length); Add(holder.Membership?.ToString("D"), length);
         foreach (var parameter in request.GetParameters().OrderBy(parameter => parameter.Key, StringComparer.Ordinal))
         {
+            // prompt 不算进绑定：回去的授权地址不带它（授权端点走到这里时它已没有起作用的值），算进去的话带着空 prompt 的请求回去时对不上自己得到的允许。
+            if (parameter.Key == OpenIddictConstants.Parameters.Prompt) continue;
             Add(parameter.Key, length);
             foreach (var value in (StringValues)parameter.Value) Add(value ?? "", length);
             Add(null, length);

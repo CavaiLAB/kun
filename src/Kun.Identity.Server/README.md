@@ -187,7 +187,7 @@
 - 公开客户端的每一次授权请求都先要人在浏览器里确认（RFC 8252 §8.6，S1-IDP-045）。公开客户端存不住密钥，身份服务认不出发起请求的程序，所以授权端点按客户端类型判：没有「这一次请求对应的、还没用过的允许」就不签发授权码，浏览器里已经登录也一样，不记住上次的选择；没有配置项能关掉。机密客户端不经过这一步。
   - 流程：`/connect/authorize` 记一条等待确认的记录，302 到同源的确认页 `ConsentPath`（缺省 `/login/consent`），附 `flow`（流程编号）与 `return_url`（授权请求原地址，同源相对路径）。页面调 `GET /connect/consent?flow=` 读要显示的内容，`POST /connect/consent` 提交 `{flow, decision}`（`decision` 为 `allow` 或 `deny`；JSON、防伪令牌、同源），然后回到 return_url：允许则签发；拒绝则由协议库带 `error=access_denied`、原 `state` 与 `iss` 回到它已校验的回调地址。决定只在服务端的记录里，不进任何地址。
   - `GET /connect/consent?flow=` 回 `client {id, name}`、`account {display_name}`、`tenant {id, name}`（平台身份没有这一项，`platform` 为 true）、`redirect {host, loopback}` 与 `expires_at`。客户端的名字取登记的 `DisplayName`（没给就是 `ClientId`），账号与租户取当前会话的事实，回调取这一次请求里协议库已校验过的地址；请求里自报的文字都不显示。宿主自带账号服务时没有显示名与租户名。
-  - 记录绑定这一次请求：全部请求参数（客户端、完整的回调地址含端口、PKCE 的 challenge、scope、state、nonce 等）加发起它的账号、账号会话、租户与成员，合成一个 SHA-256 作主键。换一个端口、换一个 challenge 的请求是另一条记录，沾不到别的请求得到的允许；切换工作空间以后是新的会话，原来的允许不作数。记录只有发起它的那个会话读得到、决定得了，别的会话一律 404。
+  - 记录绑定这一次请求：全部请求参数（客户端、完整的回调地址含端口、PKCE 的 challenge、scope、state、nonce 等；`prompt` 不算，回去的授权地址不带它）加发起它的账号、账号会话、租户与成员，合成一个 SHA-256 作主键。换一个端口、换一个 challenge 的请求是另一条记录，沾不到别的请求得到的允许；切换工作空间以后是新的会话，原来的允许不作数。记录只有发起它的那个会话读得到、决定得了，别的会话一律 404。
   - 记录存在 `consent_requests`（PostgreSQL，多副本共用），只存哈希与要显示的几项，不存请求参数与流程编号的原文。等人确认的时限 5 分钟，过了按没有同意处理；决定以后要在 1 分钟内回到授权请求用掉。授权端点读走决定的同时删掉记录，一个决定只用一次；同一个请求再来一遍，换一个流程编号重新问。过期的记录在下一次建记录时清掉。
   - `prompt=none` 的公开客户端请求不能让人确认，已登录时回 `consent_required`（OIDC Core 3.1.2.6），不静默签发；没登录时照旧是 `login_required`。
   - 允许与拒绝各留一条登录审计（`login_audits`，阶段 `consent`，结果 `allowed` / `denied`），记客户端、账号、成员、租户与会话的哈希。超时不留审计。

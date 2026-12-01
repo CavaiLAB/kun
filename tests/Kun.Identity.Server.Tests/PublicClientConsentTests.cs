@@ -389,6 +389,21 @@ public sealed class PublicClientConsentTests(PostgresFixture postgres) : IClassF
     // ---- 辅助 ----
 
     // 一个租户成员经账号接口登录（client_id 是桌面端），浏览器拿到账号 Cookie。
+    [Fact]
+    public async Task 带着空的prompt参数的请求_允许以后照样签发_不在确认页上打转()
+    {
+        await using var host = await AccountsHost.Start(postgres, clients: [DesktopClient()]);
+        var (browser, _, _, _) = await SignedIn(host);
+        // 回去的授权地址不带 prompt；绑定也不算它，回去时才对得上刚才得到的允许。
+        var request = NewRequest(extra: new() { ["prompt"] = "" });
+        var page = await Asked(browser, request);
+        Assert.DoesNotContain("prompt", page.ReturnUrl, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await browser.Decide(page.Flow, "allow")).Status);
+        await Issued(browser, page.ReturnUrl, request);
+        // 允许只用一次：带不带空的 prompt，再来都要重新确认。
+        await Asked(browser, request);
+    }
+
     private static async Task<(AccountsHost.Browser Browser, Guid Person, string Phone, Kun.Tenancy.TenantDescriptor Tenant)> SignedIn(AccountsHost.Running host)
     {
         var tenant = host.Tenants.Add("desk-" + Guid.NewGuid().ToString("N")[..8]);

@@ -65,4 +65,68 @@ public sealed class ServerOptionsTests
             accepted.Clients[0].Application.Permissions.Where(permission => permission.StartsWith("rsrc:", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
         Assert.Throws<ArgumentException>(() => builder.Services.AddKunIdentityServer(Options(OpenIddictConstants.Permissions.Prefixes.Resource + "https://other.example"), builder.Environment));
     }
+
+    // 协议库对标为 native 的应用不比回环回调的端口（PublicClientTests 实测），也把 localhost 当回环、机密客户端标了 native 照样放宽。
+    // 所以启动时只许公开客户端标 native，它的回调只能是 127.0.0.1 或 [::1] 上的 http 地址；不标 native 的客户端不受这条限制，回调照旧逐字比对。
+    [Theory]
+    [InlineData("public", "native", "http://127.0.0.1/callback", true)]
+    [InlineData("public", "native", "http://[::1]:8400/callback", true)]
+    [InlineData("public", null, "http://localhost/callback", true)]
+    [InlineData("confidential", "web", "https://app.example/callback", true)]
+    [InlineData("confidential", "native", "http://127.0.0.1/callback", false)]
+    [InlineData("public", "native", "http://localhost/callback", false)]
+    [InlineData("public", "native", "http://localhost:8400/callback", false)]
+    [InlineData("public", "native", "https://127.0.0.1/callback", false)]
+    [InlineData("public", "native", "http://127.0.0.2/callback", false)]
+    [InlineData("public", "native", "http://[::ffff:127.0.0.1]/callback", false)]
+    [InlineData("public", "native", "https://app.example/callback", false)]
+    [InlineData("public", "native", "com.example.desktop:/callback", false)]
+    [InlineData("public", "native", "http://127.0.0.1/callback?from=desktop", false)]
+    [InlineData("public", "native", "http://user@127.0.0.1/callback", false)]
+    [InlineData("public", "Native", "http://127.0.0.1/callback", false)]
+    [InlineData("public", "desktop", "http://127.0.0.1/callback", false)]
+    public void 回环端口放宽只给标为native的公开客户端_回调只能是127001或1上的http地址(string clientType, string? applicationType, string redirect, bool accepted)
+    {
+        var application = Application(clientType, applicationType);
+        application.RedirectUris.Add(new Uri(redirect));
+        Check(application, accepted);
+    }
+
+    [Theory]
+    [InlineData("http://127.0.0.1/signed-out", true)]
+    [InlineData("https://app.example/signed-out", false)]
+    [InlineData("http://localhost/signed-out", false)]
+    public void native客户端的退出回跳同样只能是回环IP上的http地址(string postLogout, bool accepted)
+    {
+        var application = Application(OpenIddictConstants.ClientTypes.Public, OpenIddictConstants.ApplicationTypes.Native);
+        application.RedirectUris.Add(new Uri("http://127.0.0.1/callback"));
+        application.PostLogoutRedirectUris.Add(new Uri(postLogout));
+        Check(application, accepted);
+    }
+
+    private static OpenIddictApplicationDescriptor Application(string clientType, string? applicationType) => new()
+    {
+        ClientId = "desktop",
+        ClientType = clientType,
+        ApplicationType = applicationType,
+        ClientSecret = clientType == OpenIddictConstants.ClientTypes.Confidential ? "secret" : null,
+        ConsentType = OpenIddictConstants.ConsentTypes.Implicit
+    };
+
+    private static void Check(OpenIddictApplicationDescriptor application, bool accepted)
+    {
+        using var rsa = RSA.Create(2048);
+        using var cert = new CertificateRequest("CN=options-test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+            .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
+        var options = new IdentityServerOptions
+        {
+            Issuer = new Uri("https://identity.example/"),
+            SigningCertificates = [cert],
+            EncryptionCertificates = [cert],
+            Clients = [new() { Application = application, Resources = ["https://api.example"] }]
+        };
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = "Production" });
+        if (accepted) builder.Services.AddKunIdentityServer(options, builder.Environment);
+        else Assert.Throws<ArgumentException>(() => builder.Services.AddKunIdentityServer(options, builder.Environment));
+    }
 }

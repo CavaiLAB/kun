@@ -150,7 +150,7 @@ docs-site.md §5.1 是契约，这里只说实现：
 - PR 预览：现在没有接，接不接由产品负责人定。原仓库的做法是同仓库分支的 PR 发布到 `pr-preview/pr-<n>/`、在 PR 里留访问链接、PR 关闭后删除预览；`CavaiLAB/kun` 是公开仓库，PR 评论人人可见，所以没有照搬。PR 上的构建仍带 `pr-preview/pr-<n>/` 前缀（`DOCS_BASE`），前缀检查照跑；nginx 与 `publish.sh` 仍支持这个路径，接回只改工作流。
 - 工作流检出 Kun 的完整历史和标签，从根 `CHANGELOG.md` 读取最新发布版，再确认对应的 `v<版本>` 标签存在。生成脚本从该检出读取指南与版本日志的固定来源。
 - 可通过集群查看站点地址或使用端口转发。命令见 `deploy/docs-site/README.md`。
-- 公网入口定为 `https://kun.zcclaw.cn/`。`theme/site.ts` 用这个域名生成 sitemap 与知识库索引中的绝对地址。公网启用与验收进度见 [S1-DOCS-013](../pm/tasks/S1-DOCS-013.md)。
+- 公网入口定为 `https://kun.zcclaw.cn/`。`theme/site.ts` 提供 sitemap 的绝对地址前缀和知识库索引的 `siteUrl`。公网启用与验收进度见 [S1-DOCS-013](../pm/tasks/S1-DOCS-013.md)。
 
 ## 7 门禁
 

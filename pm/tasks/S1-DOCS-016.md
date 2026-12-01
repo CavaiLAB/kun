@@ -1,20 +1,20 @@
 ---
 id: S1-DOCS-016
 title: 给开发者与 Agent 的入口（Kun 这一侧）：文档、MCP 与命令行，让人找得到 Kun 的接口与能跑的示例
-status: todo
+status: doing
 stage: S1
 area: DOCS
 wave: 3
 priority: P1
 type: doc
-owner: ""
+owner: "cody"
 estimate: 3d
 depends: []
 refs:
   - docs/package-and-docs-disposition.md
   - docs/agent-support.md
   - https://github.com/CavaiLAB/kun/blob/39136695ec70bd20d500cd98326c8df467183e89/website/docs/sdk/ai/mcp.md
-updated: 2026-11-27
+updated: 2026-12-02
 ---
 
 ## 背景
@@ -47,3 +47,4 @@ updated: 2026-11-27
 ## 进度日志
 
 - 2026-11-27 claude：创建任务
+- 2026-12-02 cody：按产品负责人本次给出的参考与实施授权，补齐面向 AI 编程助手的公开指南、框架设计约定、离线文档 CLI 和本地只读文档 MCP。复用公开索引和现有发布流程。

@@ -49,7 +49,7 @@ function closest(lines: Readonly<Record<string, number>>, pointer: string): numb
 function diagnostic(file: string, pointer: string, line: number, code: string, reason: string, traceId: string, severity: 'error' | 'warning' = 'error'): SurfaceDiagnostic {
   const full = file.replaceAll('\\', '/').split('/').map(encodeURIComponent).join('/') + '#' + pointer;
   const message = '输入不符合该能力的输入 Schema，逐项错误见 errors。';
-  return { file, line: Math.max(1, line), severity, error: { type: 'https://qian.dev/problems/protocol/INPUT_INVALID', title: '输入不符合契约', status: 400, code: 'INPUT_INVALID', message, detail: message, trace_id: traceId, pointer: full, errors: [{ code, message: reason, pointer: full }] } };
+  return { file, line: Math.max(1, line), severity, error: { type: 'https://kun.zcclaw.cn/problems/protocol/INPUT_INVALID', title: '输入不符合契约', status: 400, code: 'INPUT_INVALID', message, detail: message, trace_id: traceId, pointer: full, errors: [{ code, message: reason, pointer: full }] } };
 }
 /** 是否含未成对的 UTF-16 代理项。 */
 function unpaired(text: string): boolean {

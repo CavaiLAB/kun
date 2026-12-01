@@ -1,1 +1,3 @@
 #nullable enable
+*REMOVED*const Kun.Errors.ErrorCode.TypeBaseUri = "https://qian.dev/problems/" -> string!
+const Kun.Errors.ErrorCode.TypeBaseUri = "https://kun.zcclaw.cn/problems/" -> string!

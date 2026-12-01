@@ -1,0 +1,14 @@
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -23,5 +23,9 @@
+     if (!value || 'object' != typeof value) return false;
+     const v = value;
+-    return 'string' == typeof v.code && /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/.test(v.code) && 'string' == typeof v.type && /^https:\/\/qian\.dev\/problems\/(protocol|business)\//.test(v.type) && v.type.endsWith('/' + v.code) && 'string' == typeof v.title && 'string' == typeof v.message && 'number' == typeof v.status && Number.isInteger(v.status) && v.status >= 400 && v.status <= 599 && 'string' == typeof v.trace_id && /^[0-9a-f]{32}$/.test(v.trace_id) && (void 0 === v.pointer || 'string' == typeof v.pointer) && (void 0 === v.errors || Array.isArray(v.errors) && v.errors.every((entry)=>{
++    if ('string' != typeof v.code || v.code.length > 64 || !/^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/.test(v.code)) return false;
++    const kind = v.status === 409 || v.status === 422 ? 'business' : 'protocol';
++    const path = '/problems/' + kind + '/' + v.code;
++    if (v.type !== 'https://kun.zcclaw.cn' + path && v.type !== 'https://qian.dev' + path) return false;
++    return 'string' == typeof v.title && 'string' == typeof v.message && 'number' == typeof v.status && Number.isInteger(v.status) && v.status >= 400 && v.status <= 599 && 'string' == typeof v.trace_id && /^[0-9a-f]{32}$/.test(v.trace_id) && (void 0 === v.pointer || 'string' == typeof v.pointer) && (void 0 === v.errors || Array.isArray(v.errors) && v.errors.every((entry)=>{
+         if (!entry || 'object' != typeof entry) return false;
+         const field = entry;

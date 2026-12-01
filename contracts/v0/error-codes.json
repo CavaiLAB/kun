@@ -5,7 +5,7 @@
       "code": "AUTHZ_DENIED",
       "kind": "protocol",
       "status": 403,
-      "type": "https://qian.dev/problems/protocol/AUTHZ_DENIED",
+      "type": "https://kun.zcclaw.cn/problems/protocol/AUTHZ_DENIED",
       "owner": "qian.runtime",
       "retryable": false,
       "title": {
@@ -21,7 +21,7 @@
       "code": "BAD_GATEWAY",
       "kind": "protocol",
       "status": 502,
-      "type": "https://qian.dev/problems/protocol/BAD_GATEWAY",
+      "type": "https://kun.zcclaw.cn/problems/protocol/BAD_GATEWAY",
       "owner": "qian.runtime",
       "retryable": true,
       "title": {
@@ -37,7 +37,7 @@
       "code": "BAD_REQUEST",
       "kind": "protocol",
       "status": 400,
-      "type": "https://qian.dev/problems/protocol/BAD_REQUEST",
+      "type": "https://kun.zcclaw.cn/problems/protocol/BAD_REQUEST",
       "owner": "qian.runtime",
       "retryable": false,
       "title": {
@@ -53,7 +53,7 @@
       "code": "BUSINESS_RULE_VIOLATED",
       "kind": "business",
       "status": 422,
-      "type": "https://qian.dev/problems/business/BUSINESS_RULE_VIOLATED",
+      "type": "https://kun.zcclaw.cn/problems/business/BUSINESS_RULE_VIOLATED",
       "owner": "qian.runtime",
       "retryable": false,
       "title": {
@@ -69,7 +69,7 @@
       "code": "CONFLICT",
       "kind": "business",
       "status": 409,
-      "type": "https://qian.dev/problems/business/CONFLICT",
+      "type": "https://kun.zcclaw.cn/problems/business/CONFLICT",
       "owner": "qian.runtime",
       "retryable": false,
       "title": {
@@ -85,7 +85,7 @@
       "code": "DEPENDENCY_CYCLE",
       "kind": "protocol",
       "status": 400,
-      "type": "https://qian.dev/problems/protocol/DEPENDENCY_CYCLE",
+      "type": "https://kun.zcclaw.cn/problems/protocol/DEPENDENCY_CYCLE",
       "owner": "qian.runtime",
       "retryable": false,
       "title": {
@@ -101,7 +101,7 @@
       "code": "DEPENDENCY_MISSING",
       "kind": "protocol",
       "status": 400,
-      "type": "https://qian.dev/problems/protocol/DEPENDENCY_MISSING",
+      "type": "https://kun.zcclaw.cn/problems/protocol/DEPENDENCY_MISSING",
       "owner": "qian.runtime",
       "retryable": false,
       "title": {
@@ -131,7 +131,7 @@
       "code": "GATEWAY_TIMEOUT",
       "kind": "protocol",
       "status": 504,
-      "type": "https://qian.dev/problems/protocol/GATEWAY_TIMEOUT",
+      "type": "https://kun.zcclaw.cn/problems/protocol/GATEWAY_TIMEOUT",
       "owner": "qian.runtime",
       "retryable": true,
       "title": {
@@ -147,7 +147,7 @@
       "code": "INPUT_INVALID",
       "kind": "protocol",
       "status": 400,
-      "type": "https://qian.dev/problems/protocol/INPUT_INVALID",
+      "type": "https://kun.zcclaw.cn/problems/protocol/INPUT_INVALID",
       "owner": "qian.runtime",
       "retryable": false,
       "title": {
@@ -163,7 +163,7 @@
       "code": "INSUFFICIENT_SCOPE",
       "kind": "protocol",
       "status": 403,
-      "type": "https://qian.dev/problems/protocol/INSUFFICIENT_SCOPE",
+      "type": "https://kun.zcclaw.cn/problems/protocol/INSUFFICIENT_SCOPE",
       "owner": "qian.runtime",
       "retryable": false,
       "title": {
@@ -179,7 +179,7 @@
       "code": "INTERNAL",
       "kind": "protocol",
       "status": 500,
-      "type": "https://qian.dev/problems/protocol/INTERNAL",
+      "type": "https://kun.zcclaw.cn/problems/protocol/INTERNAL",
       "owner": "qian.runtime",
       "retryable": false,
       "title": {
@@ -195,7 +195,7 @@
       "code": "METHOD_NOT_ALLOWED",
       "kind": "protocol",
       "status": 405,
-      "type": "https://qian.dev/problems/protocol/METHOD_NOT_ALLOWED",
+      "type": "https://kun.zcclaw.cn/problems/protocol/METHOD_NOT_ALLOWED",
       "owner": "qian.runtime",
       "retryable": false,
       "title": {
@@ -211,7 +211,7 @@
       "code": "NOT_ACCEPTABLE",
       "kind": "protocol",
       "status": 406,
-      "type": "https://qian.dev/problems/protocol/NOT_ACCEPTABLE",
+      "type": "https://kun.zcclaw.cn/problems/protocol/NOT_ACCEPTABLE",
       "owner": "qian.runtime",
       "retryable": false,
       "title": {
@@ -227,7 +227,7 @@
       "code": "NOT_FOUND",
       "kind": "protocol",
       "status": 404,
-      "type": "https://qian.dev/problems/protocol/NOT_FOUND",
+      "type": "https://kun.zcclaw.cn/problems/protocol/NOT_FOUND",
       "owner": "qian.runtime",
       "retryable": false,
       "title": {
@@ -271,7 +271,7 @@
       "code": "PAYLOAD_TOO_LARGE",
       "kind": "protocol",
       "status": 413,
-      "type": "https://qian.dev/problems/protocol/PAYLOAD_TOO_LARGE",
+      "type": "https://kun.zcclaw.cn/problems/protocol/PAYLOAD_TOO_LARGE",
       "owner": "qian.runtime",
       "retryable": false,
       "title": {
@@ -287,7 +287,7 @@
       "code": "PRECONDITION_FAILED",
       "kind": "protocol",
       "status": 412,
-      "type": "https://qian.dev/problems/protocol/PRECONDITION_FAILED",
+      "type": "https://kun.zcclaw.cn/problems/protocol/PRECONDITION_FAILED",
       "owner": "qian.runtime",
       "retryable": false,
       "title": {
@@ -303,7 +303,7 @@
       "code": "RATE_LIMITED",
       "kind": "protocol",
       "status": 429,
-      "type": "https://qian.dev/problems/protocol/RATE_LIMITED",
+      "type": "https://kun.zcclaw.cn/problems/protocol/RATE_LIMITED",
       "owner": "qian.runtime",
       "retryable": true,
       "title": {
@@ -319,7 +319,7 @@
       "code": "REGISTRATION_CONFLICT",
       "kind": "business",
       "status": 409,
-      "type": "https://qian.dev/problems/business/REGISTRATION_CONFLICT",
+      "type": "https://kun.zcclaw.cn/problems/business/REGISTRATION_CONFLICT",
       "owner": "qian.runtime",
       "retryable": false,
       "title": {
@@ -335,7 +335,7 @@
       "code": "REQUEST_TIMEOUT",
       "kind": "protocol",
       "status": 408,
-      "type": "https://qian.dev/problems/protocol/REQUEST_TIMEOUT",
+      "type": "https://kun.zcclaw.cn/problems/protocol/REQUEST_TIMEOUT",
       "owner": "qian.runtime",
       "retryable": true,
       "title": {
@@ -379,7 +379,7 @@
       "code": "UNAUTHENTICATED",
       "kind": "protocol",
       "status": 401,
-      "type": "https://qian.dev/problems/protocol/UNAUTHENTICATED",
+      "type": "https://kun.zcclaw.cn/problems/protocol/UNAUTHENTICATED",
       "owner": "qian.runtime",
       "retryable": false,
       "title": {
@@ -395,7 +395,7 @@
       "code": "UNAVAILABLE",
       "kind": "protocol",
       "status": 503,
-      "type": "https://qian.dev/problems/protocol/UNAVAILABLE",
+      "type": "https://kun.zcclaw.cn/problems/protocol/UNAVAILABLE",
       "owner": "qian.runtime",
       "retryable": true,
       "title": {
@@ -425,7 +425,7 @@
       "code": "UNSUPPORTED_MEDIA_TYPE",
       "kind": "protocol",
       "status": 415,
-      "type": "https://qian.dev/problems/protocol/UNSUPPORTED_MEDIA_TYPE",
+      "type": "https://kun.zcclaw.cn/problems/protocol/UNSUPPORTED_MEDIA_TYPE",
       "owner": "qian.runtime",
       "retryable": false,
       "title": {

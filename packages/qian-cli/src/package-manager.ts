@@ -18,7 +18,7 @@ function invalid(file:string,message:string):never {
 function unavailable(tool:string):never {
  const diagnostic=marketDiagnostic('package-manager','','包管理器未完成操作；检查工具、包源与宿主配置。','SURFACE_PACKAGE_UNAVAILABLE');
  const message='依赖的包管理器不可用或操作失败。';
- diagnostic.error={...diagnostic.error,type:'https://qian.dev/problems/protocol/UNAVAILABLE',code:'UNAVAILABLE',
+ diagnostic.error={...diagnostic.error,type:'https://kun.zcclaw.cn/problems/protocol/UNAVAILABLE',code:'UNAVAILABLE',
   title:'服务暂不可用',status:503,message,detail:message,errors:[{code:'SURFACE_PACKAGE_UNAVAILABLE',message:tool+' 未完成操作。',pointer:'package-manager#'}]};
  throw new MarketplaceFailure([diagnostic]);
 }

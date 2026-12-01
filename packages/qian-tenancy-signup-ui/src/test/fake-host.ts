@@ -6,7 +6,7 @@ export interface FakeHost { transport: RequestTransport; calls: { method: string
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': status >= 400 ? 'application/problem+json' : 'application/json' } });
 function problem(status: number, code: string, message: string, pointer?: string) {
   const kind = status === 409 || status === 422 ? 'business' : 'protocol';
-  return json(status, { type: `https://qian.dev/problems/${kind}/${code}`, title: message, status, code, message, trace_id: '0123456789abcdef0123456789abcdef', ...(pointer ? { pointer, errors: [{ code, pointer, message }] } : {}) });
+  return json(status, { type: `https://kun.zcclaw.cn/problems/${kind}/${code}`, title: message, status, code, message, trace_id: '0123456789abcdef0123456789abcdef', ...(pointer ? { pointer, errors: [{ code, pointer, message }] } : {}) });
 }
 export const machine = { states: ['submitted', 'provisioning', 'approved', 'failed', 'rejected', 'withdrawn'], terminal: ['approved', 'rejected', 'withdrawn'],
   transitions: [{ from: ['submitted'], action: 'approve', to: 'provisioning' }, { from: ['submitted'], action: 'reject', to: 'rejected' }, { from: ['failed'], action: 'retry', to: 'provisioning' }],

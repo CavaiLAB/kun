@@ -125,6 +125,7 @@ class CheckTests(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root)
         copy_repository_subset(self.root)
+        self.version = docs.documented_version(list(docs.load_pages(self.root).values()))
 
     def edit(self, relative: str, old: str, new: str) -> None:
         path = self.root / relative
@@ -176,23 +177,23 @@ class CheckTests(unittest.TestCase):
 
     def test_the_release_clone_line_is_checked_without_running_it(self) -> None:
         page = docs.WRITE_A_COMPONENT.page
-        clone = "git clone --depth 1 --branch v2026.11.24 https://github.com/CavaiLAB/kun.git kun-v2026.11.24\n"
+        clone = f"git clone --depth 1 --branch v{self.version} https://github.com/CavaiLAB/kun.git kun-v{self.version}\n"
         for old, new, message in (
-                ("--branch v2026.11.24", "--branch 2026.11.24", "要克隆发布标签 v2026.11.24（--branch v2026.11.24），现在是 2026.11.24"),
-                ("--branch v2026.11.24 ", "", "现在没写，克隆的是缺省分支"),
+                (f"--branch v{self.version}", f"--branch {self.version}", f"要克隆发布标签 v{self.version}（--branch v{self.version}），现在是 {self.version}"),
+                (f"--branch v{self.version} ", "", "现在没写，克隆的是缺省分支"),
                 ("CavaiLAB/kun.git", "CavaiLAB/kun-old.git", "仓库地址应是 https://github.com/CavaiLAB/kun.git"),
-                ("kun.git kun-v2026.11.24\n", "kun.git kun\n", "要写明克隆到 kun-v2026.11.24"),
-                ("TOOL=kun-v2026.11.24/", "TOOL=kun-2026.11.24/", "按 kun-2026.11.24/ 找清单工具，克隆发布标签的目录是 kun-v2026.11.24"),
+                (f"kun.git kun-v{self.version}\n", "kun.git kun\n", f"要写明克隆到 kun-v{self.version}"),
+                (f"TOOL=kun-v{self.version}/", f"TOOL=kun-{self.version}/", f"按 kun-{self.version}/ 找清单工具，克隆发布标签的目录是 kun-v{self.version}"),
                 (clone, "", "应有一行克隆发布标签")):
             with self.subTest(new=new):
                 self.assertIn(message, self.replaced(page, old, new))
 
     def test_the_release_package_source_download_is_checked_without_running_it(self) -> None:
         page = docs.AUTHORIZATION.page
-        line = "curl -fsSL -o NuGet.config https://github.com/CavaiLAB/kun/releases/download/v2026.11.24/NuGet.config"
+        line = f"curl -fsSL -o NuGet.config https://github.com/CavaiLAB/kun/releases/download/v{self.version}/NuGet.config"
         for new, message in (
-                (line.replace("download/v2026", "download/2026"),
-                 "下载地址应是 https://github.com/CavaiLAB/kun/releases/download/v2026.11.24/NuGet.config"),
+                (line.replace(f"/v{self.version}/", f"/{self.version}/"),
+                 f"下载地址应是 https://github.com/CavaiLAB/kun/releases/download/v{self.version}/NuGet.config"),
                 (line.replace("-fsSL", "-sSL"), "要带 -f"),
                 (line.replace("-o NuGet.config", "-o nuget.config"), "要存成项目目录里的 NuGet.config"),
                 (line.replace("-o NuGet.config ", ""), "要存成项目目录里的 NuGet.config"),
@@ -202,11 +203,11 @@ class CheckTests(unittest.TestCase):
         self.assertEqual("", self.replaced(page, line, line.replace("-fsSL -o NuGet.config", "-fsSLO")))
 
     def test_versions_must_agree_across_the_three_pages(self) -> None:
-        self.edit(docs.AUTHORIZATION.page, "Kun.Security --version 2026.11.24", "Kun.Security --version 2026.11.21")
+        self.edit(docs.AUTHORIZATION.page, f"Kun.Security --version {self.version}", "Kun.Security --version 2026.11.21")
         self.assertIn("版本号应处处相同", self.problems())
 
     def test_the_assembly_version_follows_the_documented_version(self) -> None:
-        self.edit(docs.WRITE_A_COMPONENT.page, "`2026.11.24.0`", "`2026.11.21.0`")
+        self.edit(docs.WRITE_A_COMPONENT.page, f"`{self.version.split('-')[0]}.0`", "`2026.11.21.0`")
         self.assertIn("程序集版本 2026.11.21.0", self.problems())
 
     def test_an_excerpt_must_be_a_subset_of_the_sample_file(self) -> None:
@@ -222,17 +223,17 @@ class CheckTests(unittest.TestCase):
         self.assertIn("Extra.cs 不对应页面上的代码块", self.problems())
 
     def test_bump_rewrites_versions_dates_and_sdk_and_check_still_passes(self) -> None:
-        changed = docs.bump("2026.12.3-hotfix.1", "10.0.500", "2026-12-04", self.root)
+        changed = docs.bump("2099.1.1-hotfix.1", "10.0.500", "2026-12-04", self.root)
         self.assertEqual(3, len(changed))
         self.assertEqual("", self.problems())
         pages = docs.load_pages(self.root)
-        self.assertEqual("2026.12.3-hotfix.1", docs.documented_version(list(pages.values())))
+        self.assertEqual("2099.1.1-hotfix.1", docs.documented_version(list(pages.values())))
         component = pages[docs.WRITE_A_COMPONENT.slug].text
-        self.assertIn("`2026.12.3.0`", component)
-        self.assertIn("kun-v2026.12.3-hotfix.1/tools/Kun.Plugin.Tool", component)
-        self.assertIn("在 2026-12-04 用 .NET SDK 10.0.500、Kun 2026.12.3-hotfix.1 照着跑过一遍", component)
+        self.assertIn("`2099.1.1.0`", component)
+        self.assertIn("kun-v2099.1.1-hotfix.1/tools/Kun.Plugin.Tool", component)
+        self.assertIn("在 2026-12-04 用 .NET SDK 10.0.500、Kun 2099.1.1-hotfix.1 照着跑过一遍", component)
         self.assertIn("\nupdated: 2026-12-04\n", component)
-        self.assertNotIn("2026.11.24", "".join(page.text for page in pages.values()))
+        self.assertNotIn(self.version, "".join(page.text for page in pages.values()))
 
     def test_bump_refuses_beta_versions(self) -> None:
         with self.assertRaises(docs.ToolError):

@@ -14,7 +14,7 @@ export class DoctorFailure extends Error {
 }
 const fail=(message:string):never=>{
  const general='输入不符合该能力的输入 Schema，逐项错误见 errors。';
- throw new DoctorFailure([{file:'runtime',line:1,severity:'error',error:{type:'https://qian.dev/problems/protocol/INPUT_INVALID',title:'输入不符合契约',status:400,code:'INPUT_INVALID',message:general,detail:general,trace_id:randomBytes(16).toString('hex'),pointer:'runtime#',errors:[{code:'RUNTIME_DIAGNOSTICS_UNAVAILABLE',message,pointer:'runtime#'}]}}]);
+ throw new DoctorFailure([{file:'runtime',line:1,severity:'error',error:{type:'https://kun.zcclaw.cn/problems/protocol/INPUT_INVALID',title:'输入不符合契约',status:400,code:'INPUT_INVALID',message:general,detail:general,trace_id:randomBytes(16).toString('hex'),pointer:'runtime#',errors:[{code:'RUNTIME_DIAGNOSTICS_UNAVAILABLE',message,pointer:'runtime#'}]}}]);
 };
 /** 只发起读取请求，不跟随重定向，不输出令牌、远端错误正文或本地配置。 */
 export async function readRuntimeDiagnostics(address:string):Promise<SurfaceRuntimeReport>{

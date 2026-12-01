@@ -9,15 +9,18 @@ const codePattern=/^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
 const pointerPattern=/^[^#\s]*#(\/([^~/]|~[01])*)*$/;
 const record=(value:unknown):value is Record<string,unknown>=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const nonempty=(value:unknown):value is string=>typeof value==='string'&&value.length>0;
-const validCode=(value:unknown)=>nonempty(value)&&value.length<=64&&codePattern.test(value);
+const validCode=(value:unknown):value is string=>nonempty(value)&&value.length<=64&&codePattern.test(value);
 const validPointer=(value:unknown)=>typeof value==='string'&&value.length<=1024&&pointerPattern.test(value);
 const allowed=(value:unknown)=>value===undefined||Array.isArray(value)&&value.length>0&&value.length<=100;
+const registryProblemType = (status: number, code: string, base = 'https://kun.zcclaw.cn/problems/') =>
+  base + ([409, 422].includes(status) ? 'business' : 'protocol') + '/' + code;
+
 /** 只转发冻结 ErrorDetail 的标准字段；畸形响应不能冒充服务端业务错误。 */
 function remoteError(value:unknown,status:number):value is RegistryError {
  if(!record(value)||Object.keys(value).some(key=>!['type','title','status','detail','instance','code','message','trace_id','pointer','allowed','errors'].includes(key))||
   !validCode(value.code)||value.status!==status||!nonempty(value.message)||!nonempty(value.title)||
   typeof value.trace_id!=='string'||!/^[0-9a-f]{32}$/.test(value.trace_id)||
-  value.type!=='https://qian.dev/problems/'+([409,422].includes(status)?'business':'protocol')+'/'+value.code||
+  (value.type!==registryProblemType(status,value.code)&&value.type!==registryProblemType(status,value.code,'https://qian.dev/problems/'))||
   value.detail!==undefined&&value.detail!==value.message||value.instance!==undefined&&!nonempty(value.instance)||
   value.pointer!==undefined&&!validPointer(value.pointer)||!allowed(value.allowed))return false;
  if(value.errors!==undefined){
@@ -32,7 +35,7 @@ export class TenantScopeFailure extends Error {
  constructor(readonly diagnostics:readonly (SurfaceDiagnostic|RegistryDiagnostic)[]){super('租户 scope 操作失败。');}
 }
 const fail=(message:string,code='INPUT_INVALID',status=400):never=>{
- throw new TenantScopeFailure([{file:'registry',line:1,severity:'error',error:{type:'https://qian.dev/problems/'+([409,422].includes(status)?'business':'protocol')+'/'+code,title:'租户 scope 操作失败',status,code,message,detail:message,trace_id:randomBytes(16).toString('hex'),
+ throw new TenantScopeFailure([{file:'registry',line:1,severity:'error',error:{type:registryProblemType(status,code),title:'租户 scope 操作失败',status,code,message,detail:message,trace_id:randomBytes(16).toString('hex'),
   ...(code==='INPUT_INVALID'?{pointer:'registry#',errors:[{code:'SURFACE_SCHEMA_INVALID',message,pointer:'registry#'}]}:{})}}]);
 };
 type Patch={id:string;[key:string]:JsonValue};
@@ -64,7 +67,7 @@ export async function changeTenantScope(command:'add'|'remove',references:readon
   finally{try{await reader!.cancel();}catch{}}
   let value:unknown;try{value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));}catch{fail('平台响应不符合 JSON 契约。','UNAVAILABLE',503);}
   if(!response!.ok){
-   if(remoteError(value,response!.status))throw new TenantScopeFailure([{file:'registry',line:1,severity:'error',error:value}]);
+   if(remoteError(value,response!.status))throw new TenantScopeFailure([{file:'registry',line:1,severity:'error',error:{...value,type:registryProblemType(value.status,value.code)}}]);
    fail('平台错误响应不符合 ErrorDetail 契约。','UNAVAILABLE',503);
   }
   return value;

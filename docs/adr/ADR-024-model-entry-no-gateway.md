@@ -220,6 +220,8 @@ ADR-015（2026-10-06）定模型服务并入团队现有的 Higress / MaaS 设�
 - 网站的几页：运维首页的表与「模型网关接线」，SDK 的「模型网关」「MCP」「Agent 运行时」，首页与上手指南里说到 Higress 的地方；生成组件页用的 `website/scripts/collect-components.ts` 里 `qian.model-gateway` 的简介。
 - 组件 `qian.model-gateway` 的配置骨架里有 Higress 的地址一项（`plugins/qian.model-gateway/schemas/config.schema.json` 与组合包的 `config/qian.patch.yml`），随实现任务改。研究底稿 `docs/research/baseline-digest.md` 是当时的材料，不改。
 
+> 补记（2026-12-02，[S1-DEC-053](../../pm/tasks/S1-DEC-053.md)）：上面列的「组件模型规格 4.5 节里 MCP 门面托管在 Higress 的那一句」，2026-12-02 在那一句前加了带日期的标注，照本文提议七与 §10.3 的状态写。上面的列表原文不改。
+
 ## 10 2026-11-27 的裁定
 
 2026-11-27 产品负责人对整理时列给他的《决策表》一次定稿，答的是「下面明确写出的内容优先，其余逐条采用原表建议。」与模型服务有关的是原表第 5 至 16 条，加上他写的一条长期约束。他的原话、列给他的话与各条定成什么，登记在 [S1-DEC-049](../../pm/tasks/S1-DEC-049.md)。

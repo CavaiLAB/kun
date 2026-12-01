@@ -9,7 +9,7 @@ Kun 是面向 .NET 10 的模块化应用框架。你可以在现有应用中采�
 ```bash
 dotnet new console -n InspectionDemo --framework net10.0
 cd InspectionDemo
-dotnet add package Kun.Core --version 2026.11.24
+dotnet add package Kun.Core --version 2026.12.2
 ```
 
 打开[第一次使用 Kun](https://kun.zcclaw.cn/getting-started)，把示例复制到 `Program.cs`，运行 `dotnet run`。你将看到同一个质检函数如何返回合格率，以及调用者如何识别无效输入。

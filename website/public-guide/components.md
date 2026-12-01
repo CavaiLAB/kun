@@ -13,7 +13,7 @@ updated: 2026-12-02
 ```bash
 dotnet new console -n InspectionComponents --framework net10.0
 cd InspectionComponents
-dotnet add package Kun.Runtime --version 2026.11.24
+dotnet add package Kun.Runtime --version 2026.12.2
 ```
 
 ## 注册服务，再卸载组件

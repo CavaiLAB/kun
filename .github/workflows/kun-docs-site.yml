@@ -4,6 +4,11 @@ on:
   # 由 ci.yml 调用：路径过滤在 scripts/ci_changes.py 的区域表（区域 docs-site），并发组由 ci.yml 统一管（S1-KUN-020）。
   workflow_call:
   workflow_dispatch:
+    inputs:
+      minimum_version:
+        description: 触发本次更新的最低正式发行版本
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -23,6 +28,20 @@ jobs:
       DOCS_BASE: ${{ github.event_name == 'pull_request' && format('/pr-preview/pr-{0}/', github.event.pull_request.number) || '/' }}
     steps:
       - uses: actions/checkout@v4
+      - name: 验证指南版本选择与过期发布保护
+        run: python3 -m unittest discover -s deploy/docs-site -p 'test_guide_release.py'
+
+      - name: 准备公开教程的安装命令和发布链接
+        env:
+          MINIMUM_VERSION: ${{ inputs.minimum_version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            python3 deploy/docs-site/guide_release.py prepare --released --minimum-version "$MINIMUM_VERSION"
+          else
+            python3 deploy/docs-site/guide_release.py prepare
+          fi
+
       - name: 验证 K3s 清单
         run: kubectl kustomize deploy/docs-site > /dev/null
 
@@ -103,12 +122,16 @@ jobs:
   publish:
     name: 发布
     needs: build
+    concurrency:
+      group: kun-public-guide-publication
+      cancel-in-progress: false
     # 正式站点跟踪 main，PR 产物只用于验收。
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -116,12 +139,29 @@ jobs:
           name: docs-site
           path: ${{ runner.temp }}/docs-site
 
+      - name: 核对主干和已公开的发行版本
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          action="$(python3 deploy/docs-site/guide_release.py deployment-action "$RUNNER_TEMP/docs-site" --source "$GITHUB_SHA")"
+          echo "action=$action" >> "$GITHUB_OUTPUT"
+
+      # 发行期间 main 也可能有无需构建站点的提交。重新从当前 main 验证，避免漏发。
+      - name: 重新构建已更新的主干或版本
+        if: steps.current.outputs.action == 'refresh'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run kun-docs-site.yml --repo "$GITHUB_REPOSITORY" --ref main
+
       - name: 推送到 docs-site 分支
+        if: steps.current.outputs.action == 'publish'
         env:
           DOCS_SOURCE_SHA: ${{ github.sha }}
         run: deploy/docs-site/publish.sh main "$RUNNER_TEMP/docs-site"
 
       - name: 记录发布结果
+        if: steps.current.outputs.action == 'publish'
         run: |
           {
             echo "### 文档站已发布"

@@ -8,7 +8,7 @@ updated: 2026-12-02
 
 ## 还原时提示找不到包
 
-先看错误里缺少的**包名和版本**，然后在项目目录运行 `dotnet nuget list source`。基础示例中的 Kun 包使用稳定版 `2026.11.24`，可以在 nuget.org 的版本列表中找到。项目已有 `NuGet.config` 时，还要检查 `packageSourceMapping` 是否允许该包从目标源还原。平台包的名称和映射见[选择模块与包](/modules)。
+先看错误里缺少的**包名和版本**，然后在项目目录运行 `dotnet nuget list source`。基础示例中的 Kun 包使用正式版 [Kun 2026.12.2](https://github.com/CavaiLAB/kun/releases/tag/v2026.12.2 "当前验证版本")，可以在 nuget.org 的版本列表中找到。项目已有 `NuGet.config` 时，还要检查 `packageSourceMapping` 是否允许该包从目标源还原。平台包的名称和映射见[选择模块与包](/modules)。
 
 ## 读取结果时出现 InvalidOperationException
 

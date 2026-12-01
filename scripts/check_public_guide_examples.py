@@ -51,9 +51,15 @@ def check_http(page: Page, project: Path, env: dict[str, str], commands: list[li
         missing_status = run(get_error, project, env).split(";")[0]
         if missing_status != "404 application/problem+json":
             raise Failed(f"{page.name} 未知批次的状态或 Content-Type 有误")
-        error = json.loads(run(select_fields, project, env))
-        if error.get("status") != 404 or error.get("code") != "NOT_FOUND":
-            raise Failed(f"{page.name} 未知批次的错误状态或错误码有误")
+        example, = [block.text for block in page.blocks if block.lang == "json"]
+        expected = json.loads(example)
+        selected = json.loads(run(select_fields, project, env))
+        if selected != expected:
+            raise Failed(f"{page.name} 的错误响应与文中 JSON 不符\n实际：{selected}\n预期：{expected}")
+        error = json.loads((project / "batch-error.json").read_text(encoding="utf-8"))
+        if (error.get("type") != "https://kun.zcclaw.cn/problems/protocol/NOT_FOUND"
+                or error.get("status") != 404 or error.get("code") != "NOT_FOUND"):
+            raise Failed(f"{page.name} 未知批次的问题类型 URI、状态或错误码有误")
         if not error.get("message") or not TRACE_ID.fullmatch(error.get("trace_id", "")):
             raise Failed(f"{page.name} 缺少错误文案或有效的追踪标识")
     finally:

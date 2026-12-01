@@ -284,10 +284,10 @@ public sealed partial class ClientSessionEndTests(PostgresFixture postgres) : IC
         Assert.Empty(await EventsOf(host, "identity.session_revoked.v1"));
     }
 
-    // 现状的记录，不是对公开客户端会话模型的裁定：公开客户端（桌面端这类）是在浏览器里已有的那次登录上拿的授权时，它与机密客户端共用同一个账号会话，
-    // 机密客户端一退出，这个会话结束，公开客户端的 refresh 与 userinfo 随之失效。以后要是给公开客户端单独一份会话，改的是这一条。
+    // 公开客户端（桌面端这类）登录后有自己的一份账号会话（S1-IDP-047）：哪怕它是在浏览器里已有的那次登录上经确认页拿的授权，
+    // 机密客户端结束浏览器那次登录，也牵连不到它，它的 refresh 与 userinfo 照常；浏览器那份会话确实结束了。
     [Fact]
-    public async Task 公开客户端借浏览器里同一次登录拿的授权_机密客户端结束这次登录以后_它的refresh与userinfo也失效()
+    public async Task 公开客户端借浏览器里同一次登录拿的授权_机密客户端结束这次登录以后_它自己那份会话不受牵连_refresh与userinfo照常()
     {
         await using var host = await AccountsHost.Start(postgres);
         var tenant = host.Tenants.Add("acme");
@@ -295,7 +295,7 @@ public sealed partial class ClientSessionEndTests(PostgresFixture postgres) : IC
         await Join(host, tenant, person.Id);
         var browser = host.NewBrowser();
         var (session, _) = await SignIn(host, browser, phone, tenant.Id);
-        // 浏览器里已经登录：公开客户端的授权请求经确认页点了「允许」就签发，没有再登录一次，授权挂在同一个账号会话上。
+        // 浏览器里已经登录：公开客户端的授权请求经确认页点了「允许」就签发，没有再登录一次；换码时它得到自己的一份会话。
         var code = await browser.Code("mobile");
         Assert.NotNull(code);
         string access, refresh;
@@ -305,7 +305,7 @@ public sealed partial class ClientSessionEndTests(PostgresFixture postgres) : IC
             using var json = JsonDocument.Parse(await exchanged.Content.ReadAsStringAsync(Ct));
             access = json.RootElement.GetProperty("access_token").GetString()!; refresh = json.RootElement.GetProperty("refresh_token").GetString()!;
         }
-        Assert.Equal(Id(session), new JsonWebToken(access).GetClaim("sid").Value);
+        Assert.NotEqual(Id(session), new JsonWebToken(access).GetClaim("sid").Value);
         async Task<HttpStatusCode> UserInfo()
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, "connect/userinfo");
@@ -316,8 +316,14 @@ public sealed partial class ClientSessionEndTests(PostgresFixture postgres) : IC
         Assert.Equal(HttpStatusCode.OK, await UserInfo());
 
         Assert.Equal(HttpStatusCode.NoContent, (await End(host, Basic("web", host.Secret), Target(Id(person.Id), Id(session)))).Status);
-        Assert.Equal(HttpStatusCode.BadRequest, await Refresh(browser, "mobile", refresh));
-        Assert.Equal(HttpStatusCode.Unauthorized, await UserInfo());
+        // 浏览器那次登录结束了：旧的账号 Cookie 换不到授权码。
+        Assert.Null(await browser.Code("web"));
+        // 公开客户端自己那份会话还在。
+        Assert.Equal(HttpStatusCode.OK, await UserInfo());
+        Assert.Equal(HttpStatusCode.OK, await Refresh(browser, "mobile", refresh));
+        // 带密钥的客户端也结束不了公开客户端自己那份会话：它在那份会话上没有持有过授权，答复与会话不存在相同。
+        Assert.Equal(HttpStatusCode.NotFound, (await End(host, Basic("web", host.Secret), Target(Id(person.Id), new JsonWebToken(access).GetClaim("sid").Value))).Status);
+        Assert.Equal(HttpStatusCode.OK, await UserInfo());
     }
 
     [GeneratedRegex("<input type=\"hidden\" name=\"([^\"]+)\" value=\"([^\"]*)\">", RegexOptions.CultureInvariant)]

@@ -147,6 +147,8 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
     // 会话还在，却已经没有任何令牌可用：把它结束（原因 grant_revoked），不在会话列表里留一条用不了的会话。判据是授权记录已不是 valid，
     // 或者它名下一枚 valid 的令牌都没有（正常使用中最新的那枚刷新令牌始终是 valid）。会话先被吊销的不在此列（旁路会去吊销授权）；
     // 浏览器会话不带授权记录，也不在此列。
+    // 刷新时协议库先把旧刷新令牌记成 redeemed、再写新令牌，两步不在一个事务里：刚兑换过的令牌也算数，免得恰在这两步之间对账时
+    // （名下更早的令牌记录已被清理的话）把正在刷新的会话当成没有令牌。
     private async Task<int> ReconcileClientSessionsAsync(CancellationToken ct)
     {
         using var neutral = _context.TenantScope(null);
@@ -155,7 +157,8 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
             SELECT s.id, s.person_id FROM {IdentitySql.Sessions} s
             WHERE s.authorization_id IS NOT NULL AND s.revoked_at IS NULL AND s.created_at < @settled
               AND (NOT EXISTS (SELECT 1 FROM {IdentitySql.Authorizations} a WHERE a.id = s.authorization_id AND a.status = 'valid')
-                OR NOT EXISTS (SELECT 1 FROM {IdentitySql.Tokens} t WHERE t.authorization_id = s.authorization_id AND t.status = 'valid'))
+                OR NOT EXISTS (SELECT 1 FROM {IdentitySql.Tokens} t WHERE t.authorization_id = s.authorization_id
+                    AND (t.status = 'valid' OR (t.status = 'redeemed' AND t.redemption_date > @settled))))
             """, r => (Id: r.GetGuid(0), Person: r.GetGuid(1)), ct, ("settled", _context.Now - ClientSessionGrace)).ConfigureAwait(false);
         var revoked = 0;
         foreach (var orphan in orphans)

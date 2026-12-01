@@ -12,7 +12,7 @@ PR 的必需检查是「CI 汇总」。相关作业全部通过后，以合并�
 - 「CI 汇总」这个检查名不改。分支保护按名字认必需检查，改了名，PR 会一直等一个不会出现的检查。
 - 提交说明里不写跳过 CI 的标记（`[skip ci]`、`[ci skip]`、`[no ci]`、`[skip actions]`、`[actions skip]`），PR 标题也不写，合并提交会带上它。带了标记，整次运行不触发，「CI 汇总」没有结果，PR 合不进去，`main` 上也不跑。
 - 加文件、挪目录时，让它落进区域表里合适的区域（要构建 .NET 的区域都含仓库根的构建基线、`Kun.slnx` 与 `src/`），或者明列进不跑检查的名单。区域表的自测与 `ci.yml` 的结构自测在 `scripts/tests/`，变更检测作业每次先跑，本机跑法 `python3 -m unittest discover -s scripts/tests -p 'test_ci_*.py' -v`；查一个区域管哪些文件用 `python3 scripts/ci_changes.py files <区域>`。
-- 改网站「开始」里三篇使用文档（上手、写一个组件、在 .NET 里接权限）的代码，同时改 `samples/docs/` 里对应的文件，跑 `python3 scripts/docs_examples.py check`；CI 的「使用文档示例」照页面跑一遍，说明见 [samples/docs/README.md](samples/docs/README.md)。
+- 改 `samples/docs-scenarios/` 里的三篇发布验收场景（上手、写一个组件、在 .NET 里接权限）的代码，同时改 `samples/docs/` 里对应的文件，跑 `python3 scripts/docs_examples.py check`；CI 的「使用文档示例」照页面跑一遍，说明见 [samples/docs/README.md](samples/docs/README.md)。
 
 ## 任务流程（必须遵守）
 
@@ -36,7 +36,7 @@ PR 的必需检查是「CI 汇总」。相关作业全部通过后，以合并�
 - Markdown 表格单元格里的反引号内若有竖线，写成 `\|`。
 - 组件设计先回答四个问题：文件夹里有哪些表面、装进哪个 profile、属于哪个 seam 的哪个角色、能否 `qian add`。凡是把能力绑死在特权内核、DI 扩展方法或数据库开关上的写法都是倒退。
 - 术语：平台插件（不是「系统插件」）、运行时 `Kun.Runtime`（不是「内核」）、profile（不是「可部署单元」）、`.qian-plugin/plugin.json`（不是 `qian-plugin.yaml`）、租户 scope patch（不是「租户开关」）。
-- Kun 的 .NET 包分内核档和平台档；Qian 是前端框架的名字，它的仓库已归档（S1-DEC-043 D1）。站点的 `website/docs/sdk/kun/` 根据根 `CHANGELOG.md` 的正式发布版生成，手写说明为 `with-qian.mdx`。
+- 公开站从 `website/public-guide/` 构建。示例使用公开包，在仓库外的空项目中运行。编辑和验证方法见 [website/README.md](website/README.md)。
 - 仓库内 .NET 项目使用项目引用。包版本集中在 `Directory.Packages.props`，包源在根 `NuGet.config`。
 - 组件的公共端口与提供者按[组件包依赖约定](docs/adr/ADR-019-library-first-packages.md)分包。组件声明使用宿主提供的能力端口。
 - 三道 .NET 门禁会自动拦截（细节见 `tests/README.md`，都在仓库根的 `Directory.Build.targets` 与 `scripts/` 下，不看包名）：

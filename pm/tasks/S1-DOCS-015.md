@@ -12,7 +12,7 @@ estimate: 1d
 depends: [S1-DOCS-014]
 refs:
   - docs/package-and-docs-disposition.md
-  - website/docs/_nav.json
+  - website/public-guide/_nav.json
 updated: 2026-11-27
 ---
 

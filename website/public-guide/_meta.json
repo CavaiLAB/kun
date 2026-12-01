@@ -1,0 +1,37 @@
+[
+  {
+    "type": "file",
+    "name": "index",
+    "label": "使用指南"
+  },
+  {
+    "type": "file",
+    "name": "getting-started",
+    "label": "第一次使用 Kun"
+  },
+  {
+    "type": "file",
+    "name": "aspnet-core",
+    "label": "接入 ASP.NET Core"
+  },
+  {
+    "type": "file",
+    "name": "requests",
+    "label": "编写请求处理程序"
+  },
+  {
+    "type": "file",
+    "name": "components",
+    "label": "编写运行时组件"
+  },
+  {
+    "type": "file",
+    "name": "modules",
+    "label": "选择模块与包"
+  },
+  {
+    "type": "file",
+    "name": "troubleshooting",
+    "label": "排查常见问题"
+  }
+]

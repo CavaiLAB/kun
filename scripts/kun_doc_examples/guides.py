@@ -168,7 +168,7 @@ WAC_TOOL_FIELDS = ("inputSchema", "outputSchema", "schemaSha256")
 
 GETTING_STARTED = Example(
     slug="getting-started",
-    page="website/docs/start/getting-started.md",
+    page="samples/docs-scenarios/getting-started.md",
     files={"Hello.Kun/Program.cs": Ref("2 写一个命令", "csharp")},
     blocks={
         "install": Ref("1 建项目，装包", "bash"),
@@ -188,7 +188,7 @@ GETTING_STARTED = Example(
 
 WRITE_A_COMPONENT = Example(
     slug="write-a-component",
-    page="website/docs/start/guides/write-a-component.md",
+    page="samples/docs-scenarios/write-a-component.md",
     files={
         "notes-demo/Acme.Notes/NotesPlugin.cs": Ref("2 写入口与能力", "csharp"),
         "notes-demo/notes/.qian-plugin/plugin.json": Ref("3 手写清单", "json"),
@@ -217,7 +217,7 @@ WRITE_A_COMPONENT = Example(
 
 AUTHORIZATION = Example(
     slug="authorization-dotnet",
-    page="website/docs/start/guides/authorization-dotnet.md",
+    page="samples/docs-scenarios/authorization-dotnet.md",
     files={"Notes.Authz/Program.cs": Ref("2 写命令与判定器", "csharp")},
     blocks={
         "install": Ref("1 建项目，装包", "bash"),

@@ -5,23 +5,19 @@
   "type": "module",
   "scripts": {
     "dev": "rspress dev",
-    "build": "rspress build && node scripts/compact-llms-full.ts && node scripts/build-kb-index.ts && node scripts/component-redirects.ts",
+    "build": "node scripts/check-site.ts --source && rspress build && node scripts/build-kb-index.ts && node scripts/redirects.ts && node scripts/check-site.ts",
     "kb-index": "node scripts/build-kb-index.ts",
     "preview": "rspress preview",
-    "generate": "node scripts/generate.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --test \"scripts/**/*.test.ts\"",
     "check": "node scripts/check-site.ts",
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@cavailab/qian-tokens": "catalog:",
-    "@mdx-js/react": "3.1.1",
     "@rspress/core": "2.0.23",
+    "flexsearch": "0.8.212",
     "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "rspress-plugin-mermaid": "1.0.3",
-    "@rspress/shared": "catalog:"
+    "react-dom": "19.3.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

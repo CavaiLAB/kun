@@ -113,21 +113,18 @@ AREAS: Dict[str, Area] = {
         "文档站",
         (
 
-            ("docs/**", "deploy/docs-site/**", "website/**", "apps/qian-shell/e2e/settle.ts", "package.json", "pnpm-lock.yaml",
-             "pnpm-workspace.yaml"),
-            # 仓库根的 CHANGELOG.md：Kun 最新的发布版从这里取（website/scripts/kun.ts）。
-            (".github/workflows/qian-docs-site.yml", "CHANGELOG.md", "README.md"),
-            DOTNET_BASE, NPMRC,
-        ),
-        builds_dotnet=True, installs_npm=True),
+            ("deploy/docs-site/**", "website/**", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
+             "scripts/check_public_guide_examples.py", "scripts/check_docs.py",
+             ".github/workflows/kun-docs-site.yml"),
+            DOTNET_BASE,
+        ), builds_dotnet=True),
     "docs-examples": Area(
         "使用文档的示例",
         (
-            # 网站「开始」里三篇使用文档、它们在 samples/docs/ 的示例与脚本（S1-DOCS-012）。示例装的包从 src/ 打出来（DOTNET_BASE），
+            # 仓库内的三个发布验收场景、它们在 samples/docs/ 的示例与脚本（S1-DOCS-012）。示例装的包从 src/ 打出来（DOTNET_BASE），
             # 清单工具从源码构建（写一个组件第 4 步）；在 .NET 里接权限第 6 节节选了客户参考应用的权限点与角色。
             ("samples/docs/**", "scripts/docs_examples.py", "scripts/kun_doc_examples/**", "scripts/tests/test_docs_examples.py",
-             "website/docs/start/getting-started.md", "website/docs/start/guides/write-a-component.md",
-             "website/docs/start/guides/authorization-dotnet.md", "tools/Kun.Plugin.Tool/**",
+             "samples/docs-scenarios/**", "tools/Kun.Plugin.Tool/**",
              "samples/Kun.Sample.Crm/metadata/permissions.json", "samples/Kun.Sample.Crm/metadata/roles.json"),
             # check 按发版脚本核对只在发版后执行的两行：release_feed.py 的仓库名（连同它引入的 release_version.py），
             # release_finish.py 打的 v<版本> 标签与发布页附带的 NuGet.config。

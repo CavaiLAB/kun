@@ -131,7 +131,7 @@ Closes #42
 
 组织首次推送的 NuGet 包默认为私有。首次推送后，包管理员打开各包的 **Package settings**，核对已关联 `CavaiLAB/kun`，在 **Change visibility** 选择 **Public** 并确认包名。GitHub 的公开设置不可撤销。若工作流在核验可见性时停止，完成这些设置后，用同一份演练制品的 `resume_run_id` 重新运行。已推送的包会逐项核对内容。[GitHub Packages 的组织包可见性说明](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#configuring-visibility-of-packages-for-an-organization)
 
-补推前，工作流先从本版本涉及的全部包源下载已经可见的同版本包，逐个比对已保存制品的内容。任何一个包出现差异都会终止本次推送。包源核对与干净消费者验收通过后，工作流创建标签和 Release。正式版的运行摘要给出版本日志分支的比较链接，建立 PR 并通过 CI 合入，文档站随后从标签和已发布的内核包生成参考页。若推送途中失败，使用首次保存制品的运行号恢复。
+补推前，工作流先从本版本涉及的全部包源下载已经可见的同版本包，逐个比对已保存制品的内容。任何一个包出现差异都会终止本次推送。包源核对与干净消费者验收通过后，工作流创建标签和 Release。正式版的运行摘要给出版本日志分支的比较链接，建立 PR 并通过 CI 合入。更新公开使用指南中的包版本时，同时运行文中示例。若推送途中失败，使用首次保存制品的运行号恢复。
 
 正式版与修复版发布后，另开一个 PR 归档公共 API 清单，以发布标签为界：标签上各可打包项目 `PublicAPI.Unshipped.txt` 的条目移进同目录的 `PublicAPI.Shipped.txt`，按序数排序，首行仍是 `#nullable enable`；其中的 `*REMOVED*` 行连同 `PublicAPI.Shipped.txt` 里对应的条目一起去掉；标签之后才加的条目留在 `PublicAPI.Unshipped.txt`。此后删改已发布的 API，在 `PublicAPI.Unshipped.txt` 里写 `*REMOVED*` 行，不直接删 `PublicAPI.Shipped.txt` 的条目。
 
@@ -191,3 +191,21 @@ Closes #42
 ## 📄 许可证
 
 通过提交 PR，您同意将您的贡献以 [MIT 许可证](LICENSE) 发布。
+
+## 前端依赖与包源
+
+公开文档站的依赖可直接用 `pnpm --filter website install --frozen-lockfile` 安装。维护仓库内其他前端工作区时，完整安装还需要 GitHub Packages 上的 `@cavailab` 包。其版本由工作区版本目录与各包的 `package.json` 管理。
+
+GitHub Packages 的 npm 源连公开包也要令牌（有 `read:packages` 即可）。仓库里的 `.npmrc` 只写作用域 `@cavailab:registry=https://npm.pkg.github.com`；令牌行要放用户级配置，因为 10.34.2 起的 pnpm 10、11.5.3 起的 pnpm 11，以及 pnpm 12 不展开仓库 `.npmrc` 认证行里的环境变量（安全公告 GHSA-3qhv-2rgh-x77r；11.0.0–11.5.2 仍会展开），会提示 `Ignored project-level auth setting … environment variables are not expanded in repository-controlled registry credentials`，接着 401。本机的一种做法：在 `~/.npmrc`（或 `NPM_CONFIG_USERCONFIG` 指向的文件）里写一行引用环境变量、不写令牌本身：
+
+```ini
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+```
+
+```bash
+NODE_AUTH_TOKEN=$(gh auth token) pnpm install
+```
+
+CI 里由 `actions/setup-node` 的 `registry-url` 写同样的用户级配置，`pnpm install` 带 `NODE_AUTH_TOKEN`（本次运行的 `GITHUB_TOKEN`），作业权限 `packages: read`。
+
+钉版涉及版本目录中的 9 条、`minimumReleaseAgeExclude` 里同名的 10 条、`packages/qian-cli` 与 `packages/qian-surfaces` 的 `@cavailab/qian-runtime`。pnpm 12 默认拦发布不满一天的包（`minimumReleaseAge`），刚发的版本靠 `minimumReleaseAgeExclude` 放行；`pnpm install` 会先按新的排除清单检查旧锁文件，旧版本发布也不满一天时报 `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`。这时解析期间先留着旧版本的排除条目，装完删掉，再跑 `pnpm install --frozen-lockfile` 确认新锁文件过策略。

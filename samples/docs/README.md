@@ -1,12 +1,12 @@
 # 使用文档的示例
 
-网站「开始」里三篇使用文档的代码收在这里。CI 像读者那样照页面从建项目做到发请求，平时用当前源码打的包，发版时用刚发布的包，核对页面上贴的状态码、响应体和错误码，让「照着能跑」一直成立，页面不随版本走样。
+这里保存三个端到端发布验收场景的代码。场景说明在同级的 `docs-scenarios/`，公开站使用独立编写的[开发指南](https://kun.zcclaw.cn/)。CI 像读者那样照页面从建项目做到发请求，平时用当前源码打的包，发版时用刚发布的包，核对页面上贴的状态码、响应体和错误码，让「照着能跑」一直成立，页面不随版本走样。
 
 | 目录 | 页面 | 这里的文件 |
 |---|---|---|
-| `getting-started/` | 上手：[getting-started.md](../../website/docs/start/getting-started.md) | `Hello.Kun/Program.cs`（第 2 步） |
-| `write-a-component/` | 写一个组件：[write-a-component.md](../../website/docs/start/guides/write-a-component.md) | `notes-demo/Acme.Notes/NotesPlugin.cs`（第 2 步）、`notes-demo/notes/.qian-plugin/plugin.json`（第 3 步，手写的那份）、`notes-demo/NotesHost/Program.cs`（第 5 步） |
-| `authorization-dotnet/` | 在 .NET 里接权限：[authorization-dotnet.md](../../website/docs/start/guides/authorization-dotnet.md) | `Notes.Authz/Program.cs`（第 2 步） |
+| `getting-started/` | 上手：[getting-started.md](../../samples/docs-scenarios/getting-started.md) | `Hello.Kun/Program.cs`（第 2 步） |
+| `write-a-component/` | 写一个组件：[write-a-component.md](../../samples/docs-scenarios/write-a-component.md) | `notes-demo/Acme.Notes/NotesPlugin.cs`（第 2 步）、`notes-demo/notes/.qian-plugin/plugin.json`（第 3 步，手写的那份）、`notes-demo/NotesHost/Program.cs`（第 5 步） |
+| `authorization-dotnet/` | 在 .NET 里接权限：[authorization-dotnet.md](../../samples/docs-scenarios/authorization-dotnet.md) | `Notes.Authz/Program.cs`（第 2 步） |
 
 ## 放什么、为什么放在这里
 

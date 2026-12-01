@@ -1,6 +1,1 @@
 #nullable enable
-Kun.Identity.Abstractions.IIdentityCodeDelivery
-Kun.Identity.Abstractions.IIdentityCodeDelivery.IsAvailable(string! channel) -> bool
-Kun.Identity.Abstractions.IIdentityCodeDelivery.SendAsync(string! channel, string! destination, string! code, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task!
-Kun.Identity.Abstractions.IIdentityCodeDelivery.IsAvailableAsync(string! channel, string! purpose, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task<bool>!
-Kun.Identity.Abstractions.IIdentityCodeDelivery.SendAsync(string! channel, string! purpose, string! destination, string! code, System.Threading.CancellationToken ct) -> System.Threading.Tasks.Task!

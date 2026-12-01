@@ -25,6 +25,10 @@ Kun.Identity.Server.ConnectorPolicy.LandingPath.get -> string!
 Kun.Identity.Server.ConnectorPolicy.LandingPath.init -> void
 Kun.Identity.Server.ConnectorPolicy.ReauthenticationWindow.get -> System.TimeSpan
 Kun.Identity.Server.ConnectorPolicy.ReauthenticationWindow.init -> void
+Kun.Identity.Server.DeliveryIntegrations
+Kun.Identity.Server.IIdentityFirstRun
+Kun.Identity.Server.IIdentityFirstRun.InitializeAsync(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Guid>!>! prepareAccount, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+Kun.Identity.Server.IIdentityFirstRun.IsInitializedAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
 Kun.Identity.Server.IdentityAccountEndpoints
 Kun.Identity.Server.IdentityAccountOptions
 Kun.Identity.Server.IdentityAccountOptions.Connectors.get -> Kun.Identity.Server.ConnectorPolicy!
@@ -73,6 +77,8 @@ Kun.Identity.Server.IdentityServerOptions.AllowLoopbackHttp.get -> bool
 Kun.Identity.Server.IdentityServerOptions.AllowLoopbackHttp.init -> void
 Kun.Identity.Server.IdentityServerOptions.Clients.get -> System.Collections.Generic.IReadOnlyList<Kun.Identity.Server.IdentityClientRegistration!>!
 Kun.Identity.Server.IdentityServerOptions.Clients.init -> void
+Kun.Identity.Server.IdentityServerOptions.ConsentPath.get -> string!
+Kun.Identity.Server.IdentityServerOptions.ConsentPath.init -> void
 Kun.Identity.Server.IdentityServerOptions.EncryptionCertificates.get -> System.Collections.Generic.IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2!>!
 Kun.Identity.Server.IdentityServerOptions.EncryptionCertificates.init -> void
 Kun.Identity.Server.IdentityServerOptions.IdentityServerOptions() -> void
@@ -144,6 +150,8 @@ const Kun.Identity.Server.IdentityPagesHosting.PagesPath = "/login" -> string!
 override Kun.Identity.Server.IdentityAccountOptions.ToString() -> string!
 override Kun.Identity.Server.IdentityClientRegistration.ToString() -> string!
 override Kun.Identity.Server.IdentityServerOptions.ToString() -> string!
+static Kun.Identity.Server.DeliveryIntegrations.AddDeliveryIntegrations(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> void
+static Kun.Identity.Server.DeliveryIntegrations.MapDeliveryIntegrations(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, System.Func<Kun.Runtime.IPluginContext!>! source) -> void
 static Kun.Identity.Server.IdentityAccountEndpoints.MapKunIdentityAccounts(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
 static Kun.Identity.Server.IdentityEventHandlers.AddKunIdentityEvents(this Kun.Mediator.KunMediatorBuilder! builder) -> Kun.Mediator.KunMediatorBuilder!
 static Kun.Identity.Server.IdentityEventHandlers.AddKunIdentitySessionHandlers(this Kun.EventBus.DependencyInjection.KunEventBusBuilder! builder) -> Kun.EventBus.DependencyInjection.KunEventBusBuilder!

@@ -61,6 +61,7 @@ override Kun.Storage.Local.LocalTransferRequest.Equals(object? obj) -> bool
 override Kun.Storage.Local.LocalTransferRequest.GetHashCode() -> int
 override Kun.Storage.Local.LocalTransferRequest.ToString() -> string!
 static Kun.Storage.Local.DependencyInjection.StorageServiceCollectionExtensions.AddKunLocalFileStorage(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Kun.Storage.Local.LocalFileStorageOptions!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Kun.Storage.Local.DependencyInjection.StorageServiceCollectionExtensions.AddKunLocalStorageMounts(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Kun.Storage.Local.LocalTransferRead.operator !=(Kun.Storage.Local.LocalTransferRead? left, Kun.Storage.Local.LocalTransferRead? right) -> bool
 static Kun.Storage.Local.LocalTransferRead.operator ==(Kun.Storage.Local.LocalTransferRead? left, Kun.Storage.Local.LocalTransferRead? right) -> bool
 static Kun.Storage.Local.LocalTransferRequest.operator !=(Kun.Storage.Local.LocalTransferRequest? left, Kun.Storage.Local.LocalTransferRequest? right) -> bool

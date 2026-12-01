@@ -106,6 +106,7 @@ Kun.Identity.Implementations.KunOidcClient
 Kun.Identity.Implementations.KunOidcClient.ClientCredentialsAsync(string! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kun.Identity.OidcTokenResponse!>!
 Kun.Identity.Implementations.KunOidcClient.DiscoverAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kun.Identity.OidcConfiguration!>!
 Kun.Identity.Implementations.KunOidcClient.Dispose() -> void
+Kun.Identity.Implementations.KunOidcClient.EndSessionAsync(string! subject, string! sessionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kun.Identity.OidcSessionEndResult>!
 Kun.Identity.Implementations.KunOidcClient.ExchangeCodeAsync(Kun.Identity.OidcCodeExchange! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kun.Identity.OidcTokenResponse!>!
 Kun.Identity.Implementations.KunOidcClient.ExchangeCodeAsync(string! code, string! redirectUri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kun.Identity.OidcTokenResponse!>!
 Kun.Identity.Implementations.KunOidcClient.KunOidcClient(Kun.Identity.Configuration.KunOidcClientOptions! options, System.Net.Http.IHttpClientFactory! httpClientFactory) -> void
@@ -160,6 +161,7 @@ Kun.Identity.OidcConfiguration.JwksUri.get -> string!
 Kun.Identity.OidcConfiguration.JwksUri.init -> void
 Kun.Identity.OidcConfiguration.OidcConfiguration(string! Issuer, string! AuthorizationEndpoint, string! TokenEndpoint, string? UserInfoEndpoint, string! JwksUri) -> void
 Kun.Identity.OidcConfiguration.RequiresIssuerParameter.get -> bool
+Kun.Identity.OidcConfiguration.SessionEndEndpoint.get -> string?
 Kun.Identity.OidcConfiguration.TokenEndpoint.get -> string!
 Kun.Identity.OidcConfiguration.TokenEndpoint.init -> void
 Kun.Identity.OidcConfiguration.UserInfoEndpoint.get -> string?
@@ -179,6 +181,10 @@ Kun.Identity.OidcLogoutToken.Subject.get -> string?
 Kun.Identity.OidcLogoutToken.Subject.init -> void
 Kun.Identity.OidcLogoutToken.TokenId.get -> string!
 Kun.Identity.OidcLogoutToken.TokenId.init -> void
+Kun.Identity.OidcSessionEndResult
+Kun.Identity.OidcSessionEndResult.Ended = 0 -> Kun.Identity.OidcSessionEndResult
+Kun.Identity.OidcSessionEndResult.NotFound = 1 -> Kun.Identity.OidcSessionEndResult
+Kun.Identity.OidcSessionEndResult.NotSupported = 2 -> Kun.Identity.OidcSessionEndResult
 Kun.Identity.OidcTokenResponse
 Kun.Identity.OidcTokenResponse.<Clone>$() -> Kun.Identity.OidcTokenResponse!
 Kun.Identity.OidcTokenResponse.AccessToken.get -> string!

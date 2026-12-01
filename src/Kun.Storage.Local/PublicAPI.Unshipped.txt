@@ -1,2 +1,1 @@
 #nullable enable
-static Kun.Storage.Local.DependencyInjection.StorageServiceCollectionExtensions.AddKunLocalStorageMounts(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

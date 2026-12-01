@@ -8,6 +8,10 @@
 
 ## [Unreleased]
 
+（尚无新变更。）
+
+## [2026.12.2] - 2026-12-02
+
 本版公开两个新包：模型服务 `Kun.ModelGateway` 与它的契约包 `Kun.ModelGateway.Abstractions`，都是平台档，只发本仓库的 GitHub Packages。`Kun.Gateway.Shell` 从本版起停发。升级时要做的事集中写在第一节。
 
 ### Changed — 升级时要做的

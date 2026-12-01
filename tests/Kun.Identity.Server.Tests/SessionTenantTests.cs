@@ -23,6 +23,8 @@ public sealed class SessionTenantTests(PostgresFixture postgres) : IClassFixture
         var inAcme = host.NewBrowser(); var onPhone = host.NewBrowser(); var inBeta = host.NewBrowser(); var platformBrowser = host.NewBrowser();
         var (acmeWeb, acmeTokens) = await SignIn(host, inAcme, phone, acme.Id);
         var (acmeMobile, _) = await SignIn(host, onPhone, phone, acme.Id, "mobile");
+        // mobile 是公开客户端：令牌指向它自己那份会话，手机浏览器登录时的那份账号会话是另一行（S1-IDP-047），同在甲方租户。
+        var acmeMobileBrowser = await CookieSession(onPhone);
         var (betaWeb, _) = await SignIn(host, inBeta, phone, beta.Id);
         await platformBrowser.Login(platformPhone, Password);
 
@@ -34,8 +36,8 @@ public sealed class SessionTenantTests(PostgresFixture postgres) : IClassFixture
 
         // 对账把冻结租户的会话逐个吊销（写入吊销原因），旁路随后为每个会话发一条事件，行为主体是身份服务本身。
         await Eventually(async () => await Revoked(host, acmeWeb) is not null && await Revoked(host, acmeMobile) is not null, TimeSpan.FromSeconds(15), "冻结租户的 session_revoked 事件");
-        Assert.Equal(new[] { acmeWeb, acmeMobile }.Order(), (await RevokedSessions(host, person.Id)).Order());
-        Assert.Equal("2", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoke_reason = 'tenant_suspended' AND revoked_by = 'service:qian.identity'"));
+        Assert.Equal(new[] { acmeWeb, acmeMobile, acmeMobileBrowser }.Order(), (await RevokedSessions(host, person.Id)).Order());
+        Assert.Equal("3", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoke_reason = 'tenant_suspended' AND revoked_by = 'service:qian.identity'"));
         var envelope = (await Revoked(host, acmeWeb))!;
         Assert.Equal(("tenant_suspended", EventActorKind.Service, "qian.identity", acme.Id), (envelope.Payload.GetProperty("reason").GetString(), envelope.Actor.Kind, envelope.Actor.Id, envelope.TenantId));
 
@@ -62,12 +64,14 @@ public sealed class SessionTenantTests(PostgresFixture postgres) : IClassFixture
         var inAcme = host.NewBrowser(); var onPhone = host.NewBrowser(); var inBeta = host.NewBrowser();
         var (acmeWeb, acmeTokens) = await SignIn(host, inAcme, phone, acme.Id);
         var (acmeMobile, _) = await SignIn(host, onPhone, phone, acme.Id, "mobile");
+        // mobile 是公开客户端：它自己那份会话之外，手机浏览器的账号会话是另一行（S1-IDP-047），同在甲方租户。
+        var acmeMobileBrowser = await CookieSession(onPhone);
         var (betaWeb, betaTokens) = await SignIn(host, inBeta, phone, beta.Id);
 
         // tenant.suspended.v1：目录里仍是 Active（事件先于目录刷新到达），会话照样被吊销。
         await new TenantSuspendedSessionHandler(host.Services).HandleAsync(new TenantSuspended(acme.Id, TenantStatus.Active), default!, Ct);
-        Assert.Equal(new[] { acmeWeb, acmeMobile }.Order(), (await RevokedSessions(host, person.Id)).Order());
-        Assert.Equal("2", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoke_reason = 'tenant_suspended'"));
+        Assert.Equal(new[] { acmeWeb, acmeMobile, acmeMobileBrowser }.Order(), (await RevokedSessions(host, person.Id)).Order());
+        Assert.Equal("3", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoke_reason = 'tenant_suspended'"));
         Assert.Equal(HttpStatusCode.BadRequest, await Refresh(inAcme, "web", acmeTokens.RefreshToken!));
         Assert.Equal(HttpStatusCode.Unauthorized, (await inAcme.Json(HttpMethod.Get, "api/identity/me")).Status);
         await Eventually(async () => await Revoked(host, acmeWeb) is not null && await Revoked(host, acmeMobile) is not null, Settle, "处理器吊销后的 session_revoked 事件");
@@ -76,7 +80,7 @@ public sealed class SessionTenantTests(PostgresFixture postgres) : IClassFixture
         // 重复投递（至少一次语义）是幂等的：没有新的有效会话可吊销，也不会多发事件。
         await new TenantSuspendedSessionHandler(host.Services).HandleAsync(new TenantSuspended(acme.Id, TenantStatus.Active), default!, Ct);
         await host.Service.Sessions.ProcessRevocationsAsync(50, Ct);
-        Assert.Equal(2, (await EventsOf(host, "identity.session_revoked.v1")).Count);
+        Assert.Equal(3, (await EventsOf(host, "identity.session_revoked.v1")).Count); // 甲方的三份会话各一条
 
         // tenant.expired.v1 同理，原因记为 tenant_expired。
         var (renewed, _) = await SignIn(host, inAcme, phone, acme.Id);

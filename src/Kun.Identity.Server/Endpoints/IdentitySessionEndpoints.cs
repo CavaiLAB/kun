@@ -32,7 +32,9 @@ internal static class IdentitySessionEndpoints
         [property: JsonPropertyName("client_id")] string ClientId, [property: JsonPropertyName("device_type")] string DeviceType,
         [property: JsonPropertyName("remote_address")] string? RemoteAddress, [property: JsonPropertyName("user_agent")] string? UserAgent,
         [property: JsonPropertyName("created_at")] DateTimeOffset CreatedAt, [property: JsonPropertyName("last_seen_at")] DateTimeOffset LastSeenAt,
-        [property: JsonPropertyName("expires_at")] DateTimeOffset ExpiresAt, [property: JsonPropertyName("current")] bool Current);
+        [property: JsonPropertyName("expires_at")] DateTimeOffset ExpiresAt, [property: JsonPropertyName("current")] bool Current,
+        // browser：浏览器的账号会话；client：公开客户端（桌面端这类）自己的会话。
+        [property: JsonPropertyName("kind")] string Kind);
 
     private sealed record OnlineBody(
         [property: JsonPropertyName("person_id")] Guid PersonId, [property: JsonPropertyName("display_name")] string DisplayName,
@@ -53,7 +55,7 @@ internal static class IdentitySessionEndpoints
 
     private static SessionBody Body(SessionCenterService.SessionView view, Guid currentSession) =>
         new(view.Id, view.PersonId, view.MembershipId, view.TenantId, view.ClientId, view.DeviceType, view.RemoteAddress, view.UserAgent,
-            view.CreatedAt, view.LastSeenAt, view.ExpiresAt, view.Id == currentSession);
+            view.CreatedAt, view.LastSeenAt, view.ExpiresAt, view.Id == currentSession, view.Kind);
 
     // GET /sessions?person=&tenant_id=：缺省 person 是本人。平台可看任何人（可按租户过滤），租户管理员只看本租户内的会话。
     private static async Task<IResult> List(HttpContext http)

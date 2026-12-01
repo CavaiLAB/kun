@@ -96,6 +96,49 @@ public sealed class PlatformIdentityClientTests
         Assert.Contains("Identity:Clients:0" + reported, error.Message, StringComparison.Ordinal);
     }
 
+    // 端类型（S1-IDP-047）：公开客户端登录后有自己的一份账号会话，会话列表与单端模式按它登记的端类型算。
+    // 不写时公开客户端缺省 desktop、带密钥的客户端缺省 pc；写了就照写的登记。
+    [Theory]
+    [InlineData("public", null, "desktop")]
+    [InlineData("public", "", "desktop")]
+    [InlineData("public", "mobile", "mobile")]
+    [InlineData("confidential", null, "pc")]
+    [InlineData(null, null, "pc")]
+    [InlineData("confidential", "pad", "pad")]
+    public void 端类型可选_公开客户端缺省desktop_带密钥的客户端缺省pc(string? clientType, string? deviceType, string expected)
+    {
+        var directory = Directory.CreateTempSubdirectory("kun-identity-client-");
+        try
+        {
+            var secretFile = Path.Combine(directory.FullName, "gateway-client-secret");
+            File.WriteAllText(secretFile, "gateway-secret-value");
+            var isPublic = clientType == "public";
+            var settings = new Dictionary<string, string?>
+            {
+                ["ClientId"] = isPublic ? "desktop" : "gateway",
+                ["ClientType"] = clientType,
+                ["DeviceType"] = deviceType,
+                ["RedirectUri"] = isPublic ? "http://127.0.0.1/callback" : "https://console.example.test/auth/callback",
+                ["Resource"] = Resource
+            };
+            if (!isPublic) settings["SecretFile"] = secretFile;
+            Assert.Equal(expected, PlatformIdentity.Client(Section(settings)).DeviceType);
+        }
+        finally { directory.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("Desktop")]
+    [InlineData("1pc")]
+    [InlineData("a-very-long-device-type")]
+    [InlineData("pc mobile")]
+    public void 端类型写得不合格拒绝启动并指出是哪一项(string deviceType)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => PlatformIdentity.Client(Section(new()
+        { ["ClientId"] = "desktop", ["ClientType"] = "public", ["DeviceType"] = deviceType, ["RedirectUri"] = "http://127.0.0.1/callback", ["Resource"] = Resource })));
+        Assert.Contains("Identity:Clients:0:DeviceType", error.Message, StringComparison.Ordinal);
+    }
+
     // 宿主读出的两种客户端都过得了身份服务的启动校验：宿主与协议库对本机回环回调用的是同一条规则。
     [Fact]
     public void 宿主读出的机密与公开客户端都过得了身份服务的启动校验()

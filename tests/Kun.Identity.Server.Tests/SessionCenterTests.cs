@@ -30,7 +30,8 @@ public sealed class SessionCenterTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal(HttpStatusCode.BadRequest, await Refresh(web, "web", webTokens.RefreshToken!));
         Assert.Equal(HttpStatusCode.BadRequest, await Refresh(mobile, "mobile", mobileTokens.RefreshToken!));
         Assert.Null(await mobile.Code("mobile"));
-        Assert.Equal("2", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoked_at IS NOT NULL AND revoke_reason = 'password_changed'"));
+        // 三份会话：web 的浏览器会话、手机浏览器的账号会话、mobile（公开客户端）自己那份（S1-IDP-047）。
+        Assert.Equal("3", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoked_at IS NOT NULL AND revoke_reason = 'password_changed'"));
 
         // 旁路在 5 秒内完成：吊销事件每个会话一条（信封在会话所属租户内），RP 收到登出令牌。
         await Eventually(async () => await Revoked(host, webSession) is not null && await Revoked(host, mobileSession) is not null, Settle, "两个会话的 session_revoked 事件");
@@ -44,7 +45,7 @@ public sealed class SessionCenterTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal((Id(person.Id), Id(webSession)), (verified.Subject, verified.SessionId));
         // 已处理标记落库后不再重复处理：再排空一次，事件仍是一会话一条。
         await host.Service.Sessions.ProcessRevocationsAsync(100, Ct);
-        Assert.Equal(2, (await EventsOf(host, "identity.session_revoked.v1")).Count);
+        Assert.Equal(3, (await EventsOf(host, "identity.session_revoked.v1")).Count); // 三份会话各一条
         Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoked_at IS NOT NULL AND revocation_processed_at IS NULL"));
     }
 

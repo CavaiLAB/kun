@@ -90,10 +90,12 @@ public sealed class SessionAdminTests(PostgresFixture postgres) : IClassFixture<
         var (sessionAcme, tokensAcme) = await SignIn(host, inAcme, phone, acme.Id);
         var (sessionBeta, tokensBeta) = await SignIn(host, inBeta, phone, beta.Id);
         var (sessionPhone, tokensPhone) = await SignIn(host, onPhone, phone, acme.Id, "mobile");
+        // mobile 是公开客户端：令牌指向它自己那份会话，手机浏览器登录时的账号会话是另一行（S1-IDP-047），同在甲方租户。
+        var browserPhone = await CookieSession(onPhone);
 
         // 本人看到自己跨租户跨端的全部会话，当前会话带标记；只吊销另一个会话时，当前会话不受影响。
         var mine = await inAcme.Json(HttpMethod.Get, "api/identity/sessions");
-        Assert.Equal(new[] { sessionAcme, sessionBeta, sessionPhone }.Order(), mine.Body.GetProperty("sessions").EnumerateArray().Select(entry => entry.GetProperty("id").GetGuid()).Order());
+        Assert.Equal(new[] { sessionAcme, sessionBeta, sessionPhone, browserPhone }.Order(), mine.Body.GetProperty("sessions").EnumerateArray().Select(entry => entry.GetProperty("id").GetGuid()).Order());
         Assert.Equal(sessionAcme, Assert.Single(mine.Body.GetProperty("sessions").EnumerateArray(), entry => entry.GetProperty("current").GetBoolean()).GetProperty("id").GetGuid());
         var selfRevoke = await inAcme.Json(HttpMethod.Post, $"api/identity/sessions/{Id(sessionPhone)}:revoke");
         Assert.Equal((HttpStatusCode.OK, 1), (selfRevoke.Status, selfRevoke.Body.GetProperty("revoked").GetInt32()));
@@ -110,7 +112,7 @@ public sealed class SessionAdminTests(PostgresFixture postgres) : IClassFixture<
 
         // 租户管理员对该人 revoke-all：只吊销甲方租户内的会话，乙方的不受影响（传别的租户的参数也越不了权）。
         var adminRevoke = await adminBrowser.Json(HttpMethod.Post, $"api/identity/persons/{Id(person.Id)}:revoke-all?tenant_id={Id(beta.Id)}");
-        Assert.Equal((HttpStatusCode.OK, 1), (adminRevoke.Status, adminRevoke.Body.GetProperty("revoked").GetInt32())); // 甲方内只剩 web 这一个有效会话
+        Assert.Equal((HttpStatusCode.OK, 2), (adminRevoke.Status, adminRevoke.Body.GetProperty("revoked").GetInt32())); // 甲方内还有 web 与手机浏览器这两个有效会话
         Assert.Equal("admin_revoke_all", await host.Text("SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = @s::uuid", ("s", Id(sessionAcme))));
         Assert.Equal(HttpStatusCode.BadRequest, await Refresh(inAcme, "web", tokensAcme.RefreshToken!));
         Assert.Equal(HttpStatusCode.OK, (await inBeta.Json(HttpMethod.Get, "api/identity/me")).Status); // 乙方会话仍然有效

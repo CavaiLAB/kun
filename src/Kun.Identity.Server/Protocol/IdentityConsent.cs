@@ -40,8 +40,8 @@ internal static class IdentityConsent
     /// <summary>决定之后留给浏览器回到授权请求的时间；过了没用掉，这个决定作废。</summary>
     internal static readonly TimeSpan DecisionLifetime = TimeSpan.FromMinutes(1);
 
-    /// <summary>授权端点对这一次请求的处置：已允许、已拒绝，或者去确认页（<see cref="Page"/>）。</summary>
-    internal readonly record struct Resolution(bool Allowed, bool Denied, string? Page);
+    /// <summary>授权端点对这一次请求的处置：已允许、已拒绝，或者去确认页（<see cref="Page"/>）。<see cref="DecidedAt"/> 是人点下「允许」的时刻。</summary>
+    internal readonly record struct Resolution(bool Allowed, bool Denied, string? Page, DateTimeOffset? DecidedAt = null);
 
     internal static void Map(IEndpointRouteBuilder endpoints)
     {
@@ -65,9 +65,9 @@ internal static class IdentityConsent
         var db = http.RequestServices.GetRequiredService<IdentityDbContext>();
         using var neutral = http.RequestServices.GetRequiredService<ITenantContext>().BeginScope(null);
         // 读走决定：一条语句里读出并删掉，并发的两个相同请求至多一个拿得到。
-        var decided = await IdentitySql.QueryAsync(db, $"DELETE FROM {IdentitySql.ConsentRequests} WHERE binding_hash = @binding AND status <> '{ConsentRequestRow.Pending}' AND expires_at > @now RETURNING status",
-            row => row.GetString(0), ct, ("binding", binding), ("now", now)).ConfigureAwait(false);
-        if (decided.Count == 1) return decided[0] == ConsentRequestRow.Allowed ? new(true, false, null) : new(false, true, null);
+        var decided = await IdentitySql.QueryAsync(db, $"DELETE FROM {IdentitySql.ConsentRequests} WHERE binding_hash = @binding AND status <> '{ConsentRequestRow.Pending}' AND expires_at > @now RETURNING status, decided_at",
+            row => (Status: row.GetString(0), DecidedAt: row.IsDBNull(1) ? (DateTimeOffset?)null : row.GetFieldValue<DateTimeOffset>(1)), ct, ("binding", binding), ("now", now)).ConfigureAwait(false);
+        if (decided.Count == 1) return decided[0].Status == ConsentRequestRow.Allowed ? new(true, false, null, decided[0].DecidedAt) : new(false, true, null);
         // 没有决定：记一条等待确认的记录（同一次请求再来一遍就换一个流程编号、重新计时），顺手清掉过期的。
         var flow = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
         await IdentitySql.ExecuteAsync(db, $"DELETE FROM {IdentitySql.ConsentRequests} WHERE expires_at <= @now", ct, ("now", now)).ConfigureAwait(false);

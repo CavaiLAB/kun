@@ -10,7 +10,7 @@ public sealed class IdentityMigrationTests
     public void 协议持久表和后通道队列有完整迁移且模型无漂移()
     {
         using var context = new IdentityDesignTimeFactory().CreateDbContext([]);
-        Assert.False(context.Database.HasPendingModelChanges()); Assert.Equal(10, context.Database.GetMigrations().Count());
+        Assert.False(context.Database.HasPendingModelChanges()); Assert.Equal(11, context.Database.GetMigrations().Count());
         var script = context.GetService<IMigrator>().GenerateScript();
         Assert.Contains("plugin_qian_identity", script, StringComparison.Ordinal);
         Assert.Contains("logout_deliveries", script, StringComparison.Ordinal);
@@ -53,6 +53,21 @@ public sealed class IdentityMigrationTests
         Assert.Contains("CONSTRAINT pk_consent_requests PRIMARY KEY (binding_hash)", script, StringComparison.Ordinal);
         Assert.Contains("CREATE UNIQUE INDEX ix_consent_requests_flow_hash", script, StringComparison.Ordinal);
         Assert.Contains("status IN ('pending', 'allowed', 'denied')", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 会话表记下客户端自己的会话由哪份浏览器会话批准而来_两列可空_加列不回填()
+    {
+        using var context = new IdentityDesignTimeFactory().CreateDbContext([]);
+        // 只看这一个迁移的脚本。
+        var script = context.GetService<IMigrator>().GenerateScript("20261201031414_ConsentRequests", "20261201170022_ClientSessions");
+        // 公开客户端自己的会话（S1-IDP-047）：origin_session_id 记批准它的浏览器会话，authorization_id 记对应的协议授权记录；
+        // 两列都可空、没有缺省值，加列以前的行都是浏览器会话，不用回填。
+        Assert.Contains("ALTER TABLE plugin_qian_identity.sessions ADD origin_session_id uuid;", script, StringComparison.Ordinal);
+        Assert.Contains("ALTER TABLE plugin_qian_identity.sessions ADD authorization_id character varying(100);", script, StringComparison.Ordinal);
+        // 对账按授权记录找还有效的客户端会话：只索引这类行。
+        Assert.Contains("CREATE INDEX ix_sessions_client_authorization ON plugin_qian_identity.sessions (authorization_id) WHERE authorization_id IS NOT NULL AND revoked_at IS NULL;", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("UPDATE ", script, StringComparison.Ordinal);
     }
 
     [Fact]

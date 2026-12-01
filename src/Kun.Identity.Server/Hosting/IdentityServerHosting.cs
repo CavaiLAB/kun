@@ -73,6 +73,10 @@ public static class IdentityServerHosting
                 server.AddEventHandler<OpenIddictServerEvents.ValidateTokenRequestContext>(handler => handler
                     .SetOrder(OpenIddictServerHandlers.Exchange.ValidateAuthentication.Descriptor.Order + 500)
                     .UseInlineHandler(context => RejectForeignResources(context, context.Request, options)));
+                // 公开客户端吊销自己的刷新令牌（退出登录）时，先结束它自己那份账号会话，再由协议库吊销令牌本身；带密钥的客户端与别的令牌照旧只吊销令牌。
+                server.AddEventHandler<OpenIddictServerEvents.HandleRevocationRequestContext>(handler => handler
+                    .SetOrder(OpenIddictServerHandlers.Revocation.RevokeToken.Descriptor.Order - 500)
+                    .UseInlineHandler(context => IdentityClientSessions.EndOnRevocationAsync(context, options)));
                 foreach (var certificate in options.SigningCertificates) server.AddSigningCertificate(certificate);
                 foreach (var certificate in options.EncryptionCertificates) server.AddEncryptionCertificate(certificate);
                 // access token 可由 RP 使用 JWKS 验签；授权码与 refresh token 继续强制加密。

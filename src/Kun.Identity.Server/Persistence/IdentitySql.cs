@@ -18,6 +18,9 @@ internal static class IdentitySql
     internal const string ConsentRequests = $"{IdentityDbContext.Schema}.consent_requests";
     internal const string ConnectorFlows = $"{IdentityDbContext.Schema}.connector_flows";
     internal const string DirectoryRevisions = $"{IdentityDbContext.Schema}.directory_revisions";
+    // 协议库的授权记录表与令牌表（表名是协议库的 EF 映射按本模型的命名约定得到的）。
+    internal const string Authorizations = $"{IdentityDbContext.Schema}.open_iddict_authorizations";
+    internal const string Tokens = $"{IdentityDbContext.Schema}.open_iddict_tokens";
 
     internal static async Task<int> ExecuteAsync(DbContext db, string sql, CancellationToken ct, params (string Name, object? Value)[] args)
     {

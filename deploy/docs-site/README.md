@@ -22,8 +22,6 @@ git-sync 经 HTTPS（`github.com:443`）匿名拉取公开仓库 `CavaiLAB/kun` 
 - PR 构建使用 `pr-preview/pr-<n>/` 前缀。工作流检查该前缀，正式发布作业仅在主干执行。正式发布条件见 `.github/workflows/qian-docs-site.yml`。
 - 原仓库 `docs-site` 分支上的旧预览不搬过来。
 
-为什么不用 Cloudflare Pages：文档面向内部团队，现有网络入口与看板一致（WireGuard 与公司内网），不需要再开外部账号与访问控制；以后要公网访问时，在边缘 nginx 加一条到 Ingress 域名的转发即可。
-
 ## 文件
 
 | 文件 | 作用 |
@@ -37,6 +35,8 @@ git-sync 经 HTTPS（`github.com:443`）匿名拉取公开仓库 `CavaiLAB/kun` 
 | `argocd-application.example.yaml` | Argo CD Application 的样例；实际生效的在部署仓库里 |
 
 ## 访问入口
+
+公网入口定为 `https://kun.zcclaw.cn/`。边缘 nginx 终止 TLS，再把请求转发到集群里的文档站 Service。公网启用与验收进度见 [S1-DOCS-013](../../pm/tasks/S1-DOCS-013.md)。
 
 `kubectl -n qian-tools get svc,ingress qian-docs-site` 显示当前负载均衡地址、NodePort 与 Ingress 域名。使用有集群访问权限的客户端，可在单独终端运行以下命令，然后打开 <http://localhost:8080/>。
 

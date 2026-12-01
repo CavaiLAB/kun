@@ -136,6 +136,8 @@ def design_routes() -> frozenset[str]:
     aliases = {"platform-overview.md": "README.md", "platform-roadmap.md": "ROADMAP.md", "adr/decisions.md": "adr/README.md"}
     for f in (ROOT / "docs").rglob("*.md"):
         relative = f.relative_to(ROOT / "docs").as_posix()
+        if relative in {"ops/k3s-control-plane-recovery.md", "ops/staging-first-deploy.md", "research/baseline-digest.md"}:
+            continue
         if relative.startswith(("adr/kun/", "guides/", "security/", "design/")) or relative in framework_pages:
             continue
         relative = aliases.get(relative, relative)

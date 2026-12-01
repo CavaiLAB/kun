@@ -13,7 +13,7 @@ updated: 2026-12-02
 ```bash
 dotnet new console -n InspectionQueries --framework net10.0
 cd InspectionQueries
-dotnet add package Kun.Mediator --version 2026.11.24
+dotnet add package Kun.Mediator --version 2026.12.2
 dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.12
 ```
 

@@ -21,9 +21,10 @@ curl -fsS https://kun.zcclaw.cn/kb-index.json
 
 `kustomization.yaml` 组合了 Deployment、Service、Ingress、nginx 配置和网络策略。可以用 `kubectl kustomize deploy/docs-site` 在本地检查清单。实际集群由已有的部署配置同步。
 
-需要从本机重复 CI 发布时，使用已验收的主干检出，运行下列命令。脚本会写入远端产物分支。
+需要重试文档更新时，在仓库根运行以下命令。工作流会按当前主干和最新正式包重新验收，成功后更新 K3s 跟踪的分支。
 
 ```bash
-pnpm --filter website build
-deploy/docs-site/publish.sh main website/doc_build
+gh workflow run kun-docs-site.yml --ref main
 ```
+
+正式发布作业共用一个并发组。推送前再次核对主干提交、正式 Release 和在服知识库版本。如果构建期间主干或版本已变化，工作流重新构建。如果最新公开版本低于在服版本，工作流报错并保留现网。站点构建失败时可以单独重试。

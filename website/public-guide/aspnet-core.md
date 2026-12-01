@@ -15,7 +15,7 @@ updated: 2026-12-02
 ```bash
 dotnet new web -n InspectionApi --framework net10.0
 cd InspectionApi
-dotnet add package Kun.Errors.AspNetCore --version 2026.11.24
+dotnet add package Kun.Errors.AspNetCore --version 2026.12.2
 ```
 
 在宿主调用 `builder.Build()` 前加入 `builder.Services.AddKunErrors()`。把 `app.UseKunErrors()` 放在需要它覆盖的中间件和端点之前。如果宿主已经设置了异常处理或状态码页，核对它们的顺序，让预期的处理程序先接住错误。
@@ -53,18 +53,29 @@ static IResult FindBatch(string id)
 dotnet run --no-launch-profile -- --urls http://localhost:5078
 ```
 
-另开一个终端，在项目目录用 curl 请求两个编号。第二条命令显示 HTTP 状态和内容类型，把完整响应保存到 `batch-error.json`。第三条用 jq 读取客户端需要的字段，你也可以用编辑器打开这个文件。
+另开一个终端，在项目目录用 curl 请求两个编号。第二条命令显示 HTTP 状态和内容类型，把完整响应保存到 `batch-error.json`。第三条用 jq 读取这次错误的类型、状态和错误码。
 
 ```bash
 curl -i http://localhost:5078/batches/B-17
 curl -sS -o batch-error.json -w '%{http_code} %{content_type}\n' http://localhost:5078/batches/B-99
-jq '{status, code, message, trace_id}' batch-error.json
+jq '{type, status, code}' batch-error.json
 ```
 
-第一个请求返回 `200` 和 `{"id":"B-17","inspected":50,"accepted":45}`。第二个请求返回 `404`，内容类型是 `application/problem+json`。客户端可以按下表读取错误响应。
+第一个请求返回 `200` 和 `{"id":"B-17","inspected":50,"accepted":45}`。第二个请求返回 `404`，内容类型是 `application/problem+json`。jq 的输出如下。
+
+```json
+{
+  "type": "https://kun.zcclaw.cn/problems/protocol/NOT_FOUND",
+  "status": 404,
+  "code": "NOT_FOUND"
+}
+```
+
+完整响应保存在 `batch-error.json`。
 
 | 字段 | 客户端怎么用 |
 | --- | --- |
+| `type` | 标识问题类型的 URI。同一种错误的不同请求使用相同的值 |
 | `status` | 与 HTTP 状态码对应，本例为 `404` |
 | `code` | 用于程序分支判断，本例为 `NOT_FOUND` |
 | `message` | 向使用者展示的文案，可以随语言而变化 |

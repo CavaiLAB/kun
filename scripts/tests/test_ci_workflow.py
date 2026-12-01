@@ -277,9 +277,12 @@ class CiWorkflowTests(unittest.TestCase):
         for condition in ("github.ref == 'refs/heads/main'", "!inputs.dry_run", "needs.prepare.outputs.kind != 'beta'"):
             self.assertIn(condition, job["if"])
         self.assertNotRegex(job["if"], r"always\(\)|failure\(\)|cancelled\(\)", "发布成功了才跑")
-        others = [name for name, other in jobs.items() if name != "docs-examples"]
-        self.assertFalse([name for name in others if "docs-examples" in str(jobs[name].get("needs", ""))],
-                         "没有作业依赖它：它失败不挡发布")
+        self.assertNotIn("docs-examples", jobs["publish"]["needs"])
+        refresh = jobs["refresh-public-guide"]
+        self.assertEqual({"prepare", "publish", "docs-examples"}, set(refresh["needs"]))
+        self.assertEqual(job["if"], refresh["if"])
+        self.assertEqual({"actions": "write"}, refresh["permissions"])
+        self.assertIn('workflow run kun-docs-site.yml --repo "$GITHUB_REPOSITORY" --ref main -f minimum_version="$VERSION"', refresh["steps"][0]["run"])
         self.assertEqual({"contents": "read", "packages": "read"}, job["permissions"])
         self.assertNotIn("environment", job, "不再走一次发布审批")
         self.assertNotIn("continue-on-error", job, "失败要在运行里看得见")

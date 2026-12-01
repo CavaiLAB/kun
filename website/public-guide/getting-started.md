@@ -2,7 +2,7 @@
 title: 第一次使用 Kun
 description: 在 .NET 10 控制台中安装 Kun.Core，用一份质检数据验证成功和失败两条路径。
 updated: 2026-12-02
-version: 2026.11.24
+version: 2026.12.2
 ---
 
 # 第一次使用 Kun
@@ -16,7 +16,7 @@ version: 2026.11.24
 ```bash
 dotnet new console -n InspectionDemo --framework net10.0
 cd InspectionDemo
-dotnet add package Kun.Core --version 2026.11.24
+dotnet add package Kun.Core --version 2026.12.2
 ```
 
 `Kun.Core` 会一并还原 `Kun.Errors`。前者提供结果类型，后者提供能在不同调用层之间传递的错误。

@@ -115,6 +115,7 @@ AREAS: Dict[str, Area] = {
 
             ("deploy/docs-site/**", "website/**", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
              "scripts/check_public_guide_examples.py", "scripts/check_docs.py",
+             "scripts/release_feed.py", "scripts/release_version.py",
              ".github/workflows/kun-docs-site.yml"),
             DOTNET_BASE, NPMRC,
         ), builds_dotnet=True, installs_npm=True),

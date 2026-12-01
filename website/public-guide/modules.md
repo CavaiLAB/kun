@@ -35,10 +35,10 @@ updated: 2026-12-02
 | 给 ASP.NET Core 端点绑定权限 | `Kun.Authorization.AspNetCore` 提供执行点，`Kun.Authorization.Rbac` 提供基于角色的权限判定实现。认证和权限授权分别配置 |
 | 接入业务数据与文件 | `Kun.Data.Abstractions`、`Kun.Files.Abstractions` 定义相应契约，具体提供者由应用宿主装配 |
 
-平台包发布在 CavaiLAB 的 GitHub Packages。对应版本的发布附件中，`release-packages.json` 列出包名和档位，`NuGet.config` 给出准确的包源映射。将所需映射合并到项目的 NuGet 配置，在本机的凭据管理工具或 CI 的机密中配置 GitHub Packages 的读取凭据，然后还原项目。[Kun 2026.11.24 发布附件](https://github.com/CavaiLAB/kun/releases/tag/v2026.11.24)
+平台包发布在 CavaiLAB 的 GitHub Packages。对应版本的发布附件中，`release-packages.json` 列出包名和档位，`NuGet.config` 给出准确的包源映射。将所需映射合并到项目的 NuGet 配置，在本机的凭据管理工具或 CI 的机密中配置 GitHub Packages 的读取凭据，然后还原项目。发行附件见 [Kun 2026.12.2](https://github.com/CavaiLAB/kun/releases/tag/v2026.12.2 "当前验证版本")。
 
 ## 升级一个项目
 
 1. 对照目标版本的发布说明和包清单，更新项目直接引用的 Kun 包到同一版本。使用中央包管理时，在 `Directory.Packages.props` 更新。
 2. 在解决方案或项目目录运行 `dotnet restore` 和 `dotnet build`。需要查看传递依赖时运行 `dotnet list package --include-transitive`。
-3. 运行应用的测试，验证调用方依赖的返回值、错误码和 HTTP 状态。使用外部存储或身份服务的项目，再验证涉及这些依赖的集成测试。
+3. 运行应用的测试，验证调用方依赖的返回值、错误码和 HTTP 状态。若客户端按完整的 `type` URI 匹配错误，升级到 `2026.12.2` 时更新匹配值。新旧服务并行期间可按 `code` 匹配。使用外部存储或身份服务的项目，再验证涉及这些依赖的集成测试。

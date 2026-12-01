@@ -635,6 +635,7 @@ jobs:
     permissions:
       contents: write
       packages: read
+      actions: write
     uses: ./.github/workflows/kun-docs-site.yml
 
   documentation:

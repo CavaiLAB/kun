@@ -80,19 +80,10 @@ __pycache__/
 # Node 工作区
 node_modules/
 
-# 文档站：构建产物与构建前由脚本生成的目录（见 website/README.md「生成目录」）
+# 站点产物、缓存以及早期构建留在本机的目录
 website/doc_build/
-website/docs/components/
-website/docs/start/versions.md
-website/docs/cli/
-website/docs/design/
-# Kun 小节与 API 参考（docs-site.md §2b）：只有手写页 with-qian.mdx 进 Git；生成缓存（kun 克隆、DocFX）不进
-website/docs/sdk/kun/*
-!website/docs/sdk/kun/with-qian.mdx
-website/docs/sdk/api/
 website/.cache/
-# 文档站原来把 CavaiLAB/qian 的组件文档源检出到这里；组件页 2026-11-26 起不在文档站（S1-DOCS-011），不再检出。
-# 规则留着，免得本机以前的检出被误提交
+website/docs/
 /.qian/
 
 # 前端工作区：外壳构建产物、Turborepo 缓存与测试报告
@@ -100,10 +91,6 @@ apps/*/dist/
 .turbo/
 test-results/
 playwright-report/
-
-# 文档站原来构建出的组件演示与离线编辑器资源；2026-11-26 起不再生成（S1-DOCS-011），规则留着，免得本机旧产物被误提交
-website/docs/public/yue-demo/
-website/docs/public/yue-vendor/
 
 # 本机租户运营手测环境（S1-QA-012）：开发密钥、PostgreSQL 管理员口令等本机状态，不进 git
 .qian-dev/

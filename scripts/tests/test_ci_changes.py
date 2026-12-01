@@ -61,7 +61,7 @@ class MatchingTests(unittest.TestCase):
         hits = ci_changes.changed_areas([".github/workflows/ci.yml"])
         self.assertEqual(set(ci_changes.AREAS), {name for name, files in hits.items() if files})
         hits = ci_changes.changed_areas(["README.md"])
-        self.assertEqual({"dotnet", "docs-and-pm", "docs-site"}, {name for name, files in hits.items() if files})
+        self.assertEqual({"dotnet", "docs-and-pm"}, {name for name, files in hits.items() if files})
 
 
 class AreaTableTests(unittest.TestCase):
@@ -76,8 +76,8 @@ class AreaTableTests(unittest.TestCase):
     def test_workflow_areas_cover_their_inputs(self) -> None:
         cases = {
             "pm/tasks/S1-KUN-030.md": ({"docs-and-pm"}, {"dotnet", "docs-site"}),
-            "docs/prd/specs/frontend.md": ({"docs-and-pm", "docs-site"}, {"dotnet", "images"}),
-            "docs/generated/event-graph.md": ({"dotnet", "docs-and-pm", "docs-site", "documentation"}, {"images"}),
+            "docs/prd/specs/frontend.md": ({"docs-and-pm"}, {"docs-site", "dotnet", "images"}),
+            "docs/generated/event-graph.md": ({"dotnet", "docs-and-pm", "documentation"}, {"docs-site", "images"}),
             "deploy/pm-board/builder.py": ({"dotnet", "docs-and-pm"}, {"images", "docs-site"}),
             "deploy/images/jit.Dockerfile": ({"dotnet", "images"}, {"shell-auth"}),
             "apps/qian-shell/package.json": ({"shell-auth", "shell-federation", "ui"}, {"images"}),
@@ -99,8 +99,8 @@ class AreaTableTests(unittest.TestCase):
             "samples/Kun.Sample.Catalog/README.md": ({"docs-and-pm"}, {"images"}),
             "scripts/check_deps.py": ({"dotnet", "docs-and-pm"}, {"docs-site"}),
             # 使用文档的示例（S1-DOCS-012）：三篇页面、示例、脚本、示例装的包的源码与清单工具都跑它；别的页面、前端与任务文件不跑。
-            "website/docs/start/getting-started.md": ({"docs-examples", "docs-site", "docs-and-pm"}, {"images"}),
-            "website/docs/start/guides/authorization-dotnet.md": ({"docs-examples", "docs-site"}, {"images"}),
+            "samples/docs-scenarios/getting-started.md": ({"docs-examples", "docs-and-pm"}, {"images"}),
+            "samples/docs-scenarios/authorization-dotnet.md": ({"docs-examples"}, {"docs-site", "images"}),
             "samples/docs/write-a-component/notes-demo/Acme.Notes/NotesPlugin.cs": ({"docs-examples", "dotnet", "docs-and-pm"}, {"docs-site"}),
             "samples/docs/README.md": ({"docs-examples", "docs-and-pm"}, {"docs-site"}),
             "scripts/docs_examples.py": ({"docs-examples", "dotnet", "docs-and-pm"}, {"docs-site"}),
@@ -109,7 +109,7 @@ class AreaTableTests(unittest.TestCase):
             "samples/Kun.Sample.Crm/metadata/roles.json": ({"docs-examples", "dotnet"}, {"docs-site"}),
             "scripts/release_finish.py": ({"docs-examples", "dotnet"}, {"docs-site"}),
             "scripts/release_feed.py": ({"docs-examples", "dotnet"}, {"docs-site"}),
-            "website/docs/start/index.md": ({"docs-site"}, {"docs-examples"}),
+            "website/public-guide/index.md": ({"docs-site"}, {"docs-examples"}),
             "packages/qian-cli/package.json": ({"surfaces"}, {"docs-examples"}),
             "pm/tasks/S1-DOCS-010.md": ({"docs-and-pm"}, {"docs-examples"}),
         }

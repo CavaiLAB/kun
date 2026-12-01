@@ -12,6 +12,8 @@
 
 ### Changed — 升级时要做的
 
+- [Kun 使用指南](https://kun.zcclaw.cn/) 改为面向 .NET 开发者的上手和接入教程。公开发布仅取独立指南目录，历史设计与运维页面下线。（S1-DOCS-017）
+
 - **先跑迁移，再起新版。** `Kun.Tenancy`、`Kun.Authorization.Rbac`、`Kun.Audit.EntityFrameworkCore` 与 `Kun.Registry` 的 EF Core 迁移改为随包发布，各带一次初始迁移；`Kun.Identity.Server` 新增两次迁移（集成中心的表、首位平台超管的标记）；新包 `Kun.ModelGateway` 带模型目录的迁移。在线副本启动时核对没有待执行的迁移，有就拒绝启动，提示先以 `--migrate-only` 运行迁移任务（`Kun.Data` 原有的检查）。
   - 平台宿主（`hosts/Kun.Platform.Host`）：升级前用新版宿主跑一次 `--migrate-only`。原来由管理员连接按模型离线建表的 Tenancy、Authz、Audit、Registry 四组表，改由迁移属主执行包里的迁移。库是旧版离线建表建起来的、schema 里没有 EF 迁移历史时，配置 `ConnectionFiles:MigrationAdmin`：迁移任务先用管理员连接比对表、约束、索引与行级安全的状态，对上已知的旧版本就登记基线、把表交给迁移属主，再由迁移属主顺序执行其余的迁移；结构对不上即终止，库保持原样。
   - 自己装配这些组件的宿主，同样要在新版启动以前跑完这些迁移（`Kun.Data.IDataMigrator`）。（S1-KUN-031、S1-MGW-017、S1-KUN-033、S1-IDP-035、S1-IDP-036）

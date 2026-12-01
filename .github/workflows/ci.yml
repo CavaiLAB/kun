@@ -555,7 +555,7 @@ jobs:
           name: native-audit-aot-results
           path: TestResults/native-audit-aot/
 
-  # 使用文档的示例（S1-DOCS-012）：网站「开始」里三篇使用文档（上手、写一个组件、在 .NET 里接权限）让读者写进文件的代码
+  # 使用文档的示例（S1-DOCS-012）：仓库里三篇发布验收场景（上手、写一个组件、在 .NET 里接权限）让读者写进文件的代码
   # 收在 samples/docs/。先核对页面与示例逐字一致（scripts/docs_examples.py check，不要 .NET），再用当前源码按占位版本
   # 打出页面上要装的包与它们依赖的 Kun 包放进本地包源，然后像读者那样照页面建项目、装包、编译、运行，核对页面贴出的
   # 状态码、响应体与错误码：接口改了、页面上的代码或输出与实际对不上，这个作业就失败。
@@ -635,7 +635,7 @@ jobs:
     permissions:
       contents: write
       packages: read
-    uses: ./.github/workflows/qian-docs-site.yml
+    uses: ./.github/workflows/kun-docs-site.yml
 
   documentation:
     name: 派生文档与事件模式

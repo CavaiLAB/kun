@@ -13,7 +13,7 @@ depends: []
 refs:
   - docs/package-and-docs-disposition.md
   - docs/agent-support.md
-  - website/docs/sdk/ai/mcp.md
+  - https://github.com/CavaiLAB/kun/blob/39136695ec70bd20d500cd98326c8df467183e89/website/docs/sdk/ai/mcp.md
 updated: 2026-11-27
 ---
 

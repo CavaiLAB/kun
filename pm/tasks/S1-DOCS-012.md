@@ -11,9 +11,9 @@ owner: "claude"
 estimate: 2d
 depends: [S1-DOCS-010]
 refs:
-  - website/docs/start/getting-started.md
-  - website/docs/start/guides/write-a-component.md
-  - website/docs/start/guides/authorization-dotnet.md
+  - samples/docs-scenarios/getting-started.md
+  - samples/docs-scenarios/write-a-component.md
+  - samples/docs-scenarios/authorization-dotnet.md
   - pm/tasks/S1-DOCS-010.md
   - docs/prd/specs/docs-site.md
 updated: 2026-11-26

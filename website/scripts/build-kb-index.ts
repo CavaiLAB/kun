@@ -1,11 +1,7 @@
-// 知识库导入契约（docs-site.md §4a，S1-DOCS-003）：rspress build 之后运行，从页面源文件与 SSG-MD 产物拼出
-// kb-index.json（每页的 url、.md 地址、标题、frontmatter 元数据、.md 内容 sha256、更新时间）与 sitemap.xml（lastmod 取 updated）。
-// 用法：pnpm --filter website build（末尾自动运行）或 pnpm --filter website kb-index。
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_SITE_URL } from '../theme/site.ts';
-import { readKunVersion } from './kun.ts';
 import { SITE_DOCS, WEBSITE_ROOT, listFiles, parseFrontmatter, splitFrontmatter, type FrontmatterValue } from './repo.ts';
 
 export const KB_INDEX_VERSION = 1;
@@ -13,13 +9,13 @@ export const KB_INDEX_FILE = 'kb-index.json';
 export const SITEMAP_FILE = 'sitemap.xml';
 
 export interface KbPage {
-  /** 站内路由，如 /start/hosts、/start/（目录首页）、/（首页）。 */
+  /** 站内路由，首页为 /，其余页面取自指南的文件名。 */
   route: string;
   /** HTML 页面地址（带部署前缀）。 */
   url: string;
   /** 同一页的 Markdown 地址（带部署前缀）；内容由 SSG-MD 在构建期渲染。 */
   md: string;
-  /** 源文件（相对 website/docs）；生成页的源不进 Git，但路径稳定。 */
+  /** 源文件（相对 public-guide）。 */
   sourceFile: string;
   title: string;
   description: string;
@@ -32,7 +28,7 @@ export interface KbPage {
   /** .md 文件内容的 SHA-256（十六进制），变了就是内容变了。 */
   sha256: string;
   bytes: number;
-  /** 完整 frontmatter（docs-site.md §4 的字段与页面自带的其它字段）。 */
+  /** 页面源文件中的元数据。 */
   frontmatter: Record<string, FrontmatterValue>;
 }
 
@@ -71,7 +67,7 @@ function routeFile(route: string, ext: string): string {
   return rel.endsWith('/') ? `${rel}index.${ext}` : `${rel}.${ext}`;
 }
 
-/** website/docs 下会成为页面的源文件：.md / .mdx，排除 public/ 与下划线开头的目录或文件。 */
+/** public-guide 下会成为页面的源文件：.md / .mdx，排除 public/ 与下划线开头的目录或文件。 */
 export function listPageSources(siteDocs: string = SITE_DOCS): string[] {
   return listFiles(siteDocs).filter((rel) => /\.(md|mdx)$/.test(rel) && !rel.startsWith('public/') && !rel.split('/').some((seg) => seg.startsWith('_')));
 }
@@ -119,12 +115,8 @@ export function buildKbIndex(options: BuildOptions): { index: KbIndex; errors: s
       const value = data[key];
       return typeof value === 'string' ? value : '';
     };
-    const list = (key: string): string[] => {
-      const value = data[key];
-      return Array.isArray(value) ? value : [];
-    };
-    for (const key of ['title', 'description', 'part', 'project', 'updated']) {
-      if (!scalar(key)) errors.push(`${sourceFile}：frontmatter 缺少 ${key}（docs-site.md §4）`);
+    for (const key of ['title', 'description', 'updated']) {
+      if (!scalar(key)) errors.push(`${sourceFile}：frontmatter 缺少 ${key}`);
     }
     const page: KbPage = {
       route,
@@ -133,9 +125,9 @@ export function buildKbIndex(options: BuildOptions): { index: KbIndex; errors: s
       sourceFile,
       title: scalar('title'),
       description: scalar('description'),
-      project: scalar('project'),
-      part: scalar('part'),
-      audience: list('audience'),
+      project: 'kun',
+      part: 'guide',
+      audience: ['developer'],
       updated: scalar('updated'),
       sha256: sha256(md),
       bytes: Buffer.byteLength(md, 'utf8'),
@@ -179,20 +171,24 @@ if (import.meta.filename === process.argv[1]) {
     console.error(`没有构建产物：${outDir}（先运行 rspress build）`);
     process.exit(1);
   }
+  const quickstart = fs.readFileSync(path.join(SITE_DOCS, 'getting-started.md'), 'utf8');
+  const { frontmatter, body } = splitFrontmatter(quickstart);
+  const kunVersion = parseFrontmatter(frontmatter).version;
+  const installedVersion = /^dotnet add package Kun\.Core --version (\S+)$/m.exec(body)?.[1];
+  if (typeof kunVersion !== 'string' || !installedVersion || installedVersion !== kunVersion) {
+    throw new Error('快速开始的 version 元数据应与正文的 Kun.Core 安装版本一致');
+  }
   const { index, errors } = buildKbIndex({
     siteDocs: SITE_DOCS,
     outDir,
     base: process.env.DOCS_BASE ?? '/',
-    siteUrl: process.env.DOCS_SITE_URL ?? DEFAULT_SITE_URL,
-    kunVersion: readKunVersion(),
+    siteUrl: DEFAULT_SITE_URL,
+    kunVersion,
   });
   if (errors.length > 0) {
     console.error(errors.join('\n'));
     process.exit(1);
   }
   writeKbIndex(outDir, index);
-  const byProject = new Map<string, number>();
-  for (const page of index.pages) byProject.set(page.project, (byProject.get(page.project) ?? 0) + 1);
-  const summary = [...byProject.entries()].map(([project, count]) => `${project} ${count}`).join('、');
-  console.log(`知识库索引：${index.pages.length} 页（${summary}）→ ${KB_INDEX_FILE}、${SITEMAP_FILE}`);
+  console.log(`知识库索引：${index.pages.length} 页 → ${KB_INDEX_FILE}、${SITEMAP_FILE}`);
 }

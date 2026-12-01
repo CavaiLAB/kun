@@ -2,8 +2,8 @@
 # -*- coding: utf-8 -*-
 """使用文档的示例（S1-DOCS-012）。只依赖标准库。
 
-网站「开始」里有三篇使用文档：上手（website/docs/start/getting-started.md）、写一个组件
-（website/docs/start/guides/write-a-component.md）、在 .NET 里接权限（website/docs/start/guides/authorization-dotnet.md）。
+仓库内用于发布验收的三篇场景文档：上手（samples/docs-scenarios/getting-started.md）、写一个组件
+（samples/docs-scenarios/write-a-component.md）、在 .NET 里接权限（samples/docs-scenarios/authorization-dotnet.md）。
 页面上让读者整段写进文件的代码收在 samples/docs/<页面>/ 下，路径与读者照页面做出来的目录一致，说明见 samples/docs/README.md。
 
   python3 scripts/docs_examples.py check

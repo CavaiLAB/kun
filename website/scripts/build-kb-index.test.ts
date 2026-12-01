@@ -28,10 +28,10 @@ describe('路由与产物路径', () => {
   });
 });
 
-describe('知识库索引（docs-site.md §4a）', () => {
+describe('公开指南的知识库索引', () => {
   it('从源页与 .md 产物拼出索引，并在缺页、缺字段、多余 .md 时报错', () => {
-    const docs = fs.mkdtempSync(path.join(os.tmpdir(), 'qian-kb-docs-'));
-    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'qian-kb-out-'));
+    const docs = fs.mkdtempSync(path.join(os.tmpdir(), 'kun-kb-docs-'));
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'kun-kb-out-'));
     write(docs, 'index.mdx', PAGE('首页', 'pageType: custom\n'));
     write(docs, 'start/index.md', PAGE('开始'));
     write(docs, 'start/hosts.md', PAGE('宿主', 'version: "1.2.3"\nsource: "CavaiLAB/kun@main:docs/x.md"\n'));
@@ -59,7 +59,7 @@ describe('知识库索引（docs-site.md §4a）', () => {
     assert.equal(hosts.md, '/start/hosts.md');
     assert.equal(hosts.sourceFile, 'start/hosts.md');
     assert.equal(hosts.title, '宿主');
-    assert.equal(hosts.project, 'platform');
+    assert.equal(hosts.project, 'kun');
     assert.deepEqual(hosts.audience, ['developer']);
     assert.equal(hosts.version, '1.2.3');
     assert.equal(hosts.source, 'CavaiLAB/kun@main:docs/x.md');
@@ -75,7 +75,7 @@ describe('知识库索引（docs-site.md §4a）', () => {
     assert.ok(errors.some((e) => e.includes('ops/bad.md') && e.includes('frontmatter')), errors.join('\n'));
     assert.ok(errors.some((e) => e.includes('ops/thin.md') && e.includes('缺少 description')), errors.join('\n'));
     assert.ok(errors.some((e) => e.includes('orphan.md')), errors.join('\n'));
-    assert.equal(errors.length, 4 + 3, errors.join('\n')); // thin 缺 description、part、project、updated 四条 + 另三类各一条
+    assert.equal(errors.length, 2 + 3, errors.join('\n')); // thin 缺 description、updated 两条 + 另三类各一条
   });
 
   it('sitemap.xml 用绝对地址，lastmod 取 updated，首页优先级最高', () => {

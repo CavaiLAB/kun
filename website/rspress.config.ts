@@ -1,54 +1,46 @@
 import path from 'node:path';
-import { rehypeAccessibleAnchors } from './scripts/rehype-a11y.ts';
-import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { defineConfig } from '@rspress/core';
-import mermaid from 'rspress-plugin-mermaid';
-import { LLMS_GUIDE, START_HERE, renderLlmsTxt } from './scripts/llms.ts';
-import { qianDocsSources } from './scripts/sources-plugin.ts';
-import { REPO_URL } from './scripts/repo.ts';
+import { rehypeAccessibleAnchors } from './scripts/rehype-a11y.ts';
+import { DEFAULT_SITE_URL, REPO_URL } from './theme/site.ts';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-
-// 正式站点挂在根路径；PR 预览挂在 /pr-preview/pr-<n>/，由 CI 经 DOCS_BASE 传入（见 README「托管与预览」）。
-const base = process.env.DOCS_BASE ?? '/';
-
-// 明暗两态：Rspress 在首帧前给 html 加 dark 类，@cavailab/qian-tokens 的语义层同时认 html.dark 与 html[data-theme="dark"]
-// （specs/yue.md §3.5），所以不再需要把 dark 类同步到 data-theme 的桥接脚本（S1-DOCS-004）。
+// 本地搜索使用同步 Document 索引。compact 构建省去会内嵌构建机路径的 Worker 后备地址。
+const require = createRequire(import.meta.url);
+const searchBundle = path.join(path.dirname(require.resolve('flexsearch')), 'flexsearch.compact.module.min.js');
 
 export default defineConfig({
-  root: path.join(here, 'docs'),
-  base,
+  root: path.join(import.meta.dirname, 'public-guide'),
+  base: process.env.DOCS_BASE ?? '/',
+  siteOrigin: DEFAULT_SITE_URL,
   lang: 'zh',
-  title: 'Kun 开发文档',
-  description: 'Kun 提供 .NET 内核和平台组件。本站收录组件、SDK、CLI、运维与设计文档。',
-  icon: '/logo.svg',
-  logo: '/logo.svg',
-  logoText: 'Kun 开发文档',
-  // 机器可读（docs-site.md §2a.1、S1-DOCS-003）：SSG-MD 在构建期把每页渲染成 .md，并产出 llms.txt 与 llms-full.txt；
-  // kb-index.json 与 sitemap.xml 由 scripts/build-kb-index.ts 在构建后产出；llms.txt 先按 project 分（scripts/llms.ts 的 PROJECT_ORDER）再按部分分节（ADR-021 D21.5），
-  // 分节之前是给大模型的读法与「从这里开始」一节（docs-site.md §5.2、S1-DOCS-010）。
-  llms: { llmsTxt: (context) => renderLlmsTxt(context, { guide: LLMS_GUIDE, startHere: START_HERE }) },
-  route: {
-    // 不用 cleanUrls：产物里的链接带 .html，任何静态服务器（含 python3 -m http.server）都能直接打开。
-    cleanUrls: false,
+  title: 'Kun 使用指南',
+  description: '在 .NET 应用中安装 Kun，处理业务错误、编写请求处理器并接入 ASP.NET Core。',
+  logoText: 'Kun 使用指南',
+  route: { cleanUrls: false },
+  builderConfig: {
+    resolve: { alias: { 'flexsearch$': searchBundle } },
+    // 同一工作目录可以先构建 PR 子路径再构建正式站，页面链接必须随 base 变更。
+    performance: { buildCache: false },
+  },
+  llms: {
+    llmsTxt: ({ title, description, sections, base, siteOrigin }) => {
+      // Rspress 的分组会跳过首页，补上实际生成的 index.md。
+      const pages = sections.flatMap(section => section.pages);
+      return [
+        `# ${title}`, '', `> ${description}`, '', '## 使用指南', '',
+        `- [框架概览](${siteOrigin}${base}index.md)`,
+        ...pages.map(page => `- [${page.title}](${page.link}) — ${page.description}`),
+        '',
+      ].join('\n');
+    },
   },
   markdown: {
     rehypePlugins: [rehypeAccessibleAnchors],
     link: { checkDeadLinks: true },
-    shiki: {
-      // 验收要求覆盖 C# / TypeScript / JSON / YAML / Bash；其余为 docs/ 里实际出现的语言。
-      langs: ['csharp', 'ts', 'tsx', 'js', 'json', 'jsonc', 'yaml', 'bash', 'sql', 'xml', 'markdown'],
-    },
+    shiki: { langs: ['csharp', 'bash', 'json', 'xml'] },
   },
-  plugins: [
-    qianDocsSources(),
-    mermaid({ mermaidConfig: { securityLevel: 'strict' } }),
-  ],
   themeConfig: {
-    // 导航写在 docs/_nav.json：配置里一旦写 nav，Rspress 就不再按目录自动生成各部分的侧栏。
     socialLinks: [{ icon: 'github', mode: 'link', content: REPO_URL }],
-    enableScrollToTop: true,
-    // 每页标题下的「复制为 Markdown」与「复制 Markdown 链接」；不放外部 AI 服务的入口（站内「问 AI」是 S2-DOCS-001）。
     llmsUI: { viewOptions: ['markdownLink'] },
   },
 });

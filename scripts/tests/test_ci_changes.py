@@ -87,7 +87,7 @@ class AreaTableTests(unittest.TestCase):
             "tools/openapi-codegen/package.json": ({"directory-e2e", "tenant-ui", "ui"}, {"images"}),
             "samples/qian-sample-crm-ui/package.json": ({"ui", "shell-auth", "dev-tenant-ops"}, {"images"}),
             "plugins/qian.shell/.qian-plugin/plugin.json": ({"shell-federation", "documentation", "surfaces"}, {"ui"}),
-            ".npmrc": ({"documentation", "directory-e2e", "shell-auth", "shell-federation", "surfaces", "tenant-ui", "ui"}, {"images"}),
+            ".npmrc": ({"docs-site", "documentation", "directory-e2e", "shell-auth", "shell-federation", "surfaces", "tenant-ui", "ui"}, {"images"}),
             # 文档的相对链接指向代码目录下的说明、源码、测试与脚本：这些文件重命名或删除，文档门禁要跑。
             "src/Kun.Capabilities/README.md": ({"dotnet", "docs-and-pm"}, set()),
             "hosts/Kun.Platform.Host/README.md": ({"docs-and-pm"}, {"images"}),

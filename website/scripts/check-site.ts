@@ -46,6 +46,7 @@ export function checkSite() {
   const output = path.join(WEBSITE_ROOT, 'doc_build');
   const read = (file: string) => fs.readFileSync(path.join(output, file), 'utf8');
   const files = listFiles(output);
+  const outputFiles = new Set(files);
   const expected = new Set(['404.html', 'llms.txt', 'llms-full.txt', 'sitemap.xml', 'kb-index.json', ...quickstartBookmarks]);
   for (const route of routes) {
     expected.add(routeHtml(route));
@@ -70,6 +71,14 @@ export function checkSite() {
   assert.deepEqual(new Set(fullUrls), markdownUrls, '全文收录与知识库不一致');
   for (const page of kb.pages) {
     assert.equal(page.sha256, sha256(read(routeMd(page.route))));
+    const html = read(routeHtml(page.route));
+    for (const match of html.matchAll(/(?:href|src)="(\/(?!\/)[^"?#]*)(?:[?#][^"]*)?"/g)) {
+      const target = match[1]!;
+      assert.ok(target.startsWith(kb.base), `${page.route} 的站内地址缺少部署前缀：${target}`);
+      const relative = target.slice(kb.base.length);
+      const file = !relative || relative.endsWith('/') ? `${relative}index.html` : relative;
+      assert.ok(outputFiles.has(file), `${page.route} 的链接没有对应产物：${target}`);
+    }
   }
   const searchFiles = files.filter(file => /^static\/search_index\..+\.json$/.test(file));
   assert.equal(searchFiles.length, 1, '缺少中文搜索索引或存在过期索引');

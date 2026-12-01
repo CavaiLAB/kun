@@ -194,7 +194,7 @@ Closes #42
 
 ## 前端依赖与包源
 
-公开文档站的依赖可直接用 `pnpm --filter website install --frozen-lockfile` 安装。维护仓库内其他前端工作区时，完整安装还需要 GitHub Packages 上的 `@cavailab` 包。其版本由工作区版本目录与各包的 `package.json` 管理。
+公开文档站使用公共 npm 包。pnpm 还会检查整份工作区锁文件的元数据，包含其他前端项目用到的 GitHub Packages 上的 `@cavailab` 包。其版本由工作区版本目录与各包的 `package.json` 管理。
 
 GitHub Packages 的 npm 源连公开包也要令牌（有 `read:packages` 即可）。仓库里的 `.npmrc` 只写作用域 `@cavailab:registry=https://npm.pkg.github.com`；令牌行要放用户级配置，因为 10.34.2 起的 pnpm 10、11.5.3 起的 pnpm 11，以及 pnpm 12 不展开仓库 `.npmrc` 认证行里的环境变量（安全公告 GHSA-3qhv-2rgh-x77r；11.0.0–11.5.2 仍会展开），会提示 `Ignored project-level auth setting … environment variables are not expanded in repository-controlled registry credentials`，接着 401。本机的一种做法：在 `~/.npmrc`（或 `NPM_CONFIG_USERCONFIG` 指向的文件）里写一行引用环境变量、不写令牌本身：
 

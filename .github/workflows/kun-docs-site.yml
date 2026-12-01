@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 env:
   DOTNET_NOLOGO: true
@@ -37,6 +38,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          registry-url: https://npm.pkg.github.com
+          scope: '@cavailab'
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: package.json
@@ -49,7 +52,10 @@ jobs:
           key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: pnpm-${{ runner.os }}-
 
+      # pnpm 会核对整份工作区锁文件的包元数据。
       - name: 安装依赖
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pnpm --filter website install --frozen-lockfile
 
       - name: 类型检查

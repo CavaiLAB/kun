@@ -8,7 +8,7 @@
 
 ## 本地运行
 
-在仓库根目录使用 Node.js 24、项目指定的 pnpm 和 .NET 10 SDK。示例验收还会调用 bash、curl 和 jq。
+在仓库根目录使用 Node.js 24、项目指定的 pnpm 和 .NET 10 SDK。示例验收还会调用 bash、curl 和 jq。首次在仓库内安装前端依赖时，按[贡献指南](../CONTRIBUTING.md#前端依赖与包源)配置工作区锁文件需要的包源访问权限。
 
 ```bash
 pnpm --filter website install --frozen-lockfile

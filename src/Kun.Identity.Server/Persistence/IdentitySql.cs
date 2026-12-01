@@ -15,6 +15,7 @@ internal static class IdentitySql
     internal const string Memberships = $"{IdentityDbContext.Schema}.memberships";
     internal const string Tickets = $"{IdentityDbContext.Schema}.login_tickets";
     internal const string Captchas = $"{IdentityDbContext.Schema}.login_captchas";
+    internal const string ConsentRequests = $"{IdentityDbContext.Schema}.consent_requests";
     internal const string ConnectorFlows = $"{IdentityDbContext.Schema}.connector_flows";
     internal const string DirectoryRevisions = $"{IdentityDbContext.Schema}.directory_revisions";
 

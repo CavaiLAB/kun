@@ -29,7 +29,7 @@ public sealed class PublicClientTests(PostgresFixture postgres) : IClassFixture<
 
     private static IdentityClientRegistration DesktopClient()
     {
-        var descriptor = new OpenIddictApplicationDescriptor { ClientId = Desktop, ClientType = ClientTypes.Public, ApplicationType = ApplicationTypes.Native, ConsentType = ConsentTypes.Implicit };
+        var descriptor = new OpenIddictApplicationDescriptor { ClientId = Desktop, ClientType = ClientTypes.Public, ApplicationType = ApplicationTypes.Native, ConsentType = ConsentTypes.Explicit };
         descriptor.RedirectUris.UnionWith([new Uri("http://127.0.0.1/callback"), new Uri("http://[::1]/callback")]);
         descriptor.Permissions.UnionWith(Granted);
         return new IdentityClientRegistration { Application = descriptor, Resources = [AccountsHost.Resource] };
@@ -253,7 +253,8 @@ public sealed class PublicClientTests(PostgresFixture postgres) : IClassFixture<
         return exchanged.Body.GetProperty("refresh_token").GetString()!;
     }
 
-    // 授权请求：浏览器带着账号 Cookie 访问授权端点。签发时 302 到回调并带 code；回调不认时协议库回 400，不跳转。method 为 null 时不带 PKCE。
+    // 授权请求：浏览器带着账号 Cookie 访问授权端点。公开客户端的请求先被带到确认页，这里替用户点一次「允许」再回到授权请求（确认这一步本身的行为由 PublicClientConsentTests 验证）。
+    // 签发时 302 到回调并带 code；回调不认时协议库回 400，不跳转。method 为 null 时不带 PKCE。
     private static async Task<Authorization> Authorize(AccountsHost.Browser browser, string client, string redirect, string? method = "S256")
     {
         var verifier = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(48));
@@ -270,7 +271,7 @@ public sealed class PublicClientTests(PostgresFixture postgres) : IClassFixture<
             query["code_challenge_method"] = method;
             query["code_challenge"] = method == CodeChallengeMethods.Sha256 ? Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))) : verifier;
         }
-        using var response = await browser.Http.GetAsync(QueryHelpers.AddQueryString("connect/authorize", query), Ct);
+        using var response = await browser.Authorize(QueryHelpers.AddQueryString("connect/authorize", query));
         var location = response.Headers.Location?.OriginalString;
         var code = location is null ? null : QueryHelpers.ParseQuery(new Uri(location).Query).TryGetValue("code", out var value) ? value.ToString() : null;
         return new(response.StatusCode, location, code, verifier, await response.Content.ReadAsStringAsync(Ct));

@@ -50,6 +50,11 @@ public static class IdentityServerHosting
                     .SetIntrospectionEndpointUris("/connect/introspection").SetEndSessionEndpointUris("/connect/logout");
                 server.AllowAuthorizationCodeFlow().AllowRefreshTokenFlow().AllowClientCredentialsFlow().RequireProofKeyForCodeExchange();
                 server.Configure(configuration => configuration.CodeChallengeMethods.Remove(CodeChallengeMethods.Plain));
+                // 发现文档的 prompt_values_supported 不列 consent：要不要确认由客户端类型决定（公开客户端每次都问），不由请求指定，授权端点对 prompt=consent
+                // 照旧回 interaction_required。只改发现文档，不动协议库对请求的校验，否则这个值会在到达授权端点以前被当成不认识的参数拒掉。
+                server.AddEventHandler<OpenIddictServerEvents.HandleConfigurationRequestContext>(handler => handler
+                    .SetOrder(OpenIddictServerHandlers.Discovery.AttachPromptValues.Descriptor.Order + 1)
+                    .UseInlineHandler(context => { context.PromptValues.Remove(PromptValues.Consent); return ValueTask.CompletedTask; }));
                 server.SetAccessTokenLifetime(TimeSpan.FromMinutes(15)).SetAuthorizationCodeLifetime(TimeSpan.FromMinutes(5))
                     .SetRefreshTokenLifetime(TimeSpan.FromDays(14)).SetRefreshTokenReuseLeeway(TimeSpan.Zero);
                 server.RegisterScopes(options.Clients.SelectMany(client => client.Application.Permissions)
@@ -134,10 +139,12 @@ public static class IdentityServerHosting
             options.Clients.Select(client => client.Application.ClientId).Distinct(StringComparer.Ordinal).Count() != options.Clients.Count)
             throw new ArgumentException("身份服务的 issuer、密钥或客户端配置无效。", nameof(options));
         options.Accounts.Validate();
+        if (!IdentityAccountOptions.IsLocalPath(options.ConsentPath) || options.ConsentPath.IndexOfAny(['?', '#']) >= 0)
+            throw new ArgumentException("ConsentPath 必须是不含查询串与片段的同源相对路径。", nameof(options));
         foreach (var client in options.Clients)
         {
             var descriptor = client.Application;
-            if (string.IsNullOrWhiteSpace(descriptor.ClientId) || descriptor.ClientType is not (ClientTypes.Public or ClientTypes.Confidential) || descriptor.ConsentType != ConsentTypes.Implicit ||
+            if (string.IsNullOrWhiteSpace(descriptor.ClientId) || descriptor.ClientType is not (ClientTypes.Public or ClientTypes.Confidential) ||
                 descriptor.ClientType == ClientTypes.Confidential && string.IsNullOrWhiteSpace(descriptor.ClientSecret) ||
                 descriptor.Permissions.Contains(Permissions.GrantTypes.ClientCredentials) && descriptor.ClientType != ClientTypes.Confidential ||
                 !DeviceTypePattern.IsMatch(client.DeviceType ?? "") || client.TenantId == Guid.Empty || client.Resources.Count == 0 || client.Resources.Any(resource => !Uri.TryCreate(resource, UriKind.Absolute, out var uri) || uri.Fragment.Length != 0) ||
@@ -146,6 +153,10 @@ public static class IdentityServerHosting
                 client.BackchannelLogoutUri is { } callback && (!callback.IsAbsoluteUri || callback.UserInfo.Length != 0 || callback.Fragment.Length != 0 || callback.Query.Length != 0 ||
                     callback.Scheme != "https" && !(insecure && callback.IsLoopback && callback.Scheme == "http")))
                 throw new ArgumentException("客户端必须具有受信类型、精确受众及安全后通道地址。", nameof(options));
+            // 同意类型跟着客户端类型走，不是可以另配的选项：公开客户端的每一次授权请求都要人确认（RFC 8252 §8.6），登记为 explicit；
+            // 机密客户端是宿主确认过的官方客户端，登记为 implicit。授权端点按客户端类型判要不要确认，这里只保证登记写的与实际一致。
+            if (descriptor.ConsentType != (descriptor.ClientType == ClientTypes.Public ? ConsentTypes.Explicit : ConsentTypes.Implicit))
+                throw new ArgumentException("公开客户端的同意类型必须登记为 explicit（它的每一次授权请求都要人确认），机密客户端必须登记为 implicit。", nameof(options));
             // 本机回环回调（RFC 8252 §7.3）：协议库只对标为 native 的应用放宽回环回调的端口——登记时不写端口，请求里可带任意端口；它认 localhost 也算回环，
             // 机密客户端标了 native 也照样放宽。所以只许公开客户端标 native，且它的回调与退出回跳只能是 127.0.0.1 或 [::1] 上的 http 地址；
             // 其余客户端与地址照旧逐字比对。

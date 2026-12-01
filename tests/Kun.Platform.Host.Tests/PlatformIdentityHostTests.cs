@@ -35,7 +35,7 @@ namespace Kun.Platform.Host.Tests;
 // 没有开发路由、开发种子与开发期发件箱；只有开通申请审核那一段为了拿到验证码，在宿主起来之后另挂一个测试发件端口（生产在 D4 下没有发件端口，R150 ④）。
 public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : PlatformTestFixture(postgres), IClassFixture<PostgresFixture>
 {
-    private const string GatewayClientId = "qian-gateway", DesktopClientId = "desktop";
+    private const string GatewayClientId = "qian-gateway", DesktopClientId = "desktop", DesktopDisplayName = "桌面端";
     private const string Resource = "https://api.qian.test";
     private const string S2sIssuer = "https://gateway.qian.test/s2s";
     private const string Migrator = "qian_migrator", AuthzRole = "qian_platform_authz", AuditRole = "qian_platform_audit", AuditWriter = "qian_audit_writer";
@@ -59,6 +59,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
             // 桌面端这样的公开客户端（S1-IDP-044，第十二步）：不带密钥，回调登记成不带端口的本机回环地址。
             settings["Identity:Clients:1:ClientId"] = DesktopClientId;
             settings["Identity:Clients:1:ClientType"] = "public";
+            settings["Identity:Clients:1:DisplayName"] = DesktopDisplayName;
             settings["Identity:Clients:1:RedirectUri"] = "http://127.0.0.1/callback";
             settings["Identity:Clients:1:Resource"] = Resource;
             string[] args = ["--environment=Development", "--patch", Path.Combine(directory.FullName, "environment.yml")];
@@ -323,7 +324,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
             }
 
             // 十二、桌面端这样的公开客户端（S1-IDP-044）：Identity:Clients:1 以 ClientType=public 登记，协议库里是不带密钥的公开本机应用，Kun 的客户端镜像记为 public。
-            //      已在身份分支登录的浏览器在本机任意端口的回调上拿到授权码，桌面端不带密钥、凭 PKCE 换码，访问令牌的受众是登记的资源；刷新逐次轮换，复用旧的刷新令牌被拒；
+            //      已在身份分支登录的浏览器每次都先到确认页（S1-IDP-045），点了「允许」才在本机任意端口的回调上拿到授权码，桌面端不带密钥、凭 PKCE 换码，访问令牌的受众是登记的资源；刷新逐次轮换，复用旧的刷新令牌被拒；
             //      账号停用之后刷新失败。
             Assert.Equal(["public|native||public"], await Strings($"""
                 SELECT o.client_type || '|' || coalesce(o.application_type, '') || '|' || coalesce(o.client_secret, '') || '|' || c.type
@@ -348,7 +349,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
         finally { NpgsqlConnection.ClearAllPools(); directory.Delete(true); }
     }
 
-    // 桌面端的一次登录：浏览器（已带身份分支的账号 Cookie）按本机临时端口上的回调走授权请求，桌面端在回调上收下授权码，不带密钥、凭 PKCE 校验串换令牌。
+    // 桌面端的一次登录：浏览器（已带身份分支的账号 Cookie）按本机临时端口上的回调走授权请求，人在确认页上点「允许」以后，桌面端在回调上收下授权码，不带密钥、凭 PKCE 校验串换令牌。
     private static async Task<JsonElement> DesktopSignIn(HttpClient browser, Uri issuer)
     {
         var redirect = $"http://127.0.0.1:{Random.Shared.Next(49152, 65535)}/callback";
@@ -363,8 +364,23 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
             ["code_challenge_method"] = "S256",
             ["code_challenge"] = WebEncoders.Base64UrlEncode(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(verifier)))
         })), Ct);
-        var location = authorize.Headers.Location?.OriginalString ?? "";
-        Assert.True(authorize.StatusCode == HttpStatusCode.Redirect && location.StartsWith(redirect + "?", StringComparison.Ordinal), (int)authorize.StatusCode + " " + location);
+        // 公开客户端的每一次授权请求都先要人确认（S1-IDP-045）：浏览器已经登录也不直接签发，先被带到同源的确认页，页面上显示的是宿主登记的显示名。
+        var page = authorize.Headers.Location?.OriginalString ?? "";
+        Assert.True(authorize.StatusCode == HttpStatusCode.Redirect && page.StartsWith("/login/consent?flow=", StringComparison.Ordinal), (int)authorize.StatusCode + " " + page);
+        var consent = QueryHelpers.ParseQuery(page[page.IndexOf('?', StringComparison.Ordinal)..]);
+        var shown = await browser.GetFromJsonAsync<JsonElement>(new Uri(issuer, "connect/consent?flow=" + consent["flow"]), Ct);
+        Assert.Equal((DesktopClientId, DesktopDisplayName, true), (shown.GetProperty("client").GetProperty("id").GetString(), shown.GetProperty("client").GetProperty("name").GetString(),
+            shown.GetProperty("redirect").GetProperty("loopback").GetBoolean()));
+        // 点「允许」：POST 决定（防伪令牌、同源），再回到原来的授权请求，这一次才签发。
+        using var csrf = await browser.GetAsync(new Uri(issuer, "api/identity/csrf"), Ct); csrf.EnsureSuccessStatusCode();
+        var token = await csrf.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        using var decision = new HttpRequestMessage(HttpMethod.Post, new Uri(issuer, "connect/consent")) { Content = JsonContent.Create(new { flow = consent["flow"].ToString(), decision = "allow" }) };
+        decision.Headers.Add(token.GetProperty("header").GetString()!, token.GetProperty("token").GetString());
+        using var decided = await browser.SendAsync(decision, Ct);
+        Assert.True(decided.StatusCode == HttpStatusCode.OK, await decided.Content.ReadAsStringAsync(Ct));
+        using var resumed = await browser.GetAsync(new Uri(issuer, consent["return_url"].ToString()), Ct);
+        var location = resumed.Headers.Location?.OriginalString ?? "";
+        Assert.True(resumed.StatusCode == HttpStatusCode.Redirect && location.StartsWith(redirect + "?", StringComparison.Ordinal), (int)resumed.StatusCode + " " + location);
         var code = QueryHelpers.ParseQuery(new Uri(location).Query)["code"].ToString();
         return await DesktopToken(issuer, new() { ["grant_type"] = "authorization_code", ["client_id"] = DesktopClientId, ["code"] = code, ["redirect_uri"] = redirect, ["code_verifier"] = verifier },
             HttpStatusCode.OK);

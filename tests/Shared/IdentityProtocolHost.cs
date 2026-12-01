@@ -73,7 +73,7 @@ internal static class IdentityProtocolHost
         var machine = new OpenIddictApplicationDescriptor { ClientId = serviceClient, ClientSecret = secret, ClientType = ClientTypes.Confidential, ConsentType = ConsentTypes.Implicit };
         machine.Permissions.UnionWith([Permissions.Endpoints.Token, Permissions.Endpoints.Introspection, Permissions.Endpoints.Revocation,
             Permissions.GrantTypes.ClientCredentials, Permissions.Prefixes.Scope + serviceScope]);
-        var publicWeb = new OpenIddictApplicationDescriptor { ClientId = "public", ClientType = ClientTypes.Public, ConsentType = ConsentTypes.Implicit };
+        var publicWeb = new OpenIddictApplicationDescriptor { ClientId = "public", ClientType = ClientTypes.Public, ConsentType = ConsentTypes.Explicit };
         publicWeb.RedirectUris.Add(new Uri(issuer + "public-callback")); publicWeb.Permissions.UnionWith(web.Permissions);
         builder.Services.AddKunIdentityServer(new IdentityServerOptions
         {
@@ -91,6 +91,12 @@ internal static class IdentityProtocolHost
             new Claim("sub", person.ToString()), new Claim("tenant_id", tenant.ToString()), new Claim("membership_id", Guid.CreateVersion7().ToString()),
             new Claim("identity_revision", "0"), new Claim("sid", sid.ToString()), new Claim("amr", "pwd"), new Claim("permissions", "must-never-escape")
         }, "test-account")), authenticationScheme: "qian.identity.signin"));
+        // 仅测试程序集：宿主自带账号服务时没有 /api/identity/csrf，确认页提交决定用的防伪令牌由宿主自己发。
+        app.MapGet("/_test/csrf", (HttpContext http, Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery) =>
+        {
+            var tokens = antiforgery.GetAndStoreTokens(http);
+            return Results.Json(new { header = tokens.HeaderName, token = tokens.RequestToken });
+        });
         app.MapPost("/_test/backchannel", async (HttpContext http) =>
         {
             var attempt = Interlocked.Increment(ref backchannel.Attempts);
@@ -138,7 +144,7 @@ internal static class IdentityProtocolHost
         internal async Task<(string Code, string Verifier, string Nonce, string? ResponseIssuer)> Code(string client = "web")
         {
             var verifier = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(48)); var nonce = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(24));
-            using var response = await browser.GetAsync(QueryHelpers.AddQueryString("connect/authorize", new Dictionary<string, string?>
+            var response = await browser.GetAsync(QueryHelpers.AddQueryString("connect/authorize", new Dictionary<string, string?>
             {
                 ["client_id"] = client,
                 ["redirect_uri"] = client == "public" ? issuer + "public-callback" : Redirect,
@@ -148,6 +154,19 @@ internal static class IdentityProtocolHost
                 ["code_challenge_method"] = "S256",
                 ["code_challenge"] = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)))
             }), Ct);
+            // 公开客户端的请求先被带到确认页（S1-IDP-045）：替用户点一次「允许」，再回到授权请求。
+            if (response.StatusCode == HttpStatusCode.Redirect && response.Headers.Location!.OriginalString.StartsWith("/login/consent?", StringComparison.Ordinal))
+            {
+                var page = QueryHelpers.ParseQuery(response.Headers.Location.OriginalString[response.Headers.Location.OriginalString.IndexOf('?', StringComparison.Ordinal)..]);
+                response.Dispose();
+                var csrf = JsonDocument.Parse(await browser.GetStringAsync("_test/csrf", Ct)).RootElement;
+                using var decision = new HttpRequestMessage(HttpMethod.Post, "connect/consent") { Content = new StringContent(JsonSerializer.Serialize(new { flow = page["flow"].ToString(), decision = "allow" }), Encoding.UTF8, "application/json") };
+                decision.Headers.Add(csrf.GetProperty("header").GetString()!, csrf.GetProperty("token").GetString());
+                using var decided = await browser.SendAsync(decision, Ct);
+                Assert.True(decided.StatusCode == HttpStatusCode.OK, await decided.Content.ReadAsStringAsync(Ct));
+                response = await browser.GetAsync(page["return_url"].ToString(), Ct);
+            }
+            using var final = response;
             Assert.True(response.StatusCode == HttpStatusCode.Redirect, await response.Content.ReadAsStringAsync(Ct));
             var query = QueryHelpers.ParseQuery(response.Headers.Location!.Query);
             Assert.True(query.ContainsKey("code"), response.Headers.Location!.ToString());

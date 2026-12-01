@@ -79,7 +79,7 @@ internal static class AccountsHost
         web.RedirectUris.Add(new Uri(issuer + "callback")); web.PostLogoutRedirectUris.Add(new Uri(issuer + "signed-out")); web.PostLogoutRedirectUris.Add(new Uri("https://rp.example.org/signed-out"));
         web.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.Endpoints.EndSession, Permissions.Endpoints.Revocation,
             Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "qian.api"]);
-        var mobile = new OpenIddictApplicationDescriptor { ClientId = "mobile", ClientType = ClientTypes.Public, ConsentType = ConsentTypes.Implicit };
+        var mobile = new OpenIddictApplicationDescriptor { ClientId = "mobile", ClientType = ClientTypes.Public, ConsentType = ConsentTypes.Explicit };
         mobile.RedirectUris.Add(new Uri(issuer + "mobile-callback")); mobile.Permissions.UnionWith(web.Permissions);
         var machine = new OpenIddictApplicationDescriptor { ClientId = "machine", ClientSecret = secret, ClientType = ClientTypes.Confidential, ConsentType = ConsentTypes.Implicit };
         machine.Permissions.UnionWith([Permissions.Endpoints.Token, Permissions.GrantTypes.ClientCredentials, Permissions.Prefixes.Scope + "qian.api"]);
@@ -233,12 +233,41 @@ internal static class AccountsHost
         internal Task<(HttpStatusCode Status, JsonElement Body, HttpResponseMessage Raw)> Select(string ticket, Guid? membership) =>
             Json(HttpMethod.Post, "api/identity/login/select", new { ticket, membership_id = membership });
 
-        /// <summary>完成授权码流程，返回 code 与 PKCE 材料；没有有效账号 Cookie 时返回 null（被引导去登录）。</summary>
+        /// <summary>
+        /// 发出授权请求。公开客户端的请求会先被带到确认页（S1-IDP-045）：<paramref name="decision"/> 不为 null 时替用户点一次（allow / deny）再回到授权请求，
+        /// 返回回去以后的响应；为 null 时原样返回第一步的响应。机密客户端与被协议库直接拒绝的请求没有确认这一步，原样返回。
+        /// </summary>
+        internal async Task<HttpResponseMessage> Authorize(string url, string? decision = "allow")
+        {
+            var response = await http.GetAsync(url, Ct);
+            if (decision is null || ConsentPage(response) is not { } page) return response;
+            response.Dispose();
+            var decided = await Decide(page.Flow, decision);
+            Assert.True(decided.Status == HttpStatusCode.OK, decided.Status.ToString());
+            return await http.GetAsync(page.ReturnUrl, Ct);
+        }
+
+        /// <summary>响应是不是「去确认页」：是则给出流程编号与决定以后要回到的授权地址（同源相对路径）。</summary>
+        internal static (string Flow, string ReturnUrl)? ConsentPage(HttpResponseMessage response)
+        {
+            if (response.StatusCode != HttpStatusCode.Redirect || response.Headers.Location?.OriginalString is not { } location || !location.StartsWith("/login/consent?", StringComparison.Ordinal)) return null;
+            var query = QueryHelpers.ParseQuery(location[location.IndexOf('?', StringComparison.Ordinal)..]);
+            return (query["flow"].ToString(), query["return_url"].ToString());
+        }
+
+        /// <summary>确认页读这一次请求要显示的内容。</summary>
+        internal Task<(HttpStatusCode Status, JsonElement Body, HttpResponseMessage Raw)> Consent(string flow) => Json(HttpMethod.Get, "connect/consent?flow=" + Uri.EscapeDataString(flow));
+
+        /// <summary>确认页提交决定（allow / deny）。</summary>
+        internal Task<(HttpStatusCode Status, JsonElement Body, HttpResponseMessage Raw)> Decide(string flow, string decision, bool csrf = true) =>
+            Json(HttpMethod.Post, "connect/consent", new { flow, decision }, csrf);
+
+        /// <summary>完成授权码流程，返回 code 与 PKCE 材料；没有有效账号 Cookie 时返回 null（被引导去登录）。公开客户端的请求替用户点了「允许」。</summary>
         internal async Task<(string Code, string Verifier, string Nonce, string? ResponseIssuer)?> Code(string client = "web")
         {
             var verifier = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(48)); var nonce = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(24));
             var redirect = client == "web" ? host.Redirect : host.Issuer + "mobile-callback";
-            using var response = await http.GetAsync(QueryHelpers.AddQueryString("connect/authorize", new Dictionary<string, string?>
+            using var response = await Authorize(QueryHelpers.AddQueryString("connect/authorize", new Dictionary<string, string?>
             {
                 ["client_id"] = client,
                 ["redirect_uri"] = redirect,
@@ -247,7 +276,7 @@ internal static class AccountsHost
                 ["nonce"] = nonce,
                 ["code_challenge_method"] = "S256",
                 ["code_challenge"] = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)))
-            }), Ct);
+            }));
             if (response.StatusCode != HttpStatusCode.Redirect) return null;
             var query = QueryHelpers.ParseQuery(response.Headers.Location!.Query);
             return query.TryGetValue("code", out var code) ? (code.ToString(), verifier, nonce, query.TryGetValue("iss", out var responseIssuer) ? responseIssuer.ToString() : null) : null;

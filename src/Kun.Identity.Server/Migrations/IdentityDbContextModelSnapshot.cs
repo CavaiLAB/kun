@@ -604,6 +604,82 @@ namespace Kun.Identity.Server.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Kun.Identity.Server.ConsentRequestRow", b =>
+                {
+                    b.Property<byte[]>("BindingHash")
+                        .HasColumnType("bytea")
+                        .HasColumnName("binding_hash");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<byte[]>("FlowHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("flow_hash");
+
+                    b.Property<Guid?>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.Property<string>("RedirectUri")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("redirect_uri");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("BindingHash")
+                        .HasName("pk_consent_requests");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_consent_requests_expires_at");
+
+                    b.HasIndex("FlowHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_consent_requests_flow_hash");
+
+                    b.ToTable("consent_requests", "plugin_qian_identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_consent_requests_status", "status IN ('pending', 'allowed', 'denied')");
+                        });
+                });
+
             modelBuilder.Entity("Kun.Identity.Server.DirectoryGroupRow", b =>
                 {
                     b.Property<Guid>("Id")

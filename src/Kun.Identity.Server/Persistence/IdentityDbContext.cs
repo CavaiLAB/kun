@@ -20,6 +20,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     internal DbSet<LoginAuditRow> LoginAudits => Set<LoginAuditRow>();
     internal DbSet<LoginTicketRow> LoginTickets => Set<LoginTicketRow>();
     internal DbSet<CaptchaRow> Captchas => Set<CaptchaRow>();
+    internal DbSet<ConsentRequestRow> ConsentRequests => Set<ConsentRequestRow>();
     internal DbSet<ConnectorFlowRow> ConnectorFlows => Set<ConnectorFlowRow>();
     internal DbSet<DeliveryConfigRow> DeliveryConfig => Set<DeliveryConfigRow>();
     /// <inheritdoc />
@@ -169,6 +170,18 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
         {
             entity.ToTable("login_captchas"); entity.HasKey(row => row.Id);
             entity.Property(row => row.Id).ValueGeneratedNever();
+            entity.HasIndex(row => row.ExpiresAt);
+        });
+        modelBuilder.Entity<ConsentRequestRow>(entity =>
+        {
+            entity.ToTable("consent_requests", table => table.HasCheckConstraint("ck_consent_requests_status", "status IN ('pending', 'allowed', 'denied')"));
+            entity.HasKey(row => row.BindingHash);
+            entity.Property(row => row.ClientId).HasMaxLength(100).IsRequired();
+            entity.Property(row => row.RedirectUri).HasMaxLength(2048).IsRequired();
+            entity.Property(row => row.Subject).HasMaxLength(200).IsRequired();
+            entity.Property(row => row.TenantId).HasMaxLength(36).IsRequired(false);
+            entity.Property(row => row.Status).HasMaxLength(8).IsRequired();
+            entity.HasIndex(row => row.FlowHash).IsUnique();
             entity.HasIndex(row => row.ExpiresAt);
         });
         modelBuilder.Entity<ConnectorFlowRow>(entity =>

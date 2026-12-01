@@ -235,6 +235,32 @@ internal sealed class ConnectorFlowRow
     public DateTimeOffset? CompletedAt { get; set; }
 }
 
+/// <summary>
+/// 公开客户端的一次授权请求等人确认的记录（RFC 8252 §8.6）。一条记录只对应一次授权请求：<see cref="BindingHash"/> 是这次请求的全部参数
+/// （客户端、回调地址、PKCE 的 challenge、scope、state 等）连同发起它的账号会话、租户与成员的 SHA-256，换一个参数就是另一条。
+/// 页面拿到的流程编号是随机不透明串，库里只存 SHA-256；请求参数的原文不入库。几分钟内有效，授权端点用一次就删掉。
+/// 全局表：与 login_tickets 相同，租户只是记录的属性，列可空、不受 RLS。放数据库是为了多副本部署时任一实例都认。
+/// </summary>
+internal sealed class ConsentRequestRow
+{
+    internal const string Pending = "pending", Allowed = "allowed", Denied = "denied";
+
+    public byte[] BindingHash { get; set; } = [];
+    public byte[] FlowHash { get; set; } = [];
+    public string ClientId { get; set; } = "";
+    // 这次请求的回调地址（协议库已按登记校验过），只用来在确认页上显示令牌回到哪里。
+    public string RedirectUri { get; set; } = "";
+    public string Subject { get; set; } = "";
+    public Guid SessionId { get; set; }
+    public string? TenantId { get; set; }
+    public Guid? MembershipId { get; set; }
+    // pending → allowed | denied；授权端点读到决定的同时删掉这一行。
+    public string Status { get; set; } = Pending;
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+}
+
 /// <summary>图形验证码挑战：答案只存加盐哈希，单次有效、短寿命；放数据库是为了多副本部署时任一实例都能校验。</summary>
 internal sealed class CaptchaRow
 {

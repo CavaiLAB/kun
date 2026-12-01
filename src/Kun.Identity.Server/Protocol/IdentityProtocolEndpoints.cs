@@ -31,13 +31,14 @@ public static class IdentityProtocolEndpoints
     private const string Server = OpenIddictServerAspNetCoreDefaults.AuthenticationScheme;
     private static readonly string[] UserClaims = ["sub", "tenant_id", "membership_id", "identity_revision", "sid", "amr", "acr", "auth_time"];
 
-    /// <summary>映射授权、换签、用户投影和登出；其余协议端点由 OpenIddict 处理。</summary>
+    /// <summary>映射授权、换签、用户投影、登出与公开客户端的授权确认接口（<c>/connect/consent</c>）；其余协议端点由 OpenIddict 处理。</summary>
     public static IEndpointRouteBuilder MapKunIdentityServer(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapMethods("/connect/authorize", ["GET", "POST"], (Delegate)Authorize);
         endpoints.MapPost("/connect/token", (Delegate)Token);
         endpoints.MapMethods("/connect/userinfo", ["GET", "POST"], (Delegate)UserInfo);
         endpoints.MapMethods("/connect/logout", ["GET", "POST"], (Delegate)Logout);
+        IdentityConsent.Map(endpoints);
         return endpoints;
     }
 
@@ -85,6 +86,18 @@ public static class IdentityProtocolEndpoints
         var resources = ResourcesFor(client, request.GetResources());
         if (resources is null) return Reject(ProtocolErrors.InvalidTarget);
         principal.SetScopes(request.GetScopes()); principal.SetResources(resources);
+        // 公开客户端存不住密钥，身份服务认不出发起请求的程序：它的每一次授权请求都先要人在浏览器里确认（RFC 8252 §8.6），浏览器里已经登录也一样。
+        // 按客户端类型判，不看请求里的任何参数，也没有配置能关掉；机密客户端不经过这一步。
+        if (client.Application.ClientType == ClientTypes.Public)
+        {
+            // 不许出界面的请求没法让人确认：按 OIDC Core 3.1.2.6 回 consent_required，不静默签发。
+            if (request.HasPromptValue(PromptValues.None)) return Reject(ProtocolErrors.ConsentRequired);
+            var consent = await IdentityConsent.ResolveAsync(http, options, request, principal, WithoutPrompt(http, request)).ConfigureAwait(false);
+            // 拒绝：协议库带 access_denied 与原 state 回到它已校验的回调地址。
+            if (consent.Denied) return Reject(ProtocolErrors.AccessDenied);
+            // 手写 302：Results.Redirect 会把目标地址记进日志，而这个地址带着流程编号与授权请求的参数。
+            if (!consent.Allowed) { http.Response.Redirect(consent.Page!); return Results.Empty; }
+        }
         var applications = http.RequestServices.GetRequiredService<IOpenIddictApplicationManager>();
         var application = await applications.FindByClientIdAsync(request.ClientId!, http.RequestAborted).ConfigureAwait(false);
         if (application is null) return Reject(ProtocolErrors.InvalidClient);

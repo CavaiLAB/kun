@@ -23,7 +23,7 @@
 | 移走 | 从本仓库移除，Git 历史里照旧查得到；移除以前先让还在用它的地方不再用它 |
 | 停发 | 从下一个版本起不再发新版，已发布的版本不动 |
 | 从包源上删掉 | 删掉包源上已发布的包；删以前把清单给产品负责人过目。GitHub Packages 上删掉的包或版本，30 天内、包名与版本没有被重新占用时可以恢复，过了就恢复不了 |
-| 下架加标弃用 | nuget.org 上能做的：下架以后搜不到、在网站与 IDE 的包管理界面上看不到，写明版本号的照样能装；标弃用时写明取代它的包。nuget.org 不让发布者自己删包 |
+| 下架加标弃用 | nuget.org 上能做的：下架以后搜不到、在网站与 IDE 的包管理界面上看不到，写明版本号的照样能装；标弃用时可以写明取代它的包。nuget.org 不让发布者自己删包 |
 
 依据的写法：
 
@@ -131,7 +131,7 @@ pnpm 工作区（`pnpm-workspace.yaml`）收的是下面前 11 项。都标了 `
 
 ### 5.2 NuGet：Kun 的包
 
-`python3 scripts/release_packages.py list` 从 `Kun.slnx` 列出 87 个可打包项目，内核档 42 个、平台档 45 个。发版时 `release.yml` 将两档包发布到本仓库的 GitHub Packages，内核档另发 nuget.org。安装平台档包需要 `read:packages` 的令牌（[S1-DEC-047](../pm/tasks/S1-DEC-047.md) D4）。`Kun.Audit.EntityFrameworkCore` 是平台档，nuget.org 上同名的包只有旧线的 12 个版本（最后一个 `2026.10.25`）；`CHANGELOG.md` 写明原来从 nuget.org 引用它的项目改到 GitHub Packages（第 10 节第 4 项）。「谁在用」：都是本仓库的宿主、组件与测试经项目引用在用，匠心以后照包装；逐包的引用不在这里列。项目清单核对日期为 2026-12-01。
+`python3 scripts/release_packages.py list` 从 `Kun.slnx` 列出 87 个可打包项目，内核档 42 个、平台档 45 个。发版时 `release.yml` 将两档包发布到本仓库的 GitHub Packages，内核档另发 nuget.org。安装平台档包需要 `read:packages` 的令牌（[S1-DEC-047](../pm/tasks/S1-DEC-047.md) D4）。`Kun.Audit.EntityFrameworkCore` 是平台档，nuget.org 上同名的包只有旧线的 12 个版本（最后一个 `2026.10.25`），2026-12-01 起都已下架、标了弃用；`CHANGELOG.md` 写明原来从 nuget.org 引用它的项目改到 GitHub Packages（第 10 节第 4 项）。「谁在用」：都是本仓库的宿主、组件与测试经项目引用在用，匠心以后照包装；逐包的引用不在这里列。项目清单核对日期为 2026-12-01。
 
 | 包 | 档位 | 角色 | 发在哪 | 去向 | 依据 |
 |---|---|---|---|---|---|
@@ -177,7 +177,7 @@ pnpm 工作区（`pnpm-workspace.yaml`）收的是下面前 11 项。都标了 `
 | `Kun.Testing.Containers` | 内核档 | 提供者 | GitHub Packages、nuget.org | 留在 Kun 照旧维护 | 提议（照现行发布规则） |
 | `Kun.Testing.EntityFrameworkCore` | 内核档 | 提供者 | GitHub Packages、nuget.org | 留在 Kun 照旧维护 | 提议（照现行发布规则） |
 | `Kun.Validation` | 内核档 | 提供者 | GitHub Packages、nuget.org | 留在 Kun 照旧维护 | 提议（照现行发布规则） |
-| `Kun.Audit.EntityFrameworkCore` | 平台档 | 提供者 | GitHub Packages（nuget.org 上同名的只有旧线的版本） | 留在 Kun 照旧维护 | 提议（照现行发布规则） |
+| `Kun.Audit.EntityFrameworkCore` | 平台档 | 提供者 | GitHub Packages（nuget.org 上同名的只有旧线的版本，已下架、标了弃用） | 留在 Kun 照旧维护 | 提议（照现行发布规则） |
 | `Kun.Authorization.AspNetCore` | 平台档 | 提供者 | GitHub Packages | 留在 Kun 照旧维护 | 提议（照现行发布规则） |
 | `Kun.Authorization.Rbac` | 平台档 | 提供者 | GitHub Packages | 留在 Kun 照旧维护 | 提议（照现行发布规则） |
 | `Kun.Authorization.Rbac.Abstractions` | 平台档 | 契约 | GitHub Packages | 留在 Kun 照旧维护 | 提议（照现行发布规则） |
@@ -227,18 +227,18 @@ pnpm 工作区（`pnpm-workspace.yaml`）收的是下面前 11 项。都标了 `
 
 本仓库已经不发、也不引用，但包源上还在的包。项目清单核对日期为 2026-12-01。
 
-nuget.org 上停发的 8 个旧线 `Kun.*`。去向的依据都是 12-01：他的原话「33 停发删除」；nuget.org 不让发布者自己删包，下架加标弃用是整理者的做法，他第二次答复时一并采纳。2026-12-01 对着 nuget.org 的公开元数据核对：8 个包的全部版本已经下架，都还没有标弃用。
+nuget.org 上停发的 8 个旧线 `Kun.*`。去向的依据都是 12-01：他的原话「33 停发删除」；nuget.org 不让发布者自己删包，下架加标弃用是整理者的做法，他第二次答复时一并采纳。2026-12-01 读 nuget.org 的公开元数据核对：8 个包的全部版本都已下架、都已标弃用，弃用原因是旧版（Legacy），没有写取代它的包；有取代它的包的补上指向，是 S1-KUN-036。
 
 | 包 | 在哪 | 谁在用 | 为什么不在仓库里 | 去向 |
 |---|---|---|---|---|
-| `Kun.Audit` | nuget.org，最后一个版本 `2026.10.25` | 不在仓库里，本仓库不引用 | 旧线的审计包，命令管道与链存储归档，`CHANGELOG.md` 记的停发 8 个旧包之一 | 下架加标弃用：已下架，还没有标弃用（[S1-KUN-036](../pm/tasks/S1-KUN-036.md)） |
-| `Kun.Auditing` | nuget.org，最后一个版本 `2026.10.25` | 不在仓库里，本仓库不引用 | 并入后包名取消（S1-KUN-025），停发 8 个旧包之一 | 下架加标弃用：已下架，还没有标弃用（[S1-KUN-036](../pm/tasks/S1-KUN-036.md)） |
-| `Kun.Dapper` | nuget.org，最后一个版本 `2026.10.25` | 不在仓库里，本仓库不引用 | 归档的模块（D23.9），停发 8 个旧包之一 | 下架加标弃用：已下架，还没有标弃用（[S1-KUN-036](../pm/tasks/S1-KUN-036.md)） |
-| `Kun.Infrastructure` | nuget.org，最后一个版本 `2026.10.25` | 不在仓库里，本仓库不引用 | 归档的模块（D23.9），停发 8 个旧包之一 | 下架加标弃用：已下架，还没有标弃用（[S1-KUN-036](../pm/tasks/S1-KUN-036.md)） |
-| `Kun.MultiTenancy.EntityFrameworkCore` | nuget.org，最后一个版本 `2026.10.25` | 不在仓库里，本仓库不引用 | 并入 `Kun.EntityFrameworkCore` 后停发（S1-KUN-024），停发 8 个旧包之一 | 下架加标弃用：已下架，还没有标弃用（[S1-KUN-036](../pm/tasks/S1-KUN-036.md)） |
-| `Kun.Saga` | nuget.org，最后一个版本 `2026.10.25` | 不在仓库里，本仓库不引用 | 归档的模块（D23.9），停发 8 个旧包之一 | 下架加标弃用：已下架，还没有标弃用（[S1-KUN-036](../pm/tasks/S1-KUN-036.md)） |
-| `Kun.Sandbox` | nuget.org，最后一个版本 `2026.10.25` | 不在仓库里，本仓库不引用 | 归档的模块（D23.9，S1-KUN-028），停发 8 个旧包之一 | 下架加标弃用：已下架，还没有标弃用（[S1-KUN-036](../pm/tasks/S1-KUN-036.md)） |
-| `Kun.Storage` | nuget.org，最后一个版本 `2026.10.25` | 不在仓库里，本仓库不引用 | 旧线的存储包，归档的模块（D23.9），停发 8 个旧包之一 | 下架加标弃用：已下架，还没有标弃用（[S1-KUN-036](../pm/tasks/S1-KUN-036.md)） |
+| `Kun.Audit` | nuget.org，最后一个版本 `2026.10.25` | 不在仓库里，本仓库不引用 | 旧线的审计包，命令管道与链存储归档，`CHANGELOG.md` 记的停发 8 个旧包之一 | 下架加标弃用：已下架、已标弃用（[S1-KUN-036](../pm/tasks/S1-KUN-036.md)） |
+| `Kun.Auditing` | nuget.org，最后一个版本 `2026.10.25` | 不在仓库里，本仓库不引用 | 并入后包名取消（S1-KUN-025），停发 8 个旧包之一 | 下架加标弃用：已下架、已标弃用（[S1-KUN-036](../pm/tasks/S1-KUN-036.md)） |
+| `Kun.Dapper` | nuget.org，最后一个版本 `2026.10.25` | 不在仓库里，本仓库不引用 | 归档的模块（D23.9），停发 8 个旧包之一 | 下架加标弃用：已下架、已标弃用（[S1-KUN-036](../pm/tasks/S1-KUN-036.md)） |
+| `Kun.Infrastructure` | nuget.org，最后一个版本 `2026.10.25` | 不在仓库里，本仓库不引用 | 归档的模块（D23.9），停发 8 个旧包之一 | 下架加标弃用：已下架、已标弃用（[S1-KUN-036](../pm/tasks/S1-KUN-036.md)） |
+| `Kun.MultiTenancy.EntityFrameworkCore` | nuget.org，最后一个版本 `2026.10.25` | 不在仓库里，本仓库不引用 | 并入 `Kun.EntityFrameworkCore` 后停发（S1-KUN-024），停发 8 个旧包之一 | 下架加标弃用：已下架、已标弃用（[S1-KUN-036](../pm/tasks/S1-KUN-036.md)） |
+| `Kun.Saga` | nuget.org，最后一个版本 `2026.10.25` | 不在仓库里，本仓库不引用 | 归档的模块（D23.9），停发 8 个旧包之一 | 下架加标弃用：已下架、已标弃用（[S1-KUN-036](../pm/tasks/S1-KUN-036.md)） |
+| `Kun.Sandbox` | nuget.org，最后一个版本 `2026.10.25` | 不在仓库里，本仓库不引用 | 归档的模块（D23.9，S1-KUN-028），停发 8 个旧包之一 | 下架加标弃用：已下架、已标弃用（[S1-KUN-036](../pm/tasks/S1-KUN-036.md)） |
+| `Kun.Storage` | nuget.org，最后一个版本 `2026.10.25` | 不在仓库里，本仓库不引用 | 旧线的存储包，归档的模块（D23.9），停发 8 个旧包之一 | 下架加标弃用：已下架、已标弃用（[S1-KUN-036](../pm/tasks/S1-KUN-036.md)） |
 
 另外，合并以前在别的包源位置发过一批旧包，本仓库已经不引用。其中平台 0.x 的 54 个 NuGet 包，`CHANGELOG.md` 2026.11.21 对外写过「停更并保留全部历史版本」。这批包的清单不在这里列。2026-12-01 产品负责人答了删（第 10 节第 3 项）；对外写过「停更并保留全部历史版本」的平台 0.x 那一部分删不删，仍没有定。删以前清单给他过目，这一部分单独标出（[S1-KUN-037](../pm/tasks/S1-KUN-037.md)）。
 
@@ -414,7 +414,7 @@ nuget.org 上停发的 8 个旧线 `Kun.*`。去向的依据都是 12-01：他�
 
 4. **nuget.org 上停发的 8 个旧线 `Kun.*` 包要不要标弃用。** 它们最后一个版本是 `2026.10.25`，此前的做法是「nuget.org 上已发布的版本不动」（`CHANGELOG.md`）。整理时的建议：标弃用并指到取代它的包，不下架。同一问里一并问 `Kun.Audit.EntityFrameworkCore`：包名还在用，新版只发 GitHub Packages，nuget.org 上只有旧线的 12 个版本（最后一个 `2026.10.25`），`CHANGELOG.md` 已经写明从 nuget.org 引用它的项目要改到 GitHub Packages；要不要在 nuget.org 上给这些旧版本标弃用、指到 GitHub Packages；整理时的建议：一并标，弃用说明里写新版在 GitHub Packages。
 
-   **结果（2026-12-01，他的原话「33 停发删除」）**：nuget.org 不让发布者自己删包，彻底删要找 nuget.org 的支持、一般不批；照整理者的做法下架加标弃用，他第二次答复时一并采纳。2026-12-01 核对：8 个包的全部版本已经下架，还没有标弃用（[S1-KUN-036](../pm/tasks/S1-KUN-036.md)）。同一问里的 `Kun.Audit.EntityFrameworkCore` 在 nuget.org 上的旧版本，答复里没有说到，没有定。
+   **结果（2026-12-01，他的原话「33 停发删除」）**：nuget.org 不让发布者自己删包，彻底删要找 nuget.org 的支持、一般不批；照整理者的做法下架加标弃用，他第二次答复时一并采纳。同一问里的 `Kun.Audit.EntityFrameworkCore` 在 nuget.org 上的旧版本，这次的表上没有；他第二次答复以后另问了一句「Kun.Audit.EntityFrameworkCore 在 nuget.org 上的 12 个旧版本也一起下架吗？」，两个选项是「一起下架」「先留着」，他答「一起下架」。2026-12-01 读公开元数据核对：8 个包与 `Kun.Audit.EntityFrameworkCore` 旧线的全部版本都已下架、都已标弃用，弃用原因是旧版，没有写取代它的包（[S1-KUN-036](../pm/tasks/S1-KUN-036.md)）。
 
 5. **旧登录页与旧注册页什么时候退。** 新方向说旧布局和样式可以淘汰；第二张表第 3 条说冻结的那一版留作缺省、新页面上线以前照冻结的样子用。整理时读作新页面跑通以前旧页面照旧用，跑通以后退不退、什么时候退，到时再报。
 
@@ -448,5 +448,5 @@ nuget.org 上停发的 8 个旧线 `Kun.*`。去向的依据都是 12-01：他�
 | [S1-YUE-031](../pm/tasks/S1-YUE-031.md) | Kun 网站、`qian` 命令行与校验库的测试、根 `package.json` 改成不依赖 `@cavailab/qian-*` |
 | [S1-YUE-032](../pm/tasks/S1-YUE-032.md) | 本仓库不再装以后，删 10 个 `@cavailab/qian-*`，清单先给产品负责人过目 |
 | [S1-KUN-035](../pm/tasks/S1-KUN-035.md) | 从下一个版本起停发 `Kun.Gateway.Shell` |
-| [S1-KUN-036](../pm/tasks/S1-KUN-036.md) | nuget.org 上停发的 8 个旧包标弃用（已下架） |
+| [S1-KUN-036](../pm/tasks/S1-KUN-036.md) | nuget.org 上的旧包：下架与标弃用已经做了，有取代它的包的补上指向 |
 | [S1-KUN-037](../pm/tasks/S1-KUN-037.md) | 删以前在别的包源位置发过的旧包，清单先过目，承诺过保留历史版本的那一部分单独标出 |

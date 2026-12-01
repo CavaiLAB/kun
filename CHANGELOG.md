@@ -12,6 +12,8 @@
 
 ### Changed — 升级时要做的
 
+- **更新 RFC 9457 错误类型 URI 的域名。** 新版输出的 `type` 前缀为 `https://kun.zcclaw.cn/problems/`，例如 `https://kun.zcclaw.cn/problems/protocol/NOT_FOUND`。路径、错误码及 HTTP 状态保持原有语义。按完整 URI 判断的客户端在混合版本期间应同时识别旧前缀和新前缀；直接引用公共常量 `ErrorCode.TypeBaseUri` 的 .NET 客户端须重新编译以使用新值。（S1-KUN-038）
+
 - [Kun 使用指南](https://kun.zcclaw.cn/) 改为面向 .NET 开发者的上手和接入教程。公开发布仅取独立指南目录，历史设计与运维页面下线。（S1-DOCS-017）
 
 - **先跑迁移，再起新版。** `Kun.Tenancy`、`Kun.Authorization.Rbac`、`Kun.Audit.EntityFrameworkCore` 与 `Kun.Registry` 的 EF Core 迁移改为随包发布，各带一次初始迁移；`Kun.Identity.Server` 新增两次迁移（集成中心的表、首位平台超管的标记）；新包 `Kun.ModelGateway` 带模型目录的迁移。在线副本启动时核对没有待执行的迁移，有就拒绝启动，提示先以 `--migrate-only` 运行迁移任务（`Kun.Data` 原有的检查）。

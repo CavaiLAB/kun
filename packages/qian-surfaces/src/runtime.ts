@@ -115,7 +115,7 @@ export class HotReloadSurfacePlugin<TContext extends SurfaceContext=SurfaceConte
   watcher=watch(this.#directory,{recursive:true},()=>{dirty=true;});watcher.on('error',()=>{dirty=true;});
   const timer=setInterval(()=>{if(closed||(!dirty&&++ticks<10))return;dirty=false;ticks=0;running=running.then(()=>closed?undefined:refresh()).catch(()=>{
    const message='输入不符合该能力的输入 Schema，逐项错误见 errors。';
-   this.#status=freeze({...this.#status,diagnostics:[{file:'runtime',line:1,severity:'error',error:{type:'https://qian.dev/problems/protocol/INPUT_INVALID',title:'输入不符合契约',status:400,code:'INPUT_INVALID',message,detail:message,trace_id:randomBytes(16).toString('hex'),pointer:'runtime#',errors:[{code:'SURFACE_REFERENCE_UNKNOWN',message:'表面更新未通过运行时检查，继续保留上次有效注册。',pointer:'runtime#'}]}}]});dirty=true;
+   this.#status=freeze({...this.#status,diagnostics:[{file:'runtime',line:1,severity:'error',error:{type:'https://kun.zcclaw.cn/problems/protocol/INPUT_INVALID',title:'输入不符合契约',status:400,code:'INPUT_INVALID',message,detail:message,trace_id:randomBytes(16).toString('hex'),pointer:'runtime#',errors:[{code:'SURFACE_REFERENCE_UNKNOWN',message:'表面更新未通过运行时检查，继续保留上次有效注册。',pointer:'runtime#'}]}}]});dirty=true;
   });},200);timer.unref();
   context.effect(async()=>{closed=true;clearInterval(timer);watcher.close();await running;});
  }

@@ -2,7 +2,7 @@
   {
     "name": "业务错误用 400",
     "data": {
-      "type": "https://qian.dev/problems/business/QUOTA_EXCEEDED",
+      "type": "https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED",
       "title": "超出配额",
       "status": 400,
       "detail": "文件大小超出租户配额（剩余 1048576 字节）。",
@@ -16,7 +16,7 @@
   {
     "name": "协议错误用 422",
     "data": {
-      "type": "https://qian.dev/problems/protocol/INPUT_INVALID",
+      "type": "https://kun.zcclaw.cn/problems/protocol/INPUT_INVALID",
       "title": "输入不符合契约",
       "status": 422,
       "detail": "输入不符合该能力的输入 Schema，逐项错误见 errors。",
@@ -52,7 +52,7 @@
   {
     "name": "错误码小写下划线",
     "data": {
-      "type": "https://qian.dev/problems/business/QUOTA_EXCEEDED",
+      "type": "https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED",
       "title": "超出配额",
       "status": 422,
       "detail": "文件大小超出租户配额（剩余 1048576 字节）。",
@@ -64,7 +64,7 @@
     }
   },
   {
-    "name": "type 不是 Qian 问题类型 URI",
+    "name": "type 不是 Kun 问题类型 URI",
     "data": {
       "type": "about:blank",
       "title": "超出配额",
@@ -80,7 +80,7 @@
   {
     "name": "缺 trace_id",
     "data": {
-      "type": "https://qian.dev/problems/business/QUOTA_EXCEEDED",
+      "type": "https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED",
       "title": "超出配额",
       "status": 422,
       "detail": "文件大小超出租户配额（剩余 1048576 字节）。",
@@ -93,7 +93,7 @@
   {
     "name": "trace_id 大写",
     "data": {
-      "type": "https://qian.dev/problems/business/QUOTA_EXCEEDED",
+      "type": "https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED",
       "title": "超出配额",
       "status": 422,
       "detail": "文件大小超出租户配额（剩余 1048576 字节）。",
@@ -107,7 +107,7 @@
   {
     "name": "ASP.NET 默认的 traceId 驼峰成员",
     "data": {
-      "type": "https://qian.dev/problems/business/QUOTA_EXCEEDED",
+      "type": "https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED",
       "title": "超出配额",
       "status": 422,
       "detail": "文件大小超出租户配额（剩余 1048576 字节）。",
@@ -121,7 +121,7 @@
   {
     "name": "iClaw 的自由 details 成员",
     "data": {
-      "type": "https://qian.dev/problems/business/QUOTA_EXCEEDED",
+      "type": "https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED",
       "title": "超出配额",
       "status": 422,
       "detail": "文件大小超出租户配额（剩余 1048576 字节）。",
@@ -148,7 +148,7 @@
   {
     "name": "pointer 没有 #",
     "data": {
-      "type": "https://qian.dev/problems/business/QUOTA_EXCEEDED",
+      "type": "https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED",
       "title": "超出配额",
       "status": 422,
       "detail": "文件大小超出租户配额（剩余 1048576 字节）。",
@@ -162,7 +162,7 @@
   {
     "name": "pointer 含非法转义 ~2",
     "data": {
-      "type": "https://qian.dev/problems/business/QUOTA_EXCEEDED",
+      "type": "https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED",
       "title": "超出配额",
       "status": 422,
       "detail": "文件大小超出租户配额（剩余 1048576 字节）。",
@@ -176,7 +176,7 @@
   {
     "name": "有 errors 却没有顶层 pointer",
     "data": {
-      "type": "https://qian.dev/problems/protocol/INPUT_INVALID",
+      "type": "https://kun.zcclaw.cn/problems/protocol/INPUT_INVALID",
       "title": "输入不符合契约",
       "status": 400,
       "detail": "输入不符合该能力的输入 Schema，逐项错误见 errors。",
@@ -211,7 +211,7 @@
   {
     "name": "errors 项缺 pointer",
     "data": {
-      "type": "https://qian.dev/problems/protocol/INPUT_INVALID",
+      "type": "https://kun.zcclaw.cn/problems/protocol/INPUT_INVALID",
       "title": "输入不符合契约",
       "status": 400,
       "detail": "输入不符合该能力的输入 Schema，逐项错误见 errors。",
@@ -236,7 +236,7 @@
   {
     "name": "errors 为空数组",
     "data": {
-      "type": "https://qian.dev/problems/protocol/INPUT_INVALID",
+      "type": "https://kun.zcclaw.cn/problems/protocol/INPUT_INVALID",
       "title": "输入不符合契约",
       "status": 400,
       "detail": "输入不符合该能力的输入 Schema，逐项错误见 errors。",
@@ -256,7 +256,7 @@
   {
     "name": "allowed 为空数组",
     "data": {
-      "type": "https://qian.dev/problems/business/QUOTA_EXCEEDED",
+      "type": "https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED",
       "title": "超出配额",
       "status": 422,
       "detail": "文件大小超出租户配额（剩余 1048576 字节）。",
@@ -271,7 +271,7 @@
   {
     "name": "status 为 200",
     "data": {
-      "type": "https://qian.dev/problems/business/QUOTA_EXCEEDED",
+      "type": "https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED",
       "title": "超出配额",
       "status": 200,
       "detail": "文件大小超出租户配额（剩余 1048576 字节）。",
@@ -285,7 +285,7 @@
   {
     "name": "冻结状态是 Schema 元数据，不得出现在错误响应体",
     "data": {
-      "type": "https://qian.dev/problems/business/QUOTA_EXCEEDED",
+      "type": "https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED",
       "title": "超出配额",
       "status": 422,
       "detail": "文件大小超出租户配额（剩余 1048576 字节）。",

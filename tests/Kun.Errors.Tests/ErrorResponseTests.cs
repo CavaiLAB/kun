@@ -95,7 +95,7 @@ public sealed class ErrorResponseTests : IAsyncLifetime
         var body = await Send(HttpMethod.Post, "/files", HttpStatusCode.UnprocessableEntity, json: """{"sizeBytes": 4096}""");
 
         Assert.Equal("QUOTA_EXCEEDED", body.GetProperty("code").GetString());
-        Assert.Equal("https://qian.dev/problems/business/QUOTA_EXCEEDED", body.GetProperty("type").GetString());
+        Assert.Equal("https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED", body.GetProperty("type").GetString());
         Assert.Equal("#/sizeBytes", body.GetProperty("pointer").GetString());
         Assert.Equal("文件大小超出租户配额（剩余 1024 字节）。", body.GetProperty("message").GetString());
         Assert.Equal("/files", body.GetProperty("instance").GetString());
@@ -116,7 +116,7 @@ public sealed class ErrorResponseTests : IAsyncLifetime
         var body = await Send(HttpMethod.Post, "/validate", HttpStatusCode.BadRequest, language: "en");
 
         Assert.Equal("INPUT_INVALID", body.GetProperty("code").GetString());
-        Assert.StartsWith("https://qian.dev/problems/protocol/", body.GetProperty("type").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith("https://kun.zcclaw.cn/problems/protocol/", body.GetProperty("type").GetString(), StringComparison.Ordinal);
         Assert.Equal("#/purpose", body.GetProperty("pointer").GetString());
         Assert.Equal(["attachment", "avatar", "export"], body.GetProperty("allowed").EnumerateArray().Select(e => e.GetString()));
         Assert.Equal("#/idempotencyKey", body.GetProperty("errors")[1].GetProperty("pointer").GetString());
@@ -134,7 +134,7 @@ public sealed class ErrorResponseTests : IAsyncLifetime
         var body = await Send(new HttpMethod(method), path, status, user: user);
 
         Assert.Equal(code, body.GetProperty("code").GetString());
-        Assert.StartsWith("https://qian.dev/problems/protocol/", body.GetProperty("type").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith("https://kun.zcclaw.cn/problems/protocol/", body.GetProperty("type").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public sealed class ErrorResponseTests : IAsyncLifetime
         var body = await Send(HttpMethod.Get, "/problem/409", HttpStatusCode.Conflict);
 
         Assert.Equal("CONFLICT", body.GetProperty("code").GetString());
-        Assert.StartsWith("https://qian.dev/problems/business/", body.GetProperty("type").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith("https://kun.zcclaw.cn/problems/business/", body.GetProperty("type").GetString(), StringComparison.Ordinal);
         Assert.NotEqual("raw detail from somewhere", body.GetProperty("detail").GetString());
     }
 

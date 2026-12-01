@@ -3,7 +3,7 @@ import { PlatformClient } from '@cavailab/qian-sdk';
 import { apiPrefixMiddleware, createBffSessionClient, createSessionExpiryGuard, csrfMiddleware, fetchBootstrap, isShellBootstrap, loadAppConfig, mapApiPath, parseAppConfig, toMenu, type BffSession, type NavigationCatalogItem } from './index';
 import { createIdentityAuthProvider, PLATFORM_TENANT } from './identity-provider';
 
-const problem = (status: number, code = 'UNAUTHENTICATED') => Response.json({ type: `https://qian.dev/problems/protocol/${code}`, title: code, status, code, message: '未认证', trace_id: 'a'.repeat(32) }, { status, headers: { 'content-type': 'application/problem+json' } });
+const problem = (status: number, code = 'UNAUTHENTICATED') => Response.json({ type: `https://kun.zcclaw.cn/problems/protocol/${code}`, title: code, status, code, message: '未认证', trace_id: 'a'.repeat(32) }, { status, headers: { 'content-type': 'application/problem+json' } });
 type Call = { url: string; init: RequestInit | undefined };
 function fakeFetch(handler: (url: string, init: RequestInit | undefined, calls: Call[]) => Response | Promise<Response>) {
   const calls: Call[] = [];

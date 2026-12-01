@@ -4,14 +4,14 @@ description: 从一个空的 ASP.NET Core 项目开始，用 nuget.org 上的两
 part: start
 project: platform
 audience: [developer, agent]
-updated: 2026-11-26
+updated: 2026-12-02
 ---
 
 # 上手：在 ASP.NET Core 里用上 Kun
 
 这一页从一个空项目开始，用 Kun 的两个内核包写一个能跑的 HTTP 服务：请求经 `Kun.Mediator` 调度到命令处理器，业务失败用 `Result` 返回，出错时响应写成统一的错误格式 ErrorDetail（`application/problem+json`）。
 
-下面的命令与输出在 2026-11-26 用 .NET SDK 10.0.404、Kun 2026.11.24 照着跑过一遍。
+下面的命令与输出在 2026-12-02 用 .NET SDK 10.0.300、Kun 2026.12.2 照着跑过一遍。
 
 这一页让你写进文件的代码，在 Kun 仓库的 [samples/docs/getting-started](https://github.com/CavaiLAB/kun/tree/main/samples/docs/getting-started) 里有一份。仓库的 CI 照这一页从建项目做到发请求：平时用当前源码打的包，每次发版用刚发布的包，页面上贴的状态码、响应体和错误码都要对得上。
 
@@ -26,8 +26,8 @@ updated: 2026-11-26
 ```bash
 dotnet new web -n Hello.Kun
 cd Hello.Kun
-dotnet add package Kun.Mediator --version 2026.11.24
-dotnet add package Kun.Errors.AspNetCore --version 2026.11.24
+dotnet add package Kun.Mediator --version 2026.12.2
+dotnet add package Kun.Errors.AspNetCore --version 2026.12.2
 ```
 
 版本号是写本文时 Kun 最新的发布版；现在的版本见[版本矩阵](/start/versions)，Kun 的包都用同一个版本。`Kun.Mediator` 会一起带上 `Kun.Core`、`Kun.Errors` 与 `Kun.Authorization`。
@@ -126,7 +126,7 @@ curl -i http://127.0.0.1:5199/notes --json '{"title":"周报"}'
 同一个标题再发一次，处理器返回业务失败，响应是 `409`、`Content-Type: application/problem+json`（`trace_id` 每次不同，排查时凭它查日志与链路）：
 
 ```json
-{"type":"https://qian.dev/problems/business/NOTE_TITLE_TAKEN","title":"标题已存在","status":409,"detail":"已有标题为 周报 的笔记。","instance":"/notes","code":"NOTE_TITLE_TAKEN","message":"已有标题为 周报 的笔记。","trace_id":"ab3bbb4b5c1ae95af67a42a7f6a9cdfc"}
+{"type":"https://kun.zcclaw.cn/problems/business/NOTE_TITLE_TAKEN","title":"标题已存在","status":409,"detail":"已有标题为 周报 的笔记。","instance":"/notes","code":"NOTE_TITLE_TAKEN","message":"已有标题为 周报 的笔记。","trace_id":"ab3bbb4b5c1ae95af67a42a7f6a9cdfc"}
 ```
 
 这里和下面贴的是中文界面语言下的文案。`title`、`detail`、`message` 按服务进程的界面语言取，界面语言来自运行环境的语言设置（`LANG`、`LC_ALL` 等）；在英文环境里启动，这几项是英文，`code` 与状态码不变。按请求切换语言见下面的「文案的语言」。
@@ -138,7 +138,7 @@ curl -s http://127.0.0.1:5199/nope
 ```
 
 ```json
-{"type":"https://qian.dev/problems/protocol/NOT_FOUND","title":"资源不存在","status":404,"detail":"请求的资源不存在或对当前调用者不可见。","instance":"/nope","code":"NOT_FOUND","message":"请求的资源不存在或对当前调用者不可见。","trace_id":"ff8ca2ccfaab9d907a161fbe8f586d91"}
+{"type":"https://kun.zcclaw.cn/problems/protocol/NOT_FOUND","title":"资源不存在","status":404,"detail":"请求的资源不存在或对当前调用者不可见。","instance":"/nope","code":"NOT_FOUND","message":"请求的资源不存在或对当前调用者不可见。","trace_id":"ff8ca2ccfaab9d907a161fbe8f586d91"}
 ```
 
 问题类型地址里的 `qian.dev` 是保留下来的历史字面，不是一个能打开的网站。

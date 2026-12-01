@@ -11,7 +11,7 @@ export interface DocumentationOptions extends ProfileOptions {outputDirectory?:s
 export interface DocumentationResult {files:string[];events:unknown[];diagnostics:SurfaceDiagnostic[];isValid:boolean}
 function failure(message:string):DocumentationResult{
  const pointer='docs/generated#',general='输入不符合该能力的输入 Schema，逐项错误见 errors。';
- return {files:[],events:[],isValid:false,diagnostics:[{file:'docs/generated',line:1,severity:'error',error:{type:'https://qian.dev/problems/protocol/INPUT_INVALID',title:'输入不符合契约',status:400,code:'INPUT_INVALID',message:general,detail:general,trace_id:randomBytes(16).toString('hex'),pointer,errors:[{code:'DOC_SOURCE_INVALID',message,pointer}]}}]};
+ return {files:[],events:[],isValid:false,diagnostics:[{file:'docs/generated',line:1,severity:'error',error:{type:'https://kun.zcclaw.cn/problems/protocol/INPUT_INVALID',title:'输入不符合契约',status:400,code:'INPUT_INVALID',message:general,detail:general,trace_id:randomBytes(16).toString('hex'),pointer,errors:[{code:'DOC_SOURCE_INVALID',message,pointer}]}}]};
 }
 function within(root:string,relative:string):string{
  const full=path.resolve(root,relative);

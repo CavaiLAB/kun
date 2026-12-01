@@ -19,7 +19,7 @@ import {randomBytes} from 'node:crypto';
 import type {SurfaceDiagnostic} from '@qian/surfaces';
 function argumentError(message: string): SurfaceDiagnostic {
  const pointer='argv#',general='输入不符合该能力的输入 Schema，逐项错误见 errors。';
- return {file:'argv',line:1,severity:'error',error:{type:'https://qian.dev/problems/protocol/INPUT_INVALID',title:'输入不符合契约',status:400,code:'INPUT_INVALID',message:general,detail:general,trace_id:randomBytes(16).toString('hex'),pointer,errors:[{code:'PROFILE_INVALID',message,pointer}]}};
+ return {file:'argv',line:1,severity:'error',error:{type:'https://kun.zcclaw.cn/problems/protocol/INPUT_INVALID',title:'输入不符合契约',status:400,code:'INPUT_INVALID',message:general,detail:general,trace_id:randomBytes(16).toString('hex'),pointer,errors:[{code:'PROFILE_INVALID',message,pointer}]}};
 }
 
 const argv=process.argv.slice(2);

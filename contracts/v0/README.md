@@ -37,7 +37,7 @@ fixture 文件形状统一为 `[{ "name": "<这条样例说明什么>", "data": 
 
 | 成员 | 必填 | 说明 |
 |---|---|---|
-| `type` | 是 | `https://qian.dev/problems/<protocol\|business>/<code>`，末段等于 `code` |
+| `type` | 是 | `https://kun.zcclaw.cn/problems/<protocol\|business>/<code>`，末段等于 `code` |
 | `title` | 是 | 问题类型摘要，按请求语言本地化，同一 `code` 不随出现而变 |
 | `status` | 是 | 与 HTTP 状态行相同 |
 | `detail` | 否 | 出现时与 `message` 相同，供只认 RFC 9457 的通用客户端读取 |
@@ -57,6 +57,8 @@ fixture 文件形状统一为 `[{ "name": "<这条样例说明什么>", "data": 
 |---|---|---|---|
 | 协议错误 `protocol` | 请求未进入业务语义即被拒：解析失败、不符合输入 Schema、未认证、无权、寻址不到、方法不对、限流、服务端故障 | 4xx / 5xx 中**除 409、422 以外**的值 | `/problems/protocol/` |
 | 业务错误 `business` | 请求合法且已授权，业务规则拒绝 | **只用** 409（状态冲突）或 422（规则不满足） | `/problems/business/` |
+
+新版本输出 `https://kun.zcclaw.cn/problems/` 前缀。读取历史响应或目录时，v0 同样识别原有 `https://qian.dev/problems/` 前缀。两种地址的类别与错误码规则相同。
 
 因此只看状态码或只看 `type` 都能区分两类。对 Agent 的含义：协议错误按 `code` 修正请求本身（补字段、换令牌、等待重试）；业务错误要改变业务意图或先处理冲突。输入 Schema 能表达的约束（必填、类型、枚举、长度、格式）违反时是协议错误 `INPUT_INVALID`；跨字段、依赖数据状态的规则违反时是业务错误。404 一律用 `NOT_FOUND`，未挂载、无权可见与不存在三种情况响应相同（R32）。
 

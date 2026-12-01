@@ -1,6 +1,6 @@
 [
   {
-    "name": "组件登记的业务错误码与字段级错误码",
+    "name": "旧版目录中组件登记的业务错误码与字段级错误码",
     "data": {
       "version": "v0",
       "codes": [
@@ -51,7 +51,7 @@
           "code": "AUTH_BINDING_CONFLICT",
           "kind": "business",
           "status": 409,
-          "type": "https://qian.dev/problems/business/AUTH_BINDING_CONFLICT",
+          "type": "https://kun.zcclaw.cn/problems/business/AUTH_BINDING_CONFLICT",
           "owner": "qian.identity",
           "retryable": false,
           "title": {
@@ -67,7 +67,7 @@
           "code": "AUTH_BINDING_EXPIRED",
           "kind": "business",
           "status": 422,
-          "type": "https://qian.dev/problems/business/AUTH_BINDING_EXPIRED",
+          "type": "https://kun.zcclaw.cn/problems/business/AUTH_BINDING_EXPIRED",
           "owner": "qian.identity",
           "retryable": false,
           "title": {
@@ -83,7 +83,7 @@
           "code": "AUTH_CONNECTOR_DENIED",
           "kind": "business",
           "status": 422,
-          "type": "https://qian.dev/problems/business/AUTH_CONNECTOR_DENIED",
+          "type": "https://kun.zcclaw.cn/problems/business/AUTH_CONNECTOR_DENIED",
           "owner": "qian.identity",
           "retryable": false,
           "title": {
@@ -99,7 +99,7 @@
           "code": "AUTH_CONNECTOR_STATE_INVALID",
           "kind": "business",
           "status": 422,
-          "type": "https://qian.dev/problems/business/AUTH_CONNECTOR_STATE_INVALID",
+          "type": "https://kun.zcclaw.cn/problems/business/AUTH_CONNECTOR_STATE_INVALID",
           "owner": "qian.identity",
           "retryable": false,
           "title": {

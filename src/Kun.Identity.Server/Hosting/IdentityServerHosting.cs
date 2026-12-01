@@ -146,8 +146,19 @@ public static class IdentityServerHosting
                 client.BackchannelLogoutUri is { } callback && (!callback.IsAbsoluteUri || callback.UserInfo.Length != 0 || callback.Fragment.Length != 0 || callback.Query.Length != 0 ||
                     callback.Scheme != "https" && !(insecure && callback.IsLoopback && callback.Scheme == "http")))
                 throw new ArgumentException("客户端必须具有受信类型、精确受众及安全后通道地址。", nameof(options));
+            // 本机回环回调（RFC 8252 §7.3）：协议库只对标为 native 的应用放宽回环回调的端口——登记时不写端口，请求里可带任意端口；它认 localhost 也算回环，
+            // 机密客户端标了 native 也照样放宽。所以只许公开客户端标 native，且它的回调与退出回跳只能是 127.0.0.1 或 [::1] 上的 http 地址；
+            // 其余客户端与地址照旧逐字比对。
+            if (descriptor.ApplicationType is not (null or ApplicationTypes.Web or ApplicationTypes.Native) ||
+                descriptor.ApplicationType == ApplicationTypes.Native && (descriptor.ClientType != ClientTypes.Public ||
+                    descriptor.RedirectUris.Concat(descriptor.PostLogoutRedirectUris).Any(uri => !IsLoopbackCallback(uri))))
+                throw new ArgumentException("只有公开客户端可以标为本机应用（native），它的回调只能是 http://127.0.0.1 或 http://[::1] 上不带用户信息、查询串与片段的地址。", nameof(options));
         }
     }
+
+    // 回环 IP 字面量上的 http 地址：主机是 127.0.0.1 或 [::1]（不是 localhost，也不是 127.0.0.0/8 里别的地址），不带用户信息、查询串与片段；端口可写可不写。
+    private static bool IsLoopbackCallback(Uri uri) => uri.IsAbsoluteUri && uri.Scheme == Uri.UriSchemeHttp && uri.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6 &&
+        uri.Host is "127.0.0.1" or "[::1]" && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0;
 }
 
 /// <summary>

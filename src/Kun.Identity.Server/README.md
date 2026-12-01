@@ -183,6 +183,22 @@
 - 每环境一个规范 issuer；生产只接受 HTTPS。`AllowLoopbackHttp` 只有 Development 且 loopback issuer 时有效，不能用于生产反向代理。代理须正确恢复原始 HTTPS scheme。
 - 授权码一律 PKCE S256；openid 请求必须有 nonce。access token 为 15 分钟，授权码为 5 分钟，refresh 为 14 天并逐次轮换。复用旧 refresh 会吊销同授权族。关闭实体缓存，跨副本从数据库读取当前吊销状态。
 - 客户端从宿主可信注册配置持久化，注册过程用数据库锁协调副本。S1 只接受官方受信的 implicit-consent 客户端；grant、scope 与 redirect URI 仍由 OpenIddict 检查。服务主体 sub=client_id，tenant 与 plugin 来自注册配置。
+- 公开客户端（不带密钥，`ClientType = public`）同样走授权码 + PKCE，换码与刷新只带 `client_id`，带了密钥按客户端认证失败处理；不能用 client_credentials（启动校验不许给它这项权限，协议库也拒绝）。令牌规则与机密客户端相同。
+- 本机回环回调（RFC 8252 §7.3）只给标为本机应用（`ApplicationType = native`）的公开客户端。这类客户端登记不带端口的回环回调（如 `http://127.0.0.1/callback`），授权请求里的回调可以带任意端口；scheme、主机、路径与查询串仍须与登记的一致，登记时写了端口就只认这个端口。
+  - OpenIddict 7.7.2 对 native 应用这样比对。它把 `localhost` 也当回环，机密客户端标了 native 也一样放宽。
+  - 所以启动校验只许公开客户端标 native，它的回调与退出回跳只能是 `http://127.0.0.1` 或 `http://[::1]` 上不带用户信息、查询串与片段的地址。别的客户端与地址照旧逐字比对。
+  - 桌面端这样的客户端在平台宿主里怎么登记、配置样例，见[平台宿主说明](../../hosts/Kun.Platform.Host/README.md)「登记桌面端这样的公开客户端」。自己装配时，描述符写法如下：
+
+  ```csharp
+  var desktop = new OpenIddictApplicationDescriptor
+  {
+      ClientId = "jiangxin-desktop", ClientType = ClientTypes.Public, ApplicationType = ApplicationTypes.Native, ConsentType = ConsentTypes.Implicit
+  };
+  desktop.RedirectUris.Add(new Uri("http://127.0.0.1/callback"));
+  desktop.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.GrantTypes.AuthorizationCode,
+      Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "qian.api"]);
+  var registration = new IdentityClientRegistration { Application = desktop, Resources = ["https://api.example.com"] };
+  ```
 - `resource`（RFC 8707）按客户端登记的 `Resources` 收窄访问令牌受众，有两层检查：
   - 第一层：请求里的每一项都须逐字命中该客户端的白名单，否则整个请求 `invalid_target`，含别的客户端登记的资源；令牌端点先认证客户端再查这一层。OpenIddict 自带的同名检查按规范化 URI 比较，只有主机的标识（如 `https://api.example`）永远对不上，所以用 `DisableResourceValidation` 关掉，由本组件在同一位置接管；资源标识照配置原文使用，不补结尾斜杠。
   - 第二层：OpenIddict 的客户端 `rsrc:` 权限，由 `Resources` 推导、随客户端镜像写入，宿主不要另写；写了白名单之外的 `rsrc:` 权限，启动校验失败。
@@ -231,7 +247,7 @@ S1-IDP-017 的用例同样跑在真实环境里：
 - `DirectoryMemberContractTests`：成员管理契约与实际端点、请求体和响应逐字段一致。
 - `CustomerCommandTests.DirectoryMemberAdd.cs`：在真实 Authz、Audit 与能力目录下验证初始角色 `tenant.user` 的实际判定、能力元数据（write、confirm、pii、不对 Agent 暴露）、回执口径、标识已被占用时不授予角色、恢复原成员后只留 `tenant.user`，以及标准入口与 HTTP 入口审计记录的操作人、成员与条数。
 
-真实 PostgreSQL（受限应用角色、强制 RLS）、真实 Redis、Kestrel、OpenIddict 与已发布 Kun 2026.10.14 客户端：协议面（PKCE、nonce、refresh 轮换与跨宿主整族吊销、机器身份、受众、撤销与内省、CSRF 与后通道验签；RFC 8707 resource 的白名单、两层检查、多资源客户端必须指定与收窄见 `ResourceIndicatorTests`）；账号模型（并发创建不碰撞、绑定守卫的结构化错误、历史不可复用、状态与修订、外部身份）；登录流水线（审计、限流与并发、强制改密、选择与切换、租户状态、平台身份、MFA 不降级、其他因子、验证码、会话有效性；`LoginRevisionTests`：包一层真实的密码因子，在密码验证通过之后、建立会话或签发票据之前改变身份修订，以及在票据签发之后、兑换之前改变，覆盖直接建立会话、选择、切换与首次改密，兑换与重置并发不死锁；没有记下修订的票据一律不兑换，修订仍为 0 的账号也一样）；账号 HTTP 面端到端（登录 → 选择 → 授权码 → 令牌 → 切换 → 旧刷新被拒）；会话中心（改密 / 强制下线 / 登出后即时失效与旁路送达、并发上限含并发登录、单端模式、修订递增与旧令牌被拒、租户冻结的处理器与对账、Redis 索引的登记 / 墓碑 / 修复 / 宕机降级、管理面三种视角、两个副本竞争同一批吊销时事件恰好一条、日志卫生）；连接器登录（`ConnectorFlowTests`：假连接器 TCK 的清单校验、state 篡改拒绝、回调幂等含并发，确认绑定、冲突不泄露、过期与重新认证窗口、取消、重置密码后待确认的流程作废与可选解除绑定、解除绑定与签发会话的先后（测试宿主的语句闸门停在查找绑定的语句执行完之后、或连接器票据写入之前，其间解除绑定；会话写入停住、建立会话的事务持有 Person 行锁时发起逐租户解除，解除在它提交之后完成并吊销这个新会话）、逐租户解除之后旁路收尾照常送达且立即唤醒会话中心的处理器、确认绑定以认证时的身份修订为准、JIT 与配额、租户 scope 过滤与遮蔽、详情不回传密钥；`AuthentikConnectorTests`：容器里的真实 Authentik 经通用 OIDC 连接器走完首次绑定、再次登录与同租户重复绑定被拒）。CRM 联调把本组件挂进真实的 Tenancy 宿主：开通编排第 5 步、用户配额 5 的第 6 个成员被拒、真实租户目录对 pending 租户拒绝登录，以及租户管理员登录后只看到本租户数据、以 A 的令牌请求 B 的记录是 404，以及真实 Tenancy 状态机冻结租户后该租户会话立即失效、refresh 被拒、对账持久吊销并发出事件，恢复后可重新登录。
+真实 PostgreSQL（受限应用角色、强制 RLS）、真实 Redis、Kestrel、OpenIddict 与已发布 Kun 2026.10.14 客户端：协议面（PKCE、nonce、refresh 轮换与跨宿主整族吊销、机器身份、受众、撤销与内省、CSRF 与后通道验签；RFC 8707 resource 的白名单、两层检查、多资源客户端必须指定与收窄见 `ResourceIndicatorTests`；公开客户端不带密钥换码与刷新、本机回环回调的端口、不带 PKCE 与客户端凭据被拒、会话吊销与账号停用后刷新失败见 `PublicClientTests`）；账号模型（并发创建不碰撞、绑定守卫的结构化错误、历史不可复用、状态与修订、外部身份）；登录流水线（审计、限流与并发、强制改密、选择与切换、租户状态、平台身份、MFA 不降级、其他因子、验证码、会话有效性；`LoginRevisionTests`：包一层真实的密码因子，在密码验证通过之后、建立会话或签发票据之前改变身份修订，以及在票据签发之后、兑换之前改变，覆盖直接建立会话、选择、切换与首次改密，兑换与重置并发不死锁；没有记下修订的票据一律不兑换，修订仍为 0 的账号也一样）；账号 HTTP 面端到端（登录 → 选择 → 授权码 → 令牌 → 切换 → 旧刷新被拒）；会话中心（改密 / 强制下线 / 登出后即时失效与旁路送达、并发上限含并发登录、单端模式、修订递增与旧令牌被拒、租户冻结的处理器与对账、Redis 索引的登记 / 墓碑 / 修复 / 宕机降级、管理面三种视角、两个副本竞争同一批吊销时事件恰好一条、日志卫生）；连接器登录（`ConnectorFlowTests`：假连接器 TCK 的清单校验、state 篡改拒绝、回调幂等含并发，确认绑定、冲突不泄露、过期与重新认证窗口、取消、重置密码后待确认的流程作废与可选解除绑定、解除绑定与签发会话的先后（测试宿主的语句闸门停在查找绑定的语句执行完之后、或连接器票据写入之前，其间解除绑定；会话写入停住、建立会话的事务持有 Person 行锁时发起逐租户解除，解除在它提交之后完成并吊销这个新会话）、逐租户解除之后旁路收尾照常送达且立即唤醒会话中心的处理器、确认绑定以认证时的身份修订为准、JIT 与配额、租户 scope 过滤与遮蔽、详情不回传密钥；`AuthentikConnectorTests`：容器里的真实 Authentik 经通用 OIDC 连接器走完首次绑定、再次登录与同租户重复绑定被拒）。CRM 联调把本组件挂进真实的 Tenancy 宿主：开通编排第 5 步、用户配额 5 的第 6 个成员被拒、真实租户目录对 pending 租户拒绝登录，以及租户管理员登录后只看到本租户数据、以 A 的令牌请求 B 的记录是 404，以及真实 Tenancy 状态机冻结租户后该租户会话立即失效、refresh 被拒、对账持久吊销并发出事件，恢复后可重新登录。
 
 ## 模型体验
 

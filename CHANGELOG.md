@@ -18,6 +18,7 @@
 - **用本地存储的文件宿主自己登记本地后端。** `Kun.Files` 不再依赖 `Kun.Storage.Local`，改为依赖 `Kun.Storage.Abstractions`。挂载 `local` 存储的宿主引用 `Kun.Storage.Local`，并调用 `AddKunLocalStorageMounts()`（命名空间 `Kun.Storage.Local.DependencyInjection`）；已经调用 `AddKunLocalFileStorage(...)` 的不用改，它也会登记。没有登记时，挂载 `local` 存储抛 `InvalidOperationException`（「文件宿主缺少存储后端登记：local」）。[包迁移指南](https://github.com/CavaiLAB/kun/blob/main/docs/guides/package-migration.md)里 `Qian.Files` 一行已同步。（S1-KUN-032）
 - **自己维护网关路由表的部署，加两条运营路由。** 网关宿主的缺省配置新增 `/api/integrations/{**rest}` 与 `/api/model-gateway/{**rest}` 两条路由，都指到运营受众 `qian-operations`，集成中心与模型管理只收运营受众的请求。用自己的 `Gateway:Routes` 的部署照样加上，与缺省配置一样放在兜底的 `/api/{**rest}` 之前。（S1-IDP-035、S1-MGW-012）
 - **身份服务多了三个第三方依赖。** `Kun.Identity.Server` 新增依赖 `MailKit` 4.17.0、`AlibabaCloud.SDK.Dysmsapi20170525` 3.1.0 与 `TencentCloudSDK.Sms` 3.0.1545，用于邮件与短信投递；做依赖与许可审查的，把它们算进去。（S1-IDP-034、S1-IDP-035）
+- **自己装配身份服务、给客户端设了 `ApplicationType` 的宿主，核对一下取值。** `Kun.Identity.Server` 的启动校验新增一条：`ApplicationType` 只能不设、`web` 或 `native`；设成 `native` 的只能是公开客户端，回调与退出回跳只能是 `http://127.0.0.1` 或 `http://[::1]` 上的地址。不符合的宿主升级后启动失败，见下文「平台宿主登记公开客户端」一节。本仓库里没有这样的用法，平台宿主的现有配置不用改。（S1-IDP-044）
 - **开验证码或微信扫码登录的部署要 Redis，多副本要共用数据保护密钥。** 开了这两种渠道时，身份服务用 `ConnectionFiles:Redis` 共享挑战与限流的状态；多副本共用同一个 Redis 与数据保护密钥目录。集成中心里管理端新增的凭据用 ASP.NET Core Data Protection 加密后存库，各副本要共享并持久化 `Identity:DataProtectionKeysDirectory`，备份、还原库时一并保留密钥环。（S1-IDP-034、S1-IDP-035）
 
 ### Changed — 首位平台超管的判据（S1-IDP-036）
@@ -53,6 +54,13 @@
 - 认证页的构建产物里有 `assets/first-run-v1.json` 时开网页引导：新安装进 `/login/setup`，自己填用户名与密码，建好以后回到正常的账号登录（接口 `GET`、`POST /api/identity/setup`）。安装机直连回环地址上的发行方时直接创建；经过转发或远程访问要 HTTPS 加安装密钥，密钥文件由 `Bootstrap:SetupKeyFile` 指定，不指定时第一次经 HTTPS 访问会在 `Identity:DataProtectionKeysDirectory` 里生成 `first-run.key`。已经有过平台超管的安装直接登录，撤掉最后一份授权也不会重开引导；网页与 `--bootstrap-operator` 共用平台角色锁。
 - `Kun.Identity.Server` 新增 `IIdentityFirstRun`。
 - 2026-12-01 定了网页引导只给单机版，企业版照旧用引导任务（ADR-005 §11）。
+
+### Added — 平台宿主登记公开客户端，回调支持本机回环地址（S1-IDP-044）
+
+- 平台宿主的 `Identity:Clients:N` 新增 `ClientType`。不设或设 `confidential` 照旧，是要 `SecretFile` 的机密客户端。设 `public` 登记不带密钥的公开客户端，给桌面端这样存不住密钥的程序用；给了 `SecretFile` 或 `PostLogoutRedirectUri` 都拒绝启动。
+- 公开客户端按本机应用登记，回调只能是 `http://127.0.0.1` 或 `http://[::1]` 上的地址，不接受 `localhost`。登记时不写端口，授权请求里的回调可以带任意端口（RFC 8252 §7.3）；写了端口就只认这个端口。
+- 两种客户端都只开授权码加 PKCE（S256）与刷新，不开客户端凭据；访问令牌的受众按登记的 `Resource` 收窄，刷新照现有规则轮换。配置写法与样例见[平台宿主说明](https://github.com/CavaiLAB/kun/blob/main/hosts/Kun.Platform.Host/README.md)。
+- `Kun.Identity.Server` 的启动校验把回环端口的放宽限定在标为本机应用（`ApplicationType = native`）的公开客户端。协议库（OpenIddict 7.7.2）对 native 应用不比回环回调的端口，也把 `localhost` 当回环、机密客户端标了 native 也一样放宽。别的客户端与地址照旧逐字比对。
 
 ### Added — 网关按下游配转发的空闲超时（S1-MGW-014）
 

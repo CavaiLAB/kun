@@ -323,6 +323,28 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
                 Assert.Equal([forwarded ? "203.0.113.9" : "127.0.0.1"], await Strings($"SELECT remote_address FROM plugin_qian_identity.sessions WHERE user_agent = '{agent}'"));
             }
 
+            // 十一之二、经网关退出登录（S1-IDP-046）：一次 POST /auth/logout，网关先请身份分支结束这次登录对应的账号会话，再删自己的会话。
+            //      网关客户端就是 Identity:Clients:0 照常登记的那一个（带密钥、有结束会话端点的权限），部署里没有为退出另配任何东西。
+            {
+                var (leaving, leavingCookies) = GatewayTestHost.Browser(tls); using var _leaving = leaving;
+                Assert.Equal("authenticated", await SignIn(leaving, issuer, OperatorName, OperatorPassword, null, null));
+                await gateway.CompleteLogin(leaving);
+                using (var me = await leaving.GetAsync(new Uri(issuer, "api/identity/me"), Ct)) Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+                var loggedOut = Assert.Single(await Strings("SELECT count(*)::text FROM plugin_qian_identity.sessions WHERE revoke_reason = 'logout'"));
+                var leavingCsrf = await Csrf(leaving, shell);
+                using (var logout = new HttpRequestMessage(HttpMethod.Post, new Uri(shell, "auth/logout")))
+                {
+                    logout.Headers.Add(leavingCsrf.Header, leavingCsrf.Token);
+                    using var done = await leaving.SendAsync(logout, Ct);
+                    Assert.True(done.StatusCode == HttpStatusCode.NoContent, (int)done.StatusCode + " " + await done.Content.ReadAsStringAsync(Ct));
+                }
+                // 网关的会话没了，身份分支里的那次登录也结束了：账号 Cookie 不再被认可，会话行记的原因是 logout。
+                Assert.Null(leavingCookies.GetCookies(shell)["qian.sid"]);
+                using (var gone = await leaving.GetAsync(new Uri(issuer, "api/identity/me"), Ct)) Assert.Equal(HttpStatusCode.Unauthorized, gone.StatusCode);
+                Assert.Equal([(int.Parse(loggedOut, System.Globalization.CultureInfo.InvariantCulture) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)],
+                    await Strings("SELECT count(*)::text FROM plugin_qian_identity.sessions WHERE revoke_reason = 'logout'"));
+            }
+
             // 十二、桌面端这样的公开客户端（S1-IDP-044）：Identity:Clients:1 以 ClientType=public 登记，协议库里是不带密钥的公开本机应用，Kun 的客户端镜像记为 public。
             //      已在身份分支登录的浏览器每次都先到确认页（S1-IDP-045），点了「允许」才在本机任意端口的回调上拿到授权码，桌面端不带密钥、凭 PKCE 换码，访问令牌的受众是登记的资源；刷新逐次轮换，复用旧的刷新令牌被拒；
             //      账号停用之后刷新失败。

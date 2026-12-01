@@ -324,6 +324,193 @@ public sealed class RelyingPartyTests(PostgresFixture postgres, RedisFixture red
         using (var me = await browser.GetAsync(new Uri(address, "me"), Ct)) Assert.Equal(HttpStatusCode.Unauthorized, me.StatusCode);
     }
 
+    // 以下五条：经网关退出登录时缺省连身份服务里的账号会话一起结束（S1-IDP-046）。
+
+    [Fact]
+    public async Task 退出登录连身份服务里的账号会话一起结束_再点登录要重新认证_访问令牌过期也不先刷新_并发与重复退出都成功()
+    {
+        var address = RelyingParty.ReserveAddress();
+        await using var identity = await IdentityServerHost.Start(postgres, new Uri(address, "auth/callback"));
+        var traffic = new IssuerTraffic();
+        await using var rp = await RelyingParty.Start(identity, redis.ConnectionString, address, _tls,
+            configure: services => services.AddHttpClient(IdentityClientDefaults.HttpClientName).AddHttpMessageHandler(() => traffic));
+        var (browser, cookies) = RelyingParty.Browser(_tls);
+        using var _ = browser;
+        await SignIn(identity, browser, address);
+        var store = rp.Services.GetRequiredService<ISessionStore>();
+        var id = cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]!.Value;
+        var session = (await store.GetAsync(id, Ct))!;
+        using (var signedIn = await browser.GetAsync(new Uri(new Uri(identity.Issuer), "api/identity/me"), Ct)) Assert.Equal(HttpStatusCode.OK, signedIn.StatusCode);
+
+        // 人很久没动以后点退出：会话里的访问令牌早已过期（身份令牌网关本来就不留）。先取好防伪令牌，再把访问令牌改成过期。
+        var csrf = await Csrf(browser, address);
+        await store.SetAsync(id, session with { ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-30) }, TimeSpan.FromHours(1), Ct);
+        // 连点两下：两个请求并发，都成功。
+        var clicks = await Task.WhenAll(Logout(browser, address, csrf), Logout(browser, address, csrf));
+        foreach (var click in clicks) using (click) Assert.True(click.StatusCode == HttpStatusCode.NoContent, await click.Content.ReadAsStringAsync(Ct));
+        Assert.Null(cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]);
+        Assert.Null(await store.GetAsync(id, Ct));
+
+        // 网关服务端对服务端地请身份服务结束这次登录：表单只有 sub 与 sid，客户端凭据在请求头里，没有任何令牌；也没有为这个马上要结束的会话去刷新。
+        Assert.InRange(traffic.SessionEnds.Count, 1, 2);
+        Assert.All(traffic.SessionEnds, call => Assert.Equal(("sub=" + identity.Person.ToString("D") + "&sid=" + session.ProviderSessionId, "Basic", HttpStatusCode.NoContent), call));
+        Assert.Equal(0, traffic.Refreshes);
+
+        // 身份服务里的那次登录也结束了：账号 Cookie 不再被认可；再点「登录」，授权端点不直接签码，而是带人去重新登录。
+        using (var signedOut = await browser.GetAsync(new Uri(new Uri(identity.Issuer), "api/identity/me"), Ct)) Assert.Equal(HttpStatusCode.Unauthorized, signedOut.StatusCode);
+        using (var login = await browser.GetAsync(new Uri(address, "auth/login?returnTo=%2Fme"), Ct))
+        {
+            Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+            using var authorize = await browser.GetAsync(login.Headers.Location!, Ct);
+            Assert.Equal(HttpStatusCode.Redirect, authorize.StatusCode);
+            Assert.Equal("/Account/Login", authorize.Headers.Location!.AbsolutePath);
+            Assert.DoesNotContain("code=", authorize.Headers.Location.Query, StringComparison.Ordinal);
+        }
+        // 没有会话时再退出：幂等的空操作，也不再去找身份服务。
+        var calls = traffic.SessionEnds.Count;
+        using (var again = await browser.PostAsync(new Uri(address, "auth/logout"), null, Ct)) Assert.Equal(HttpStatusCode.NoContent, again.StatusCode);
+        Assert.Equal(calls, traffic.SessionEnds.Count);
+        // 日志不含本地会话标识、发行方的会话标识与令牌。
+        var leaked = rp.Logs.Messages.Where(message => message.Contains(id, StringComparison.Ordinal) || message.Contains(session.ProviderSessionId!, StringComparison.Ordinal) ||
+            message.Contains(session.AccessToken, StringComparison.Ordinal)).ToArray();
+        Assert.True(leaked.Length == 0, string.Join("\n", leaked));
+    }
+
+    [Fact]
+    public async Task 身份服务不可达或答复异常时退出报错_本地会话保留_恢复后重试成功()
+    {
+        var address = RelyingParty.ReserveAddress();
+        await using var identity = await IdentityServerHost.Start(postgres, new Uri(address, "auth/callback"));
+        var traffic = new IssuerTraffic();
+        await using var rp = await RelyingParty.Start(identity, redis.ConnectionString, address, _tls,
+            configure: services => services.AddHttpClient(IdentityClientDefaults.HttpClientName).AddHttpMessageHandler(() => traffic));
+        var (browser, cookies) = RelyingParty.Browser(_tls);
+        using var _ = browser;
+        await SignIn(identity, browser, address);
+        var store = rp.Services.GetRequiredService<ISessionStore>();
+        var id = cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]!.Value;
+        var csrf = await Csrf(browser, address);
+
+        // 连不上、身份服务出错、凭据被拒、不带错误码的 404（代理、组件没挂载）：都不知道那次登录结束了没有，
+        // 所以报错、本地会话原样留着，页面提示重试——不让人以为退干净了。
+        foreach (var failure in new[] { IssuerFailure.Unreachable, IssuerFailure.ServerError, IssuerFailure.Unauthorized, IssuerFailure.BareNotFound })
+        {
+            traffic.SessionEndFailure = failure;
+            using (var failed = await Logout(browser, address, csrf)) await AssertError(failed, HttpStatusCode.BadGateway, "BAD_GATEWAY");
+            Assert.Equal(id, cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]?.Value);
+            using var me = await browser.GetAsync(new Uri(address, "me"), Ct);
+            Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        }
+        // 访问令牌已过期、身份服务整个连不上：退出照样只是报错。退出不取访问令牌，所以不会先去刷新、刷新失败又把本地会话悄悄删掉。
+        var session = (await store.GetAsync(id, Ct))!;
+        await store.SetAsync(id, session with { ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-30) }, TimeSpan.FromHours(1), Ct);
+        traffic.SessionEndFailure = IssuerFailure.None; traffic.Down = true;
+        using (var failed = await Logout(browser, address, csrf)) await AssertError(failed, HttpStatusCode.BadGateway, "BAD_GATEWAY");
+        Assert.NotNull(await store.GetAsync(id, Ct));
+        Assert.Equal(id, cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]?.Value);
+        Assert.Equal(0, traffic.Refreshes);
+        Assert.Contains(rp.Logs.Messages, message => message.Contains("无法访问发行方", StringComparison.Ordinal));
+
+        // 身份服务恢复以后重试：两边都结束。
+        traffic.Down = false;
+        using (var done = await Logout(browser, address, csrf)) Assert.Equal(HttpStatusCode.NoContent, done.StatusCode);
+        Assert.Null(await store.GetAsync(id, Ct));
+        Assert.Null(cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]);
+        using (var signedOut = await browser.GetAsync(new Uri(new Uri(identity.Issuer), "api/identity/me"), Ct)) Assert.Equal(HttpStatusCode.Unauthorized, signedOut.StatusCode);
+    }
+
+    [Fact]
+    public async Task 身份服务答复查无此会话或会话早已结束_退出照常清掉本地会话()
+    {
+        var address = RelyingParty.ReserveAddress();
+        await using var identity = await IdentityServerHost.Start(postgres, new Uri(address, "auth/callback"));
+        var traffic = new IssuerTraffic();
+        await using var rp = await RelyingParty.Start(identity, redis.ConnectionString, address, _tls,
+            configure: services => services.AddHttpClient(IdentityClientDefaults.HttpClientName).AddHttpMessageHandler(() => traffic));
+        var (browser, cookies) = RelyingParty.Browser(_tls);
+        using var _ = browser;
+        var store = rp.Services.GetRequiredService<ISessionStore>();
+
+        // 身份服务答复「这个客户端名下没有这个会话」（这里把本地记的发行方会话标识换成一个不存在的）：那边没有可结束的东西，本地照常清掉，不能变成退不出去。
+        await SignIn(identity, browser, address);
+        var id = cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]!.Value;
+        var session = (await store.GetAsync(id, Ct))!;
+        await store.SetAsync(id, session with { ProviderSessionId = Guid.CreateVersion7().ToString("D") }, TimeSpan.FromHours(1), Ct);
+        using (var done = await Logout(browser, address, await Csrf(browser, address))) Assert.Equal(HttpStatusCode.NoContent, done.StatusCode);
+        Assert.Null(await store.GetAsync(id, Ct));
+        Assert.Equal(HttpStatusCode.NotFound, Assert.Single(traffic.SessionEnds).Status);
+
+        // 身份服务那边的会话早已结束（这里是运营停用账号；这个发行方没有登记后通道，本地会话还在）：身份服务照样答复成功，本地清掉。
+        await SignIn(identity, browser, address);
+        id = cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]!.Value;
+        var csrf = await Csrf(browser, address);
+        await identity.DisablePersonAsync();
+        using (var done = await Logout(browser, address, csrf)) Assert.Equal(HttpStatusCode.NoContent, done.StatusCode);
+        Assert.Null(await store.GetAsync(id, Ct));
+        Assert.Null(cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]);
+        Assert.Equal([HttpStatusCode.NotFound, HttpStatusCode.NoContent], traffic.SessionEnds.Select(call => call.Status));
+    }
+
+    [Fact]
+    public async Task 身份服务没有公布结束会话的端点时_退出只结束本地会话并记一条警告()
+    {
+        var address = RelyingParty.ReserveAddress();
+        await using var identity = await IdentityServerHost.Start(postgres, new Uri(address, "auth/callback"));
+        // 旧版本的身份服务：发现文档里没有这一项。
+        var traffic = new IssuerTraffic { HideSessionEndEndpoint = true };
+        await using var rp = await RelyingParty.Start(identity, redis.ConnectionString, address, _tls,
+            configure: services => services.AddHttpClient(IdentityClientDefaults.HttpClientName).AddHttpMessageHandler(() => traffic));
+        var (browser, cookies) = RelyingParty.Browser(_tls);
+        using var _ = browser;
+        await SignIn(identity, browser, address);
+        using (var done = await Logout(browser, address, await Csrf(browser, address))) Assert.Equal(HttpStatusCode.NoContent, done.StatusCode);
+        Assert.Null(cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]);
+        Assert.Empty(traffic.SessionEnds);
+        Assert.Contains(rp.Logs.Messages, message => message.Contains("只结束了本地会话", StringComparison.Ordinal));
+        // 身份服务里的登录还在：再点登录直接签码回来（升级身份服务以后才连着退）。
+        await SignIn(identity, browser, address);
+        Assert.NotNull(cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]);
+    }
+
+    [Fact]
+    public async Task 任意发行方模式的退出保持只结束本地会话_即使发行方公布了结束会话的端点()
+    {
+        var address = RelyingParty.ReserveAddress();
+        await using var identity = await IdentityServerHost.Start(postgres, new Uri(address, "auth/callback"), singleResource: true);
+        var traffic = new IssuerTraffic();
+        // 没配 Resource：会话主体只取自 id_token，不假定对面是 Kun 的身份服务。
+        await using var rp = await RelyingParty.Start(identity, redis.ConnectionString, address, _tls, canonical: false,
+            configure: services => services.AddHttpClient(IdentityClientDefaults.HttpClientName).AddHttpMessageHandler(() => traffic));
+        var (browser, cookies) = RelyingParty.Browser(_tls);
+        using var _ = browser;
+        await SignIn(identity, browser, address);
+        var id = cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]!.Value;
+        using (var forged = await browser.PostAsync(new Uri(address, "auth/logout"), null, Ct)) Assert.Equal(HttpStatusCode.BadRequest, forged.StatusCode);
+        using (var done = await Logout(browser, address, await Csrf(browser, address))) Assert.Equal(HttpStatusCode.NoContent, done.StatusCode);
+        Assert.Null(cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]);
+        Assert.Null(await rp.Services.GetRequiredService<ISessionStore>().GetAsync(id, Ct));
+        Assert.Empty(traffic.SessionEnds);
+        // 发行方的登录还在：再点登录直接签码回来。
+        using (var still = await browser.GetAsync(new Uri(new Uri(identity.Issuer), "api/identity/me"), Ct)) Assert.Equal(HttpStatusCode.OK, still.StatusCode);
+        await SignIn(identity, browser, address);
+    }
+
+    // 取一枚防伪令牌（要有会话）。
+    private static async Task<(string Header, string Token)> Csrf(HttpClient browser, Uri address)
+    {
+        using var csrf = await browser.GetAsync(new Uri(address, "auth/csrf"), Ct);
+        Assert.Equal(HttpStatusCode.OK, csrf.StatusCode);
+        var token = await csrf.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        return (token.GetProperty("headerName").GetString()!, token.GetProperty("token").GetString()!);
+    }
+
+    private static async Task<HttpResponseMessage> Logout(HttpClient browser, Uri address, (string Header, string Token) csrf)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(address, "auth/logout"));
+        request.Headers.Add(csrf.Header, csrf.Token);
+        return await browser.SendAsync(request, Ct);
+    }
+
     [Fact]
     public async Task 身份服务吊销会话后经后通道登出_RP的本地会话随之失效()
     {
@@ -430,6 +617,47 @@ public sealed class RelyingPartyTests(PostgresFixture postgres, RedisFixture red
                 (await request.Content.ReadAsStringAsync(cancellationToken)).Contains("grant_type=refresh_token", StringComparison.Ordinal))
                 Interlocked.Increment(ref _count);
             return await base.SendAsync(request, cancellationToken);
+        }
+    }
+
+    internal enum IssuerFailure { None, Unreachable, ServerError, Unauthorized, BareNotFound }
+
+    // 夹在 RP 与发行方之间：记下发往结束会话端点的请求（表单、凭据的方式、发行方的答复）与 refresh 的次数；可让结束会话的请求失败、让发行方整个连不上，
+    // 或者把发现文档里的结束会话端点去掉（旧版本的身份服务）。
+    private sealed class IssuerTraffic : DelegatingHandler
+    {
+        private int _refreshes;
+        internal System.Collections.Concurrent.ConcurrentQueue<(string Form, string? Scheme, HttpStatusCode Status)> SessionEnds { get; } = new();
+        internal int Refreshes => Volatile.Read(ref _refreshes);
+        internal volatile IssuerFailure SessionEndFailure;
+        internal volatile bool Down;
+        internal bool HideSessionEndEndpoint { get; init; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var form = request.Method == HttpMethod.Post && request.Content is not null ? await request.Content.ReadAsStringAsync(cancellationToken) : "";
+            if (form.Contains("grant_type=refresh_token", StringComparison.Ordinal)) Interlocked.Increment(ref _refreshes);
+            if (Down) throw new HttpRequestException("发行方连不上（测试）。");
+            if (path == "/connect/session/end")
+            {
+                switch (SessionEndFailure)
+                {
+                    case IssuerFailure.Unreachable: throw new HttpRequestException("发行方连不上（测试）。");
+                    case IssuerFailure.ServerError: return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+                    case IssuerFailure.Unauthorized: return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+                    case IssuerFailure.BareNotFound: return new HttpResponseMessage(HttpStatusCode.NotFound);
+                }
+                var answer = await base.SendAsync(request, cancellationToken);
+                SessionEnds.Enqueue((form, request.Headers.Authorization?.Scheme, answer.StatusCode));
+                return answer;
+            }
+            var response = await base.SendAsync(request, cancellationToken);
+            if (!HideSessionEndEndpoint || path != "/.well-known/openid-configuration" || !response.IsSuccessStatusCode) return response;
+            var document = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken))!.AsObject();
+            Assert.True(document.Remove("kun_session_end_endpoint"));
+            response.Content.Dispose(); response.Content = new StringContent(document.ToJsonString(), Encoding.UTF8, "application/json");
+            return response;
         }
     }
 

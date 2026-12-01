@@ -142,7 +142,7 @@ docs-site.md §5.1 是契约，这里只说实现：
 
 ## 6 托管与预览：K3s 静态托管
 
-验收给了 Cloudflare Pages 与 K3s 静态托管两个选项，选的是 **K3s 静态托管**：文档面向内部团队，入口与任务看板一致，不需要外部账号与另一套访问控制。做法与 `deploy/pm-board` 相同：CI 构建，git-sync 拉取，nginx 提供。文档站从 `CavaiLAB/kun` 的 `website/` 构建，细节见 [deploy/docs-site/README.md](../deploy/docs-site/README.md)。
+文档站在 K3s 上静态托管。CI 从 `CavaiLAB/kun` 的 `website/` 构建站点，集群里的 git-sync 拉取产物，由 nginx 提供访问。细节见 [deploy/docs-site/README.md](../deploy/docs-site/README.md)。
 
 - 仓库根 `ci.yml` 按 `scripts/ci_changes.py` 的 docs-site 区域调用 `.github/workflows/qian-docs-site.yml`。PR 和主干都运行类型检查、单测、断链与锚点检查、产物检查以及浏览器验收。
 - 发布：只在 `main` 上发布正式站点，把构建产物推到 `CavaiLAB/kun` 的 `docs-site` 分支的根目录（`deploy/docs-site/publish.sh`，分支只保留一个提交）。集群里 git-sync 每 60 秒经 HTTPS 匿名拉取该分支，nginx 提供访问。
@@ -150,7 +150,7 @@ docs-site.md §5.1 是契约，这里只说实现：
 - PR 预览：现在没有接，接不接由产品负责人定。原仓库的做法是同仓库分支的 PR 发布到 `pr-preview/pr-<n>/`、在 PR 里留访问链接、PR 关闭后删除预览；`CavaiLAB/kun` 是公开仓库，PR 评论人人可见，所以没有照搬。PR 上的构建仍带 `pr-preview/pr-<n>/` 前缀（`DOCS_BASE`），前缀检查照跑；nginx 与 `publish.sh` 仍支持这个路径，接回只改工作流。
 - 工作流检出 Kun 的完整历史和标签，从根 `CHANGELOG.md` 读取最新发布版，再确认对应的 `v<版本>` 标签存在。生成脚本从该检出读取指南与版本日志的固定来源。
 - 可通过集群查看站点地址或使用端口转发。命令见 `deploy/docs-site/README.md`。
-- 对外的地址：产品负责人 2026-11-26 定用他提供的域名、部署到 k3s（S1-DEC-047 D1）。已定，没有实现：域名还没有给，站点照旧只在内部能打开。有了域名以后换 `theme/site.ts` 的默认站点地址（sitemap 与知识库索引用它拼绝对地址），并加对外的入口。
+- 公网入口定为 `https://kun.zcclaw.cn/`。`theme/site.ts` 用这个域名生成 sitemap 与知识库索引中的绝对地址。公网启用与验收进度见 [S1-DOCS-013](../pm/tasks/S1-DOCS-013.md)。
 
 ## 7 门禁
 

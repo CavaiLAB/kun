@@ -8,6 +8,7 @@ Kun 是匠心工业智能体平台的企业级框架。命令在仓库根运行�
 发布工作流 `release.yml` 由维护者手动触发。修改它会在 PR 上运行 .NET 构建和发布工具自测。
 PR 的必需检查是「CI 汇总」。相关作业全部通过后，以合并提交合入主干并保留完整历史。
 
+- 合并以前至少一人复核：读代码，对照已定的事与任务的验收，结论留在 PR 上或任务的进度日志里。
 - 「CI 汇总」这个检查名不改。分支保护按名字认必需检查，改了名，PR 会一直等一个不会出现的检查。
 - 提交说明里不写跳过 CI 的标记（`[skip ci]`、`[ci skip]`、`[no ci]`、`[skip actions]`、`[actions skip]`），PR 标题也不写，合并提交会带上它。带了标记，整次运行不触发，「CI 汇总」没有结果，PR 合不进去，`main` 上也不跑。
 - 加文件、挪目录时，让它落进区域表里合适的区域（要构建 .NET 的区域都含仓库根的构建基线、`Kun.slnx` 与 `src/`），或者明列进不跑检查的名单。区域表的自测与 `ci.yml` 的结构自测在 `scripts/tests/`，变更检测作业每次先跑，本机跑法 `python3 -m unittest discover -s scripts/tests -p 'test_ci_*.py' -v`；查一个区域管哪些文件用 `python3 scripts/ci_changes.py files <区域>`。
@@ -21,9 +22,10 @@ PR 的必需检查是「CI 汇总」。相关作业全部通过后，以合并�
 - 先建档再交付：任务以 `todo` / `doing` 建档并认领后再提交实现，不要在创建任务的提交里直接写 `done` 并勾满验收。
 - 结束时把「验收」里完成的项改为 `[x]`，改状态（`review` 或 `done`），运行 `python3 scripts/pm.py validate`，只提交任务文件。
 - 提交信息末尾带任务 id，如 `feat(runtime): ctx.Effect 逆序释放 [S1-RT-001]`。
-- 遇到需要人拍板的问题：不要自作主张改设计。用
+- 改动影响发布的包、宿主或部署（新包、公共 API、配置、行为、升级时要做的事）的，同一个 PR 里在 `CHANGELOG.md` 的「[Unreleased]」下记一条，写法照已有的条目。
+- 遇到需要人拍板的问题：不要自作主张改设计。改变产品行为或对外承诺的（产品层的事），用
   `python3 scripts/pm.py add --stage S1 --area DEC --type decision --wave 0 --by <你的代理名> --title "..."`
-  新建决策任务并把当前任务标 `blocked`。
+  新建决策任务、列给产品负责人定，并把当前任务标 `blocked`。不改产品行为、不改对外承诺的纯技术选择，不用等产品负责人：由整理者评估后直接定，写进任务或决策记录，事后告诉产品负责人（S1-DEC-049）。
 - `pm/index.html`、`pm/tasks.json`、`pm/STATUS.md` 是生成物，不进 git（S1-PM-004），不要提交，也不要手改：
   - 本地想看看板，运行 `python3 scripts/pm.py build`，结果已被 `.gitignore` 忽略；
   - 集群看板由看板 Pod 按 `CavaiLAB/kun` 主干上 `pm/tasks/` 的任务文件自行生成（访问方式见 `deploy/pm-board/README.md`；应用由 Argo CD 管，Application 在部署仓库）；
@@ -145,7 +147,7 @@ dotnet format Kun.slnx --verify-no-changes
 1. 先读 [README.md](README.md) 与平台总览仓库的[术语表](https://github.com/CavaiLAB/jiangxin/blob/main/docs/glossary.md)。「Qian」只作前端框架的名字，Kun 提供平台组件。组件 id 前缀 `qian.`、清单文件名这些运行期字面当作历史字面保留；`qian` 命令行与 `@qian/*` 导入名本次不改。
 2. 合并蓝图是本仓库里的 `docs/adr/ADR-023-kun-qian-merge-blueprint.md`，2026-11-17 接受，裁定记在 `pm/tasks/S1-DEC-036.md`（D1–D14）。写到归并的细节时以它为准，蓝图里的条目按已定写。被之后的裁定改写的几项登记在 `pm/tasks/S1-DEC-038.md`：合并后的 Kun 放在本仓库（D17），前端框架库单独一个仓库 `CavaiLAB/qian`（D18），前端包的作用域是 `@cavailab`（D44），整个平台叫「匠心工业智能体平台」（D37）。
 3. 文档用中文，不写参考平台和对标项目的名字。
-4. 分清「已定」「提议」「待定」。说现状的时候写清是「已有」（在原仓库里已经实现）还是「规划」。
+4. 分清「已定」「提议」「待定」。改变产品行为或对外承诺的事，产品负责人答了才写「已定」，没答的写「提议」或「待定」。说现状的时候写清是「已有」（在原仓库里已经实现）还是「规划」。
 5. 平台级的口径（名称、平台怎么描述、各项目的分工、Agent 协同）在 [jiangxin](https://github.com/CavaiLAB/jiangxin) 里改，这里只引用。现在的说法（S1-DEC-043 D2、D3）：产品是匠心，企业级框架是 Kun，Agent 运行时用 DSH；前端框架 Qian 的仓库已归档，SanYuanAgent 保留、暂不维护。不写「三个框架」「两种角色」「组合体」，也不写平台此前那条理念的名字。
 6. 在 `docs/` 下新增文档，要在 `docs/_meta.json` 里加上它的文件名（不带扩展名）。这个文件原来定这些文档在平台文档站侧栏里的顺序；平台文档站 2026-11-26 起只放匠心自己的文档，不再取本仓库的文档（[S1-DEC-043](pm/tasks/S1-DEC-043.md) D8），现在没有读这个文件的地方。本仓库的网站（D4）定下来以前，新增文档照旧列进去。子目录在 `docs/_meta.json` 里写成对象，如 `{ "type": "dir", "name": "guides", "label": "指南" }`，label 用中文；在子目录里加文档不用改顶层这一份。子目录自己的 `_meta.json` 可以不写，不写就按文件名排；写了就要列全，漏列的页面会从侧栏里消失，构建不报错。
 7. 改动走分支和 PR，不直接推 `main`。建仓期间的初始文档除外，见平台总览的[协作约定](https://github.com/CavaiLAB/jiangxin/blob/main/docs/14-governance.md)第 2 节。

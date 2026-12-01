@@ -17,9 +17,11 @@ using Kun.Testing.Containers;
 using Kun.Testing.Gateway;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Npgsql;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.Crypto.Signers;
@@ -33,7 +35,7 @@ namespace Kun.Platform.Host.Tests;
 // 没有开发路由、开发种子与开发期发件箱；只有开通申请审核那一段为了拿到验证码，在宿主起来之后另挂一个测试发件端口（生产在 D4 下没有发件端口，R150 ④）。
 public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : PlatformTestFixture(postgres), IClassFixture<PostgresFixture>
 {
-    private const string GatewayClientId = "qian-gateway";
+    private const string GatewayClientId = "qian-gateway", DesktopClientId = "desktop";
     private const string Resource = "https://api.qian.test";
     private const string S2sIssuer = "https://gateway.qian.test/s2s";
     private const string Migrator = "qian_migrator", AuthzRole = "qian_platform_authz", AuditRole = "qian_platform_audit", AuditWriter = "qian_audit_writer";
@@ -45,7 +47,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
         "qian.lifecycle", "qian.registry", "qian.tenancy", "qian.tenancy.signup"];
 
     [Fact]
-    public async Task 同进程形状_迁移Job可重复_引导Job只建一次首个平台运营_运营经外壳登录开户激活_租户管理员登录选租户进工作台_另一租户看不到_没有发件端口发码503_开通申请审核通过_授权变更后旧修订401换令牌后恢复()
+    public async Task 同进程形状_迁移Job可重复_引导Job只建一次首个平台运营_运营经外壳登录开户激活_租户管理员登录选租户进工作台_另一租户看不到_没有发件端口发码503_开通申请审核通过_授权变更后旧修订401换令牌后恢复_桌面端公开客户端取码换码刷新()
     {
         using var tls = GatewayTestHost.Certificate(); using var gatewayPort = LoopbackPort.Reserve(); using var platformPort = LoopbackPort.Reserve();
         var shell = new Uri($"https://localhost:{gatewayPort.Port}/"); var issuer = new Uri($"http://127.0.0.1:{platformPort.Port}/");
@@ -54,6 +56,11 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
         {
             await using var redis = new RedisFixture(); await redis.InitializeAsync(TestContext.Current.CancellationToken);
             var (settings, clientSecret) = await Prepare(Postgres, directory.FullName, issuer, shell);
+            // 桌面端这样的公开客户端（S1-IDP-044，第十二步）：不带密钥，回调登记成不带端口的本机回环地址。
+            settings["Identity:Clients:1:ClientId"] = DesktopClientId;
+            settings["Identity:Clients:1:ClientType"] = "public";
+            settings["Identity:Clients:1:RedirectUri"] = "http://127.0.0.1/callback";
+            settings["Identity:Clients:1:Resource"] = Resource;
             string[] args = ["--environment=Development", "--patch", Path.Combine(directory.FullName, "environment.yml")];
             // 网关先起（身份发行方的元数据按需取），平台宿主再取网关公开的 JWKS 验 S2S。
             var (routes, clusters) = ProductionRoutes(issuer);
@@ -314,8 +321,62 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
                 Assert.Equal(forwarded, cookie.Contains("; secure", StringComparison.OrdinalIgnoreCase));
                 Assert.Equal([forwarded ? "203.0.113.9" : "127.0.0.1"], await Strings($"SELECT remote_address FROM plugin_qian_identity.sessions WHERE user_agent = '{agent}'"));
             }
+
+            // 十二、桌面端这样的公开客户端（S1-IDP-044）：Identity:Clients:1 以 ClientType=public 登记，协议库里是不带密钥的公开本机应用，Kun 的客户端镜像记为 public。
+            //      已在身份分支登录的浏览器在本机任意端口的回调上拿到授权码，桌面端不带密钥、凭 PKCE 换码，访问令牌的受众是登记的资源；刷新逐次轮换，复用旧的刷新令牌被拒；
+            //      账号停用之后刷新失败。
+            Assert.Equal(["public|native||public"], await Strings($"""
+                SELECT o.client_type || '|' || coalesce(o.application_type, '') || '|' || coalesce(o.client_secret, '') || '|' || c.type
+                FROM plugin_qian_identity.open_iddict_applications o JOIN plugin_qian_identity.clients c ON c.client_id = o.client_id WHERE o.client_id = '{DesktopClientId}'
+                """));
+            using (var desktop = new HttpClient(new HttpClientHandler { CookieContainer = new CookieContainer(), UseCookies = true, AllowAutoRedirect = false }))
+            {
+                Assert.Equal("authenticated", await SignIn(desktop, issuer, OperatorName, OperatorPassword, null, null));
+                var first = await DesktopSignIn(desktop, issuer);
+                Assert.Equal([Resource], new JsonWebToken(first.GetProperty("access_token").GetString()).Audiences);
+                var refresh = first.GetProperty("refresh_token").GetString()!;
+                var rotated = await DesktopToken(issuer, new() { ["grant_type"] = "refresh_token", ["client_id"] = DesktopClientId, ["refresh_token"] = refresh }, HttpStatusCode.OK);
+                Assert.NotEqual(refresh, rotated.GetProperty("refresh_token").GetString());
+                await DesktopToken(issuer, new() { ["grant_type"] = "refresh_token", ["client_id"] = DesktopClientId, ["refresh_token"] = refresh }, HttpStatusCode.BadRequest);
+                var second = await DesktopSignIn(desktop, issuer);
+                var operatorPerson = (await runtime.Global("identity").IdentityAccounts().FindPersonAsync(OperatorName, Ct))!;
+                await runtime.Global("identity").IdentityAccounts().SetPersonStatusAsync(operatorPerson.Id, AccountStatuses.Disabled, "ops", Ct);
+                await DesktopToken(issuer, new() { ["grant_type"] = "refresh_token", ["client_id"] = DesktopClientId, ["refresh_token"] = second.GetProperty("refresh_token").GetString()! },
+                    HttpStatusCode.BadRequest);
+            }
         }
         finally { NpgsqlConnection.ClearAllPools(); directory.Delete(true); }
+    }
+
+    // 桌面端的一次登录：浏览器（已带身份分支的账号 Cookie）按本机临时端口上的回调走授权请求，桌面端在回调上收下授权码，不带密钥、凭 PKCE 校验串换令牌。
+    private static async Task<JsonElement> DesktopSignIn(HttpClient browser, Uri issuer)
+    {
+        var redirect = $"http://127.0.0.1:{Random.Shared.Next(49152, 65535)}/callback";
+        var verifier = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+        using var authorize = await browser.GetAsync(new Uri(issuer, QueryHelpers.AddQueryString("connect/authorize", new Dictionary<string, string?>
+        {
+            ["client_id"] = DesktopClientId,
+            ["redirect_uri"] = redirect,
+            ["response_type"] = "code",
+            ["scope"] = "openid offline_access qian.api",
+            ["nonce"] = Guid.NewGuid().ToString("N"),
+            ["code_challenge_method"] = "S256",
+            ["code_challenge"] = WebEncoders.Base64UrlEncode(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(verifier)))
+        })), Ct);
+        var location = authorize.Headers.Location?.OriginalString ?? "";
+        Assert.True(authorize.StatusCode == HttpStatusCode.Redirect && location.StartsWith(redirect + "?", StringComparison.Ordinal), (int)authorize.StatusCode + " " + location);
+        var code = QueryHelpers.ParseQuery(new Uri(location).Query)["code"].ToString();
+        return await DesktopToken(issuer, new() { ["grant_type"] = "authorization_code", ["client_id"] = DesktopClientId, ["code"] = code, ["redirect_uri"] = redirect, ["code_verifier"] = verifier },
+            HttpStatusCode.OK);
+    }
+
+    private static async Task<JsonElement> DesktopToken(Uri issuer, Dictionary<string, string> form, HttpStatusCode expected)
+    {
+        using var client = new HttpClient();
+        using var response = await client.PostAsync(new Uri(issuer, "connect/token"), new FormUrlEncodedContent(form), Ct);
+        var text = await response.Content.ReadAsStringAsync(Ct);
+        Assert.True(response.StatusCode == expected, form["grant_type"] + " " + (int)response.StatusCode + " " + text);
+        return JsonDocument.Parse(text).RootElement.Clone();
     }
 
     // 部署侧建角色（S1-DEP-001 基线之后、迁移 Job 之前）：迁移属主可建 schema，两个平台登录与网关审计登录是独立的 NOINHERIT 受限登录，审计函数属主是没有成员关系的 NOLOGIN 角色；

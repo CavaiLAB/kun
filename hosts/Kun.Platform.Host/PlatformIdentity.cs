@@ -91,7 +91,7 @@ public static class PlatformIdentity
         return options;
     }
 
-    // 身份服务的宿主 DI：数据上下文绑应用登录，账号 Cookie scheme，签名与加密证书、官方客户端取自 Secret 文件，数据保护密钥目录可持久。
+    // 身份服务的宿主 DI：数据上下文绑应用登录，账号 Cookie scheme，签名与加密证书、机密客户端的密钥取自 Secret 文件，数据保护密钥目录可持久。
     private static void RegisterIdentity(PlatformServices services, IHostEnvironment environment)
     {
         services.AddAppData<IdentityDbContext>(IdentityDbContext.Schema);
@@ -125,25 +125,48 @@ public static class PlatformIdentity
         }, environment);
     }
 
-    // 官方客户端（网关 BFF）：机密客户端，授权码 + PKCE 与 refresh；密钥只从 Secret 文件读，回调与 resource 精确登记。
-    private static IdentityClientRegistration Client(IConfigurationSection section)
+    // 官方客户端：授权码 + PKCE 与 refresh，不开客户端凭据；回调与 resource 精确登记。ClientType 缺省为 confidential（网关 BFF），密钥只从 Secret 文件读。
+    // ClientType=public 登记不带密钥的公开客户端（桌面端这类装在用户电脑上、存不住密钥的程序，S1-IDP-044）：给了 SecretFile 或退出回跳地址都拒绝启动；
+    // 按本机应用（native）登记，回调只能是 127.0.0.1 或 [::1] 上的 http 地址，不写端口时请求可带任意端口（RFC 8252 §7.3，协议库只对 native 应用这样比对，
+    // 身份服务的启动校验另有同一条规则兜底）。PKCE（S256）由身份服务对所有客户端强制。
+    internal static IdentityClientRegistration Client(IConfigurationSection section)
     {
         var id = Required(section, "ClientId");
+        var publicClient = section["ClientType"] switch
+        {
+            null or "" => false,
+            var type when type.Equals(ClientTypes.Confidential, StringComparison.OrdinalIgnoreCase) => false,
+            var type when type.Equals(ClientTypes.Public, StringComparison.OrdinalIgnoreCase) => true,
+            _ => throw new InvalidOperationException("身份分支配置 " + section.Path + ":ClientType 只能是 confidential（缺省）或 public。")
+        };
+        if (publicClient && section["SecretFile"] is not null)
+            throw new InvalidOperationException("身份分支配置 " + section.Path + ":SecretFile 不能给：公开客户端不带密钥。");
+        if (publicClient && section["PostLogoutRedirectUri"] is not null)
+            throw new InvalidOperationException("身份分支配置 " + section.Path + ":PostLogoutRedirectUri 不能给：公开客户端不登记退出后的回跳地址。");
         var descriptor = new OpenIddictApplicationDescriptor
         {
             ClientId = id,
-            ClientSecret = PlatformHostSettings.ReadSecret(Required(section, "SecretFile")),
-            ClientType = ClientTypes.Confidential,
+            ClientSecret = publicClient ? null : PlatformHostSettings.ReadSecret(Required(section, "SecretFile")),
+            ClientType = publicClient ? ClientTypes.Public : ClientTypes.Confidential,
+            ApplicationType = publicClient ? ApplicationTypes.Native : null,
             ConsentType = ConsentTypes.Implicit,
             DisplayName = section["DisplayName"] is { Length: > 0 } name ? name : id
         };
-        descriptor.RedirectUris.Add(new Uri(Required(section, "RedirectUri"), UriKind.Absolute));
+        var redirect = new Uri(Required(section, "RedirectUri"), UriKind.Absolute);
+        if (publicClient && !LoopbackCallback(redirect))
+            throw new InvalidOperationException("身份分支配置 " + section.Path + ":RedirectUri：公开客户端的回调只能是 http://127.0.0.1 或 http://[::1] 上的地址（不接受 localhost），" +
+                "不带用户信息、查询串与片段；不写端口时请求可带任意端口。");
+        descriptor.RedirectUris.Add(redirect);
         if (section["PostLogoutRedirectUri"] is { Length: > 0 } postLogout)
             descriptor.PostLogoutRedirectUris.Add(new Uri(postLogout, UriKind.Absolute));
         descriptor.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.Endpoints.EndSession, Permissions.Endpoints.Revocation,
             Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "qian.api",
             .. section.GetSection("Scopes").GetChildren().Select(scope => scope.Value).OfType<string>().Select(scope => Permissions.Prefixes.Scope + scope)]);
         return new IdentityClientRegistration { Application = descriptor, Resources = [Required(section, "Resource")] };
+
+        // 与身份服务启动校验里的本机回环回调是同一条规则：主机是 127.0.0.1 或 [::1] 的 http 地址，不带用户信息、查询串与片段。
+        static bool LoopbackCallback(Uri uri) => uri.Scheme == Uri.UriSchemeHttp && uri.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6 &&
+            uri.Host is "127.0.0.1" or "[::1]" && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0;
     }
 
     // 签名 / 加密证书：PEM 证书与私钥分别是 Secret 文件（RSA）；重新导入成可导出的实例，协议库在任何平台上都能用它签名与解密。

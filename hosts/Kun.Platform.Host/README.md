@@ -84,7 +84,7 @@ profile 的合成顺序是：platform profile 的组合包（base / shell / mode
 | `Identity:Channels:Wechat` | 配置 `Enabled`、`AppId` 和 `AppSecretFile`。小程序配置与发布说明见产品仓库，`EnvironmentVersion` 默认 `release`。 |
 | `Identity:PagesRoot`、`Identity:SignupPagesRoot` | 认证页族与开通申请公开页的构建产物目录（必须带 `index.html`；镜像里在 `/app/web` 下）。认证页族必填，公开页可省。 |
 | `Identity:SigningCertificate` / `Identity:SigningKey`、`Identity:EncryptionCertificate` / `Identity:EncryptionKey` | 身份服务签名与加密证书、私钥的 PEM Secret 文件（RSA，绝对路径）。 |
-| `Identity:Clients:N:{ClientId,SecretFile,RedirectUri,Resource,DisplayName,Scopes}` | 官方客户端（网关 BFF）：机密客户端，授权码 + PKCE 与 refresh，密钥只从 Secret 文件读，回调与 resource 精确登记。可选的同级字段 `PostLogoutRedirectUri` 精确登记退出后的回跳地址。 |
+| `Identity:Clients:N:{ClientId,ClientType,SecretFile,RedirectUri,Resource,DisplayName,Scopes}` | 官方客户端：授权码 + PKCE 与 refresh，不开客户端凭据，回调与 resource 精确登记。`ClientType` 缺省为 `confidential`（网关 BFF）：密钥只从 Secret 文件读，可选的同级字段 `PostLogoutRedirectUri` 精确登记退出后的回跳地址。`ClientType` 为 `public` 时登记不带密钥的公开客户端，见下文「登记桌面端这样的公开客户端」。 |
 | `Identity:DataProtectionKeysDirectory` | 账号 Cookie 与防伪令牌的数据保护密钥目录。只读根文件系统下必须给出可写目录；多副本时须共享。 |
 | `Identity:TrustedProxyNetworks`、`Identity:ForwardLimit` | 身份分支信任的反向代理网段（CIDR 数组，前缀长度不能为 0）与从右往左回溯的跳数上限（1–5，缺省 1；每回溯一跳，上一跳都必须在这些网段里）。恢复出的 scheme 与客户端地址供 OIDC 的 HTTPS 要求、Secure Cookie、登录审计、会话与申请人限流使用。staging 的取值与理由见[运维手册](../../docs/ops/staging-first-deploy.md)。 |
 | `Identity:Overlay` | 替换内置扩展 overlay 的路径（缺省为程序目录下的 `identity.overlay.yml`）。 |
@@ -106,6 +106,32 @@ profile 的合成顺序是：platform profile 的组合包（base / shell / mode
 ```bash
 dotnet run --project hosts/Kun.Platform.Host -c Release -- --urls http://0.0.0.0:8080 --patch /etc/qian/platform/environment.yml
 ```
+
+### 登记桌面端这样的公开客户端
+
+装在用户电脑上的程序（比如桌面端）存不住密钥，在 `Identity:Clients:N` 里登记成公开客户端（S1-IDP-044）：
+
+- `ClientType` 写 `public`（不区分大小写）。不给 `SecretFile`，也不给 `PostLogoutRedirectUri`，给了宿主拒绝启动。
+- 宿主把它登记成本机应用。`RedirectUri` 只能是 `http://127.0.0.1` 或 `http://[::1]` 上的地址，不接受 `localhost`，不带用户信息、查询串与片段。
+  - 登记时不写端口（如 `http://127.0.0.1/callback`），授权请求里的回调可以带任意端口（RFC 8252 §7.3），桌面端用系统临时分配的端口即可；scheme、主机与路径照原样比对，也不能带查询串。
+  - 写了端口就只认这个端口。每个客户端只登记一个回调。
+- 授权码一律带 PKCE（S256）；换码与刷新只带 `client_id`，不带密钥；不能用客户端凭据。
+- 令牌规则与网关 BFF 相同。访问令牌 15 分钟，受众是登记的 `Resource`。刷新令牌 14 天，每次刷新都换新的；复用换过的旧刷新令牌，整个授权族一起吊销。会话被吊销、账号停用以后，刷新失败。
+
+配置样例，与网关 BFF 并列（客户端编号由部署定，`jiangxin-desktop` 只是例子）：
+
+```json
+{
+  "Identity": {
+    "Clients": [
+      { "ClientId": "qian-gateway", "SecretFile": "/var/run/secrets/qian/platform/gateway-client-secret", "RedirectUri": "https://console.example.com/auth/callback", "Resource": "https://api.example.com" },
+      { "ClientId": "jiangxin-desktop", "ClientType": "public", "DisplayName": "桌面端", "RedirectUri": "http://127.0.0.1/callback", "Resource": "https://api.example.com" }
+    ]
+  }
+}
+```
+
+用环境变量时写成 `QIAN_Identity__Clients__1__ClientType=public`，其余各项同理。
 
 ### Job
 

@@ -33,5 +33,34 @@
     "type": "file",
     "name": "troubleshooting",
     "label": "排查常见问题"
+  },
+  {
+    "type": "section-header",
+    "label": "AI"
+  },
+  {
+    "type": "file",
+    "name": "for-agents",
+    "label": "给 AI 编程助手"
+  },
+  {
+    "type": "file",
+    "name": "design",
+    "label": "设计约定 · design.md"
+  },
+  {
+    "type": "file",
+    "name": "llms",
+    "label": "LLMs.txt"
+  },
+  {
+    "type": "file",
+    "name": "cli",
+    "label": "文档 CLI"
+  },
+  {
+    "type": "file",
+    "name": "mcp",
+    "label": "文档 MCP Server"
   }
 ]

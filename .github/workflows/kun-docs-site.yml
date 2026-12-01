@@ -89,6 +89,12 @@ jobs:
       - name: 核验公开产物
         run: pnpm --filter website check
 
+      - name: 从发布产物运行离线命令行和 MCP 客户端
+        run: |
+          python3 -m venv "$RUNNER_TEMP/kun-guide-tools"
+          "$RUNNER_TEMP/kun-guide-tools/bin/pip" install --disable-pip-version-check uv==0.11.16
+          PATH="$RUNNER_TEMP/kun-guide-tools/bin:$PATH" uv run --script website/agent/check.py website/doc_build/kun-docs.py
+
       - name: 校验使用指南
         run: python3 scripts/check_docs.py website/public-guide
 

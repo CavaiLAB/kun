@@ -60,7 +60,7 @@ describe('公开指南的知识库索引', () => {
     assert.equal(hosts.sourceFile, 'start/hosts.md');
     assert.equal(hosts.title, '宿主');
     assert.equal(hosts.project, 'kun');
-    assert.deepEqual(hosts.audience, ['developer']);
+    assert.deepEqual(hosts.audience, ['developer', 'agent']);
     assert.equal(hosts.version, '1.2.3');
     assert.equal(hosts.source, 'CavaiLAB/kun@main:docs/x.md');
     assert.equal(hosts.updated, '2026-10-09');

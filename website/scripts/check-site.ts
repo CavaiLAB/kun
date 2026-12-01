@@ -6,7 +6,7 @@ import { SITE_DOCS, WEBSITE_ROOT, listFiles } from './repo.ts';
 import { pageRoute, routeHtml, routeMd, sha256, type KbIndex } from './build-kb-index.ts';
 import { quickstartBookmarks } from './redirects.ts';
 
-interface SidebarEntry { name: string }
+type SidebarEntry = { type: 'file'; name: string } | { type: 'section-header'; label: string };
 interface SearchEntry { routePath: string }
 
 const sensitiveText: Array<[string, RegExp]> = [
@@ -28,6 +28,10 @@ export function checkGuideSources() {
   const meta: Array<string | SidebarEntry> = JSON.parse(fs.readFileSync(path.join(SITE_DOCS, '_meta.json'), 'utf8'));
   const routes = new Set(['/']);
   for (const entry of meta) {
+    if (typeof entry !== 'string' && entry.type === 'section-header') {
+      assert.ok(entry.label.trim(), '侧栏分组必须有标题');
+      continue;
+    }
     const name = typeof entry === 'string' ? entry : entry.name;
     assert.match(name, /^[a-z][a-z0-9-]*$/);
     routes.add(pageRoute(`${name}.md`));
@@ -47,7 +51,7 @@ export function checkSite() {
   const read = (file: string) => fs.readFileSync(path.join(output, file), 'utf8');
   const files = listFiles(output);
   const outputFiles = new Set(files);
-  const expected = new Set(['404.html', 'llms.txt', 'llms-full.txt', 'sitemap.xml', 'kb-index.json', ...quickstartBookmarks]);
+  const expected = new Set(['404.html', 'llms.txt', 'llms-full.txt', 'sitemap.xml', 'kb-index.json', 'kun-docs.py', ...quickstartBookmarks]);
   for (const route of routes) {
     expected.add(routeHtml(route));
     expected.add(routeMd(route));
@@ -65,7 +69,12 @@ export function checkSite() {
   const kb: KbIndex = JSON.parse(read('kb-index.json'));
   assert.deepEqual(new Set(kb.pages.map(page => page.route)), routes, '知识库收录与侧栏不一致');
   const markdownUrls = new Set(kb.pages.map(page => `${kb.siteUrl}${page.md}`));
-  const listedUrls = [...read('llms.txt').matchAll(/^- \[[^\]]+\]\(([^)]+)\)/gm)].map(match => match[1]);
+  const llms = read('llms.txt');
+  const listedUrls = [...llms.matchAll(/^- \[[^\]]+\]\(([^)]+)\)/gm)].map(match => match[1]);
+  const agentSection = llms.split('## 供 AI 编程助手使用\n')[1]?.split('\n## ')[0];
+  for (const name of ['for-agents', 'design', 'llms', 'mcp', 'cli']) {
+    assert.ok(agentSection?.includes(`(${kb.siteUrl}${kb.base}${name}.md)`), `LLMs.txt 的 Agent 入口缺少 ${name}`);
+  }
   const fullUrls = [...read('llms-full.txt').matchAll(/^url: (\S+)$/gm)].map(match => match[1]);
   assert.deepEqual(new Set(listedUrls), markdownUrls, 'Markdown 目录与知识库不一致');
   assert.deepEqual(new Set(fullUrls), markdownUrls, '全文收录与知识库不一致');

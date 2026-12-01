@@ -22,6 +22,7 @@ dotnet add package Kun.Core --version 2026.12.2
 | 将查询与端点分开，按请求调用处理程序 | [编写请求处理程序](https://kun.zcclaw.cn/requests) |
 | 在宿主中注册、启动和停止组件 | [编写运行时组件](https://kun.zcclaw.cn/components) |
 | 按能力选择包和包源 | [选择模块与包](https://kun.zcclaw.cn/modules) |
+| 让 AI 编程助手查接口、读示例并核验结果 | [给 AI 编程助手](https://kun.zcclaw.cn/for-agents) |
 | 排查包还原、Web 响应和组件启动问题 | [常见问题](https://kun.zcclaw.cn/troubleshooting) |
 
 ## 源码与版本

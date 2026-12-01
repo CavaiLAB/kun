@@ -1,20 +1,20 @@
 ---
 id: S1-DOCS-016
 title: 给开发者与 Agent 的入口（Kun 这一侧）：文档、MCP 与命令行，让人找得到 Kun 的接口与能跑的示例
-status: todo
+status: done
 stage: S1
 area: DOCS
 wave: 3
 priority: P1
 type: doc
-owner: ""
+owner: "cody"
 estimate: 3d
 depends: []
 refs:
   - docs/package-and-docs-disposition.md
   - docs/agent-support.md
   - https://github.com/CavaiLAB/kun/blob/39136695ec70bd20d500cd98326c8df467183e89/website/docs/sdk/ai/mcp.md
-updated: 2026-11-27
+updated: 2026-12-02
 ---
 
 ## 背景
@@ -40,10 +40,18 @@ updated: 2026-11-27
 
 ## 验收
 
-- [ ] 网站上有一页给开发者与 Agent 的入口：Kun 的公开契约总目录、能力目录接口、能跑的示例、命令行怎么拿到，`llms.txt` 里有对应的一节
-- [ ] 缺口逐项列清，每项有任务或进了要产品负责人定的表；命令行发不发包、MCP 入口出不出，不在本任务里定
-- [ ] 与匠心仓库里讲匠心组件的文档互相指到（整理时的提议）
+- [x] 网站上有一页给开发者与 Agent 的入口：Kun 的公开契约总目录、能力目录接口、能跑的示例、命令行怎么拿到，`llms.txt` 里有对应的一节
+- [x] 缺口逐项列清，每项有任务或进了要产品负责人定的表；命令行发不发包、MCP 入口出不出，不在本任务里定
+- [x] 与匠心仓库里讲匠心组件的文档互相指到（整理时的提议）
+
+## 本次交付与已有任务
+
+- 公开站的 For Agents 入口汇集可运行示例、公开契约总目录和按调用方权限查询的宿主能力目录，并与匠心组件开发指南互相引导。五篇面向助手的页面进入站点导航和 `llms.txt`。
+- 文档 CLI 和本地 stdio MCP 随网站提供同一份下载文件，收录本次构建的公开指南。组件工程命令行的迁移依 [S1-YUE-030](S1-YUE-030.md) 与 [S1-DEC-051](S1-DEC-051.md) 推进，客户端 npm 发布按 [S1-DEC-047](S1-DEC-047.md) 第 41 条处理。
+- 文档工具提供目录、检索与原文。租户能力 MCP 由 [S1-DEC-049](S1-DEC-049.md) 记录的 M1 网关方案负责，自动生成组件 API 参考由 [S1-DOCS-002](S1-DOCS-002.md) 跟踪。身份接口目录已包含登录渠道与结束会话的契约，余下身份接口见 [S1-IDP-031](S1-IDP-031.md)。
 
 ## 进度日志
 
 - 2026-11-27 claude：创建任务
+- 2026-12-02 cody：按产品负责人本次给出的参考与实施授权，补齐面向 AI 编程助手的公开指南、框架设计约定、离线文档 CLI 和本地只读文档 MCP。复用公开索引和现有发布流程。
+- 2026-12-02 cody：独立复核 agent_surface_audit 已核对公开契约、双向文档链接、站点公开范围及工具行为。预览前缀与正式根路径都通过 12 篇正文逐字节比对、LLMs.txt 散列示例、离线 CLI、官方 MCP 客户端和 Chromium 六项浏览器测试。

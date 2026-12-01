@@ -127,7 +127,7 @@ export function buildKbIndex(options: BuildOptions): { index: KbIndex; errors: s
       description: scalar('description'),
       project: 'kun',
       part: 'guide',
-      audience: ['developer'],
+      audience: ['developer', 'agent'],
       updated: scalar('updated'),
       sha256: sha256(md),
       bytes: Buffer.byteLength(md, 'utf8'),
@@ -165,6 +165,21 @@ export function writeKbIndex(outDir: string, index: KbIndex): void {
   fs.writeFileSync(path.join(outDir, SITEMAP_FILE), sitemapXml(index));
 }
 
+/** 把与本次索引对应的 Markdown 放进下载脚本，离线查询与线上页面使用同一份正文。 */
+export function writeAgentTool(outDir: string, index: KbIndex): void {
+  const pages = index.pages.map(({ route, title, description, url }) => ({
+    route, title, description,
+    url: new URL(url, index.siteUrl).href,
+    markdown: fs.readFileSync(path.join(outDir, routeMd(route)), 'utf8'),
+  }));
+  const template = fs.readFileSync(path.join(WEBSITE_ROOT, 'agent/kun-docs.py'), 'utf8');
+  const marker = /^GUIDE = None  # EMBED_PUBLIC_GUIDE$/gm;
+  if ([...template.matchAll(marker)].length !== 1) throw new Error('工具模板必须有且只有一个指南快照占位行');
+  // 外层编码把完整 JSON 放入 Python 字符串字面量，正文里的换行与引号均保留。
+  const snapshot = JSON.stringify(JSON.stringify({ version: index.kunVersion, pages }));
+  fs.writeFileSync(path.join(outDir, 'kun-docs.py'), template.replace(marker, () => `GUIDE = json.loads(${snapshot})`));
+}
+
 if (import.meta.filename === process.argv[1]) {
   const outDir = path.join(WEBSITE_ROOT, 'doc_build');
   if (!fs.existsSync(outDir)) {
@@ -190,5 +205,6 @@ if (import.meta.filename === process.argv[1]) {
     process.exit(1);
   }
   writeKbIndex(outDir, index);
+  writeAgentTool(outDir, index);
   console.log(`知识库索引：${index.pages.length} 页 → ${KB_INDEX_FILE}、${SITEMAP_FILE}`);
 }

@@ -133,8 +133,18 @@ public static class IdentityClientHosting
                 // 访问令牌校验失败（过期且刷新失败、签名或主体不符）时本请求按匿名处理，不保留 Kun 会话主体。
                 if (http.User.Identity is ClaimsIdentity { IsAuthenticated: true } identity && identity.AuthenticationType == KunIdentityAspNetCoreServiceCollectionExtensions.CookieScheme)
                 {
-                    var result = await http.AuthenticateAsync(IdentityClientDefaults.SessionScheme).ConfigureAwait(false);
-                    http.User = result is { Succeeded: true, Principal: { } principal } ? principal : new ClaimsPrincipal(new ClaimsIdentity());
+                    if (http.GetEndpoint()?.Metadata.GetMetadata<IdentityClientEndpoints.LogoutEndpoint>() is not null)
+                    {
+                        // 登出不取访问令牌：不为一个马上要结束的会话去刷新；身份服务连不上时刷新会失败、把本地会话删掉，登出就成了「看着退了、那边其实没退」。
+                        // 只留一个记号（Cookie 中间件认出了会话，防伪已校验），主体照样不保留。
+                        http.Items[IdentityClientEndpoints.LogoutSessionKey] = true;
+                        http.User = new ClaimsPrincipal(new ClaimsIdentity());
+                    }
+                    else
+                    {
+                        var result = await http.AuthenticateAsync(IdentityClientDefaults.SessionScheme).ConfigureAwait(false);
+                        http.User = result is { Succeeded: true, Principal: { } principal } ? principal : new ClaimsPrincipal(new ClaimsIdentity());
+                    }
                 }
                 await next(http).ConfigureAwait(false);
             });
@@ -149,7 +159,7 @@ public static class IdentityClientHosting
         if (options.RedirectUri is null) return endpoints;
         endpoints.MapGet(options.LoginPath, (RequestDelegate)IdentityClientEndpoints.LoginAsync).AllowAnonymous();
         endpoints.MapGet(options.RedirectUri.AbsolutePath, (RequestDelegate)IdentityClientEndpoints.CallbackAsync).AllowAnonymous();
-        endpoints.MapPost(options.LogoutPath, (RequestDelegate)IdentityClientEndpoints.LogoutAsync).AllowAnonymous();
+        endpoints.MapPost(options.LogoutPath, (RequestDelegate)IdentityClientEndpoints.LogoutAsync).AllowAnonymous().WithMetadata(new IdentityClientEndpoints.LogoutEndpoint());
         endpoints.MapGet(options.CsrfPath, (RequestDelegate)IdentityClientEndpoints.CsrfAsync).AllowAnonymous();
         endpoints.MapGet(options.SessionPath, (RequestDelegate)IdentityClientEndpoints.SessionAsync).AllowAnonymous();
         endpoints.MapPost(options.SessionRefreshPath, (RequestDelegate)IdentityClientEndpoints.SessionRefreshAsync).AllowAnonymous();

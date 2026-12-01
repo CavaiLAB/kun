@@ -47,6 +47,7 @@ ISessionRegistry 在 ISessionStore 的基础上提供 RenewAsync、RevokeUserAsy
 - ExchangeCodeAsync 接收 OidcCodeExchange（code、redirectUri、原始 verifier、原始 nonce）。
 - RefreshAsync 发送 refresh_token，并在提供方返回新 ID Token 时核对原 subject；刷新结果由会话拥有者负责持久化，不会自动延长已吊销会话。
 - ClientCredentialsAsync 请求提供方的机器令牌，不在 Kun 内创建产品凭据库。
+- KunOidcClient.EndSessionAsync 请发行方结束一个账号会话：服务端对服务端，表单只有登录时验过签的 sub 与 sid，客户端用密钥认证，不带任何令牌。端点是 Kun 身份服务私有的，地址取自发现文档的 `kun_session_end_endpoint`（OidcConfiguration.SessionEndEndpoint）。发行方没有公布它、或者本客户端没有密钥时不发请求，返回 NotSupported；发行方答复这个客户端名下没有这个会话时返回 NotFound；连不上或答复异常时抛 HttpRequestException，会话结束了没有由调用方决定怎么办。Kun.Identity.Client 的 `POST {PathPrefix}/logout` 在规范模式下用它连身份服务里的那次登录一起结束，见 [Kun.Identity.Client](../../src/Kun.Identity.Client/README.md) 的「退出登录」。
 - discovery 默认最多缓存五分钟，可通过 DiscoveryRefreshInterval 配置；JWKS 在令牌校验时重新获取。生产端点默认要求 HTTPS。
 
 ## 升级边界

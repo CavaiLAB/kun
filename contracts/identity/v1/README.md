@@ -4,6 +4,17 @@
 
 [注册与登录渠道 OpenAPI](login-channels.openapi.json) 描述登录方式发现、邮件与短信验证码、邮箱注册，以及微信桌面扫码和小程序确认。登录接口复用既有工作空间选择、强制改密和会话结果。
 
+## 带密钥的客户端结束账号会话
+
+[session-end.openapi.json](session-end.openapi.json) 是 `POST /connect/session/end` 的 OpenAPI 3.1 契约（S1-IDP-046）：依赖方的服务端（比如网关）在人点「退出登录」时不靠浏览器结束身份服务里的那次登录。这是 Kun 私有的端点，不是 OIDC 标准的一部分；标准的结束会话端点 `/connect/logout`（浏览器里的确认表单）照旧保留，不在本契约里。
+
+- **地址的发现**：发现文档以私有元数据 `kun_session_end_endpoint` 公布端点地址（契约里的 `x-qian-discovery-metadata`）。没有这一项的身份服务没有这条路，依赖方只结束自己的会话。
+- **请求**：表单，必填 `sub` 与 `sid`（客户端登录时验过签的 id_token 里的两项），不带任何令牌。客户端用登记的密钥认证：`Authorization: Basic`，或者表单里的 `client_id` 加 `client_secret`，只能用一种。
+- **响应**：204 表示会话已经结束，此前已经结束的也是 204。
+- **错误**：一律是 ErrorDetail。客户端认证没过 401 `UNAUTHENTICATED`（公开客户端也是）；没有结束会话端点的权限 403 `AUTHZ_DENIED`；这个客户端名下没有这个会话 404 `NOT_FOUND`（不存在与只签给别的客户端答复相同）；请求不合规 400 `INPUT_INVALID`；请求体不是表单 415 `UNSUPPORTED_MEDIA_TYPE`。
+
+`Kun.Identity.Server.Tests` 的 `ClientSessionEndContractTests` 核对契约登记的路径与方法、表单字段与长度上限、响应与元数据名同实际端点一致，示例符合 Schema；`ClientSessionEndTests` 在真实的协议面上验行为。依赖方一侧的调用是 `Kun.Identity` 的 `KunOidcClient.EndSessionAsync`。
+
 ## 身份事件 payload
 
 五份 `identity.*.v1` Schema 对应 `IdentityEventIds` 和类型上的稳定 `[IntegrationEventId]`，由 `Kun.Identity.Abstractions` 嵌入分发。外层信封沿用 `contracts/v0/event-envelope.schema.json`；UUID 直接引用冻结 S2S Schema 的定义，不再抄写另一份规则。

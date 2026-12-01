@@ -1,0 +1,162 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "带密钥的客户端结束账号会话",
+    "version": "1.0.0",
+    "description": "身份组件 Identity Server 给带密钥的客户端（依赖方的服务端，比如网关）的一条不靠浏览器的路：结束它自己持有授权的那一个账号会话（S1-IDP-046）。这是 Kun 私有的端点，不是 OIDC 标准的一部分；标准的结束会话端点 /connect/logout 是浏览器流程（确认表单加防伪令牌），照旧保留。端点地址在发现文档里以私有元数据 kun_session_end_endpoint 公布，依赖方读到它才走这条路。请求是表单，只带 sub 与 sid（取自客户端登录时验过签的 id_token），不带任何令牌，所以访问令牌与身份令牌过期以后照样能用；客户端用登记的密钥认证，Authorization: Basic 与表单里的 client_id 加 client_secret 两种方式只能用一种。只能结束签给这个客户端的会话：它在这个会话上持有过授权才行，只签给别的客户端的会话与不存在的会话得到同一个答复。幂等：会话已经结束时照样成功。结束以后的收尾与浏览器里的登出相同：账号会话即时失效，这个会话名下各客户端的授权与令牌吊销，登记了后通道登出地址的客户端收到 logout_token，发一条 identity.logout.v1。请求不读也不写任何 Cookie；所有响应 no-store；错误一律是 ErrorDetail。单测核对这里登记的路径、表单字段、长度上限、响应与实际端点一致。"
+  },
+  "tags": [
+    {
+      "name": "session-end",
+      "description": "带密钥的客户端结束账号会话"
+    }
+  ],
+  "paths": {
+    "/connect/session/end": {
+      "post": {
+        "tags": [
+          "session-end"
+        ],
+        "operationId": "identity.sessionEnd",
+        "summary": "结束本客户端持有授权的一个账号会话",
+        "description": "依赖方在人点「退出登录」时服务端对服务端地调用：先结束身份服务里的这次登录，成了再删自己的会话。公开客户端没有密钥，不能用；客户端还要有结束会话端点的权限（登记里的 ept:end_session）。",
+        "x-qian-side-effect": "write",
+        "x-qian-discovery-metadata": "kun_session_end_endpoint",
+        "security": [
+          {
+            "clientSecretBasic": []
+          },
+          {}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionEnd"
+              },
+              "examples": {
+                "basic": {
+                  "summary": "凭据在 Authorization: Basic 请求头里",
+                  "value": {
+                    "sub": "0195c9a0-5b1e-7c3a-9d2e-4f6a8b0c1d2e",
+                    "sid": "0195c9a1-0a2b-7d4c-8e6f-1a3b5c7d9e0f"
+                  }
+                },
+                "post": {
+                  "summary": "凭据在表单里（client_secret_post）",
+                  "value": {
+                    "sub": "0195c9a0-5b1e-7c3a-9d2e-4f6a8b0c1d2e",
+                    "sid": "0195c9a1-0a2b-7d4c-8e6f-1a3b5c7d9e0f",
+                    "client_id": "gateway",
+                    "client_secret": "<登记的客户端密钥>"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "会话已经结束；此前已经结束的也是这个答复"
+          },
+          "400": {
+            "description": "请求不合规（INPUT_INVALID）：缺 sub 或 sid、值为空、超长或带控制字符、同名字段重复，或者请求头与表单两种客户端认证方式并用",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "客户端认证没过（UNAUTHENTICATED）：没带凭据、客户端不存在或不在宿主登记的客户端里、是公开客户端、密钥不对，答复都一样；响应带 WWW-Authenticate: Basic",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "客户端没有结束会话端点的权限（AUTHZ_DENIED）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "这个客户端名下没有这个会话（NOT_FOUND）：会话不存在，或者只签给了别的客户端，两种情况答复相同。身份服务那里没有可由它结束的东西，依赖方照常清自己的会话",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "请求体不是表单（UNSUPPORTED_MEDIA_TYPE）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "clientSecretBasic": {
+        "type": "http",
+        "scheme": "basic",
+        "description": "client_id 与 client_secret 各自按表单编码后以冒号相连（RFC 6749 §2.3.1）。不用请求头时把 client_id、client_secret 放进表单。"
+      }
+    },
+    "schemas": {
+      "SessionEnd": {
+        "type": "object",
+        "required": [
+          "sub",
+          "sid"
+        ],
+        "properties": {
+          "sub": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "会话所属账号的 sub，取自登录时验过签的 id_token"
+          },
+          "sid": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "账号会话的标识，取自登录时验过签的 id_token 的 sid"
+          },
+          "client_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "客户端标识；只在不用 Authorization 请求头时带"
+          },
+          "client_secret": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "writeOnly": true,
+            "description": "客户端密钥；只在不用 Authorization 请求头时带"
+          }
+        }
+      }
+    }
+  }
+}

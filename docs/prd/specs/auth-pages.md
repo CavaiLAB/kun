@@ -489,6 +489,8 @@ flowchart TD
 
 **接触点**：`rp.logout()` → `/auth/logout` → `GET /connect/logout?id_token_hint&post_logout_redirect_uri` → POST。
 
+> 补记（2026-12-02，[S1-IDP-046](../../../pm/tasks/S1-IDP-046.md)）：经网关登录的依赖方点「退出登录」时，缺省就连身份服务里的那次登录一起结束，一次点击完成（已定）。网关的 `/auth/logout` 服务端对服务端地请身份服务结束账号会话（`POST /connect/session/end`），成了再清 `qian.sid`，不再需要「先 `/auth/logout` 再 302 本页」这一跳。本页（`/connect/logout` 的确认表单）保留给直接走 OIDC 结束会话端点的依赖方，上面的版式与状态表不变。
+
 ### 4.11 短信验证码登录（`/login` 验证码 Tab，S1-P1 · S1-B）
 
 **用途**：短信 OTP 作一等登录因子（D5.3）；邮箱渠道待 Q20。

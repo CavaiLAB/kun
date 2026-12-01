@@ -137,6 +137,10 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             entity.HasIndex(row => row.TenantId).HasFilter("revoked_at IS NULL");
             // 待处理的吊销旁路：处理器按吊销时间顺序领取，处理完成后不再出现在索引里。
             entity.HasIndex(row => row.RevokedAt).HasFilter("revoked_at IS NOT NULL AND revocation_processed_at IS NULL").HasDatabaseName("ix_sessions_pending_revocation");
+            // 客户端自己的会话：对账按授权记录找还有效的那些；浏览器会话（两列为空）不进这个索引。
+            entity.Property(row => row.AuthorizationId).HasMaxLength(100);
+            entity.Ignore(row => row.OwnedByClient);
+            entity.HasIndex(row => row.AuthorizationId).HasFilter("authorization_id IS NOT NULL AND revoked_at IS NULL").HasDatabaseName("ix_sessions_client_authorization");
             entity.HasOne<PersonRow>().WithMany().HasForeignKey(row => row.PersonId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<LoginAuditRow>(entity =>

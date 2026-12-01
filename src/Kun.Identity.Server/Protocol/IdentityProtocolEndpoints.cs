@@ -5,7 +5,6 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Kun.Errors;
 using Kun.Errors.AspNetCore;
-using Kun.Identity.Abstractions;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
@@ -31,7 +30,10 @@ public static class IdentityProtocolEndpoints
     private const string Server = OpenIddictServerAspNetCoreDefaults.AuthenticationScheme;
     private static readonly string[] UserClaims = ["sub", "tenant_id", "membership_id", "identity_revision", "sid", "amr", "acr", "auth_time"];
 
-    /// <summary>映射授权、换签、用户投影、登出与公开客户端的授权确认接口（<c>/connect/consent</c>）；其余协议端点由 OpenIddict 处理。</summary>
+    /// <summary>
+    /// 映射授权、换签、用户投影、登出、公开客户端的授权确认接口（<c>/connect/consent</c>）与带密钥的客户端结束账号会话的接口
+    /// （<c>/connect/session/end</c>）；其余协议端点由 OpenIddict 处理。
+    /// </summary>
     public static IEndpointRouteBuilder MapKunIdentityServer(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapMethods("/connect/authorize", ["GET", "POST"], (Delegate)Authorize);
@@ -39,6 +41,7 @@ public static class IdentityProtocolEndpoints
         endpoints.MapMethods("/connect/userinfo", ["GET", "POST"], (Delegate)UserInfo);
         endpoints.MapMethods("/connect/logout", ["GET", "POST"], (Delegate)Logout);
         IdentityConsent.Map(endpoints);
+        IdentityClientSessionEnd.Map(endpoints);
         return endpoints;
     }
 
@@ -64,10 +67,11 @@ public static class IdentityProtocolEndpoints
         if (request.MaxAge is { } age && (!long.TryParse(cookie.GetClaim("auth_time"), NumberStyles.None, CultureInfo.InvariantCulture, out var authenticatedAt) ||
             authenticatedAt > DateTimeOffset.UtcNow.ToUnixTimeSeconds() || DateTimeOffset.UtcNow.ToUnixTimeSeconds() - authenticatedAt > age)) return Reject(ProtocolErrors.LoginRequired);
         AccountValidation? validation = null;
-        if (http.RequestServices.GetRequiredService<IdentityAccountGate>().Service is { } accounts)
+        var accounts = http.RequestServices.GetRequiredService<IdentityAccountGate>().Service;
+        var session = accounts is null ? null : IdentityAccountEndpoints.SessionOf(cookie);
+        if (accounts is not null)
         {
             // 内置账号模式：账号 Cookie 只是会话的指针，授权前必须对照数据库——会话被吊销、账号停用、成员或租户失效，都不再签发。
-            var session = IdentityAccountEndpoints.SessionOf(cookie);
             validation = session is null ? null : await accounts.Sessions.ValidateAsync(session.SessionId, session.PersonId, session.MembershipId, http.RequestAborted).ConfigureAwait(false);
             if (validation is null)
             {
@@ -88,6 +92,7 @@ public static class IdentityProtocolEndpoints
         principal.SetScopes(request.GetScopes()); principal.SetResources(resources);
         // 公开客户端存不住密钥，身份服务认不出发起请求的程序：它的每一次授权请求都先要人在浏览器里确认（RFC 8252 §8.6），浏览器里已经登录也一样。
         // 按客户端类型判，不看请求里的任何参数，也没有配置能关掉；机密客户端不经过这一步。
+        ClientSessionGrant? grant = null;
         if (client.Application.ClientType == ClientTypes.Public)
         {
             // 不许出界面的请求没法让人确认：按 OIDC Core 3.1.2.6 回 consent_required，不静默签发。
@@ -97,6 +102,19 @@ public static class IdentityProtocolEndpoints
             if (consent.Denied) return Reject(ProtocolErrors.AccessDenied);
             // 手写 302：Results.Redirect 会把目标地址记进日志，而这个地址带着流程编号与授权请求的参数。
             if (!consent.Allowed) { http.Response.Redirect(consent.Page!); return Results.Empty; }
+            // 内置账号模式：公开客户端登录后有它自己的一份账号会话，不挂在浏览器这份上。这里只记下这次批准（由哪份浏览器会话、何时批准、依据的身份修订）
+            // 并定下那份会话的标识，会话要到授权码换成令牌时才建；授权记录与授权码里的 sid 从现在起就是它，浏览器这份会话此后结束也牵连不到它。
+            if (accounts is not null && session is not null)
+            {
+                grant = await accounts.SignIn.ApproveClientSessionAsync(session, consent.DecidedAt, http.RequestAborted).ConfigureAwait(false);
+                // 浏览器会话恰在这时失效：与前面的校验没过同样处理，重新登录后再确认一次。
+                if (grant is null)
+                {
+                    await http.SignOutAsync(options.SignInScheme).ConfigureAwait(false);
+                    return Results.Challenge(new AuthenticationProperties { RedirectUri = resume }, [options.SignInScheme]);
+                }
+                ReplaceSession(principal, grant.SessionId);
+            }
         }
         var applications = http.RequestServices.GetRequiredService<IOpenIddictApplicationManager>();
         var application = await applications.FindByClientIdAsync(request.ClientId!, http.RequestAborted).ConfigureAwait(false);
@@ -114,6 +132,7 @@ public static class IdentityProtocolEndpoints
         };
         descriptor.Scopes.UnionWith(principal.GetScopes());
         descriptor.Properties["sid"] = JsonSerializer.SerializeToElement(principal.GetClaim("sid"));
+        if (grant is not null) IdentityClientSessions.Attach(descriptor, grant);
         var authorization = await authorizations.CreateAsync(descriptor, http.RequestAborted).ConfigureAwait(false);
         principal.SetAuthorizationId(await authorizations.GetIdAsync(authorization, http.RequestAborted).ConfigureAwait(false));
         return Results.SignIn(principal, authenticationScheme: Server);
@@ -149,6 +168,10 @@ public static class IdentityProtocolEndpoints
                 // 换码与 refresh 同样要对照账号会话：改密、停用、登出之后，旧授权码和 refresh token 都不能再换新令牌。
                 if (!Guid.TryParseExact(principal.GetClaim("sub"), "D", out var person) || !Guid.TryParseExact(principal.GetClaim("sid"), "D", out var sid)) return Reject(ProtocolErrors.InvalidGrant);
                 Guid? membership = Guid.TryParseExact(principal.GetClaim("membership_id"), "D", out var member) ? member : null;
+                // 公开客户端的授权码换成令牌：这时才建它自己的那份账号会话（批准它的浏览器会话已失效、批准以后身份修订变过，都在这里拒绝）；
+                // 建好以后与刷新一样，下面照常对照这份会话。
+                if (request.IsAuthorizationCodeGrantType() && client.Application.ClientType == ClientTypes.Public &&
+                    !await IdentityClientSessions.EstablishAsync(http, accounts, client, principal, person, sid, membership).ConfigureAwait(false)) return Reject(ProtocolErrors.InvalidGrant);
                 var validation = await accounts.Sessions.ValidateAsync(sid, person, membership, http.RequestAborted).ConfigureAwait(false);
                 if (validation is null) return Reject(ProtocolErrors.InvalidGrant);
                 ReplaceRevision(principal, validation.IdentityRevision);
@@ -214,12 +237,7 @@ public static class IdentityProtocolEndpoints
         var scheme = string.IsNullOrEmpty(http.GetOpenIddictServerRequest()!.IdTokenHint) ? options.SignInScheme : Server;
         var principal = (await http.AuthenticateAsync(scheme).ConfigureAwait(false)).Principal;
         if (principal?.GetClaim(Claims.Subject) is { } subject && principal.GetClaim("sid") is { } sid)
-        {
-            if (http.RequestServices.GetRequiredService<IdentityAccountGate>().Service is { } accounts && Guid.TryParseExact(subject, "D", out var person) && Guid.TryParseExact(sid, "D", out var sessionId))
-                await accounts.RevokeSessionsAsync(new SessionRevocation(person, sessionId, "logout", "logout:" + sid), http.RequestAborted).ConfigureAwait(false);
-            // 协议侧收尾与会话中心的旁路处理共用同一段：授权族、令牌与后通道登出投递，幂等。这里同步做完，登出响应返回时 RP 的 refresh 已经失效。
-            await IdentityProtocolSessions.RevokeAsync(http.RequestServices, options, subject, sid, http.RequestAborted).ConfigureAwait(false);
-        }
+            await IdentityProtocolSessions.EndAsync(http.RequestServices, options, subject, sid, http.RequestAborted).ConfigureAwait(false);
         await http.SignOutAsync(options.SignInScheme).ConfigureAwait(false);
         return Results.SignOut(authenticationSchemes: [Server]);
     }
@@ -287,6 +305,16 @@ public static class IdentityProtocolEndpoints
                 restored.SetDestinations(Destinations.AccessToken);
                 identity.AddClaim(restored);
             }
+    }
+
+    // 公开客户端的授权：令牌里的 sid 换成它自己那份会话的标识，去向与其余身份类 claim 相同。
+    private static void ReplaceSession(ClaimsPrincipal principal, Guid session)
+    {
+        var identity = (ClaimsIdentity)principal.Identity!;
+        foreach (var old in identity.FindAll("sid").ToArray()) identity.RemoveClaim(old);
+        var claim = new Claim("sid", session.ToString("D"));
+        claim.SetDestinations(Destinations.AccessToken, Destinations.IdentityToken);
+        identity.AddClaim(claim);
     }
 
     private static void ReplaceRevision(ClaimsPrincipal principal, long revision)

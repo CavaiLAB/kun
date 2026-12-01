@@ -63,8 +63,9 @@ internal sealed class RelyingParty : IAsyncDisposable
         if (s_reserved.TryRemove(address.Port, out var reservation)) reservation.Dispose();
     }
 
+    // canonical: false 时不配 Resource（任意发行方模式：会话主体只取自 id_token，授权请求不带 resource）。
     internal static async Task<RelyingParty> Start(IdentityServerHost identity, string redis, Uri address, X509Certificate2 tls, TimeProvider? clock = null,
-        Action<IServiceCollection>? configure = null, object? config = null)
+        Action<IServiceCollection>? configure = null, object? config = null, bool canonical = true)
     {
         var secrets = Directory.CreateTempSubdirectory("qian-identity-client-").FullName;
         Directory.CreateDirectory(Path.Combine(secrets, "qian", "identity"));
@@ -89,7 +90,7 @@ internal sealed class RelyingParty : IAsyncDisposable
             Authority = new Uri(identity.Issuer),
             ClientId = IdentityServerHost.ClientId,
             Scopes = ["openid", "offline_access", "qian.api"],
-            Resource = IdentityServerHost.Resource,
+            Resource = canonical ? IdentityServerHost.Resource : null,
             RedirectUri = new Uri(address, "auth/callback"),
             RequireHttpsMetadata = false,
             RequireIssuerParameter = true,

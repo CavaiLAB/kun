@@ -91,14 +91,15 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
 
     // 建立新会话时的并发控制，在建会话的同一事务里执行（调用方已锁定 Person 行，所以同一人的并发登录串行，上限不会被击穿）。
     // 先按单端模式踢掉同端的旧会话，再按并发上限踢掉最早建立的会话，给新会话腾出名额；返回被踢的会话数。
-    internal async Task<int> EvictForNewSessionAsync(IdentityDbContext db, Guid personId, string deviceType, DateTimeOffset now, CancellationToken ct)
+    // keep：公开客户端自己的会话建立时，批准它的那份浏览器会话不按单端模式踢（同一次登录的两头）；并发上限照旧把它算在内，轮到它也照踢。
+    internal async Task<int> EvictForNewSessionAsync(IdentityDbContext db, Guid personId, string deviceType, DateTimeOffset now, CancellationToken ct, Guid? keep = null)
     {
         var live = await IdentitySql.QueryAsync(db, $"""
             SELECT id, device_type FROM {IdentitySql.Sessions}
             WHERE person_id = @person AND revoked_at IS NULL AND absolute_expires_at > @now ORDER BY created_at, id
             """, r => (Id: r.GetGuid(0), Device: r.GetString(1)), ct, ("person", personId), ("now", now)).ConfigureAwait(false);
         var policy = _context.AccountOptions.Session;
-        var sameDevice = policy.SingleSessionPerDeviceType ? live.Where(s => s.Device == deviceType).Select(s => s.Id).ToArray() : [];
+        var sameDevice = policy.SingleSessionPerDeviceType ? live.Where(s => s.Device == deviceType && s.Id != keep).Select(s => s.Id).ToArray() : [];
         var kept = live.Where(s => !sameDevice.Contains(s.Id)).Select(s => s.Id).ToList();
         var overflow = Math.Max(0, kept.Count + 1 - policy.MaxConcurrentSessions);
         var oldest = kept.Take(overflow).ToArray();
@@ -139,9 +140,37 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
         finally { _background.Release(); }
     }
 
+    // 换码刚建好会话到协议库把令牌记进库之间有一小段时间；对账不碰建立不到这么久的客户端会话。
+    private static readonly TimeSpan ClientSessionGrace = TimeSpan.FromMinutes(1);
+
+    // 客户端自己的会话只有它自己那一份授权挂在上面。授权码或刷新令牌被重放时，协议库把这次授权名下的令牌整族吊销（这条路不经过会话中心），
+    // 会话还在，却已经没有任何令牌可用：把它结束（原因 grant_revoked），不在会话列表里留一条用不了的会话。判据是授权记录已不是 valid，
+    // 或者它名下一枚 valid 的令牌都没有（正常使用中最新的那枚刷新令牌始终是 valid）。会话先被吊销的不在此列（旁路会去吊销授权）；
+    // 浏览器会话不带授权记录，也不在此列。
+    // 刷新时协议库先把旧刷新令牌记成 redeemed、再写新令牌，两步不在一个事务里：刚兑换过的令牌也算数，免得恰在这两步之间对账时
+    // （名下更早的令牌记录已被清理的话）把正在刷新的会话当成没有令牌。
+    private async Task<int> ReconcileClientSessionsAsync(CancellationToken ct)
+    {
+        using var neutral = _context.TenantScope(null);
+        await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
+        var orphans = await IdentitySql.QueryAsync(session.Context, $"""
+            SELECT s.id, s.person_id FROM {IdentitySql.Sessions} s
+            WHERE s.authorization_id IS NOT NULL AND s.revoked_at IS NULL AND s.created_at < @settled
+              AND (NOT EXISTS (SELECT 1 FROM {IdentitySql.Authorizations} a WHERE a.id = s.authorization_id AND a.status = 'valid')
+                OR NOT EXISTS (SELECT 1 FROM {IdentitySql.Tokens} t WHERE t.authorization_id = s.authorization_id
+                    AND (t.status = 'valid' OR (t.status = 'redeemed' AND t.redemption_date > @settled))))
+            """, r => (Id: r.GetGuid(0), Person: r.GetGuid(1)), ct, ("settled", _context.Now - ClientSessionGrace)).ConfigureAwait(false);
+        var revoked = 0;
+        foreach (var orphan in orphans)
+            revoked += await RevokeSessionRowsAsync(session.Context, orphan.Person, orphan.Id, null, "grant_revoked", _context.Now, ct).ConfigureAwait(false);
+        if (revoked > 0) _context.SessionSignal.Notify();
+        return revoked;
+    }
+
     private async Task<int> ReconcileCoreAsync(CancellationToken ct)
     {
         var now = _context.Now;
+        var revoked = await ReconcileClientSessionsAsync(ct).ConfigureAwait(false);
         List<string> tenants;
         using (_context.TenantScope(null))
         {
@@ -150,7 +179,6 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
                 SELECT DISTINCT tenant_id FROM {IdentitySql.Sessions} WHERE revoked_at IS NULL AND tenant_id IS NOT NULL AND absolute_expires_at > @now
                 """, r => r.GetString(0), ct, ("now", now)).ConfigureAwait(false);
         }
-        var revoked = 0;
         foreach (var raw in tenants)
         {
             if (!Guid.TryParseExact(raw, "D", out var tenantId)) continue;
@@ -269,14 +297,15 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
     /// <summary>已校验的调用者：谁、在哪个身份下、有什么管理资格。平台资格只在平台身份的会话下生效，租户身份下不继承。</summary>
     internal sealed record SessionCaller(Guid PersonId, Guid SessionId, Guid? TenantId, Guid? MembershipId, bool Platform, bool TenantAdministrator);
 
+    // Kind：browser 是浏览器的账号会话，client 是公开客户端自己的会话。
     internal sealed record SessionView(Guid Id, Guid PersonId, Guid? MembershipId, Guid? TenantId, string ClientId, string DeviceType, string? RemoteAddress, string? UserAgent,
-        DateTimeOffset CreatedAt, DateTimeOffset LastSeenAt, DateTimeOffset ExpiresAt);
+        DateTimeOffset CreatedAt, DateTimeOffset LastSeenAt, DateTimeOffset ExpiresAt, string Kind);
 
     internal sealed record OnlineUserView(Guid PersonId, string DisplayName, Guid? TenantId, int Sessions, IReadOnlyList<string> DeviceTypes, DateTimeOffset LastSeenAt);
 
     private static SessionView ToView(SessionRow s) =>
         new(s.Id, s.PersonId, s.MembershipId, Guid.TryParseExact(s.TenantId, "D", out var tenant) ? tenant : null, s.ClientId, s.DeviceType, s.RemoteAddress, s.UserAgent,
-            s.CreatedAt, s.LastSeenAt, s.AbsoluteExpiresAt);
+            s.CreatedAt, s.LastSeenAt, s.AbsoluteExpiresAt, s.OwnedByClient ? "client" : "browser");
 
     /// <summary>把账号 Cookie 里的会话解析成调用者；会话已失效、账号 / 成员 / 租户不可用时返回 null。</summary>
     internal async Task<SessionCaller?> ResolveCallerAsync(AccountSession current, CancellationToken ct)
@@ -318,9 +347,38 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
         using var origin = EventEnvelopeScope.Begin(new EventOrigin("qian.identity", EventActor.User(actorPersonId.ToString("D"))));
         using var neutral = _context.TenantScope(null);
         await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
-        var revoked = await RevokeSessionRowsAsync(session.Context, personId, sessionId, null, reason, _context.Now, ct, tenantId).ConfigureAwait(false);
+        var revoked = await RevokeSerializedAsync(session.Context, personId, sessionId, reason, tenantId, ct).ConfigureAwait(false);
         if (revoked > 0) _context.SessionSignal.Notify();
         return revoked;
+    }
+
+    // 不限定某一个会话的吊销（全部下线）先锁 Person 再动会话，与建立会话同一加锁顺序：正在建立的会话（切换工作空间换出来的、公开客户端换码时建的）
+    // 要么先提交、随后被这次吊销看到，要么排在后面、发现它依据的那份会话已被吊销而放弃，不会漏下一份。只吊销某一个会话时不加这把锁。
+    private async Task<int> RevokeSerializedAsync(IdentityDbContext db, Guid personId, Guid? sessionId, string reason, Guid? tenantId, CancellationToken ct)
+    {
+        if (sessionId is not null) return await RevokeSessionRowsAsync(db, personId, sessionId, null, reason, _context.Now, ct, tenantId).ConfigureAwait(false);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await IdentitySql.QueryAsync(db, $"SELECT id FROM {IdentitySql.Persons} WHERE id = @id FOR UPDATE", r => r.GetGuid(0), ct, ("id", personId)).ConfigureAwait(false);
+        var revoked = await RevokeSessionRowsAsync(db, personId, null, null, reason, _context.Now, ct, tenantId).ConfigureAwait(false);
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+        return revoked;
+    }
+
+    /// <summary>
+    /// 公开客户端吊销了自己的刷新令牌（退出登录）：结束它自己那份会话，原因 logout，行为主体是本人。只认「这个客户端自己的会话」——
+    /// 会话是别的客户端的、或者是浏览器的账号会话（升级前签出的令牌还挂在它上面），一律不动。返回是否结束了会话。
+    /// </summary>
+    internal async Task<bool> EndClientSessionAsync(Guid personId, Guid sessionId, string clientId, CancellationToken ct)
+    {
+        using var origin = EventEnvelopeScope.Begin(new EventOrigin("qian.identity", EventActor.User(personId.ToString("D"))));
+        using var neutral = _context.TenantScope(null);
+        await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
+        var own = await session.Context.Sessions.AsNoTracking()
+            .AnyAsync(s => s.Id == sessionId && s.PersonId == personId && s.ClientId == clientId && s.OriginSessionId != null && s.RevokedAt == null, ct).ConfigureAwait(false);
+        if (!own) return false;
+        var revoked = await RevokeSessionRowsAsync(session.Context, personId, sessionId, null, "logout", _context.Now, ct).ConfigureAwait(false);
+        if (revoked > 0) _context.SessionSignal.Notify();
+        return revoked > 0;
     }
 
     /// <summary>在线用户：窗口内有活动的有效会话，按 Person × 租户聚合。<paramref name="tenantId"/> 为空时是平台视角（含平台身份会话）。</summary>
@@ -355,7 +413,7 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
         if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Length > 32) throw IdentityAccountContext.Error(PlatformErrors.InputInvalid);
         using var neutral = _context.TenantScope(null);
         await using var session = await _context.OpenAsync(cancellationToken).ConfigureAwait(false);
-        var revoked = await RevokeSessionRowsAsync(session.Context, request.PersonId, request.SessionId, null, request.Reason, _context.Now, cancellationToken).ConfigureAwait(false);
+        var revoked = await RevokeSerializedAsync(session.Context, request.PersonId, request.SessionId, request.Reason, null, cancellationToken).ConfigureAwait(false);
         if (revoked > 0) _context.SessionSignal.Notify();
     }
 

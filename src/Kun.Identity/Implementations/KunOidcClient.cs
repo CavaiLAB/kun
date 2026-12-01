@@ -82,13 +82,17 @@ public sealed partial class KunOidcClient : IOidcClient, IDisposable
                 throw new SecurityTokenInvalidIssuerException("OIDC discovery issuer does not match the configured authority.");
             ValidateEndpoint(document.Issuer); ValidateEndpoint(document.AuthorizationEndpoint); ValidateEndpoint(document.TokenEndpoint); ValidateEndpoint(document.JwksUri);
             if (document.UserInfoEndpoint is not null) ValidateEndpoint(document.UserInfoEndpoint);
+            // 结束会话的端点要收客户端密钥，与其他端点守同一条规则；空串按没有公布处理。
+            var sessionEnd = string.IsNullOrEmpty(document.SessionEndEndpoint) ? null : document.SessionEndEndpoint;
+            if (sessionEnd is not null) ValidateEndpoint(sessionEnd);
             if (document.ChallengeMethods is { } methods && !methods.Contains("S256", StringComparer.Ordinal))
                 throw new InvalidOperationException("OIDC provider does not support the S256 challenge method.");
             var auth = document.AuthenticationMethods;
             var configuration = new OidcConfiguration(document.Issuer, document.AuthorizationEndpoint, document.TokenEndpoint, document.UserInfoEndpoint, document.JwksUri)
             {
                 UsesPostAuthentication = auth is not null && !auth.Contains("client_secret_basic", StringComparer.Ordinal) && auth.Contains("client_secret_post", StringComparer.Ordinal),
-                RequiresIssuerParameter = document.RequiresIssuerParameter
+                RequiresIssuerParameter = document.RequiresIssuerParameter,
+                SessionEndEndpoint = sessionEnd
             };
             Volatile.Write(ref _cached, new DiscoverySnapshot(configuration, _clock.GetUtcNow() + _options.DiscoveryRefreshInterval));
             return configuration;
@@ -182,6 +186,61 @@ public sealed partial class KunOidcClient : IOidcClient, IDisposable
         return new(discovery.Issuer, subject, sid, jti, DateTimeOffset.FromUnixTimeSeconds(long.Parse(principal.FindFirst("exp")!.Value, CultureInfo.InvariantCulture)));
     }
 
+    /// <summary>
+    /// 请发行方结束一个账号会话，服务端对服务端，不经过浏览器，也不带任何令牌：表单只有 <paramref name="subject"/> 与 <paramref name="sessionId"/>
+    /// （都取自登录时验过签的 id_token 的 <c>sub</c>、<c>sid</c>），客户端用自己的密钥认证，方式与令牌端点相同。访问令牌与身份令牌过期以后照样能用。
+    /// 端点是 Kun 身份服务私有的（发现文档的 <c>kun_session_end_endpoint</c>），不是 OIDC 标准的一部分；发行方没有公布它、或者本客户端没有密钥时
+    /// 不发请求，返回 <see cref="OidcSessionEndResult.NotSupported"/>。
+    /// </summary>
+    /// <param name="subject">会话所属账号的 <c>sub</c>。</param>
+    /// <param name="sessionId">发行方的会话标识 <c>sid</c>。</param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    /// <returns>发行方的答复。</returns>
+    /// <exception cref="HttpRequestException">发行方不可达，或者答复既不是成功也不是「没有这个会话」（凭据被拒、发行方出错）；会话有没有结束不知道。</exception>
+    public async Task<OidcSessionEndResult> EndSessionAsync(string subject, string sessionId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(subject); ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        var discovery = await DiscoverAsync(cancellationToken).ConfigureAwait(false);
+        if (discovery.SessionEndEndpoint is not { } endpoint) return OidcSessionEndResult.NotSupported;
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+        var form = new Dictionary<string, string> { ["sub"] = subject, ["sid"] = sessionId };
+        if (!await AuthenticateAsync(request, form, discovery, cancellationToken).ConfigureAwait(false)) return OidcSessionEndResult.NotSupported;
+        request.Content = new FormUrlEncodedContent(form);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        using var client = _clientFactory();
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+        if (response.StatusCode is HttpStatusCode.NoContent or HttpStatusCode.OK) return OidcSessionEndResult.Ended;
+        // 「这个客户端名下没有这个会话」只认发行方自己的答复（ErrorDetail 的 NOT_FOUND）；代理或没挂载组件时的空 404 不算。
+        if (response.StatusCode == HttpStatusCode.NotFound && await IsNotFoundDetailAsync(response, deadline.Token).ConfigureAwait(false)) return OidcSessionEndResult.NotFound;
+        throw new HttpRequestException("OIDC provider did not end the session.", null, response.StatusCode);
+    }
+
+    private static async Task<bool> IsNotFoundDetailAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        // 响应体可能分块传输（没有 Content-Length），所以边读边数，超过上限就不认。
+        const int limit = 64 * 1024;
+        if (response.Content.Headers.ContentLength is > limit) return false;
+        await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[8 * 1024];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
+        {
+            if (buffer.Length + read > limit) return false;
+            buffer.Write(chunk, 0, read);
+        }
+        if (buffer.Length == 0) return false;
+        try
+        {
+            using var detail = JsonDocument.Parse(buffer.GetBuffer().AsMemory(0, (int)buffer.Length), new JsonDocumentOptions { MaxDepth = 32 });
+            return detail.RootElement.ValueKind == JsonValueKind.Object && detail.RootElement.TryGetProperty("code", out var code) &&
+                code.ValueKind == JsonValueKind.String && code.GetString() == "NOT_FOUND";
+        }
+        catch (JsonException) { return false; }
+    }
+
     private async Task<TokenValidationResult> ValidateIdentityAsync(string token, OidcConfiguration configuration, CancellationToken ct)
     {
         var validated = await ValidateSignedAsync(token, configuration, ct).ConfigureAwait(false);
@@ -242,6 +301,17 @@ public sealed partial class KunOidcClient : IOidcClient, IDisposable
     private async Task<OidcTokenDocument> GrantDocumentAsync(OidcConfiguration discovery, Dictionary<string, string> form, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, discovery.TokenEndpoint);
+        await AuthenticateAsync(request, form, discovery, ct).ConfigureAwait(false);
+        request.Content = new FormUrlEncodedContent(form);
+        using var json = await ReadResponseAsync(request, ct).ConfigureAwait(false);
+        return json.Deserialize(OidcJsonContext.Default.OidcTokenDocument)
+            ?? throw new InvalidOperationException("OIDC token endpoint returned an empty response.");
+    }
+
+    // 给请求带上客户端身份：有密钥时按发行方声明的方式（缺省 Basic，只声明 post 时放进表单），没有密钥（公开客户端）只在表单里带 client_id。
+    // 返回是否带了密钥。
+    private async Task<bool> AuthenticateAsync(HttpRequestMessage request, Dictionary<string, string> form, OidcConfiguration discovery, CancellationToken ct)
+    {
         var secret = await _secret(ct).ConfigureAwait(false);
         if (!string.IsNullOrEmpty(secret) && !discovery.UsesPostAuthentication)
         {
@@ -253,10 +323,7 @@ public sealed partial class KunOidcClient : IOidcClient, IDisposable
             form["client_id"] = _options.ClientId;
             if (!string.IsNullOrEmpty(secret)) form["client_secret"] = secret;
         }
-        request.Content = new FormUrlEncodedContent(form);
-        using var json = await ReadResponseAsync(request, ct).ConfigureAwait(false);
-        return json.Deserialize(OidcJsonContext.Default.OidcTokenDocument)
-            ?? throw new InvalidOperationException("OIDC token endpoint returned an empty response.");
+        return !string.IsNullOrEmpty(secret);
     }
 
     private static OidcTokenResponse Tokens(OidcTokenDocument token)

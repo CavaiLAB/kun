@@ -16,4 +16,9 @@ public sealed record OidcConfiguration(
     internal bool UsesPostAuthentication { get; init; }
     /// <summary>Whether the provider includes the issuer in authorization responses (RFC 9207).</summary>
     public bool RequiresIssuerParameter { get; internal init; }
+    /// <summary>
+    /// 带密钥的客户端结束账号会话的端点（发现文档的 <c>kun_session_end_endpoint</c>，Kun 身份服务私有的元数据）；
+    /// 发行方没有公布时为 <see langword="null"/>。
+    /// </summary>
+    public string? SessionEndEndpoint { get; internal init; }
 }

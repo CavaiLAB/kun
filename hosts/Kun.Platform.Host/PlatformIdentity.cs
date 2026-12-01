@@ -25,6 +25,9 @@ namespace Kun.Platform.Host;
 public static class PlatformIdentity
 {
     private static readonly string[] LoginChannels = ["Email", "Sms", "Wechat"];
+    // 与身份服务启动校验里对端类型的要求相同。
+    private static readonly System.Text.RegularExpressions.Regex DeviceTypePattern = new(@"\A[a-z][a-z0-9_-]{0,15}\z",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.NonBacktracking);
     /// <summary>内置扩展 overlay 的文件名，随发布产物放在程序目录。</summary>
     public const string OverlayFile = "identity.overlay.yml";
     /// <summary>开关：为 true 时并入身份分支。</summary>
@@ -163,7 +166,11 @@ public static class PlatformIdentity
         descriptor.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.Endpoints.EndSession, Permissions.Endpoints.Revocation,
             Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "qian.api",
             .. section.GetSection("Scopes").GetChildren().Select(scope => scope.Value).OfType<string>().Select(scope => Permissions.Prefixes.Scope + scope)]);
-        return new IdentityClientRegistration { Application = descriptor, Resources = [Required(section, "Resource")] };
+        // 端类型（会话列表、单端模式按它算）：可选。公开客户端登录后有自己的一份账号会话，不写时缺省 desktop；带密钥的客户端（网关 BFF）缺省仍是 pc。
+        var deviceType = section["DeviceType"] is { Length: > 0 } device ? device : publicClient ? "desktop" : "pc";
+        if (!DeviceTypePattern.IsMatch(deviceType))
+            throw new InvalidOperationException("身份分支配置 " + section.Path + ":DeviceType 必须以小写字母开头、最长 16 位，只含小写字母、数字、下划线与连字符。");
+        return new IdentityClientRegistration { Application = descriptor, Resources = [Required(section, "Resource")], DeviceType = deviceType };
 
         // 与身份服务启动校验里的本机回环回调是同一条规则：主机是 127.0.0.1 或 [::1] 的 http 地址，不带用户信息、查询串与片段。
         static bool LoopbackCallback(Uri uri) => uri.Scheme == Uri.UriSchemeHttp && uri.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6 &&

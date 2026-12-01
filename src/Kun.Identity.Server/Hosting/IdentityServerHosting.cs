@@ -55,6 +55,15 @@ public static class IdentityServerHosting
                 server.AddEventHandler<OpenIddictServerEvents.HandleConfigurationRequestContext>(handler => handler
                     .SetOrder(OpenIddictServerHandlers.Discovery.AttachPromptValues.Descriptor.Order + 1)
                     .UseInlineHandler(context => { context.PromptValues.Remove(PromptValues.Consent); return ValueTask.CompletedTask; }));
+                // 发现文档公布带密钥的客户端结束账号会话的端点（Kun 私有的元数据）：依赖方读到它才走这条路，读不到（旧版本的身份服务）就只退自己的会话。
+                // 地址与标准的结束会话端点同一个前缀，取协议库已经算好的那个地址来拼，发行方带路径时也对。
+                server.AddEventHandler<OpenIddictServerEvents.HandleConfigurationRequestContext>(handler => handler
+                    .SetOrder(OpenIddictServerHandlers.Discovery.AttachEndpoints.Descriptor.Order + 1)
+                    .UseInlineHandler(context =>
+                    {
+                        if (context.EndSessionEndpoint is { } logout) context.Metadata[IdentityClientSessionEnd.Metadata] = new Uri(logout, "session/end").AbsoluteUri;
+                        return ValueTask.CompletedTask;
+                    }));
                 server.SetAccessTokenLifetime(TimeSpan.FromMinutes(15)).SetAuthorizationCodeLifetime(TimeSpan.FromMinutes(5))
                     .SetRefreshTokenLifetime(TimeSpan.FromDays(14)).SetRefreshTokenReuseLeeway(TimeSpan.Zero);
                 server.RegisterScopes(options.Clients.SelectMany(client => client.Application.Permissions)
@@ -73,6 +82,10 @@ public static class IdentityServerHosting
                 server.AddEventHandler<OpenIddictServerEvents.ValidateTokenRequestContext>(handler => handler
                     .SetOrder(OpenIddictServerHandlers.Exchange.ValidateAuthentication.Descriptor.Order + 500)
                     .UseInlineHandler(context => RejectForeignResources(context, context.Request, options)));
+                // 公开客户端吊销自己的刷新令牌（退出登录）时，先结束它自己那份账号会话，再由协议库吊销令牌本身；带密钥的客户端与别的令牌照旧只吊销令牌。
+                server.AddEventHandler<OpenIddictServerEvents.HandleRevocationRequestContext>(handler => handler
+                    .SetOrder(OpenIddictServerHandlers.Revocation.RevokeToken.Descriptor.Order - 500)
+                    .UseInlineHandler(context => IdentityClientSessions.EndOnRevocationAsync(context, options)));
                 foreach (var certificate in options.SigningCertificates) server.AddSigningCertificate(certificate);
                 foreach (var certificate in options.EncryptionCertificates) server.AddEncryptionCertificate(certificate);
                 // access token 可由 RP 使用 JWKS 验签；授权码与 refresh token 继续强制加密。

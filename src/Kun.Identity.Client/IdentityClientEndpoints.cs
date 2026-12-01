@@ -173,11 +173,54 @@ internal static partial class IdentityClientEndpoints
     }
 
     // 防伪校验由 Kun Cookie 中间件对已认证的非安全方法统一执行；没有会话时登出是幂等的空操作。
+    // 规范模式（配置了 Resource，对接 Kun 的身份服务）缺省连身份服务里的那次登录一起结束：先服务端对服务端地请身份服务结束这个会话对应的账号会话
+    // （表单只有登录时验过签的 sub 与 sid，客户端用自己的密钥认证；不带任何令牌，浏览器也不离开页面），成了再删本地会话与 Cookie。
+    //   - 身份服务答复已结束，或者答复这个客户端名下没有这个会话：那边没有可结束的了，照常清本地。
+    //   - 身份服务连不上或答复异常：那次登录结束了没有不知道，回 BAD_GATEWAY、本地会话保留，页面提示重试，不让人以为已经退干净。
+    //   - 走不了这条路（身份服务的发现文档没有公布这个端点，或者本客户端是没有密钥的公开客户端）：只结束本地会话，记一条警告。
+    // 任意发行方模式（没配 Resource）不假定对面是 Kun 的身份服务，保持只结束本地会话。
     internal static async Task LogoutAsync(HttpContext http)
     {
-        await http.RequestServices.GetRequiredService<SignInHelper>().SignOutAsync(http, http.RequestAborted).ConfigureAwait(false);
+        var services = http.RequestServices; var options = services.GetRequiredService<IdentityClientOptions>(); var ct = http.RequestAborted;
+        if (options.Resource is not null && await ProviderSessionAsync(http, options, ct).ConfigureAwait(false) is { } session)
+        {
+            OidcSessionEndResult result;
+            try
+            {
+                var client = await services.GetRequiredService<IdentityClientRuntime>().ClientAsync(ct).ConfigureAwait(false);
+                result = await client.EndSessionAsync(session.UserId, session.ProviderSessionId!, ct).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is HttpRequestException or InvalidOperationException or JsonException or SecurityTokenException or TaskCanceledException && !ct.IsCancellationRequested)
+            {
+                Unavailable(http, error);
+                await Error(http, PlatformErrors.BadGateway).ConfigureAwait(false);
+                return;
+            }
+            if (result == OidcSessionEndResult.NotSupported)
+            {
+                var logger = Logger(http);
+                Log.ProviderLogoutUnsupported(logger);
+            }
+        }
+        await services.GetRequiredService<SignInHelper>().SignOutAsync(http, ct).ConfigureAwait(false);
         http.Response.StatusCode = StatusCodes.Status204NoContent;
     }
+
+    // 这次请求带着的、还存活的本地会话，且它记着本发行方的会话标识；否则没有可请身份服务结束的东西。
+    // 只在 Kun 的 Cookie 中间件认出了这个会话时才算：认出来的非安全方法都校验过防伪令牌，跨站请求触发不了身份服务那边的退出。
+    private static async Task<SessionData?> ProviderSessionAsync(HttpContext http, IdentityClientOptions options, CancellationToken ct)
+    {
+        if (!http.Items.ContainsKey(LogoutSessionKey) && http.User.Identity?.IsAuthenticated != true) return null;
+        if (http.Request.Cookies[IdentityClientDefaults.SessionCookieName] is not { Length: > 0 } id) return null;
+        var session = await http.RequestServices.GetRequiredService<ISessionStore>().GetAsync(id, ct).ConfigureAwait(false);
+        return session is { ProviderSessionId.Length: > 0, UserId.Length: > 0 } && session.Issuer?.TrimEnd('/') == options.Issuer ? session : null;
+    }
+
+    /// <summary>登出端点的标记：规范模式的中间件据它不为登出请求取访问令牌。</summary>
+    internal sealed class LogoutEndpoint;
+
+    /// <summary>规范模式的中间件在登出请求上留的记号：Kun 的 Cookie 中间件认出了会话（防伪已校验）。</summary>
+    internal static readonly object LogoutSessionKey = new();
 
     internal static async Task CsrfAsync(HttpContext http)
     {
@@ -236,6 +279,8 @@ internal static partial class IdentityClientEndpoints
         internal static partial void ProviderUnavailable(ILogger logger, string errorType);
         [LoggerMessage(EventId = 42, Level = LogLevel.Information, Message = "Identity Client 收到发行方的授权错误；error={Error}。")]
         internal static partial void ProviderRejected(ILogger logger, string error);
+        [LoggerMessage(EventId = 43, Level = LogLevel.Warning, Message = "Identity Client 没法请发行方结束登录（发行方没有公布结束会话的端点，或者本客户端没有密钥），只结束了本地会话。")]
+        internal static partial void ProviderLogoutUnsupported(ILogger logger);
     }
 }
 

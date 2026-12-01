@@ -66,10 +66,11 @@ internal sealed class IdentityServerHost : IAsyncDisposable
 
     // backchannel 给出时登记 RP 的后通道登出地址（与回调同源的 /auth/backchannel-logout），身份服务的投递客户端只信这张 RP 证书。
     // 发行方带端口，构建宿主前就要确定：端口在建表、挂载期间被占时换端口从头启动（S1-QA-016，同 S1-QA-014）。
-    internal static Task<IdentityServerHost> Start(PostgresFixture postgres, Uri callback, X509Certificate2? backchannel = null, bool platform = false) =>
-        LoopbackPort.StartAsync(port => StartOn(port, postgres, callback, backchannel, platform));
+    // singleResource：客户端只登记一个资源，不带 resource 的授权请求按它缺省（任意发行方模式的 RP 不带 resource）。
+    internal static Task<IdentityServerHost> Start(PostgresFixture postgres, Uri callback, X509Certificate2? backchannel = null, bool platform = false, bool singleResource = false) =>
+        LoopbackPort.StartAsync(port => StartOn(port, postgres, callback, backchannel, platform, singleResource));
 
-    private static async Task<IdentityServerHost> StartOn(int port, PostgresFixture postgres, Uri callback, X509Certificate2? backchannel, bool platform)
+    private static async Task<IdentityServerHost> StartOn(int port, PostgresFixture postgres, Uri callback, X509Certificate2? backchannel, bool platform, bool singleResource)
     {
         var issuer = $"http://127.0.0.1:{port}/";
         using var rsa = RSA.Create(2048);
@@ -96,7 +97,7 @@ internal sealed class IdentityServerHost : IAsyncDisposable
             AllowLoopbackHttp = true,
             SigningCertificates = [certificate],
             EncryptionCertificates = [certificate],
-            Clients = [new() { Application = web, Resources = [Resource, OtherResource], BackchannelLogoutUri = backchannel is null ? null : new Uri(callback, "/auth/backchannel-logout") }]
+            Clients = [new() { Application = web, Resources = singleResource ? [Resource] : [Resource, OtherResource], BackchannelLogoutUri = backchannel is null ? null : new Uri(callback, "/auth/backchannel-logout") }]
         }, builder.Environment);
         // 身份服务登记的投递客户端之后再覆盖主处理器（后登记者生效）：只信测试 RP 的自签名证书，其余与生产一致。
         if (backchannel is not null)

@@ -1701,6 +1701,11 @@ namespace Kun.Identity.Server.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("authenticated_at");
 
+                    b.Property<string>("AuthorizationId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("authorization_id");
+
                     b.Property<string>("ClientId")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -1728,6 +1733,10 @@ namespace Kun.Identity.Server.Migrations
                     b.Property<Guid?>("MembershipId")
                         .HasColumnType("uuid")
                         .HasColumnName("membership_id");
+
+                    b.Property<Guid?>("OriginSessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("origin_session_id");
 
                     b.Property<Guid>("PersonId")
                         .HasColumnType("uuid")
@@ -1768,6 +1777,10 @@ namespace Kun.Identity.Server.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_sessions");
+
+                    b.HasIndex("AuthorizationId")
+                        .HasDatabaseName("ix_sessions_client_authorization")
+                        .HasFilter("authorization_id IS NOT NULL AND revoked_at IS NULL");
 
                     b.HasIndex("PersonId")
                         .HasDatabaseName("ix_sessions_person_id")

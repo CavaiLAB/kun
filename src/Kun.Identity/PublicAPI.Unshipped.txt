@@ -1,1 +1,7 @@
 #nullable enable
+Kun.Identity.Implementations.KunOidcClient.EndSessionAsync(string! subject, string! sessionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Kun.Identity.OidcSessionEndResult>!
+Kun.Identity.OidcConfiguration.SessionEndEndpoint.get -> string?
+Kun.Identity.OidcSessionEndResult
+Kun.Identity.OidcSessionEndResult.Ended = 0 -> Kun.Identity.OidcSessionEndResult
+Kun.Identity.OidcSessionEndResult.NotFound = 1 -> Kun.Identity.OidcSessionEndResult
+Kun.Identity.OidcSessionEndResult.NotSupported = 2 -> Kun.Identity.OidcSessionEndResult

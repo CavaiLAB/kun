@@ -20,6 +20,20 @@
 - **身份服务多了三个第三方依赖。** `Kun.Identity.Server` 新增依赖 `MailKit` 4.17.0、`AlibabaCloud.SDK.Dysmsapi20170525` 3.1.0 与 `TencentCloudSDK.Sms` 3.0.1545，用于邮件与短信投递；做依赖与许可审查的，把它们算进去。（S1-IDP-034、S1-IDP-035）
 - **自己装配身份服务、给客户端设了 `ApplicationType` 的宿主，核对一下取值。** `Kun.Identity.Server` 的启动校验新增一条：`ApplicationType` 只能不设、`web` 或 `native`；设成 `native` 的只能是公开客户端，回调与退出回跳只能是 `http://127.0.0.1` 或 `http://[::1]` 上的地址。不符合的宿主升级后启动失败，见下文「平台宿主登记公开客户端」一节。本仓库里没有这样的用法，平台宿主的现有配置不用改。（S1-IDP-044）
 - **公开客户端每次登录都要人确认；自己装配身份服务的宿主改一下公开客户端的同意类型。** `Kun.Identity.Server` 新增一次迁移（授权确认记录的表 `consent_requests`），照上面第一条先跑迁移。启动校验新增一条：公开客户端的 `ConsentType` 必须是 `explicit`，机密客户端必须是 `implicit`，登记成别的启动失败；平台宿主按 `ClientType` 自动登记，配置不用改。公开客户端的授权请求从本版起先到确认页 `/login/consent`，认证页的构建产物里要有这一页；自动化脚本里直接拿公开客户端授权码的，要加上确认这一步。见下文「公开客户端每次登录都要人在浏览器里确认」。（S1-IDP-045）
+- **经网关退出登录，缺省连身份服务里的那次登录一起结束；网关与身份服务一起换上本版。** `Kun.Identity.Client` 的 `POST {PathPrefix}/logout` 在规范模式（配置了 `Resource`）下先请身份服务结束这次登录对应的账号会话，成了再删网关自己的会话，一次请求完成，配置不用改。要留意的几处：
+  - 两边都要升级才连着退。只换网关时，身份服务的发现文档里没有这个端点，退出照旧只结束网关会话，网关日志记一条警告；只换身份服务时网关不会去调。网关按 `DiscoveryRefreshInterval`（缺省 5 分钟）缓存发现文档，身份服务升级后最迟过这么久生效。
+  - 网关到身份服务（`Authority`）的 `POST /connect/session/end` 要走得通。入口或代理把 `/connect/` 下的路径逐条放行的部署，加上这一条；整段放行 `/connect/` 的不用动。自己装配身份服务的宿主照常调 `MapKunIdentityServer()` 就带上了它。
+  - 身份服务连不上或答复异常时，`POST {PathPrefix}/logout` 回 502 `BAD_GATEWAY`，网关会话保留。前端要把它显示成没退成、请重试，不要当作已经退出。
+  - 原来靠部署另配一次浏览器跳转来连着退的（比如站点配置里指到 `/connect/logout` 的结束会话地址），升级后可以去掉这项配置；留着也能用，只是人会多看到一页确认表单。
+  - 账号会话结束以后，同一次登录下的其他依赖方一起退出：refresh 被拒，登记了后通道登出地址的收到 `logout_token`。在浏览器里已有的登录上拿授权的公开客户端（桌面端这类）也在其中。
+
+  见下文「经网关退出登录时连身份服务里的账号会话一起结束」。（S1-IDP-046）
+- **公开客户端登录后有自己的一份账号会话；先跑迁移，再核对几处会变的地方。** `Kun.Identity.Server` 新增一次迁移：`sessions` 表加两个可空的列（`origin_session_id`、`authorization_id`）与一个部分索引，不回填、不改已有的行，照上面第一条先跑迁移。升级以前签出的授权码与令牌照旧工作到它们结束，不用重新登录：它们仍挂在浏览器的账号会话上，浏览器登出时跟着失效。升级以后新登录的公开客户端有几处与以前不同，用到的核对一下：
+  - 公开客户端的令牌里 `sid` 是它自己那份会话，不再等于浏览器账号会话的 `sid`；拿两边的 `sid` 做关联的要改。
+  - 它那份会话占一个并发名额（`SessionPolicy.MaxConcurrentSessions`，缺省 5）。上限设得很小的部署，桌面端登录可能把最早的会话挤下线。
+  - 会话列表（`GET /api/identity/sessions`）多出公开客户端的行，每行多一个 `kind`；`identity.login.v1` 在公开客户端换到令牌时多发一条（`session_id` 是它自己那份）；登录审计多一个阶段 `client_session`；吊销原因多一个 `grant_revoked`。
+  - 平台宿主登记的公开客户端，端类型从 `pc` 变成 `desktop`（可用 `Identity:Clients:N:DeviceType` 另写）。由它发起的登录，浏览器那份账号会话的端类型跟着是 `desktop`；开了单端模式（`SingleSessionPerDeviceType`）的部署，这类登录不再与经网关登录的浏览器会话（`pc`）互相挤。自己装配身份服务的宿主，公开客户端的 `IdentityClientRegistration.DeviceType` 缺省仍是 `pc`，要按端区分就自己写。
+  - 见下文「公开客户端登录后有自己的一份账号会话」。（S1-IDP-047）
 - **开验证码或微信扫码登录的部署要 Redis，多副本要共用数据保护密钥。** 开了这两种渠道时，身份服务用 `ConnectionFiles:Redis` 共享挑战与限流的状态；多副本共用同一个 Redis 与数据保护密钥目录。集成中心里管理端新增的凭据用 ASP.NET Core Data Protection 加密后存库，各副本要共享并持久化 `Identity:DataProtectionKeysDirectory`，备份、还原库时一并保留密钥环。（S1-IDP-034、S1-IDP-035）
 
 ### Changed — 首位平台超管的判据（S1-IDP-036）
@@ -70,6 +84,25 @@
 - 允许只对这一次请求有效：绑定全部请求参数（客户端、回调地址含端口、PKCE 的 challenge 等）与发起它的账号会话和工作空间，存在数据库里、多副本共用，5 分钟内有效，用一次就作废。允许与拒绝各留一条登录审计（阶段 `consent`）。
 - `prompt=none` 的公开客户端请求回 `consent_required`，不静默签发。发现文档的 `prompt_values_supported` 不再列 `consent`（授权端点对 `prompt=consent` 照旧回 `interaction_required`）。
 - 确认页在匠心的认证页里；本仓库里冻结的认证页（`packages/qian-identity-ui`）没有加这一页。
+
+### Changed — 经网关退出登录时连身份服务里的账号会话一起结束（S1-IDP-046）
+
+- `Kun.Identity.Client`：规范模式（配置了 `Resource`，对接 Kun 的身份服务）下，`POST {PathPrefix}/logout` 先服务端对服务端地请身份服务结束这次登录对应的账号会话，成了再删本地会话与 Cookie。浏览器不离开页面，任何令牌都不进浏览器地址；请求只带登录时验过签的 `sub` 与 `sid`，不带令牌，访问令牌过期以后照样能退，登出请求本身也不再去刷新访问令牌。身份服务答复已经结束、或者答复这个客户端名下没有这个会话时照常清本地；连不上或答复异常时回 502 `BAD_GATEWAY`、本地会话保留；身份服务没有公布这个端点、或者本客户端是没有密钥的公开客户端时，只结束本地会话并记一条警告。任意发行方模式（没配 `Resource`）不变，只结束本地会话。
+- `Kun.Identity.Server`：新增 `POST /connect/session/end`，给带密钥的客户端一条不靠浏览器的路，结束它自己持有授权的那一个账号会话。表单带 `sub` 与 `sid`，客户端用登记的密钥认证（`Authorization: Basic`，或表单里的 `client_id` 加 `client_secret`），还要有结束会话端点的权限。只签给别的客户端的会话与不存在的会话同样回 404 `NOT_FOUND`；公开客户端没有密钥，回 401 `UNAUTHENTICATED`；会话已经结束时照样 204。结束以后的收尾与浏览器里的登出相同：账号会话即时失效，这个会话名下各客户端的授权与令牌吊销，后通道登出照发，事件是 `identity.logout.v1`。这是 Kun 私有的端点，不是 OIDC 标准的一部分；地址在发现文档里以 `kun_session_end_endpoint` 公布，契约是 `contracts/identity/v1/session-end.openapi.json`。
+- `Kun.Identity`：`KunOidcClient` 新增 `EndSessionAsync(subject, sessionId)` 与结果枚举 `OidcSessionEndResult`（`Ended`、`NotFound`、`NotSupported`），`OidcConfiguration` 新增 `SessionEndEndpoint`。`IOidcClient` 接口没有变。
+- 浏览器里的结束会话端点 `/connect/logout`（确认表单加防伪令牌）不变，直接走 OIDC 结束会话端点的依赖方照旧。
+
+### Added — 公开客户端登录后有自己的一份账号会话（S1-IDP-047）
+
+- 公开客户端（桌面端这类存不住密钥的程序）登录成功后，在身份服务里有它自己的一份账号会话，令牌的 `sid` 是这一份，不再挂在浏览器那次登录的会话上。按客户端类型判，没有配置开关；带密钥的客户端行为不变。
+- 浏览器里退出、切换工作空间，不再让公开客户端掉线。它经 `/connect/revocation` 吊销自己的刷新令牌（退出登录）时，身份服务连它自己那份会话一起结束（原因 `logout`，发 `identity.logout.v1`），不动浏览器里的登录与别的客户端。
+- 会话列表（`GET /api/identity/sessions`）里它单独一行：`client_id` 是它自己，`device_type` 是它登记的端类型，新增的 `kind` 为 `client`（浏览器的账号会话是 `browser`）。本人和管理员可以用 `POST /api/identity/sessions/{sid}:revoke` 单独让它下线，下线后它的刷新立刻失败。改密码、重置密码、停用账号、成员停用、租户冻结或到期、全部下线照旧覆盖它。这些接口没有进 `contracts/` 下的公开契约。
+- 这份会话在授权码换成令牌时由统一登录流水线建立：先锁 Person，比对人点「允许」时依据的身份修订，确认批准它的浏览器会话仍有效，再按并发上限与单端模式腾名额。批准以后改过密码、浏览器会话在换码以前被吊销的，换码回 `invalid_grant`。没有换成令牌的授权不留会话；同一个授权码并发换码只建一份。
+- 会话内容照搬批准时的浏览器会话（人、成员、租户、认证方式、`auth_time`）。绝对寿命从人点「允许」的时刻起算一个 `AbsoluteLifetime`，不是从浏览器最初认证的时刻。
+- 单端模式下它按自己的端类型算，不挤批准它的那份浏览器会话；并发名额不够时照旧挤最早建立的会话。授权码或刷新令牌被重放、协议库把令牌整族吊销以后，后台对账把这份已经没有令牌可用的会话结束（原因 `grant_revoked`）。
+- 平台宿主的 `Identity:Clients:N` 新增可选的 `DeviceType`：不写时公开客户端是 `desktop`，带密钥的客户端仍是 `pc`。
+- 不限定某一个会话的吊销（全部下线）改为先锁 Person 再动会话，与建立会话同一加锁顺序，正在建立的会话不会被漏掉。
+- 建立时记一条登录审计（阶段 `client_session`）。说明见[身份服务说明](https://github.com/CavaiLAB/kun/blob/main/src/Kun.Identity.Server/README.md)「会话中心」与[平台宿主说明](https://github.com/CavaiLAB/kun/blob/main/hosts/Kun.Platform.Host/README.md)。
 
 ### Added — 网关按下游配转发的空闲超时（S1-MGW-014）
 

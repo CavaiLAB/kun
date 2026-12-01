@@ -8,7 +8,24 @@ import os
 from pathlib import Path
 import platform
 import tarfile
+import time
+import urllib.error
 import urllib.request
+
+MAX_ASSET_BYTES = 100 * 1024 * 1024
+
+
+def download_release_asset(url):
+    try:
+        response = urllib.request.urlopen(url, timeout=60)
+    except urllib.error.HTTPError as error:
+        if error.code != 618:
+            raise
+        error.close()
+        # GitHub Releases 可能返回已过期的签名重定向。重新请求原资产路径。
+        response = urllib.request.urlopen(f"{url}?retry={time.time_ns()}", timeout=60)
+    with response as stream:
+        return stream.read(MAX_ASSET_BYTES + 1)
 
 
 def main():
@@ -23,9 +40,8 @@ def main():
         raise SystemExit(f"未支持的契约检查器平台：{system}/{machine}")
     asset = lock["assets"][target]
     url = f"https://github.com/oasdiff/oasdiff/releases/download/v{lock['version']}/{asset['name']}"
-    with urllib.request.urlopen(url, timeout=60) as response:
-        content = response.read(100 * 1024 * 1024 + 1)
-    if len(content) > 100 * 1024 * 1024 or hashlib.sha256(content).hexdigest() != asset["sha256"]:
+    content = download_release_asset(url)
+    if len(content) > MAX_ASSET_BYTES or hashlib.sha256(content).hexdigest() != asset["sha256"]:
         raise SystemExit("契约检查器归档大小或摘要不符合锁文件。")
     name = "oasdiff.exe" if system == "windows" else "oasdiff"
     with tarfile.open(fileobj=io.BytesIO(content), mode="r:gz") as archive:
@@ -49,9 +65,8 @@ def install_buf(destination, system, arch):
         raise SystemExit(f"Unsupported proto checker platform: {target}")
     asset = lock["assets"][target]
     url = f"https://github.com/bufbuild/buf/releases/download/v{lock['version']}/{asset['name']}"
-    with urllib.request.urlopen(url, timeout=60) as response:
-        binary = response.read(100 * 1024 * 1024 + 1)
-    if len(binary) > 100 * 1024 * 1024 or hashlib.sha256(binary).hexdigest() != asset["sha256"]:
+    binary = download_release_asset(url)
+    if len(binary) > MAX_ASSET_BYTES or hashlib.sha256(binary).hexdigest() != asset["sha256"]:
         raise SystemExit("Proto checker size or digest does not match the lock file.")
     name = "buf.exe" if system == "windows" else "buf"
     temporary = destination / (name + ".tmp")

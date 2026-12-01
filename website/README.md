@@ -107,7 +107,7 @@ website/
 
 **生成目录的规则**（`scripts/sync-specs.ts`、`scripts/collect-components.ts`）：
 
-- `design/`：`docs/` 下每个 `.md` 一页，文件名转小写、`README.md` 转 `index.md`（`docs/adr/ADR-015-model-gateway.md` → `/design/adr/adr-015-model-gateway`）。正文里指向 `docs/` 内的相对链接改写为站内路由，指向仓库其他位置的改写为 GitHub 地址；每页开头注明源文件。侧栏顺序与名称由脚本生成的 `_meta.json` 决定。
+- `design/`：发布范围内的 `docs/` 文档每篇一页，文件名转小写、`README.md` 转 `index.md`（`docs/adr/ADR-015-model-gateway.md` → `/design/adr/adr-015-model-gateway`）。生成器排除内部运维与调研材料及目录里的对应条目，并整理其他文档中的现场记录。整理版页首标明公开版，原样镜像页页首链接到源文件。正文里指向已发布文档的相对链接改写为站内路由，指向仓库其他位置的改写为 GitHub 地址。侧栏顺序与名称由生成的 `_meta.json` 决定。
 - `cli/`：按 `component-model.md` 的二级标题拆页，标题整体升一级；章节与页面的对应写在 `CLI_PAGES`，规格改了章节编号要同步这里（找不到章节时构建失败）。
 - `components/`：S1-DOCS-002 之前仓库里还没有组件文件夹，脚本按 PRD §7 与组件模型规格 §7.7 的规划清单生成占位页，让首页与其他部分的链接有落点；S1-DOCS-002 把数据源换成各组件文件夹，页面改为 docs-site.md §3 的九节模板。前端框架 Qian 的组件页 2026-11-26 起不再生成，`qian/` 下只有说明页（见文末）。
 - `sdk/kun/`（docs-site.md §2b、ADR-021）：读仓库根 `CHANGELOG.md` 里 Kun 最新的发布版（没有已发布的版本段、或不是 CalVer 都直接失败），从 kun 仓库的 tag `v<版本>` 按白名单（`sync-kun-docs.ts` 的 `KUN_WHITELIST`，即 §2b.2 的表）取指南与发布说明（Kun 的 ADR 文件名大小写不统一，`ADR-*.md` 与 `adr-*.md` 都收，R58），`AGENTS.md`、`CLAUDE.md` 永不进站。发布历史的日志来源见 §1。**只镜像、不改写**：每页加镜像横幅（源文件与适用的发布标签、「Kun 文档与代码不一致处以代码为准」、改动提到 kun 仓库）与 frontmatter（`project: kun`、`source: CavaiLAB/kun@<标签或提交>:<路径>`、`updated` 取源文件在对应提交上的最后修改日期）；slug 一律小写、`.` 与空格转短横线；指向白名单内文件的相对链接改写为站内路由，其余改写为源文件对应版本的 GitHub 地址。为让 MDX 能编译只做两处机械处理并打警告：正文里不是 HTML 标签的尖括号（`Result<T>`）转义，列数不足的表格行补空单元格。上游问题只告警不失败，源头修复提到 kun 仓库（R59）。侧栏顺序与名称写在脚本里（概览 → 内核与平台组件 → 上手 → 模块地图 → 指南 → 安全 → 设计说明与 ADR → 白皮书 → 变更日志与发布说明 → API 参考）。白名单要改，docs-site.md §2b.2 与脚本两处一起改。
@@ -142,7 +142,7 @@ docs-site.md §5.1 是契约，这里只说实现：
 
 ## 6 托管与预览：K3s 静态托管
 
-验收给了 Cloudflare Pages 与 K3s 静态托管两个选项，选的是 **K3s 静态托管**：文档面向内部团队，入口与任务看板一致，不需要外部账号与另一套访问控制。做法与 `deploy/pm-board` 相同：CI 构建，git-sync 拉取，nginx 提供。文档站从 `CavaiLAB/kun` 的 `website/` 构建，细节见 [deploy/docs-site/README.md](../deploy/docs-site/README.md)。
+文档站在 K3s 上静态托管。CI 从 `CavaiLAB/kun` 的 `website/` 构建站点，集群里的 git-sync 拉取产物，由 nginx 提供访问。细节见 [deploy/docs-site/README.md](../deploy/docs-site/README.md)。
 
 - 仓库根 `ci.yml` 按 `scripts/ci_changes.py` 的 docs-site 区域调用 `.github/workflows/qian-docs-site.yml`。PR 和主干都运行类型检查、单测、断链与锚点检查、产物检查以及浏览器验收。
 - 发布：只在 `main` 上发布正式站点，把构建产物推到 `CavaiLAB/kun` 的 `docs-site` 分支的根目录（`deploy/docs-site/publish.sh`，分支只保留一个提交）。集群里 git-sync 每 60 秒经 HTTPS 匿名拉取该分支，nginx 提供访问。
@@ -150,7 +150,7 @@ docs-site.md §5.1 是契约，这里只说实现：
 - PR 预览：现在没有接，接不接由产品负责人定。原仓库的做法是同仓库分支的 PR 发布到 `pr-preview/pr-<n>/`、在 PR 里留访问链接、PR 关闭后删除预览；`CavaiLAB/kun` 是公开仓库，PR 评论人人可见，所以没有照搬。PR 上的构建仍带 `pr-preview/pr-<n>/` 前缀（`DOCS_BASE`），前缀检查照跑；nginx 与 `publish.sh` 仍支持这个路径，接回只改工作流。
 - 工作流检出 Kun 的完整历史和标签，从根 `CHANGELOG.md` 读取最新发布版，再确认对应的 `v<版本>` 标签存在。生成脚本从该检出读取指南与版本日志的固定来源。
 - 可通过集群查看站点地址或使用端口转发。命令见 `deploy/docs-site/README.md`。
-- 对外的地址：产品负责人 2026-11-26 定用他提供的域名、部署到 k3s（S1-DEC-047 D1）。已定，没有实现：域名还没有给，站点照旧只在内部能打开。有了域名以后换 `theme/site.ts` 的默认站点地址（sitemap 与知识库索引用它拼绝对地址），并加对外的入口。
+- 公网入口定为 `https://kun.zcclaw.cn/`。`theme/site.ts` 提供 sitemap 的绝对地址前缀和知识库索引的 `siteUrl`。公网启用与验收进度见 [S1-DOCS-013](../pm/tasks/S1-DOCS-013.md)。
 
 ## 7 门禁
 

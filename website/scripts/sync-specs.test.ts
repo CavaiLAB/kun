@@ -5,6 +5,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
   CLI_PAGES,
+  INTERNAL_DESIGN_DOCS,
   designPagePath,
   designRoute,
   listDocsSources,
@@ -105,7 +106,7 @@ describe('sidebarLabel', () => {
 });
 
 describe('对真实仓库生成', () => {
-  it('design/：docs/ 每个文件都有页面，每个目录都有 _meta.json，正文不剩相对链接', () => {
+  it('design/：镜像范围内的文件都有页面，每个目录都有 _meta.json，正文不剩相对链接', () => {
     const files = syncDesign();
     const paths = new Set(files.map((f) => f.path));
     for (const source of listDocsSources()) {
@@ -116,8 +117,27 @@ describe('对真实仓库生成', () => {
     }
     for (const file of files.filter((f) => f.path.endsWith('.md'))) {
       assert.deepEqual(relativeLinks(file.content), [], file.path);
-      assert.match(file.content, /本页由构建脚本镜像自仓库/, file.path);
+      assert.match(file.content, /本页由(?:构建脚本镜像自仓库|仓库文档整理成公开版)/, file.path);
     }
+  });
+
+  it('design/：内部运维文档和指向它的目录条目不进站，源文件仍保留', () => {
+    const files = syncDesign();
+    assert.ok(files.some((file) => file.path === 'ops/configuration-runbook.md'));
+    for (const source of INTERNAL_DESIGN_DOCS) {
+      assert.ok(fs.existsSync(new URL(`../../${source}`, import.meta.url)));
+      const slug = path.posix.basename(source, '.md');
+      assert.deepEqual(files.filter((file) => file.path.includes(slug) || file.content.includes(slug)), []);
+    }
+  });
+
+  it('design/：公开整理版仅显示文字说明，未整理的镜像页保留源文档链接', () => {
+    const files = syncDesign();
+    const edited = files.find((file) => file.path === 'adr/adr-017-deployment.md')?.content ?? '';
+    const unchanged = files.find((file) => file.path === 'ops/configuration-runbook.md')?.content ?? '';
+    assert.match(edited, /本页由仓库文档整理成公开版/);
+    assert.doesNotMatch(edited, /github\.com[^\s)]*ADR-017-deployment\.md/);
+    assert.match(unchanged, /github\.com[^\s)]*configuration-runbook\.md/);
   });
 
   it('cli/：每个规格章节一页，正文不剩相对链接', () => {

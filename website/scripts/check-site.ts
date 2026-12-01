@@ -15,6 +15,7 @@ import path from 'node:path';
 import { KB_INDEX_FILE, KB_INDEX_VERSION, SITEMAP_FILE, absoluteUrl, sha256, type KbIndex } from './build-kb-index.ts';
 import { readKunVersion } from './kun.ts';
 import { SITE_DOCS, WEBSITE_ROOT, listFiles, splitFrontmatter } from './repo.ts';
+import { INTERNAL_DESIGN_DOCS } from './sync-specs.ts';
 
 const outDir = path.join(WEBSITE_ROOT, 'doc_build');
 const base = process.env.DOCS_BASE ?? '/';
@@ -236,6 +237,15 @@ export function checkSite(dir: string = outDir, basePath: string = base): SiteRe
     if (!files.includes(page)) errors.push(`缺少页面 ${page}`);
   }
   if (!files.some((f) => /^static\/search_index\.[^/]+\.json$/.test(f))) errors.push('缺少全文搜索索引 static/search_index.*.json');
+
+  const internalDocSlugs = [...INTERNAL_DESIGN_DOCS].map((source) => path.posix.basename(source, '.md'));
+  for (const rel of files) {
+    const content = /\.(?:html|md|txt|json|xml|js|css|svg|map)$/.test(rel)
+      ? fs.readFileSync(path.join(dir, rel), 'utf8') : '';
+    if (internalDocSlugs.some((slug) => rel.includes(slug) || content.includes(slug))) {
+      errors.push(`${rel}：站点产物包含内部运维文档或其链接`);
+    }
+  }
 
   const highlighted: Record<string, number> = Object.fromEntries(REQUIRED_LANGS.map((l) => [l, 0]));
   for (const rel of htmlFiles) {

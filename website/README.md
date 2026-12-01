@@ -107,7 +107,7 @@ website/
 
 **生成目录的规则**（`scripts/sync-specs.ts`、`scripts/collect-components.ts`）：
 
-- `design/`：`docs/` 下每个 `.md` 一页，文件名转小写、`README.md` 转 `index.md`（`docs/adr/ADR-015-model-gateway.md` → `/design/adr/adr-015-model-gateway`）。正文里指向 `docs/` 内的相对链接改写为站内路由，指向仓库其他位置的改写为 GitHub 地址；每页开头注明源文件。侧栏顺序与名称由脚本生成的 `_meta.json` 决定。
+- `design/`：发布范围内的 `docs/` 文档每篇一页，文件名转小写、`README.md` 转 `index.md`（`docs/adr/ADR-015-model-gateway.md` → `/design/adr/adr-015-model-gateway`）。内部运维手册及目录中指向它的条目留在源仓库，公开镜像由生成器排除。正文里指向已发布文档的相对链接改写为站内路由，指向仓库其他位置的改写为 GitHub 地址。每页开头注明源文件，侧栏顺序与名称由生成的 `_meta.json` 决定。
 - `cli/`：按 `component-model.md` 的二级标题拆页，标题整体升一级；章节与页面的对应写在 `CLI_PAGES`，规格改了章节编号要同步这里（找不到章节时构建失败）。
 - `components/`：S1-DOCS-002 之前仓库里还没有组件文件夹，脚本按 PRD §7 与组件模型规格 §7.7 的规划清单生成占位页，让首页与其他部分的链接有落点；S1-DOCS-002 把数据源换成各组件文件夹，页面改为 docs-site.md §3 的九节模板。前端框架 Qian 的组件页 2026-11-26 起不再生成，`qian/` 下只有说明页（见文末）。
 - `sdk/kun/`（docs-site.md §2b、ADR-021）：读仓库根 `CHANGELOG.md` 里 Kun 最新的发布版（没有已发布的版本段、或不是 CalVer 都直接失败），从 kun 仓库的 tag `v<版本>` 按白名单（`sync-kun-docs.ts` 的 `KUN_WHITELIST`，即 §2b.2 的表）取指南与发布说明（Kun 的 ADR 文件名大小写不统一，`ADR-*.md` 与 `adr-*.md` 都收，R58），`AGENTS.md`、`CLAUDE.md` 永不进站。发布历史的日志来源见 §1。**只镜像、不改写**：每页加镜像横幅（源文件与适用的发布标签、「Kun 文档与代码不一致处以代码为准」、改动提到 kun 仓库）与 frontmatter（`project: kun`、`source: CavaiLAB/kun@<标签或提交>:<路径>`、`updated` 取源文件在对应提交上的最后修改日期）；slug 一律小写、`.` 与空格转短横线；指向白名单内文件的相对链接改写为站内路由，其余改写为源文件对应版本的 GitHub 地址。为让 MDX 能编译只做两处机械处理并打警告：正文里不是 HTML 标签的尖括号（`Result<T>`）转义，列数不足的表格行补空单元格。上游问题只告警不失败，源头修复提到 kun 仓库（R59）。侧栏顺序与名称写在脚本里（概览 → 内核与平台组件 → 上手 → 模块地图 → 指南 → 安全 → 设计说明与 ADR → 白皮书 → 变更日志与发布说明 → API 参考）。白名单要改，docs-site.md §2b.2 与脚本两处一起改。

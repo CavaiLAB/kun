@@ -8,6 +8,74 @@ import { DEFAULT_BRANCH, OWNER_REPO, PLATFORM_DOCS_ROOT, REPO_ROOT, githubUrl, p
 import { firstParagraph, truncate } from './sync-kun-docs.ts';
 
 export const COMPONENT_MODEL_SPEC = 'docs/prd/specs/component-model.md';
+export const INTERNAL_DESIGN_DOCS = new Set([
+  'docs/ops/k3s-control-plane-recovery.md',
+  'docs/ops/staging-first-deploy.md',
+  'docs/research/baseline-digest.md',
+]);
+const internalDesignDocNames = [...INTERNAL_DESIGN_DOCS].map((source) => path.posix.basename(source));
+
+// 以下来源仍按原文留在仓库。公开镜像只保留设计、原则与交付目标。
+const publicDesignEdits: Record<string, ReadonlyArray<readonly [prefix: string, replacement?: string]>> = {
+  'docs/adr/ADR-003-kernel-boundary-s1-services.md': [
+    ['部署现实是三节点 K3s', '独立服务会增加部署和运维成本。参考平台内核 11 万行加公共层反向依赖业务实体，是边界失守的反例（基线 P §1.3）。'],
+  ],
+  'docs/adr/ADR-010-gateway-layers.md': [
+    ['现网有两个 IngressClass', '业务入口和模型入口各自选择对应的 IngressClass。经边缘终止 TLS 后，网关只信任已配置的代理转发信息。'],
+    ['`Kun.Gateway` 是 YARP 反代', 'Kun 网关提供 YARP 反向代理、身份换签、限流和 gRPC-Web，部署边界与加固要求见下节。'],
+    ['- **每服务独立网关**', '- **每服务独立网关**：增加部署资源与运维成本。放弃。'],
+    ['过渡态（2026-10-06）：集群内无 cert-manager'],
+    ['- 现有的网关宿主接不了这条流量'],
+    ['  1. 路由只按路径匹配'],
+    ['  2. 一个宿主只有一个登录回调地址'],
+    ['  3. 带着会话 Cookie 的非 GET 请求'],
+    ['  4. 长连接空闲满'],
+    ['- 实测的边界：测的是'],
+    ['代价：工作区服务成了直接面向浏览器的入口', '工作区入口自行配置可信代理、限流、审计与会话存储，可复用 Kun 提供的组件。'],
+  ],
+  'docs/adr/ADR-015-model-gateway.md': [
+    ['模型服务网关是本期唯一的 AI 范围', '本期人工智能范围集中在模型服务网关，主要包括模型路由、消费凭据、配额、计量和账单。'],
+    ['［下游智能体平台］已落地可直接复用的契约与控制面', '模型目录契约描述模态、工具、上下文与成本档。业务 API 网关与模型服务网关为不同职责，模型使用量按约定进入计量。'],
+    ['- 负面：Qian 的模型能力受制于', '- 负面：模型能力依赖可用推理资源和适配器维护。'],
+    ['过渡态（2026-10-06）：推理层为'],
+    ['- 【S1-DEC-049（2026-11-27）：原表第 13 条照建议定了 GPUStack', '- S1-DEC-049（2026-11-27）：GPUStack 优先部署在平台集群外的专门机器上。'],
+  ],
+  'docs/adr/ADR-017-deployment.md': [
+    ['Kun 仓库没有 Dockerfile', '部署约定以 K3s、Kustomize 和 Argo CD 为基础。发布使用不可变事件和镜像摘要，先执行迁移，再推进发布与冒烟验证，保留供应链证据。'],
+    ['治理缺口：无 ResourceQuota'],
+    ['- 部署约定已在［下游智能体平台］生产运行', '- 沿用既有部署约定可以降低迁移与运维成本。'],
+    ['- 不以 per-tenant namespace 为默认', '- 不以 per-tenant namespace 为默认。共享与 RLS 是数据层默认（ADR-004），另提供高隔离与私有化档位。'],
+    ['- 独立节点池是在', '- 独立节点池用于缩小故障域。达到明确的隔离阈值后再考虑拆分集群。'],
+    ['- 治理缺口必须在多租户上线前补齐', '- 多租户上线前验收资源、网络和告警策略，降低工作负载相互影响的风险。'],
+    ['- 负面：共用集群意味着', '- 负面：共用集群会扩大共同故障域，额外的基础依赖也会增加运维成本。'],
+    ['过渡态（2026-10-06）：业务 ns 无 NetworkPolicy'],
+    ['产品负责人通过 [S1-DEC-033]', 'S1-DEC-033 记录了验证阶段可使用的同进程形状。拆分部署与发布链按 §2，完整平台的发布验收按 §9。'],
+    ['- 这是只用于 staging 的过渡形状'],
+    ['- 原因：拆分部署下运营开户与审核通过'],
+    ['- 【经 S1-DEC-041 D3 修订：单机版作为写明的例外采用这个形状', '单机版的适用范围见 §13。'],
+    ['- 升级：系统组件修订 Job 激活新版本后', '- 升级：系统组件修订 Job 激活新版本后，把租户的开通记录与默认权限策略一同对齐到镜像版本。回切时反向对齐（S1-DEP-013）。'],
+  ],
+  'docs/platform-roadmap.md': [
+    ['| Apollo 隐性成本', '| Apollo 隐性成本 | 需要运维 MySQL 与客户端 | 分环境规划运行方式，自研 provider，首发 2.5.x |'],
+    ['| 现网单点与治理缺失'],
+  ],
+  'docs/prd/07-s1-foundation.md': [
+    ['初始过渡态（2026-10-06）：当时 Kun 无 Apollo', '配置边界见 ADR-007。平台复用 Kun.Configuration.Apollo，配置引导与降级流程见[运维手册](../ops/configuration-runbook.md)，生产部署见 7.17。'],
+    ['- 可信代理：`ForwardedHeaders.KnownNetworks`', '- 可信代理：使用 `ForwardedHeaders.KnownNetworks` 和入口的可信代理配置限制转发头来源。'],
+    ['过渡态（2026-10）：Kun.Gateway 可执行亦可作库'],
+    ['过渡态（2026-10）：现网 K3s 上没有 RabbitMQ'],
+    ['过渡态（2026-10）：现网 Higress'],
+    ['**设计理念**。沿用 部署仓库', '**设计理念**。部署采用分层、GitOps、不可变制品、迁移 Job 先行与供应链证据（ADR-017）。平台使用独立命名空间与专用基础服务，按环境配置网络策略与配额，K3s 交付物从平台清单生成。'],
+    ['- 配置：Kustomize 只注入引导项', '- 配置：Kustomize 注入配置中心引导项和 Secret 文件，按环境维护部署基线。'],
+    ['- 数据层：每环境专属 PG 16', '- 数据层：各环境使用专属 PostgreSQL、Redis 与 RabbitMQ，PostgreSQL 使用 schema-per-service 与 RLS。'],
+    ['- 可观测：OTel Collector → 现网 LGTM', '- 可观测：使用 OTel Collector 采集信号，配置基础告警。'],
+    ['- 环境：同集群按 ns 分 staging / prod', '- 环境：按命名空间区分环境，生产按物理故障域配置独立节点池。'],
+    ['过渡态（2026-10）：现网无 Apollo'],
+  ],
+  'docs/prd/13-security.md': [
+    ['| G13 | Infisical 为纸面权威'],
+  ],
+};
 
 /** docs/ 的二级目录在侧栏里的名字与顺序；没列出的目录排在后面、用目录名。 */
 const DESIGN_DIRS: Array<{ name: string; label: string }> = [
@@ -47,7 +115,8 @@ function designSource(repoRelPath: string): string {
 }
 
 function isPlatformSource(rel: string): boolean {
-  return !/^docs\/(?:adr\/kun\/|(?:guides|security|design)\/|(?:architecture|agent-support|getting-started)\.md$)/.test(rel);
+  return !INTERNAL_DESIGN_DOCS.has(rel) &&
+    !/^docs\/(?:adr\/kun\/|(?:guides|security|design)\/|(?:architecture|agent-support|getting-started)\.md$)/.test(rel);
 }
 
 /** docs/ 下的源文件 → design/ 下的页面路径，如 docs/adr/ADR-015-x.md → adr/adr-015-x.md。 */
@@ -132,9 +201,25 @@ function insertAfterTitle(body: string, block: string): string {
 
 export function mirrorDoc(repoRelPath: string, source: string, repoRoot: string = PLATFORM_DOCS_ROOT): string {
   const { frontmatter, body } = splitFrontmatter(source);
-  const rewritten = rewriteLinks(body, makeDocsResolver(repoRelPath, repoRoot));
+  const edits = publicDesignEdits[repoRelPath] ?? [];
+  const lines = body.split('\n');
+  for (const [prefix, replacement] of edits) {
+    const index = lines.findIndex((line) => line.startsWith(prefix));
+    if (index < 0 || lines.findIndex((line, i) => i > index && line.startsWith(prefix)) >= 0) {
+      throw new Error(`${repoRelPath}：发布范围规则需要复核（${prefix}）`);
+    }
+    lines[index] = replacement ?? '';
+  }
+
+  // 源仓库的文档目录与去向表会列出内部材料，公开镜像只保留公开条目。
+  const publicBody = lines
+    .filter((line) => !line.trimStart().startsWith('|') || !internalDesignDocNames.some((name) => line.includes(name)))
+    .join('\n')
+    .replace(/`([^`\n]+)`/g, (span, value: string) =>
+      internalDesignDocNames.includes(path.posix.basename(value)) ? '内部资料' : span);
+  const rewritten = rewriteLinks(publicBody, makeDocsResolver(repoRelPath, repoRoot));
   const withNote = insertAfterTitle(rewritten, sourceNote(repoRelPath, repoRoot));
-  return `---\n${designFrontmatter(repoRelPath, frontmatter, body, repoRoot)}\n---\n${withNote}`;
+  return `---\n${designFrontmatter(repoRelPath, frontmatter, publicBody, repoRoot)}\n---\n${withNote}`;
 }
 
 const DESIGN_FRONTMATTER_KEYS = new Set(['title', 'description', 'part', 'project', 'audience', 'updated', 'source']);

@@ -8,7 +8,71 @@
 
 ## [Unreleased]
 
-（尚无新变更。）
+本版公开两个新包：模型服务 `Kun.ModelGateway` 与它的契约包 `Kun.ModelGateway.Abstractions`，都是平台档，只发本仓库的 GitHub Packages。`Kun.Gateway.Shell` 从本版起停发。升级时要做的事集中写在第一节。
+
+### Changed — 升级时要做的
+
+- **先跑迁移，再起新版。** `Kun.Tenancy`、`Kun.Authorization.Rbac`、`Kun.Audit.EntityFrameworkCore` 与 `Kun.Registry` 的 EF Core 迁移改为随包发布，各带一次初始迁移；`Kun.Identity.Server` 新增两次迁移（集成中心的表、首位平台超管的标记）；新包 `Kun.ModelGateway` 带模型目录的迁移。在线副本启动时核对没有待执行的迁移，有就拒绝启动，提示先以 `--migrate-only` 运行迁移任务（`Kun.Data` 原有的检查）。
+  - 平台宿主（`hosts/Kun.Platform.Host`）：升级前用新版宿主跑一次 `--migrate-only`。原来由管理员连接按模型离线建表的 Tenancy、Authz、Audit、Registry 四组表，改由迁移属主执行包里的迁移。库是旧版离线建表建起来的、schema 里没有 EF 迁移历史时，配置 `ConnectionFiles:MigrationAdmin`：迁移任务先用管理员连接比对表、约束、索引与行级安全的状态，对上已知的旧版本就登记基线、把表交给迁移属主，再由迁移属主顺序执行其余的迁移；结构对不上即终止，库保持原样。
+  - 自己装配这些组件的宿主，同样要在新版启动以前跑完这些迁移（`Kun.Data.IDataMigrator`）。（S1-KUN-031、S1-MGW-017、S1-KUN-033、S1-IDP-035、S1-IDP-036）
+- **用本地存储的文件宿主自己登记本地后端。** `Kun.Files` 不再依赖 `Kun.Storage.Local`，改为依赖 `Kun.Storage.Abstractions`。挂载 `local` 存储的宿主引用 `Kun.Storage.Local`，并调用 `AddKunLocalStorageMounts()`（命名空间 `Kun.Storage.Local.DependencyInjection`）；已经调用 `AddKunLocalFileStorage(...)` 的不用改，它也会登记。没有登记时，挂载 `local` 存储抛 `InvalidOperationException`（「文件宿主缺少存储后端登记：local」）。[包迁移指南](https://github.com/CavaiLAB/kun/blob/main/docs/guides/package-migration.md)里 `Qian.Files` 一行已同步。（S1-KUN-032）
+- **自己维护网关路由表的部署，加两条运营路由。** 网关宿主的缺省配置新增 `/api/integrations/{**rest}` 与 `/api/model-gateway/{**rest}` 两条路由，都指到运营受众 `qian-operations`，集成中心与模型管理只收运营受众的请求。用自己的 `Gateway:Routes` 的部署照样加上，与缺省配置一样放在兜底的 `/api/{**rest}` 之前。（S1-IDP-035、S1-MGW-012）
+- **身份服务多了三个第三方依赖。** `Kun.Identity.Server` 新增依赖 `MailKit` 4.17.0、`AlibabaCloud.SDK.Dysmsapi20170525` 3.1.0 与 `TencentCloudSDK.Sms` 3.0.1545，用于邮件与短信投递；做依赖与许可审查的，把它们算进去。（S1-IDP-034、S1-IDP-035）
+- **开验证码或微信扫码登录的部署要 Redis，多副本要共用数据保护密钥。** 开了这两种渠道时，身份服务用 `ConnectionFiles:Redis` 共享挑战与限流的状态；多副本共用同一个 Redis 与数据保护密钥目录。集成中心里管理端新增的凭据用 ASP.NET Core Data Protection 加密后存库，各副本要共享并持久化 `Identity:DataProtectionKeysDirectory`，备份、还原库时一并保留密钥环。（S1-IDP-034、S1-IDP-035）
+
+### Changed — 首位平台超管的判据（S1-IDP-036）
+
+- `Kun.Authorization.Rbac` 的 `PlatformSuperadminBootstrap.ExistsAsync` 与 `AssignFirstAsync` 改以内置的平台超管角色在不在为准：这个角色在第一次授予时建，撤掉最后一份授予也留着。原来撤掉全部授予以后还能再引导一次，现在 `AssignFirstAsync` 返回 `false`、不再授予。新增 `InitializeAsync`：在平台角色锁里核对是不是首次安装，是的话经回调建主体、授平台超管并记审计；已经初始化过的不调回调。
+
+### Added — 模型服务（S1-MGW-012、S1-MGW-013、S1-MGW-015、S1-MGW-016、S1-MGW-017、S1-KUN-031）
+
+- 新包 `Kun.ModelGateway`（模型目录、管理面与工作区调用）与契约包 `Kun.ModelGateway.Abstractions`（`IModelCatalog`、`IModelRouter`、`IModelCredentialBindings`，服务键 `ModelGatewayDefinition.Key`）。组件 `qian.model-gateway` 升到 1.2.0，不再是配置骨架：只在全局范围挂载，注入 `Config` 与 `Data`，提供 `ModelCatalog`；模型目录在 schema `plugin_qian_model_gateway`。
+- 组件配置去掉了骨架里的 `higress` 一项（组合包里的缺省值随之去掉），新增 `approvedUpstreams`，配置不收别的键。部署方在环境覆盖里登记经评审的出口，每项固定上游编号、适配类型、规范化的基础地址与可选的凭据引用（`secretRef://platform/models/<键名>`）。要凭据的，在平台宿主设 `ModelGateway:SecretKeys`，凭据文件只读挂到 `<Secrets:MountRoot>/qian/model-upstreams/<键名>`，只在发往已批准的 HTTPS 地址时解析；不带凭据的内网上游也可以用 HTTP。GPUStack 的 OpenAI 兼容地址用 `provider: gpustack`。
+- 管理面 `/api/model-gateway`（运营受众，每次操作都要经平台超管的旁路）：上游与逻辑模型的增改与移除、上线与下线、`:sync` 读出口的 `GET /models` 发现模型、`:test-model` 测指定的模型、同一事务写供应商与它的模型（`upstreams:configure`）、按模块批量改模型（`models:batch`），供应商连接可以存候选模型（至多 4096 个远端模型 ID）。写入都带 GUID 格式的 `Idempotency-Key`，改已有记录还要带当前的 `revision`；成功的变更与它的审计在同一事务里存。
+- 逻辑模型可以向全部租户或指定租户开放，带输入输出模态、token 上限、工具调用与思考能力，以及积分倍率（0 到 5000，至多两位小数）、每分钟 token 上限（单位百万 token，0 或留空表示不限）与一个备用模型。后三项只存下来，本版的调用入口不做积分结算、限流与失败后的切换。
+- 供应商参考目录 `GET /api/model-gateway/provider-catalog/{provider}` 给出 Models.dev 的模型规格与价格。包里带一份目录的快照，Models.dev 的 MIT 许可在包内的 `licenses/models-dev.LICENSE`。读目录时平台会在后台访问 `https://models.dev/api.json`：第一次读，以及距上次取到超过 6 小时以后；地址写死、没有开关，取不到时照旧用手上已有的那份（一开始是包里的）。出网受限的部署要知道这一处。
+- 工作区的调用面挂在平台宿主上（平台受众）：`GET /api/models/available` 列当前租户可选的已上线模型；`GET /api/models/v1/models` 列当前租户可选的对话模型，`POST /api/models/v1/chat/completions` 收逻辑模型名、文本消息与函数工具，支持普通回复与 SSE，每次发送都重新核对发布状态、租户范围与部署的批准；工作区只拿到逻辑模型名与回复，凭据由平台按批准的路由解析。本版不记用量。
+- 2026-12-01 定了的几处，以后的版本会改（ADR-024 §12）：调用面拆到单独的模型入口宿主，平台进程不再访问模型供应商；参考目录缺省不联网，管理员点「刷新」才取；记用量排在模型服务的下一件。
+
+### Added — 个人注册、邮件与短信验证码、微信扫码登录（S1-IDP-034）
+
+- 身份服务新增 `GET /api/identity/login-methods`（各渠道可不可用）、`POST /api/identity/codes` 与 `POST /api/identity/codes/login`（发验证码、用验证码登录）、`POST /api/identity/register/verify`（邮箱验证码注册），以及 `POST /api/identity/wechat/start`、`/status`、`/confirm`（电脑上取小程序码，小程序里确认）。公开契约在 `contracts/identity/v1/login-channels.openapi.json`。登录结果复用已有的选择工作空间、强制改密与会话。
+- 渠道都缺省关闭，由平台宿主的 `Identity:Channels:Registration`、`Email`、`Sms`、`Wechat` 打开；凭据项以 `File` 结尾的填 Secret 文件的绝对路径。自助注册的账号没有企业成员资格与平台访问权，由管理员另外授予。
+- 验证码 5 分钟有效、60 秒内不重发、最多试 5 次；每个目的地每小时 6 条、每个来源地址每小时 30 条、每个渠道每小时 2000 条；每次发码绑定客户端、用途与目的地。为了不让人试出哪些标识注册过，没注册的标识也照样投递、回同样的响应；2026-12-01 定了没注册的号码不真发，以后的版本改（ADR-005 §11）。
+- 微信扫码登录要部署方自己的小程序，微信给的手机号要对上已有账号已验证的手机号才能登录。
+- `Kun.Identity.Abstractions` 新增验证码投递端口 `IIdentityCodeDelivery`：渠道是 `email` 或 `sms`，按登录、注册场景路由的两个成员有缺省实现。
+
+### Added — 集成中心：按场景投递短信与邮件（S1-IDP-035）
+
+- 平台宿主在身份分支里装配集成中心 `/api/integrations`（运营受众；读写都要平台超级管理员，网关会话的写入带防伪令牌）：连接、模板与场景绑定带修订号存在身份库里，写冲突回 409。短信支持阿里云与腾讯云，邮件走 SMTP；登录与注册的模板分开配。部署提供的短信与邮件连接以只读来源显示，照旧从挂载的文件读凭据；管理端新增的凭据用 ASP.NET Core Data Protection 加密后存库。
+- `Kun.Identity.Server` 新增 `DeliveryIntegrations`（`AddDeliveryIntegrations`、`MapDeliveryIntegrations`）。组件 `qian.identity.server` 升到 1.3.0。
+- 2026-12-01 定了凭据改存进平台自带的密钥库、表里只存引用，以后的版本改（ADR-007 §11）。
+
+### Added — 首次安装在网页上创建平台首位超级管理员（S1-IDP-036）
+
+- 认证页的构建产物里有 `assets/first-run-v1.json` 时开网页引导：新安装进 `/login/setup`，自己填用户名与密码，建好以后回到正常的账号登录（接口 `GET`、`POST /api/identity/setup`）。安装机直连回环地址上的发行方时直接创建；经过转发或远程访问要 HTTPS 加安装密钥，密钥文件由 `Bootstrap:SetupKeyFile` 指定，不指定时第一次经 HTTPS 访问会在 `Identity:DataProtectionKeysDirectory` 里生成 `first-run.key`。已经有过平台超管的安装直接登录，撤掉最后一份授权也不会重开引导；网页与 `--bootstrap-operator` 共用平台角色锁。
+- `Kun.Identity.Server` 新增 `IIdentityFirstRun`。
+- 2026-12-01 定了网页引导只给单机版，企业版照旧用引导任务（ADR-005 §11）。
+
+### Added — 网关按下游配转发的空闲超时（S1-MGW-014）
+
+- 网关宿主（`hosts/Kun.Gateway.Host`）的 `Gateway:Clusters` 各项可以设 `ActivityTimeoutSeconds`（1 到 3600 秒），不设用转发组件的缺省值。长上下文的模型出第一个 token 以前可能很久没有字节，工作区的部署要让模型调用链上的边缘入口与网关都盖得住模型服务的等待时间。
+
+### Fixed — 退出登录时结束身份服务的会话（S1-YUE-027）
+
+- 身份服务的结束会话端点：请求只带 `client_id`、不带 `id_token_hint` 时，按当前浏览器的账号 Cookie 结束对应的会话；带提示时照旧取协议层验过的身份。确认页的内容安全策略只给这次已校验、已登记的退出回跳地址放行 `form-action`。平台宿主的官方客户端 `Identity:Clients:N` 可以另登记 `PostLogoutRedirectUri`（精确匹配）。
+
+### Fixed — 登录页停留过久以后的浏览器回调（S1-IDP-037）
+
+- `Kun.Identity.Client`：浏览器在首次设置或账号登录页停留超过五分钟、原来的授权码被丢弃以后，依赖方在发起登录时用受保护的 HttpOnly Cookie 记下原页面与选账号的意图，留八小时；同一浏览器带着对得上的记录回来时，网关重新发起一次完整的授权（新的 state、nonce 与 PKCE），通过后回到原页面；没有对得上的记录或又过期了，浏览器上显示「继续登录」。另一页迟到的回调不再清掉浏览器里较新的登录事务（`Kun.Identity.AspNetCore`）。
+
+### Removed — 停发 `Kun.Gateway.Shell`（S1-KUN-035）
+
+- 本版起不再发布 `Kun.Gateway.Shell`（网关托管旧外壳的静态文件与 bootstrap 聚合）。已发布的 `2026.11.20-beta.1`、`2026.11.21`、`2026.11.24` 不动，照样能装。它托管的旧外壳不再进镜像和发布链，以后从本仓库移走。
+
+### Changed — 仓库与测试（S1-KUN-032、S1-QA-034、S1-IDP-038）
+
+- `Kun.slnx` 里的源码项目按档位分进 `/src/kernel/` 与 `/src/platform/` 两个解决方案文件夹，构建命令不变。平台测试拆出 `tests/Kun.Platform.Host.Tests`、`tests/Kun.Platform.AcceptanceTests` 与 `tests/Kun.ModelGateway.Tests`，登记在 `tests/kun-platform.slnf`。身份服务内部按账号、登录、目录、连接器、会话与成员拆开，公共接口不变。
 
 ## [2026.11.24] - 2026-11-24
 

@@ -7,6 +7,7 @@ using Kun.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Kun.Identity.Server;
 
@@ -145,7 +146,7 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
 
     // 客户端自己的会话只有它自己那一份授权挂在上面。授权码或刷新令牌被重放时，协议库把这次授权名下的令牌整族吊销（这条路不经过会话中心），
     // 会话还在，却已经没有任何令牌可用：把它结束（原因 grant_revoked），不在会话列表里留一条用不了的会话。判据是授权记录已不是 valid，
-    // 或者它名下一枚 valid 的令牌都没有（正常使用中最新的那枚刷新令牌始终是 valid）。会话先被吊销的不在此列（旁路会去吊销授权）；
+    // 或者它名下的访问、刷新令牌均已失效。身份令牌只能说明曾经登录过。会话先被吊销的不在此列（旁路会去吊销授权）；
     // 浏览器会话不带授权记录，也不在此列。
     // 刷新时协议库先把旧刷新令牌记成 redeemed、再写新令牌，两步不在一个事务里：刚兑换过的令牌也算数，免得恰在这两步之间对账时
     // （名下更早的令牌记录已被清理的话）把正在刷新的会话当成没有令牌。
@@ -153,13 +154,16 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
     {
         using var neutral = _context.TenantScope(null);
         await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
+        var now = _context.Now;
         var orphans = await IdentitySql.QueryAsync(session.Context, $"""
             SELECT s.id, s.person_id FROM {IdentitySql.Sessions} s
             WHERE s.authorization_id IS NOT NULL AND s.revoked_at IS NULL AND s.created_at < @settled
               AND (NOT EXISTS (SELECT 1 FROM {IdentitySql.Authorizations} a WHERE a.id = s.authorization_id AND a.status = 'valid')
                 OR NOT EXISTS (SELECT 1 FROM {IdentitySql.Tokens} t WHERE t.authorization_id = s.authorization_id
-                    AND (t.status = 'valid' OR (t.status = 'redeemed' AND t.redemption_date > @settled))))
-            """, r => (Id: r.GetGuid(0), Person: r.GetGuid(1)), ct, ("settled", _context.Now - ClientSessionGrace)).ConfigureAwait(false);
+                    AND ((t.type IN (@access, @refresh) AND t.status = 'valid' AND (t.expiration_date IS NULL OR t.expiration_date > @now))
+                      OR (t.type IN (@code, @refresh) AND t.status = 'redeemed' AND t.redemption_date > @settled))))
+            """, r => (Id: r.GetGuid(0), Person: r.GetGuid(1)), ct, ("settled", now - ClientSessionGrace), ("now", now),
+            ("access", TokenTypeIdentifiers.AccessToken), ("refresh", TokenTypeIdentifiers.RefreshToken), ("code", TokenTypeIdentifiers.Private.AuthorizationCode)).ConfigureAwait(false);
         var revoked = 0;
         foreach (var orphan in orphans)
             revoked += await RevokeSessionRowsAsync(session.Context, orphan.Person, orphan.Id, null, "grant_revoked", _context.Now, ct).ConfigureAwait(false);

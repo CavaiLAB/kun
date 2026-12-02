@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Kun.Errors;
 
@@ -12,11 +13,14 @@ public interface ISecretMasterKey
 {
     /// <summary>当前用来包裹的主密钥编号，写进每条记录。</summary>
     string CurrentKeyId { get; }
-    /// <summary>用当前主密钥包裹数据密钥。<paramref name="context"/> 是密文绑定的上下文，解包时要给同样的值。</summary>
+    /// <summary>
+    /// 用当前主密钥包裹数据密钥。<paramref name="context"/> 是密文绑定的上下文，解包时要给同样的值。包裹结果要自描述
+    /// （格式与算法写在结果里），以后换包裹算法时旧结果照旧能解。主密钥读不出来报 SECRET_UNAVAILABLE。
+    /// </summary>
     ValueTask<WrappedSecretKey> WrapAsync(ReadOnlyMemory<byte> dataKey, ReadOnlyMemory<byte> context, CancellationToken cancellationToken = default);
     /// <summary>
-    /// 用记录里的主密钥编号解包。编号没有配置、主密钥读不出来报 SECRET_UNAVAILABLE；主密钥不对、包裹被改或上下文不同报
-    /// SECRET_INTEGRITY_FAILED。返回的数据密钥由调用方用完清零。
+    /// 用记录里的主密钥编号解包。编号没有配置、主密钥读不出来或与登记时不同报 SECRET_UNAVAILABLE；主密钥不对、包裹被改、
+    /// 格式不认识或上下文不同报 SECRET_INTEGRITY_FAILED。返回的数据密钥由调用方用完清零。
     /// </summary>
     ValueTask<byte[]> UnwrapAsync(string keyId, ReadOnlyMemory<byte> wrappedKey, ReadOnlyMemory<byte> context, CancellationToken cancellationToken = default);
 }
@@ -33,23 +37,34 @@ public sealed class WrappedSecretKey
     private readonly byte[] _value;
     /// <summary>包裹所用主密钥的编号。</summary>
     public string KeyId { get; }
-    /// <summary>包裹后的字节：随机数、密文与标签，没有主密钥解不开。</summary>
+    /// <summary>包裹后的字节：格式、算法、随机盐、随机数、密文与标签，没有主密钥解不开。</summary>
     public ReadOnlyMemory<byte> Value => _value;
     /// <inheritdoc />
     public override string ToString() => "WrappedSecretKey(" + KeyId + ")";
 }
 
 /// <summary>
-/// 从文件读主密钥：集群里是投射成文件的 Kubernetes Secret，单机版是部署者私有目录里的文件。每个编号一个文件，
-/// 内容是恰好 <see cref="ISecretCipher.KeySize"/> 字节的随机数，或者它的 Base64 文本；没有缺省值，也不读环境变量。
-/// 构造时读一遍每个文件、核对长度，缺了或不对就抛 CONFIG_BOOTSTRAP_INVALID，宿主启动失败。之后每次使用都重新读、
-/// 用完清零，不在内存里常驻，换文件内容（Kubernetes 投射卷的原子轮换）不用重启。包裹用的算法缺省是 AES-256-GCM。
+/// 从文件读主密钥：集群里是投射成文件的 Kubernetes Secret，单机版是部署者私有目录里的文件。每个编号一个文件，内容是
+/// 32 字节随机数的 Base64 文本（首尾空白不算），不收原始字节，全零拒绝；没有缺省值，也不读环境变量。构造时读一遍每个文件、
+/// 核对格式，并给每个编号记下一个校验值（HMAC-SHA256 截断，推不出主密钥）；缺了或不对就抛 CONFIG_BOOTSTRAP_INVALID，宿主
+/// 启动失败。之后每次使用都重新读、核对校验值、用完清零；同一编号的内容变了，这个编号的包裹与解包都报 SECRET_UNAVAILABLE，
+/// 不会悄悄分成两套。用过的编号内容永远不改，换主密钥只能加新编号。
+/// <para>
+/// 包裹格式 1：格式字节、算法名（带长度）、32 字节随机盐、随机数、密文、标签。包裹密钥每次用 HKDF-SHA256 从主密钥、随机盐与
+/// 「固定标签、格式头、上下文」派生，只用一次；格式头与上下文同时作认证加密的附加数据。包裹算法缺省是 AES-256-GCM。
+/// </para>
 /// </summary>
 public sealed partial class FileSecretMasterKey : ISecretMasterKey
 {
+    private const int MasterKeyBytes = 32;
     private const int MaximumFileBytes = 256;
-    private readonly Dictionary<string, string> _files = new(StringComparer.Ordinal);
+    private const int CheckBytes = 16;
+    private const int SaltBytes = 32;
+    private const byte FormatVersion = 1;
+    private readonly Dictionary<string, KeyFile> _files = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ISecretCipher> _ciphers = new(StringComparer.Ordinal);
     private readonly ISecretCipher _cipher;
+    private readonly byte[] _header;
 
     /// <summary>登记主密钥文件；<paramref name="keyFiles"/> 是编号到绝对路径的映射，必须含 <paramref name="currentKeyId"/>。旧编号留到全部记录重新包裹以后再去掉。</summary>
     public FileSecretMasterKey(string currentKeyId, IReadOnlyDictionary<string, string> keyFiles, ISecretCipher? cipher = null)
@@ -57,13 +72,21 @@ public sealed partial class FileSecretMasterKey : ISecretMasterKey
         ArgumentNullException.ThrowIfNull(keyFiles);
         _cipher = cipher ?? SecretCiphers.Aes256Gcm;
         SecretCiphers.Check(_cipher);
+        _ciphers[_cipher.Algorithm] = _cipher;
+        _ciphers.TryAdd(SecretCiphers.Aes256Gcm.Algorithm, SecretCiphers.Aes256Gcm);
+        _header = Header(_cipher.Algorithm);
         if (!ValidKeyId(currentKeyId) || !keyFiles.ContainsKey(currentKeyId)) throw Bootstrap("secrets.masterKey.current");
         foreach (var (id, path) in keyFiles)
         {
             if (!ValidKeyId(id) || string.IsNullOrEmpty(path) || !Path.IsPathFullyQualified(path)) throw Bootstrap("secrets.masterKey." + (ValidKeyId(id) ? id : "id"));
-            _files.Add(id, path);
             byte[]? key = null;
-            try { key = Read(path); }
+            try
+            {
+                key = ReadKey(path);
+                var check = new byte[CheckBytes];
+                Check(key, check);
+                _files.Add(id, new KeyFile(path, check));
+            }
             catch (ErrorException) { throw Bootstrap("secrets.masterKey." + id); }
             finally { if (key is not null) CryptographicOperations.ZeroMemory(key); }
         }
@@ -78,32 +101,49 @@ public sealed partial class FileSecretMasterKey : ISecretMasterKey
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (dataKey.Length is 0 or > 64) throw new ArgumentException("数据密钥长度无效。", nameof(dataKey));
-        var key = Read(_files[CurrentKeyId]);
-        var wrapped = new byte[_cipher.NonceSize + dataKey.Length + _cipher.TagSize];
+        var header = _header.Length;
+        var wrapped = new byte[header + SaltBytes + _cipher.NonceSize + dataKey.Length + _cipher.TagSize];
+        _header.CopyTo(wrapped, 0);
+        var salt = wrapped.AsSpan(header, SaltBytes);
+        var nonce = wrapped.AsSpan(header + SaltBytes, _cipher.NonceSize);
+        RandomNumberGenerator.Fill(salt);
+        RandomNumberGenerator.Fill(nonce);
+        var master = Use(CurrentKeyId);
+        var wrappingKey = new byte[_cipher.KeySize];
         try
         {
-            var nonce = wrapped.AsSpan(0, _cipher.NonceSize);
-            RandomNumberGenerator.Fill(nonce);
-            _cipher.Encrypt(key, nonce, dataKey.Span, wrapped.AsSpan(_cipher.NonceSize, dataKey.Length), wrapped.AsSpan(_cipher.NonceSize + dataKey.Length), context.Span);
+            var associated = Associated(_header, context.Span);
+            Derive(master, salt, associated, wrappingKey);
+            var start = header + SaltBytes + _cipher.NonceSize;
+            _cipher.Encrypt(wrappingKey, nonce, dataKey.Span, wrapped.AsSpan(start, dataKey.Length), wrapped.AsSpan(start + dataKey.Length), associated);
             return ValueTask.FromResult(new WrappedSecretKey(CurrentKeyId, wrapped));
         }
         catch (CryptographicException) { throw Error(SecretErrors.Unavailable); }
-        finally { CryptographicOperations.ZeroMemory(key); CryptographicOperations.ZeroMemory(wrapped); }
+        finally { CryptographicOperations.ZeroMemory(master); CryptographicOperations.ZeroMemory(wrappingKey); CryptographicOperations.ZeroMemory(wrapped); }
     }
 
     /// <inheritdoc />
     public ValueTask<byte[]> UnwrapAsync(string keyId, ReadOnlyMemory<byte> wrappedKey, ReadOnlyMemory<byte> context, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (keyId is null || !_files.TryGetValue(keyId, out var path)) throw Error(SecretErrors.Unavailable);
-        var length = wrappedKey.Length - _cipher.NonceSize - _cipher.TagSize;
+        if (keyId is null || !_files.ContainsKey(keyId)) throw Error(SecretErrors.Unavailable);
+        // 先认格式头：格式字节与算法名都要认识，否则一律当作被改过。
+        var span = wrappedKey.Span;
+        if (span.Length < 2 || span[0] != FormatVersion || span[1] is 0 or > 64 || span.Length < 2 + span[1]) throw Error(SecretErrors.IntegrityFailed);
+        var header = 2 + span[1];
+        var algorithm = Encoding.ASCII.GetString(span[2..header]);
+        if (!SecretCiphers.ValidName(algorithm) || !_ciphers.TryGetValue(algorithm, out var cipher)) throw Error(SecretErrors.IntegrityFailed);
+        var length = span.Length - header - SaltBytes - cipher.NonceSize - cipher.TagSize;
         if (length is <= 0 or > 64) throw Error(SecretErrors.IntegrityFailed);
-        var key = Read(path);
+        var master = Use(keyId);
+        var wrappingKey = new byte[cipher.KeySize];
         var dataKey = new byte[length];
         try
         {
-            var span = wrappedKey.Span;
-            _cipher.Decrypt(key, span[.._cipher.NonceSize], span.Slice(_cipher.NonceSize, length), span[(_cipher.NonceSize + length)..], dataKey, context.Span);
+            var associated = Associated(span[..header], context.Span);
+            Derive(master, span.Slice(header, SaltBytes), associated, wrappingKey);
+            var start = header + SaltBytes + cipher.NonceSize;
+            cipher.Decrypt(wrappingKey, span.Slice(header + SaltBytes, cipher.NonceSize), span.Slice(start, length), span[(start + length)..], dataKey, associated);
             return ValueTask.FromResult(dataKey);
         }
         catch (CryptographicException)
@@ -111,7 +151,7 @@ public sealed partial class FileSecretMasterKey : ISecretMasterKey
             CryptographicOperations.ZeroMemory(dataKey);
             throw Error(SecretErrors.IntegrityFailed);
         }
-        finally { CryptographicOperations.ZeroMemory(key); }
+        finally { CryptographicOperations.ZeroMemory(master); CryptographicOperations.ZeroMemory(wrappingKey); }
     }
 
     /// <inheritdoc />
@@ -119,11 +159,24 @@ public sealed partial class FileSecretMasterKey : ISecretMasterKey
 
     internal static bool ValidKeyId(string? keyId) => keyId is not null && KeyIdPattern().IsMatch(keyId);
 
-    // 先按 Base64 文本解，解出恰好一把密钥的长度才算；否则文件本身必须恰好是一把密钥的字节数。
-    // 随机字节几乎不可能同时是合法的 Base64，两种写法不会混淆。读不出、长度不对一律报不可用，不带路径与内容。
-    private byte[] Read(string path)
+    // 读出编号对应的主密钥，并与构造时记下的校验值比对；内容变了就当作不可用，不拿新内容包裹或解包。
+    private byte[] Use(string keyId)
+    {
+        var file = _files[keyId];
+        var key = ReadKey(file.Path);
+        Span<byte> check = stackalloc byte[CheckBytes];
+        Check(key, check);
+        if (CryptographicOperations.FixedTimeEquals(check, file.Check)) return key;
+        CryptographicOperations.ZeroMemory(key);
+        throw Error(SecretErrors.Unavailable);
+    }
+
+    // 文件内容只收 Base64 文本，解出来恰好 32 字节、而且不是全零。读不出、格式不对一律报不可用，不带路径与内容。
+    private static byte[] ReadKey(string path)
     {
         byte[]? content = null;
+        var key = new byte[MasterKeyBytes];
+        Span<char> characters = stackalloc char[MaximumFileBytes];
         try
         {
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.None))
@@ -132,22 +185,60 @@ public sealed partial class FileSecretMasterKey : ISecretMasterKey
                 content = new byte[stream.Length];
                 stream.ReadExactly(content);
             }
-            var key = new byte[_cipher.KeySize];
             var text = Trim(content);
-            Span<char> characters = stackalloc char[MaximumFileBytes];
             for (var index = 0; index < text.Length; index++) characters[index] = (char)text[index];
-            var decoded = Convert.TryFromBase64Chars(characters[..text.Length], key, out var written) && written == _cipher.KeySize;
-            characters.Clear();
-            if (decoded) return key;
-            if (content.Length == _cipher.KeySize) { content.CopyTo(key, 0); return key; }
+            if (Convert.TryFromBase64Chars(characters[..text.Length], key, out var written) && written == MasterKeyBytes && key.AsSpan().ContainsAnyExcept((byte)0))
+                return key;
             CryptographicOperations.ZeroMemory(key);
             throw Error(SecretErrors.Unavailable);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
+            CryptographicOperations.ZeroMemory(key);
             throw Error(SecretErrors.Unavailable);
         }
-        finally { if (content is not null) CryptographicOperations.ZeroMemory(content); }
+        finally
+        {
+            characters.Clear();
+            if (content is not null) CryptographicOperations.ZeroMemory(content);
+        }
+    }
+
+    // 校验值：以主密钥为键对固定标签做 HMAC-SHA256，取前 16 字节；只用来比对，推不出主密钥。
+    private static void Check(ReadOnlySpan<byte> key, Span<byte> destination)
+    {
+        Span<byte> mac = stackalloc byte[32];
+        HMACSHA256.HashData(key, "kun.secret.master-key.check.v1"u8, mac);
+        mac[..CheckBytes].CopyTo(destination);
+        mac.Clear();
+    }
+
+    // 包裹密钥 = HKDF-SHA256(主密钥, 随机盐, 固定标签 + 格式头 + 上下文)，长度按包裹算法；每次包裹的盐都不同，派生出的密钥只用一次。
+    private static void Derive(ReadOnlySpan<byte> master, ReadOnlySpan<byte> salt, ReadOnlySpan<byte> associated, Span<byte> destination)
+    {
+        var label = "kun.secret.wrap.v1"u8;
+        var info = new byte[label.Length + associated.Length];
+        label.CopyTo(info);
+        associated.CopyTo(info.AsSpan(label.Length));
+        HKDF.DeriveKey(HashAlgorithmName.SHA256, master, destination, salt, info);
+    }
+
+    // 格式头（格式字节、算法名长度与算法名）加上下文，既进派生，也作认证加密的附加数据。
+    private static byte[] Associated(ReadOnlySpan<byte> header, ReadOnlySpan<byte> context)
+    {
+        var associated = new byte[header.Length + context.Length];
+        header.CopyTo(associated);
+        context.CopyTo(associated.AsSpan(header.Length));
+        return associated;
+    }
+
+    private static byte[] Header(string algorithm)
+    {
+        var name = Encoding.ASCII.GetBytes(algorithm);
+        var header = new byte[2 + name.Length];
+        header[0] = FormatVersion; header[1] = (byte)name.Length;
+        name.CopyTo(header, 2);
+        return header;
     }
 
     private static ReadOnlySpan<byte> Trim(ReadOnlySpan<byte> value)
@@ -163,4 +254,6 @@ public sealed partial class FileSecretMasterKey : ISecretMasterKey
     private static ErrorException Bootstrap(string key) => new(new Error(ConfigErrors.BootstrapInvalid, new Dictionary<string, string> { ["key"] = key }));
     [GeneratedRegex(@"\A[A-Za-z0-9._-]{1,64}\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex KeyIdPattern();
+
+    private sealed record KeyFile(string Path, byte[] Check);
 }

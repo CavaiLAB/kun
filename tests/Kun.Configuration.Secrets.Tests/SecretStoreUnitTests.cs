@@ -72,62 +72,95 @@ public sealed class SecretStoreUnitTests : IDisposable
     }
 
     [Fact]
-    public async Task 文件主密钥收原始字节与Base64_缺文件长度不对或相对路径时启动即失败且不带路径与内容()
+    public async Task 文件主密钥只收32字节的Base64_原始字节口令十六进制与全零都拒绝_缺文件或相对路径时启动即失败且不带路径与内容()
     {
-        var raw = RandomNumberGenerator.GetBytes(32);
-        var rawPath = Write("raw.key", raw);
-        var textPath = Write("text.key", Encoding.ASCII.GetBytes(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) + "\n"));
-        var keys = new FileSecretMasterKey("k2", new Dictionary<string, string> { ["k1"] = rawPath, ["k2"] = textPath });
+        var first = WriteKey("first.key", RandomNumberGenerator.GetBytes(32));
+        var second = Write("second.key", Encoding.ASCII.GetBytes("  " + Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) + "\n"));
+        var keys = new FileSecretMasterKey("k2", new Dictionary<string, string> { ["k1"] = first, ["k2"] = second });
         Assert.Equal("k2", keys.CurrentKeyId);
         Assert.Equal("FileSecretMasterKey(redacted)", keys.ToString());
-        var context = Encoding.UTF8.GetBytes("context");
-        var wrapped = await keys.WrapAsync(RandomNumberGenerator.GetBytes(32), context, Ct);
+        var wrapped = await keys.WrapAsync(RandomNumberGenerator.GetBytes(32), Encoding.UTF8.GetBytes("context"), Ct);
         Assert.Equal("k2", wrapped.KeyId);
-        Assert.Equal(12 + 32 + 16, wrapped.Value.Length);
+        // 格式字节、算法名长度与 aes-256-gcm、32 字节盐、12 字节随机数、32 字节密文、16 字节标签。
+        Assert.Equal(2 + 11 + 32 + 12 + 32 + 16, wrapped.Value.Length);
+        Assert.Equal((byte)1, wrapped.Value.Span[0]);
+        Assert.Equal("aes-256-gcm", Encoding.ASCII.GetString(wrapped.Value.Span.Slice(2, wrapped.Value.Span[1])));
 
-        var shortKey = Write("short.key", RandomNumberGenerator.GetBytes(31));
-        var shortText = Write("short.txt", Encoding.ASCII.GetBytes(Convert.ToBase64String(RandomNumberGenerator.GetBytes(16))));
         foreach (var files in new[]
         {
             new Dictionary<string, string> { ["k1"] = Path.Combine(_directory, "missing.key") },
-            new Dictionary<string, string> { ["k1"] = shortKey },
-            new Dictionary<string, string> { ["k1"] = shortText },
+            new Dictionary<string, string> { ["k1"] = Write("raw.key", RandomNumberGenerator.GetBytes(32)) },
+            new Dictionary<string, string> { ["k1"] = Write("zero.key", new byte[32]) },
+            new Dictionary<string, string> { ["k1"] = WriteKey("zero.txt", new byte[32]) },
+            new Dictionary<string, string> { ["k1"] = Write("passphrase.key", Encoding.ASCII.GetBytes("correct-horse-battery-staple-123")) },
+            new Dictionary<string, string> { ["k1"] = Write("alnum.key", Encoding.ASCII.GetBytes("CorrectHorseBatteryStaple1234567")) },
+            new Dictionary<string, string> { ["k1"] = Write("hex.key", Encoding.ASCII.GetBytes(Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant() + "\n")) },
+            new Dictionary<string, string> { ["k1"] = WriteKey("short.txt", RandomNumberGenerator.GetBytes(16)) },
+            new Dictionary<string, string> { ["k1"] = WriteKey("long.txt", RandomNumberGenerator.GetBytes(64)) },
             new Dictionary<string, string> { ["k1"] = "relative.key" },
-            new Dictionary<string, string> { ["k1"] = rawPath, ["bad id"] = rawPath },
+            new Dictionary<string, string> { ["k1"] = first, ["bad id"] = first },
         })
         {
             var error = Assert.Throws<ErrorException>(() => new FileSecretMasterKey("k1", files));
             Assert.Equal("CONFIG_BOOTSTRAP_INVALID", error.Error.Code.Code);
             Assert.DoesNotContain(_directory, error.ToString(), StringComparison.Ordinal);
         }
-        var noCurrent = Assert.Throws<ErrorException>(() => new FileSecretMasterKey("k9", new Dictionary<string, string> { ["k1"] = rawPath }));
+        var noCurrent = Assert.Throws<ErrorException>(() => new FileSecretMasterKey("k9", new Dictionary<string, string> { ["k1"] = first }));
         Assert.Equal("CONFIG_BOOTSTRAP_INVALID", noCurrent.Error.Code.Code);
     }
 
     [Fact]
-    public async Task 文件主密钥_换了主密钥或上下文报校验失败_编号未配置或文件没了报不可用()
+    public async Task 文件主密钥_每次包裹都不同_换上下文或改格式字节算法名盐报校验失败_编号未配置报不可用()
+    {
+        var keys = new FileSecretMasterKey("k1", new Dictionary<string, string> { ["k1"] = WriteKey("k1.key", RandomNumberGenerator.GetBytes(32)) });
+        var dataKey = RandomNumberGenerator.GetBytes(32); var context = Encoding.UTF8.GetBytes("context");
+        var wrapped = await keys.WrapAsync(dataKey, context, Ct);
+        var again = await keys.WrapAsync(dataKey, context, Ct);
+        Assert.False(wrapped.Value.Span.SequenceEqual(again.Value.Span));
+        Assert.Equal(-1, wrapped.Value.Span.IndexOf(dataKey.AsSpan(0, 8)));
+        Assert.Equal(dataKey, await keys.UnwrapAsync("k1", wrapped.Value, context, Ct));
+        Assert.Equal(dataKey, await keys.UnwrapAsync("k1", again.Value, context, Ct));
+        async Task Expect(string code, string keyId, byte[] value, byte[] bound) =>
+            Assert.Equal(code, (await Assert.ThrowsAsync<ErrorException>(async () => await keys.UnwrapAsync(keyId, value, bound, Ct))).Error.Code.Code);
+        await Expect("SECRET_INTEGRITY_FAILED", "k1", wrapped.Value.ToArray(), Encoding.UTF8.GetBytes("other"));
+        await Expect("SECRET_UNAVAILABLE", "k9", wrapped.Value.ToArray(), context);
+        await Expect("SECRET_INTEGRITY_FAILED", "k1", wrapped.Value[..20].ToArray(), context);
+        // 格式字节（0）、算法名（2）、盐（13 起）与密文（57 起）任一字节被改都解不开；格式不认识也报校验失败。
+        foreach (var (offset, value) in new[] { (0, (byte)2), (0, (byte)0), (2, (byte)'b'), (13, (byte)0), (57, (byte)0) })
+        {
+            var tampered = wrapped.Value.ToArray();
+            tampered[offset] = tampered[offset] == value ? (byte)(value ^ 1) : value;
+            await Expect("SECRET_INTEGRITY_FAILED", "k1", tampered, context);
+        }
+        var renamed = wrapped.Value.ToArray(); renamed[1] = 64;
+        await Expect("SECRET_INTEGRITY_FAILED", "k1", renamed, context);
+    }
+
+    [Fact]
+    public async Task 文件主密钥_同一编号的内容变了包裹与解包都报不可用_改回去照旧能用_文件没了报不可用()
     {
         var first = RandomNumberGenerator.GetBytes(32);
-        var path = Write("k1.key", first);
+        var path = WriteKey("k1.key", first);
         var keys = new FileSecretMasterKey("k1", new Dictionary<string, string> { ["k1"] = path });
         var dataKey = RandomNumberGenerator.GetBytes(32); var context = Encoding.UTF8.GetBytes("context");
         var wrapped = await keys.WrapAsync(dataKey, context, Ct);
-        Assert.Equal(-1, wrapped.Value.Span.IndexOf(dataKey.AsSpan(0, 8)));
+
+        // 运维把同一个编号的内容换成了别的主密钥：这个编号的包裹与解包都不再进行，错误里没有主密钥与数据密钥。
+        var replacement = RandomNumberGenerator.GetBytes(32);
+        WriteKey("k1.key", replacement);
+        var unwrap = await Assert.ThrowsAsync<ErrorException>(async () => await keys.UnwrapAsync("k1", wrapped.Value, context, Ct));
+        var wrap = await Assert.ThrowsAsync<ErrorException>(async () => await keys.WrapAsync(dataKey, context, Ct));
+        Assert.Equal(("SECRET_UNAVAILABLE", "SECRET_UNAVAILABLE"), (unwrap.Error.Code.Code, wrap.Error.Code.Code));
+        foreach (var error in new[] { unwrap.ToString(), wrap.ToString() })
+        {
+            Assert.DoesNotContain(Convert.ToBase64String(first), error, StringComparison.Ordinal);
+            Assert.DoesNotContain(Convert.ToBase64String(replacement), error, StringComparison.Ordinal);
+            Assert.DoesNotContain(Convert.ToHexString(dataKey), error, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(_directory, error, StringComparison.Ordinal);
+        }
+
+        WriteKey("k1.key", first);
         Assert.Equal(dataKey, await keys.UnwrapAsync("k1", wrapped.Value, context, Ct));
-        Assert.Equal("SECRET_INTEGRITY_FAILED", (await Assert.ThrowsAsync<ErrorException>(async () =>
-            await keys.UnwrapAsync("k1", wrapped.Value, Encoding.UTF8.GetBytes("other"), Ct))).Error.Code.Code);
-        Assert.Equal("SECRET_UNAVAILABLE", (await Assert.ThrowsAsync<ErrorException>(async () =>
-            await keys.UnwrapAsync("k9", wrapped.Value, context, Ct))).Error.Code.Code);
-        Assert.Equal("SECRET_INTEGRITY_FAILED", (await Assert.ThrowsAsync<ErrorException>(async () =>
-            await keys.UnwrapAsync("k1", wrapped.Value[..20], context, Ct))).Error.Code.Code);
-
-        // 同一个编号换成别的主密钥：包裹解不开，错误里没有主密钥与数据密钥。
-        await File.WriteAllBytesAsync(path, RandomNumberGenerator.GetBytes(32), Ct);
-        var wrong = await Assert.ThrowsAsync<ErrorException>(async () => await keys.UnwrapAsync("k1", wrapped.Value, context, Ct));
-        Assert.Equal("SECRET_INTEGRITY_FAILED", wrong.Error.Code.Code);
-        Assert.DoesNotContain(Convert.ToBase64String(first), wrong.ToString(), StringComparison.Ordinal);
-        Assert.DoesNotContain(Convert.ToHexString(dataKey), wrong.ToString(), StringComparison.OrdinalIgnoreCase);
-
         File.Delete(path);
         var gone = await Assert.ThrowsAsync<ErrorException>(async () => await keys.WrapAsync(dataKey, context, Ct));
         Assert.Equal("SECRET_UNAVAILABLE", gone.Error.Code.Code);
@@ -274,7 +307,8 @@ public sealed class SecretStoreUnitTests : IDisposable
     public void Dispose() => Directory.Delete(_directory, true);
 
     private static IPluginContext Unused() => throw new InvalidOperationException("不应打开数据库");
-    private FileSecretMasterKey Keys() => new("k1", new Dictionary<string, string> { ["k1"] = Write("k1-" + Guid.NewGuid().ToString("N") + ".key", RandomNumberGenerator.GetBytes(32)) });
+    private FileSecretMasterKey Keys() => new("k1", new Dictionary<string, string> { ["k1"] = WriteKey("k1-" + Guid.NewGuid().ToString("N") + ".key", RandomNumberGenerator.GetBytes(32)) });
+    private string WriteKey(string name, byte[] key) => Write(name, Encoding.ASCII.GetBytes(Convert.ToBase64String(key) + "\n"));
     private string Write(string name, byte[] content)
     {
         var path = Path.Combine(_directory, name);

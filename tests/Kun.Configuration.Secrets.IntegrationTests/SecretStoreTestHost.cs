@@ -155,11 +155,14 @@ internal sealed class SecretStoreTestHost : IAsyncDisposable
         foreach (var (id, key) in keys)
         {
             var path = Path.Combine(directory, id + "-" + Guid.NewGuid().ToString("N") + ".key");
-            File.WriteAllBytes(path, key);
+            WriteKey(path, key);
             files[id] = path;
         }
         return new FileSecretMasterKey(current, files);
     }
+
+    /// <summary>主密钥文件的内容：32 字节随机数的 Base64 文本，末尾带换行，跟部署时常见的写法一样。</summary>
+    internal static void WriteKey(string path, byte[] key) => File.WriteAllText(path, Convert.ToBase64String(key) + "\n");
 
     /// <summary>以超级用户执行，模拟拿到整个库的人改写或读取数据。</summary>
     internal async Task<int> AdminAsync(string sql, CancellationToken ct)

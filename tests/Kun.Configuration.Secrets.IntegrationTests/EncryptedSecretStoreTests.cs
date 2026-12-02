@@ -90,7 +90,7 @@ public sealed class EncryptedSecretStoreTests(PostgresFixture postgres) : IClass
         Assert.Equal(-1, dump.AsSpan().IndexOf(masterKey.AsSpan(0, 16)));
         Assert.Equal(-1, dump.AsSpan().IndexOf(Encoding.ASCII.GetBytes(Convert.ToBase64String(masterKey))));
         var stored = await host.AdminRowsAsync($"SELECT algorithm, key_id, length(wrapped_key), length(nonce), length(ciphertext) FROM {Table} WHERE path = 'db/token'", Ct);
-        Assert.Equal(("aes-256-gcm", "k1", 12 + 32 + 16, 12, "synthetic-tenant-value".Length + 16),
+        Assert.Equal(("aes-256-gcm", "k1", 2 + 11 + 32 + 12 + 32 + 16, 12, "synthetic-tenant-value".Length + 16),
             ((string)stored[0][0]!, (string)stored[0][1]!, (int)stored[0][2]!, (int)stored[0][3]!, (int)stored[0][4]!));
 
         var where = $"tenant_id = '{TenantA}' AND path = 'db/token'";
@@ -100,6 +100,9 @@ public sealed class EncryptedSecretStoreTests(PostgresFixture postgres) : IClass
              $"UPDATE {Table} SET ciphertext = set_byte(ciphertext, 0, get_byte(ciphertext, 0) # 1) WHERE {where}", TenantA, "secretRef://tenant/db/token", "SECRET_INTEGRITY_FAILED"),
             ($"UPDATE {Table} SET wrapped_key = set_byte(wrapped_key, 20, get_byte(wrapped_key, 20) # 1) WHERE {where}",
              $"UPDATE {Table} SET wrapped_key = set_byte(wrapped_key, 20, get_byte(wrapped_key, 20) # 1) WHERE {where}", TenantA, "secretRef://tenant/db/token", "SECRET_INTEGRITY_FAILED"),
+            // 包裹的格式字节改成不认识的值。
+            ($"UPDATE {Table} SET wrapped_key = set_byte(wrapped_key, 0, 2) WHERE {where}",
+             $"UPDATE {Table} SET wrapped_key = set_byte(wrapped_key, 0, 1) WHERE {where}", TenantA, "secretRef://tenant/db/token", "SECRET_INTEGRITY_FAILED"),
             ($"UPDATE {Table} SET nonce = set_byte(nonce, 0, get_byte(nonce, 0) # 1) WHERE {where}",
              $"UPDATE {Table} SET nonce = set_byte(nonce, 0, get_byte(nonce, 0) # 1) WHERE {where}", TenantA, "secretRef://tenant/db/token", "SECRET_INTEGRITY_FAILED"),
             ($"UPDATE {Table} SET version = 7 WHERE {where}", $"UPDATE {Table} SET version = 1 WHERE {where}", TenantA, "secretRef://tenant/db/token", "SECRET_INTEGRITY_FAILED"),
@@ -186,6 +189,25 @@ public sealed class EncryptedSecretStoreTests(PostgresFixture postgres) : IClass
             Assert.Equal("synthetic-new", await Resolve(after.Resolvers.ForHost(Consumer), "secretRef://platform/models/new"));
             using (after.In(TenantA)) Assert.Equal("synthetic-tenant", await Resolve(after.Resolver(), "secretRef://tenant/db/token"));
         }
+    }
+
+    [Fact]
+    public async Task 同一编号的主密钥文件被改了内容时解析写入轮换都报不可用且库里不多行_改回去照旧能读()
+    {
+        var key = Key();
+        await using var host = await SecretStoreTestHost.Create(await SecretStoreDatabase.Create(postgres, Ct), Keys(_keys, "k1", ("k1", key)), Ct);
+        await host.Platform.WriteAsync("secretRef://platform/models/key", Value("synthetic-before"), Ct);
+        // 运维直接改了同一个编号的内容：不拿新内容包裹，也不拿它去解旧行，免得悄悄分成两套主密钥。
+        var file = Assert.Single(Directory.GetFiles(_keys, "k1-*.key"));
+        WriteKey(file, Key());
+        await Expect("SECRET_UNAVAILABLE", async () => await host.Resolvers.ForHost(Consumer).ResolveAsync("secretRef://platform/models/key", Ct));
+        await Expect("SECRET_UNAVAILABLE", async () => await host.Platform.WriteAsync("secretRef://platform/models/other", Value("synthetic-during"), Ct));
+        await Expect("SECRET_UNAVAILABLE", async () => await host.Platform.RotateAsync("secretRef://platform/models/key", Value("synthetic-during"), cancellationToken: Ct));
+        var rows = await host.AdminRowsAsync($"SELECT path, version, key_id FROM {Table}", Ct);
+        var row = Assert.Single(rows);
+        Assert.Equal(("models/key", 1L, "k1"), ((string)row[0]!, (long)row[1]!, (string)row[2]!));
+        WriteKey(file, key);
+        Assert.Equal("synthetic-before", await Resolve(host.Resolvers.ForHost(Consumer), "secretRef://platform/models/key"));
     }
 
     public void Dispose() => Directory.Delete(_keys, true);

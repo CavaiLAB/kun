@@ -78,12 +78,58 @@ internal sealed partial class ConnectorRegistry
     internal ConnectorRegistration? Find(string? id) => id is not null && _byId.TryGetValue(id, out var connector) ? connector : null;
 
     /// <summary>
-    /// 出网与端点地址的 scheme 规则：HTTPS；只有 <see cref="AllowLoopbackHttp"/> 时，主机是回环的地址可以用 HTTP。不带用户信息与片段。
+    /// 出网与端点地址的 scheme 与主机形状规则：HTTPS；只有 <see cref="AllowLoopbackHttp"/> 时，主机是回环的地址可以用 HTTP。
+    /// 不带用户信息（含空用户信息 <c>https://@host</c>）与片段；IDN 主机名可转换且长度不超过 255。
     /// 只管 scheme 与形状；地址放不放行由出网组件在连的时候核。
     /// </summary>
     internal bool IsAllowedEndpoint(Uri uri) =>
-        uri.IsAbsoluteUri && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0 && uri.Host.Length != 0 &&
-        (uri.Scheme == Uri.UriSchemeHttps || AllowLoopbackHttp && uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback);
+        uri.IsAbsoluteUri && !HasUserInfo(uri) && uri.Fragment.Length == 0 && HasValidHost(uri) &&
+        (uri.Scheme == Uri.UriSchemeHttps || AllowLoopbackHttp && uri.Scheme == Uri.UriSchemeHttp && IsLoopbackHost(uri));
+
+    // .NET Uri 对 "https://@host/" 的 UserInfo 与 GetLeftPart(Authority) 都会抹掉空的 '@'，再核一遍原始 authority 里有没有 '@'。
+    internal static bool HasUserInfo(Uri uri)
+    {
+        if (uri.UserInfo.Length != 0) return true;
+        var raw = uri.OriginalString;
+        var schemeEnd = raw.IndexOf("://", StringComparison.Ordinal);
+        if (schemeEnd < 0) return false;
+        var start = schemeEnd + 3;
+        var end = raw.IndexOfAny(['/', '?', '#'], start);
+        var authority = end < 0 ? raw.AsSpan(start) : raw.AsSpan(start, end - start);
+        return authority.Contains('@');
+    }
+
+    // 核主机类型与 IDN 主机名长度（DNS 上限 255），免得把超长或坏 IDN 交给 Dns.GetHostAddressesAsync 抛 ArgumentOutOfRangeException。
+    internal static bool HasValidHost(Uri uri)
+    {
+        if (uri.Host.Length == 0 || uri.HostNameType == UriHostNameType.Unknown) return false;
+        try
+        {
+            var idn = uri.IdnHost;
+            return idn.Length is > 0 and <= 255;
+        }
+        catch (Exception error) when (error is UriFormatException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    // 避开 .NET Uri 把裸主机名 "loopback" 规范成 Host="localhost" 且 IsLoopback=true 的怪癖：
+    // IP 字面量看 IsLoopback，主机名要求规范后的 Host 与原始 authority 里的主机名都是 localhost。
+    internal static bool IsLoopbackHost(Uri uri)
+    {
+        if (uri.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6) return uri.IsLoopback;
+        if (!uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)) return false;
+        var raw = uri.OriginalString;
+        var schemeEnd = raw.IndexOf("://", StringComparison.Ordinal);
+        if (schemeEnd < 0) return true;
+        var start = schemeEnd + 3;
+        var end = raw.IndexOfAny(['/', '?', '#'], start);
+        var authority = end < 0 ? raw.AsSpan(start) : raw.AsSpan(start, end - start);
+        var colon = authority.IndexOf(':');
+        var rawHost = colon < 0 ? authority : authority[..colon];
+        return rawHost.Equals("localhost", StringComparison.OrdinalIgnoreCase);
+    }
 
     [GeneratedRegex(@"\A[a-z][a-z0-9-]{0,39}\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex IdPattern();
@@ -136,8 +182,8 @@ internal sealed partial class ConnectorRegistry
             throw Invalid(entry.GetSection("ClientId").Path, "要是 1–256 个可见的 ASCII 字符，首尾不带空格");
 
         var secretRef = Text(entry, "ClientSecretRef", required: false);
-        if (secretRef is not null && (!SecretReference.IsValid(secretRef) || SecretReference.Parse(secretRef).Scope == "tenant"))
-            throw Invalid(entry.GetSection("ClientSecretRef").Path, "要是平台的密钥引用（secretRef://platform/…）；连接器由平台登记，不收租户的引用");
+        if (secretRef is not null && (!SecretReference.IsValid(secretRef) || SecretReference.Parse(secretRef).Scope != "platform"))
+            throw Invalid(entry.GetSection("ClientSecretRef").Path, "要是平台的密钥引用（secretRef://platform/…）；连接器由平台登记，不收租户或开发域的引用");
 
         var method = Text(entry, "TokenEndpointAuthMethod", required: false);
         var methodPath = entry.GetSection("TokenEndpointAuthMethod").Path;
@@ -190,9 +236,9 @@ internal sealed partial class ConnectorRegistry
         var path = entry.GetSection(name).Path;
         var text = Text(entry, name, required: true)!;
         if (text.Length > 2048 || text.Any(character => char.IsWhiteSpace(character) || char.IsControl(character) || character is '\\' or '?' or '#') ||
-            !Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 || uri.Host.Length == 0)
+            !Uri.TryCreate(text, UriKind.Absolute, out var uri) || HasUserInfo(uri) || uri.Query.Length != 0 || uri.Fragment.Length != 0 || !HasValidHost(uri))
             throw Invalid(path, "要是不带用户信息、查询串与片段的绝对地址");
-        if (!(uri.Scheme == Uri.UriSchemeHttps || allowLoopbackHttp && uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback))
+        if (!(uri.Scheme == Uri.UriSchemeHttps || allowLoopbackHttp && uri.Scheme == Uri.UriSchemeHttp && IsLoopbackHost(uri)))
             throw Invalid(path, "要用 HTTPS（只有开发环境、身份服务的 issuer 是回环地址并打开 AllowLoopbackHttp 时，回环地址上可以用 HTTP）");
         if (uri.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6 && IPAddress.TryParse(uri.DnsSafeHost, out var literal) &&
             policy.Judge(literal) != AddressVerdict.Allowed)

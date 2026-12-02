@@ -229,6 +229,9 @@ public sealed class ConnectorRegistryTests
         Assert.Throws<InvalidOperationException>(() => Registry(false, Entry(0, "example-mcp", Resource, Issuer, ("AllowedInternalAddresses", "10.0.0.5"))));
         Assert.Throws<InvalidOperationException>(() => Registry(false, Entry(0, "example-mcp", Resource, Issuer, ("Id:0", "x"))));
         Assert.Throws<InvalidOperationException>(() => Registry(false, Entry(0, "example-mcp", Resource, Issuer, ("ClientId", " client-1"))));
+        Assert.Throws<InvalidOperationException>(() => Registry(false, Entry(0, "example-mcp", Resource, Issuer, ("ClientSecretRef", "secretRef://dev/connectors/example"))));
+        Assert.Throws<InvalidOperationException>(() => Registry(false, Entry(0, "example-mcp", "https://@mcp.example.test/mcp", Issuer)));
+        Assert.Throws<InvalidOperationException>(() => Registry(true, Entry(0, "example-mcp", "http://loopback/mcp", Issuer)));
         Assert.Throws<InvalidOperationException>(() => Registry(false, Entry(0, "example-mcp", Resource, Issuer, ("DisplayName", "名字\u0007"))));
         Assert.Throws<InvalidOperationException>(() => ConnectorRegistry.Read(Settings([new(ConnectorRegistry.Section, "example-mcp")]), false));
         Assert.Throws<InvalidOperationException>(() => ConnectorRegistry.Read(Settings([new(ConnectorRegistry.Section + ":first:Id", "example-mcp")]), false));

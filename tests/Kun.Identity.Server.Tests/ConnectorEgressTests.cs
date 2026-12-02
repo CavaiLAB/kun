@@ -404,15 +404,20 @@ public sealed class ConnectorEgressTests
         var resolver = new FakeResolver();
         var registry = Registry(true, Open(0, "a", "127.0.0.1"));
         using var egress = Egress(registry, new AccountsHost.CapturedLogs(), resolver);
-        foreach (var url in new[] { "http://192.0.2.10/", "http://public.connector.test/", "https://user:secret@public.connector.test/", "http://localhost.:8080/" })
+        var tooLongHost = string.Join('.', Enumerable.Repeat(new string('a', 50), 6));
+        foreach (var url in new[] { "http://192.0.2.10/", "http://public.connector.test/", "https://user:secret@public.connector.test/", "https://@public.connector.test/", "http://localhost.:8080/", "http://loopback:8080/", "https://" + tooLongHost + "/" })
         {
             var (code, reason, _) = await Failure(() => egress.SendAsync(registry.All[0], Get(url), Ct));
             Assert.Equal(BadGateway, code); Assert.Equal(EgressReasons.EndpointNotAllowed, reason);
         }
+        // CheckHostAsync 对超长主机名也返回 502 EndpointNotAllowed，不抛未处理的 ArgumentOutOfRangeException。
+        var (longCode, longReason, _) = await Failure(() => egress.CheckHostAsync(registry.All[0], new Uri("https://" + tooLongHost + "/auth"), Ct));
+        Assert.Equal(BadGateway, longCode); Assert.Equal(EgressReasons.EndpointNotAllowed, longReason);
         Assert.Equal(0, resolver.Total);
         // 别的登记里的同名连接器不认：放行名单与连接池都绑在这一份登记上。
         var other = Registry(true, Open(0, "a"));
         await Assert.ThrowsAsync<InvalidOperationException>(() => egress.SendAsync(other.All[0], Get("https://public.connector.test/"), Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => egress.CheckHostAsync(other.All[0], new Uri("https://public.connector.test/"), Ct));
     }
 
     [Fact]

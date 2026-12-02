@@ -33,9 +33,17 @@ public sealed class ConnectorAddressPolicyTests
     [InlineData("239.255.255.250")]
     [InlineData("255.255.255.255")]
     [InlineData("240.0.0.1")]
+    [InlineData("192.0.0.1")]
+    [InlineData("192.88.99.1")]
+    [InlineData("198.18.0.1")]
+    [InlineData("198.19.255.254")]
     [InlineData("ff02::1")]
     [InlineData("fec0::1")]
     [InlineData("::")]
+    [InlineData("100::1")]
+    [InlineData("2001:2::1")]
+    [InlineData("2001:10::1")]
+    [InlineData("2001:20::1")]
     // IPv4 映射与 NAT64 知名前缀：按里面的 IPv4 判
     [InlineData("::ffff:127.0.0.1")]
     [InlineData("::ffff:10.0.0.1")]
@@ -95,6 +103,8 @@ public sealed class ConnectorAddressPolicyTests
     [InlineData("fd00:ec2::23")]
     [InlineData("169.254.0.23")]
     [InlineData("168.63.129.16")]
+    [InlineData("192.0.0.192")]
+    [InlineData("100.96.0.96")]
     public void 云元数据地址明写进放行名单也不放行(string text)
     {
         var address = IPAddress.Parse(text);

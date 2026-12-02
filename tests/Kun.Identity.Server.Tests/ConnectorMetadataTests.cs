@@ -479,11 +479,36 @@ public sealed class ConnectorMetadataTests
         }
         await using (var s = await Scenario.StartAsync(extra: ("ClientSecretRef", null)))
         {
+            // 对方明确列了认证方式且不含 none 时，公开客户端不通过（不论是否显式写 TokenEndpointAuthMethod=none）。
+            await s.Rejected(BadGateway, MetadataReasons.TokenAuthMethodUnsupported);
+        }
+        await using (var s = await Scenario.StartAsync(extra: ("ClientSecretRef", null)))
+        {
+            s.ServerDocument["token_endpoint_auth_methods_supported"] = new JsonArray("none", "client_secret_basic");
+            Assert.Equal("none", (await s.Service.GetAsync(s.Connector, Ct)).TokenEndpointAuthMethod);
+        }
+        await using (var s = await Scenario.StartAsync(extra: ("ClientSecretRef", null)))
+        {
+            s.ServerDocument.Remove("token_endpoint_auth_methods_supported");
             Assert.Equal("none", (await s.Service.GetAsync(s.Connector, Ct)).TokenEndpointAuthMethod);
         }
         await using (var s = await Scenario.StartAsync(extra: [("ClientSecretRef", null), ("TokenEndpointAuthMethod", "none")]))
         {
             await s.Rejected(BadGateway, MetadataReasons.TokenAuthMethodUnsupported);
+        }
+        // 超长主机名或空用户信息端点被拒并进入负缓存，不抛 500；Dispose 可幂等调用。
+        await using (var s = await Scenario.StartAsync())
+        {
+            s.ServerDocument["authorization_endpoint"] = "https://" + new string('a', 260) + "/authorize";
+            await s.Rejected(BadGateway, MetadataReasons.EndpointInvalid);
+            Assert.Equal(ConnectorAvailability.Unavailable, s.Service.Availability(s.Connector.Id));
+            s.Service.Dispose();
+            s.Service.Dispose();
+        }
+        await using (var s = await Scenario.StartAsync())
+        {
+            s.ServerDocument["authorization_endpoint"] = "https://@auth.example.test/authorize";
+            await s.Rejected(BadGateway, MetadataReasons.EndpointInvalid);
         }
     }
 

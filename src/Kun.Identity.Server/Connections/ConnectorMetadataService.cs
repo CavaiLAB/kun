@@ -101,6 +101,7 @@ internal sealed partial class ConnectorMetadataService : IDisposable
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Task<Entry>> _running = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _stopping = new();
+    private int _disposed;
 
     internal ConnectorMetadataService(ConnectorRegistry registry, ConnectorEgress egress, ILogger logger, TimeProvider clock)
     {
@@ -129,6 +130,8 @@ internal sealed partial class ConnectorMetadataService : IDisposable
     internal async Task<ConnectorMetadata> GetAsync(ConnectorRegistration connector, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connector);
+        if (!ReferenceEquals(_registry.Find(connector.Id), connector))
+            throw new InvalidOperationException("连接器 " + connector.Id + " 不在这份登记里。");
         if (!_entries.TryGetValue(connector.Id, out var entry) || _clock.GetUtcNow() >= entry.Until)
             entry = await Refresh(connector).WaitAsync(cancellationToken).ConfigureAwait(false);
         return entry.Metadata ?? throw new ErrorException(new Error(entry.Failure!));
@@ -143,6 +146,7 @@ internal sealed partial class ConnectorMetadataService : IDisposable
     {
         lock (_running)
         {
+            if (_entries.TryGetValue(connector.Id, out var fresh) && _clock.GetUtcNow() < fresh.Until) return Task.FromResult(fresh);
             if (_running.TryGetValue(connector.Id, out var running)) return running;
             var task = RunAsync(connector);
             _running[connector.Id] = task;
@@ -201,7 +205,7 @@ internal sealed partial class ConnectorMetadataService : IDisposable
             if (Strings(document, "authorization_servers") is not { } servers || !servers.Contains(connector.Issuer, StringComparer.Ordinal))
                 throw new MetadataRejected(MetadataReasons.IssuerNotListed);
             var scopes = Strings(document, "scopes_supported") ?? [];
-            if (scopes.Length > 64 || !scopes.All(ConnectorRegistry.IsScopeToken)) throw new MetadataRejected(MetadataReasons.MetadataInvalid);
+            if (!scopes.All(ConnectorRegistry.IsScopeToken)) throw new MetadataRejected(MetadataReasons.MetadataInvalid);
             resourceScopes = [.. scopes.Distinct(StringComparer.Ordinal)];
         }
 
@@ -273,7 +277,7 @@ internal sealed partial class ConnectorMetadataService : IDisposable
                 if ((value = AuthParameter(challenge.Parameter, "resource_metadata")) is not null) break;
             }
             if (value is null) return null;
-            if (value.Length > 2048 || value.Any(character => char.IsControl(character) || char.IsWhiteSpace(character) || character == '#') ||
+            if (value.Length > 2048 || value.Any(character => char.IsControl(character) || char.IsWhiteSpace(character) || character is '\\' or '#') ||
                 !Uri.TryCreate(value, UriKind.Absolute, out var uri) || !_registry.IsAllowedEndpoint(uri))
                 throw new MetadataRejected(MetadataReasons.ResourceMetadataInvalid);
             return uri;
@@ -379,10 +383,11 @@ internal sealed partial class ConnectorMetadataService : IDisposable
 
     private Uri? Endpoint(JsonElement metadata, string name, bool required)
     {
-        if (!metadata.TryGetProperty(name, out var value)) return required ? throw new MetadataRejected(MetadataReasons.EndpointInvalid) : null;
+        if (!metadata.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null && !required)
+            return required ? throw new MetadataRejected(MetadataReasons.EndpointInvalid) : null;
         if (value.ValueKind != JsonValueKind.String || value.GetString() is not { Length: > 0 and <= 2048 } text ||
-            text.Any(character => char.IsControl(character) || char.IsWhiteSpace(character) || character == '#') ||
-            !Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.UserInfo.Length != 0 || uri.Host.Length == 0)
+            text.Any(character => char.IsControl(character) || char.IsWhiteSpace(character) || character is '\\' or '#') ||
+            !Uri.TryCreate(text, UriKind.Absolute, out var uri) || ConnectorRegistry.HasUserInfo(uri) || !ConnectorRegistry.HasValidHost(uri))
             throw new MetadataRejected(MetadataReasons.EndpointInvalid);
         return _registry.IsAllowedEndpoint(uri) ? uri : throw new MetadataRejected(MetadataReasons.EndpointNotHttps);
     }
@@ -392,7 +397,7 @@ internal sealed partial class ConnectorMetadataService : IDisposable
 
     private static string[]? Strings(JsonElement metadata, string name)
     {
-        if (!metadata.TryGetProperty(name, out var value)) return null;
+        if (!metadata.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) return null;
         if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() > 256) throw new MetadataRejected(MetadataReasons.MetadataInvalid);
         var items = new List<string>(value.GetArrayLength());
         foreach (var item in value.EnumerateArray())
@@ -407,13 +412,14 @@ internal sealed partial class ConnectorMetadataService : IDisposable
         _ => throw new MetadataRejected(MetadataReasons.MetadataInvalid)
     };
 
-    // 令牌端点的客户端认证：登记里写了就用它，对方元数据列了方式而不含它算没通过；没写时，公开客户端是 none，
+    // 令牌端点的客户端认证：登记里写了就用它，对方元数据列了方式而不含它算没通过；没写时，公开客户端是 none（对方明确列了方式时也要含 none），
     // 带密钥的优先 client_secret_basic、其次 client_secret_post（对方没列时按 RFC 8414 的缺省 client_secret_basic）。
     private static string AuthMethod(ConnectorRegistration connector, string[]? supported)
     {
         if (connector.TokenEndpointAuthMethod is { } configured)
             return supported is null || supported.Contains(configured, StringComparer.Ordinal) ? configured : throw new MetadataRejected(MetadataReasons.TokenAuthMethodUnsupported);
-        if (connector.ClientSecretRef is null) return "none";
+        if (connector.ClientSecretRef is null)
+            return supported is null || supported.Contains("none", StringComparer.Ordinal) ? "none" : throw new MetadataRejected(MetadataReasons.TokenAuthMethodUnsupported);
         var available = supported ?? ["client_secret_basic"];
         if (available.Contains("client_secret_basic", StringComparer.Ordinal)) return "client_secret_basic";
         if (available.Contains("client_secret_post", StringComparer.Ordinal)) return "client_secret_post";
@@ -423,6 +429,7 @@ internal sealed partial class ConnectorMetadataService : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _stopping.Cancel();
         _stopping.Dispose();
     }

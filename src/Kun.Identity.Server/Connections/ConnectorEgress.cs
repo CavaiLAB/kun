@@ -117,6 +117,8 @@ internal sealed partial class ConnectorEgress : IDisposable
         if (request.RequestUri is not { } uri || !_registry.IsAllowedEndpoint(uri)) throw Fail(PlatformErrors.BadGateway, EgressReasons.EndpointNotAllowed);
         request.Version = HttpVersion.Version11;
         request.VersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
+        // Host 始终取请求地址本身，不允许调用方借自定义 Host 头改写 HTTP Host 或 TLS SNI。
+        request.Headers.Host = null;
         request.Headers.UserAgent.Clear();
         request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
         try
@@ -132,10 +134,10 @@ internal sealed partial class ConnectorEgress : IDisposable
             // 只留类别名（解析、连接、TLS、协议错误……），原异常不挂。
             throw Fail(PlatformErrors.BadGateway, EgressReasons.UpstreamFailed, detail: error.HttpRequestError.ToString());
         }
-        catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            // SocketsHttpHandler 的建连时限到了：调用方的令牌没取消。
-            throw Fail(PlatformErrors.GatewayTimeout, EgressReasons.ConnectTimeout, error);
+            // SocketsHttpHandler 的建连时限到了：调用方的令牌没取消；同样不挂 HTTP 栈异常。
+            throw Fail(PlatformErrors.GatewayTimeout, EgressReasons.ConnectTimeout);
         }
     }
 
@@ -156,19 +158,22 @@ internal sealed partial class ConnectorEgress : IDisposable
             var body = await ReadBodyAsync(response, maxBytes, deadline.Token).ConfigureAwait(false);
             return new EgressReply(response.StatusCode, response.Content.Headers.ContentType?.MediaType, body);
         }
-        catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw Fail(PlatformErrors.GatewayTimeout, EgressReasons.ResponseTimeout, error);
+            throw Fail(PlatformErrors.GatewayTimeout, EgressReasons.ResponseTimeout);
         }
     }
 
     /// <summary>
     /// 只解析、核对，不连接：授权端点由浏览器去连，身份服务不连它，核对登记时同样看它的主机解析到哪里（ADR-025 §4.1 第 5 条）。
     /// </summary>
-    /// <exception cref="ErrorException">地址不放行：<see cref="IdentityErrors.ConnectionAddressNotAllowed"/>；解析不出：<see cref="PlatformErrors.BadGateway"/>。</exception>
+    /// <exception cref="ErrorException">地址不放行：<see cref="IdentityErrors.ConnectionAddressNotAllowed"/>；解析不出或主机名不合规：<see cref="PlatformErrors.BadGateway"/>。</exception>
     internal async Task CheckHostAsync(ConnectorRegistration connector, Uri uri, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connector); ArgumentNullException.ThrowIfNull(uri);
+        if (!_channels.TryGetValue(connector.Id, out var channel) || !ReferenceEquals(channel.Connector, connector))
+            throw new InvalidOperationException("连接器 " + connector.Id + " 不在这份登记里。");
+        if (!ConnectorRegistry.HasValidHost(uri)) throw Fail(PlatformErrors.BadGateway, EgressReasons.EndpointNotAllowed);
         try
         {
             await ResolveCheckedAsync(connector, uri.IdnHost, cancellationToken).ConfigureAwait(false);
@@ -180,6 +185,10 @@ internal sealed partial class ConnectorEgress : IDisposable
         catch (SocketException error)
         {
             throw Fail(PlatformErrors.BadGateway, EgressReasons.UpstreamFailed, detail: error.SocketErrorCode.ToString());
+        }
+        catch (Exception error) when (error is ArgumentException or UriFormatException)
+        {
+            throw Fail(PlatformErrors.BadGateway, EgressReasons.EndpointNotAllowed);
         }
     }
 
@@ -208,6 +217,8 @@ internal sealed partial class ConnectorEgress : IDisposable
         }
         catch (Exception error) when (error is IOException or HttpRequestException)
         {
+            // 取消或超时中止套接字读取时，部分平台会抛 IOException 而非 OperationCanceledException：先按取消抛出。
+            cancellationToken.ThrowIfCancellationRequested();
             var detail = error switch
             {
                 HttpRequestException http => http.HttpRequestError.ToString(),

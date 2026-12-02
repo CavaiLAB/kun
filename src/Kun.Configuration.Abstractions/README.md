@@ -6,6 +6,8 @@ ConfigDefinition.Key 对应 Config，ctx.Config() 按当前 scope 解析 IConfig
 
 S1-CFG-003 增加的契约：错误码 CONFIG_RELOAD_REJECTED（强类型配置候选值未通过校验、已保留旧值）；进程内事件 `ConfigRuntimeEvents.ReloadFailed`（`config/reload-failed`，载荷 `ConfigReloadFailed` 不含配置值）与先保留名称的集成事件 `ConfigEvents.ReloadFailedType`（`config.reload.failed.v1`）；Apollo 发布审计的能力 ID `ConfigEvents.ReleaseAppliedCapabilityId` / `ReleaseRejectedCapabilityId`；配置值读取权限点 `ConfigDefinition.ValuesReadPermission`（`qian.config:values:read`）。强类型配置监视器在 Kun.Configuration，发布审计在 Kun.Configuration.Platform，HTTP 接口在 Kun.Configuration.AspNetCore。
 
+S1-CFG-010 增加的契约：可写密钥库的写入端口 `ISecretStore`（`WriteAsync`、`RotateAsync`、`DeleteAsync`），只返回引用与版本号 `SecretVersion`，不回传值，读值仍只经 `ISecretResolver`；`SecretAccessEvent` 加 `Operation`（`SecretOperations` 里的 resolve、write、rotate、delete、rewrap，缺省 resolve）与 `Version`；错误码 SECRET_INTEGRITY_FAILED（密文、包裹或绑定的上下文校验不过）；审计能力 ID `ConfigEvents.SecretResolveCapabilityId` 等五个（`qian.config:secret:*`，后缀同上面五种操作）。缺省实现在 Kun.Configuration.Secrets，进审计链在 Kun.Configuration.Platform。`IConfigService` 仍然只读。
+
 适用于全部 .NET profile。标准 qian.config 适配宿主 IConfiguration，qian.config.apollo 适配实际 Apollo 源；代码字段生成与 qian add 安装仍由 SDK/CLI 任务交付。独立宿主可直接注入 IConfigService，无需平台组件。
 
 ## 模型体验

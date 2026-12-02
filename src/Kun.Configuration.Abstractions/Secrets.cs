@@ -62,8 +62,14 @@ public sealed class SecretValueJsonConverter : JsonConverter<SecretValue>
         throw new NotSupportedException("已解析密钥不允许 JSON 序列化。");
 }
 
-/// <summary>一次解析审计，只含引用名、调用方、租户和结果，不含值。</summary>
-public sealed record SecretAccessEvent(string Caller, string Reference, string? TenantId, bool Allowed, string Outcome);
+/// <summary>一次密钥访问的审计，只含调用方、规范引用、租户、结果、操作与版本，不含值。</summary>
+public sealed record SecretAccessEvent(string Caller, string Reference, string? TenantId, bool Allowed, string Outcome)
+{
+    /// <summary>做了什么，取 <see cref="SecretOperations"/> 里的值；解析器记 <see cref="SecretOperations.Resolve"/>。</summary>
+    public string Operation { get; init; } = SecretOperations.Resolve;
+    /// <summary>涉及的密钥版本；挂载文件没有版本，失败的操作也不记，为 null。</summary>
+    public long? Version { get; init; }
+}
 
 /// <summary>可替换的审计接收端；写入失败不得返回密钥。</summary>
 public interface ISecretAccessObserver

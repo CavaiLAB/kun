@@ -20,8 +20,6 @@ using Kun.Security;
 using Kun.Tenancy;
 using Kun.Testing.Containers;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -151,13 +149,6 @@ internal sealed class ConnectionHarness : IAsyncDisposable
         var beta = host.Tenants.Add("beta");
         if (realAudit)
         {
-            await using var scope = host.Services.CreateAsyncScope();
-            var sql = scope.ServiceProvider.GetRequiredService<AuditDbContext>().GetService<IMigrator>().GenerateScript();
-            const string writer = "connector_test_audit_writer";
-            await host.Exec("DROP SCHEMA IF EXISTS plugin_qian_audit CASCADE;" + sql +
-                "GRANT USAGE ON SCHEMA plugin_qian_audit TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_audit TO qian_app;" +
-                "DO $block$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='connector_test_audit_writer') THEN CREATE ROLE connector_test_audit_writer NOLOGIN NOINHERIT; END IF; END $block$;");
-            await host.Exec("BEGIN;" + AuditTransactionAccess.CreateMigrationSql(writer, PostgresFixture.AppRoleName) + "COMMIT;");
             await host.Loader.MountAsync([new(new PluginEntry("audit", "qian.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
                 new AuditComponent(), [AuditDefinition.Key, CommandPolicies.AuditKey])], ConnectionSupport.Ct);
             Assert.Equal(PluginState.Ready, host.Loader.GetState("audit", ScopeKey.Global));

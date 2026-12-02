@@ -1,3 +1,4 @@
+using Kun.Audit;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -113,6 +114,16 @@ internal static class AccountsHost
             await using var command = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_qian_identity CASCADE;" + sql +
                 "GRANT USAGE ON SCHEMA plugin_qian_identity TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_identity TO qian_app;", db);
             await command.ExecuteNonQueryAsync(Ct);
+            if (scope.ServiceProvider.GetService<AuditDbContext>() is { } audit)
+            {
+                var auditSql = audit.GetService<IMigrator>().GenerateScript();
+                command.CommandText = "DROP SCHEMA IF EXISTS plugin_qian_audit CASCADE;" + auditSql +
+                    "GRANT USAGE ON SCHEMA plugin_qian_audit TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_audit TO qian_app;" +
+                    "DO $block$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='connector_test_audit_writer') THEN CREATE ROLE connector_test_audit_writer NOLOGIN NOINHERIT; END IF; END $block$;";
+                await command.ExecuteNonQueryAsync(Ct);
+                command.CommandText = "BEGIN;" + AuditTransactionAccess.CreateMigrationSql("connector_test_audit_writer", PostgresFixture.AppRoleName) + "COMMIT;";
+                await command.ExecuteNonQueryAsync(Ct);
+            }
         }
         var tenancy = new FakeTenancy(app.Services.GetRequiredService<ITenantContext>());
         var loader = new PluginLoader(app.Services);

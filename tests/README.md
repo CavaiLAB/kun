@@ -17,6 +17,7 @@ tests/
   Kun.Audit.Postgres.Tests/                  原生 PostgreSQL 审计存储
   Kun.Authorization.Rbac.Tests/              授权：权限目录与默认角色、RBAC 判定与快照缓存（真实 PostgreSQL + Redis，两宿主授予 / 撤销传播）、平台超管旁路（专用平台登录 + 真实 Audit 插件）
   Kun.Configuration.Platform.Tests/          配置与真实 Apollo 的宿主集成
+  Kun.Configuration.Secrets.IntegrationTests/ 可写密钥库（真实 PostgreSQL）：加密表的写读轮换删、租户隔离、改密文与换上下文、主密钥缺失与换主密钥、两宿主并发、访问审计进真实审计链、整库与日志里搜不到明文
   Kun.Data.AspNetCore.Tests/                 数据端点：基准类型目录（无数据库）与数据连接档案（真实 PostgreSQL、挂载式密钥、连通测试）
   Kun.Data.Native.Postgres.AotTests/         独立原生持续门：运行严格发布的 Linux 二进制，复用共享 fixture 验证真实数据库；不在常规解决方案测试中跳过
   Kun.Data.Native.Postgres.Tests/            NativeData：受限登录、精确 RLS 策略、租户/平台原始 SQL、事务与可撤销会话生命周期（真实 PostgreSQL）

@@ -20,6 +20,7 @@ using Kun.Security;
 using Kun.Tenancy;
 using Kun.Testing.Containers;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -29,6 +30,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 using static Kun.Identity.Server.Tests.AccountSupport;
 
 namespace Kun.Identity.Server.Tests;
@@ -81,8 +84,9 @@ internal sealed class ConnectionHarness : IAsyncDisposable
         Action<FakeOAuthMcpUpstream>? configureUpstream = null,
         Action<Dictionary<string, string?>>? configureSettings = null,
         bool wireSecretAccess = true,
-        bool useSecondConnector = false, bool realAudit = false, ConnectionHarness? primary = null)
+        bool useSecondConnector = false, bool realAudit = false, ConnectionHarness? primary = null, TokenValidationParameters? gatewayValidation = null)
     {
+        var scheme = gatewayValidation is null ? TestGatewayAuthHandler.SchemeName : "signed-test-gateway";
         var upstream = primary?.Upstream ?? await FakeOAuthMcpUpstream.StartAsync();
         configureUpstream?.Invoke(upstream);
 
@@ -128,14 +132,35 @@ internal sealed class ConnectionHarness : IAsyncDisposable
                 builder.Services.AddSingleton<TimeProvider>(metadataClock);
                 builder.Services.AddHttpContextAccessor();
                 builder.Services.AddScoped<ICurrentUser, TestGatewayCurrentUser>();
-                builder.Services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, TestGatewayAuthHandler>(TestGatewayAuthHandler.SchemeName, _ => { });
-                builder.Services.AddSingleton<IStartupFilter>(new TestGatewayPipelineFilter());
+                var authentication = builder.Services.AddAuthentication();
+                if (gatewayValidation is null)
+                    authentication.AddScheme<AuthenticationSchemeOptions, TestGatewayAuthHandler>(scheme, _ => { });
+                else
+                    authentication.AddJwtBearer(scheme, options =>
+                    {
+                        options.MapInboundClaims = false;
+                        options.TokenValidationParameters = gatewayValidation;
+                        options.Events = new JwtBearerEvents
+                        {
+                            OnTokenValidated = verified =>
+                        {
+                            if (verified.SecurityToken is not JsonWebToken token || !token.Audiences.SequenceEqual([gatewayValidation.ValidAudience]))
+                            { verified.Fail("受众不符"); return Task.CompletedTask; }
+                            using var body = JsonDocument.Parse(Base64UrlEncoder.DecodeBytes(token.EncodedPayload));
+                            var error = Kun.Security.Authentication.PrincipalClaims.ReadS2s(verified.Principal, body.RootElement, DateTimeOffset.UtcNow, out var caller);
+                            if (error is not null || caller is null) verified.Fail("主体不符");
+                            else verified.HttpContext.Items[TestGatewayAuthHandler.PrincipalKey] = caller;
+                            return Task.CompletedTask;
+                        }
+                        };
+                    });
+                builder.Services.AddSingleton<IStartupFilter>(new TestGatewayPipelineFilter(scheme));
             },
             mapEndpoints: app =>
             {
                 app.MapKunConnections((route, permission) =>
                 {
-                    route.RequireAuthorization(policy => policy.AddAuthenticationSchemes(TestGatewayAuthHandler.SchemeName).RequireAuthenticatedUser());
+                    route.RequireAuthorization(policy => policy.AddAuthenticationSchemes(scheme).RequireAuthenticatedUser());
                     route.AddEndpointFilter(async (call, next) =>
                     {
                         var http = call.HttpContext;
@@ -314,7 +339,7 @@ internal sealed class TestGatewayCurrentUser(IHttpContextAccessor accessor) : IC
     public bool IsAuthenticated => accessor.HttpContext?.User.Identity?.IsAuthenticated == true && Principal is not null;
 }
 
-internal sealed class TestGatewayPipelineFilter : IStartupFilter
+internal sealed class TestGatewayPipelineFilter(string scheme) : IStartupFilter
 {
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
     {
@@ -322,7 +347,7 @@ internal sealed class TestGatewayPipelineFilter : IStartupFilter
         {
             if (http.Request.Path.StartsWithSegments("/api/connections", StringComparison.OrdinalIgnoreCase))
             {
-                var auth = await http.AuthenticateAsync(TestGatewayAuthHandler.SchemeName).ConfigureAwait(false);
+                var auth = await http.AuthenticateAsync(scheme).ConfigureAwait(false);
                 if (auth.Succeeded) http.User = auth.Principal;
                 Guid? tenant = http.Items[TestGatewayAuthHandler.PrincipalKey] is Principal p && Guid.TryParseExact(p.TenantId, "D", out var parsed) ? parsed : null;
                 using var scope = http.RequestServices.GetRequiredService<ITenantContext>().BeginScope(tenant);
@@ -503,9 +528,10 @@ internal sealed class FakeOAuthMcpUpstream : IAsyncDisposable
         public override string ToString() => "TokenExchangeCall(redacted)";
     }
 
-    internal string Origin => _server.Origin;
-    internal string Resource => _server.Origin + "/mcp";
-    internal string Issuer => _server.Origin + "/auth";
+    internal bool UseLocalhostName { get; set; }
+    internal string Origin => UseLocalhostName ? $"http://localhost:{_server.Port}" : _server.Origin;
+    internal string Resource => Origin + "/mcp";
+    internal string Issuer => Origin + "/auth";
 
     internal bool IssuerParameterSupported { get; set; } = true;
     internal bool SupportRevocation { get; set; } = true;
@@ -514,6 +540,7 @@ internal sealed class FakeOAuthMcpUpstream : IAsyncDisposable
     internal bool FailTokenExchange { get; set; }
     internal bool ReturnInvalidTokenType { get; set; }
     internal bool FailRevocation { get; set; }
+    internal bool StallRevocation { get; set; }
     internal string? OverrideRevocationEndpoint { get; set; }
     internal string? OverrideTokenEndpoint { get; set; }
     internal string[] ResourceScopes { get; set; } = ["mcp.read", "mcp.write"];
@@ -527,6 +554,7 @@ internal sealed class FakeOAuthMcpUpstream : IAsyncDisposable
     internal int InitialLifetimeSeconds { get; set; } = 3600;
     internal bool RotateRefresh { get; set; } = true;
     internal bool InterruptRefreshResponse { get; set; }
+    internal bool StallRefresh { get; set; }
 
     internal ConcurrentQueue<TokenExchangeCall> TokenExchanges { get; } = new();
     internal ConcurrentQueue<RevokeCall> Revocations { get; } = new();
@@ -604,6 +632,7 @@ internal sealed class FakeOAuthMcpUpstream : IAsyncDisposable
             if (form["grant_type"] == "refresh_token")
             {
                 Interlocked.Increment(ref _refreshCalls);
+                if (StallRefresh) await Task.Delay(Timeout.InfiniteTimeSpan, http.RequestAborted);
                 if (RefreshStatus != 200)
                 {
                     http.Response.StatusCode = RefreshStatus;
@@ -654,6 +683,7 @@ internal sealed class FakeOAuthMcpUpstream : IAsyncDisposable
         {
             var form = await http.Request.ReadFormAsync(http.RequestAborted);
             Revocations.Enqueue(new RevokeCall(form["token"].ToString(), form["token_type_hint"].ToString(), http.Request.Headers.Authorization.ToString()));
+            if (StallRevocation) await Task.Delay(Timeout.InfiniteTimeSpan, http.RequestAborted);
             http.Response.StatusCode = FailRevocation ? StatusCodes.Status500InternalServerError : StatusCodes.Status200OK;
             return;
         }

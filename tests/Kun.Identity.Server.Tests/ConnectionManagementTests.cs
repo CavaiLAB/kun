@@ -294,6 +294,10 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
             Assert.Equal(HttpStatusCode.Forbidden, r2.StatusCode);
             using var r3 = await client.GetAsync("/api/connections/admin/grants", Ct);
             Assert.Equal(HttpStatusCode.Forbidden, r3.StatusCode);
+            using var usage = await client.GetAsync("/api/connections/admin/usage", Ct);
+            Assert.Equal(HttpStatusCode.Forbidden, usage.StatusCode);
+            using var broker = await client.GetAsync("/api/connections/example-mcp/mcp", Ct);
+            Assert.Equal(HttpStatusCode.Forbidden, broker.StatusCode);
         }
 
         // 2. 平台身份：GET /api/connections 返回空列表，管理接口回 403。
@@ -308,6 +312,15 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
         }
         using (var platAdmin = await platformClient.GetAsync("/api/connections/admin/connectors", Ct))
             Assert.Equal(HttpStatusCode.Forbidden, platAdmin.StatusCode);
+
+        using (var usage = await platformClient.GetAsync("/api/connections/admin/usage", Ct))
+            Assert.Equal(HttpStatusCode.Forbidden, usage.StatusCode);
+        using (var broker = await platformClient.GetAsync("/api/connections/example-mcp/mcp", Ct))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, broker.StatusCode);
+            using var body = JsonDocument.Parse(await broker.Content.ReadAsStringAsync(Ct));
+            Assert.Equal("CONNECTION_NOT_ENABLED", body.RootElement.GetProperty("code").GetString());
+        }
 
         // 3. 普通成员（无权限）与只读管理员（只有 connection:read）的 RBAC 边界。
         var bobNoPerm = harness.GatewayMemberClient(harness.Bob);

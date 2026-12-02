@@ -510,7 +510,7 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
     }
 
     [Fact]
-    public async Task 令牌端点地址不放行时发起与回调均不连对方_返回CONNECTION_ADDRESS_NOT_ALLOWED()
+    public async Task 令牌端点地址不放行时发起连接不连对方_返回CONNECTION_ADDRESS_NOT_ALLOWED()
     {
         using var trap = new TcpTrap();
         await using var harness = await ConnectionHarness.StartAsync(postgres,

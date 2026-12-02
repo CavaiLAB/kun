@@ -14,6 +14,16 @@ public static class ConfigEvents
     public const string ReleaseAppliedCapabilityId = "qian.config/release.applied";
     /// <summary>Apollo 快照被实例校验拒绝、保留上一份时写入平台审计链的能力 ID。</summary>
     public const string ReleaseRejectedCapabilityId = "qian.config/release.rejected";
+    /// <summary>密钥在使用点解析时写入审计链的能力 ID；平台宿主的挂载密钥解析审计用的是同一个值。</summary>
+    public const string SecretResolveCapabilityId = "qian.config:secret:resolve";
+    /// <summary>密钥库写入新密钥时写入审计链的能力 ID。</summary>
+    public const string SecretWriteCapabilityId = "qian.config:secret:write";
+    /// <summary>密钥库轮换密钥时写入审计链的能力 ID。</summary>
+    public const string SecretRotateCapabilityId = "qian.config:secret:rotate";
+    /// <summary>密钥库删除密钥时写入审计链的能力 ID。</summary>
+    public const string SecretDeleteCapabilityId = "qian.config:secret:delete";
+    /// <summary>换主密钥后重新包裹数据密钥时写入审计链的能力 ID。</summary>
+    public const string SecretRewrapCapabilityId = "qian.config:secret:rewrap";
 }
 
 /// <summary>Config seam 的进程内扩展事件（组件模型规格 §6.4）。</summary>

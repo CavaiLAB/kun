@@ -47,6 +47,15 @@
 
 通用 OIDC 连接器见 [Kun.Identity.Connector.Oidc](../Kun.Identity.Connector.Oidc/README.md)。
 
+## 连接器代持授权的错误码
+
+连接器代持授权（[ADR-025](../../docs/adr/ADR-025-connector-delegated-authorization.md)）里的「连接器」是第三方的 MCP 服务，与上面登录用的连接器不是一回事。`IdentityErrors` 为它定义了七个码（S1-IDP-051），名字用 `CONNECTION_` 开头，与登录连接器的 `AUTH_CONNECTOR_*` 分开：
+
+- 业务类：`CONNECTION_NOT_ENABLED`（409，本租户没打开这个连接器，或是平台身份）、`CONNECTION_REQUIRED`（409，本人还没连接）、`CONNECTION_REAUTH_REQUIRED`（409，连接已失效）、`CONNECTION_SCOPE_INSUFFICIENT`（409，对方说授权范围不够）、`CONNECTION_FLOW_STATE_INVALID`（422，回调的 state 或 `iss` 对不上）、`CONNECTION_DENIED`（422，成员在对方取消或对方拒绝）。
+- 协议类：`CONNECTION_ADDRESS_NOT_ALLOWED`（502，连接器的地址解析到没有放行的内网地址或云元数据地址；不可原样重试，文案里不带地址）。
+
+它们归属 `qian.identity`，随 `IdentityErrors.Register` 一起登记，不进平台内置目录；导出样例在 `contracts/v0/fixtures/error-catalog.valid.json`，`ConnectionErrorsTests` 比对防漂移。用到它们的接口契约在 `contracts/identity/v1/connections-account.openapi.json` 与 `connections-gateway.openapi.json`，接口本身还没有实现（规划，S1-IDP-049、S1-IDP-050）。
+
 `IAuthenticatorFactor` 提供挑战与验证端口。AuthenticationProof 复制临时材料、禁止默认打印／JSON 序列化并在 Dispose 时清零；失败携带 Error，由宿主映射为 ErrorDetail，不自建错误体。
 
 进程内事件为 signing-in（waterfall）、signed-in / signed-out（emit）、member-disabled（parallel）。跨进程五类事件有稳定 `[IntegrationEventId]`、源生成 JSON 与各自 payload Schema；通过 `RegisterIdentityEvents()` 显式登记，外层事件信封仍遵守 contracts/v0。载荷只有身份投影：event_id、occurred_at 由 Kun.EventBus 写入端入队时生成，tenant_id 取发布时的租户上下文，三者只在信封上，载荷类型也不实现 Kun 的 `IIntegrationEvent`（[S1-DEC-020](../../pm/tasks/S1-DEC-020.md)）。事件和 Session 的 ToString 不打印 sid，载荷不含密码、认证答案或 access/refresh token。

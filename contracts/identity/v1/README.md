@@ -67,6 +67,21 @@
 
 `Kun.Identity.Server.Tests` 的 `DirectoryMemberContractTests` 核对以下几项：契约登记的操作与实际端点一致；请求 Schema 与服务端绑定的请求体逐字段一致；响应 Schema 与新增结果的序列化逐字段一致；`Membership` 与查询契约结构相同；示例符合 Schema。`DirectoryMemberAddTests` 里的真实响应同样按契约 Schema 校验。
 
+## 连接器代持授权契约
+
+[connections-account.openapi.json](connections-account.openapi.json) 与 [connections-gateway.openapi.json](connections-gateway.openapi.json) 是连接器代持授权的 OpenAPI 3.1 契约（S1-IDP-051，依据 [ADR-025](../../../docs/adr/ADR-025-connector-delegated-authorization.md)）。连接器是第三方的 MCP 服务；成员授权一次以后，第三方令牌由身份服务代持，连接器的请求由身份服务代发。理由与做法见[契约草案](../../../docs/prd/specs/connector-delegated-auth-interface.md)，它的第 14 节列了定稿时定的技术选择，第 13 节列了没有定的。
+
+现状：契约已定稿，接口还没有实现（规划）。身份服务还没有映射这些路径，查询、管理与连接由 S1-IDP-049 实现，代发与计数由 S1-IDP-050 实现，网关的两条路由由 S1-GW-006 加。
+
+- **账号页用的**（`connections-account`）：成员在身份服务域名下的账号页列出本人的连接、发起连接、读连接的结果、断开，看本人的代发计数；回调 `/connect/grant/callback/{connectorId}` 与登录连接器的回调分开。认身份服务的账号 Cookie，写接口要 JSON 与防伪令牌（先 `GET /api/identity/csrf`），规矩与现有的账号接口相同。
+- **经网关的**（`connections-gateway`）：成员查本人的连接；本租户的管理员看、开关本租户的连接器，看、收回本租户成员的连接，看本租户的计数合计；代发 `/api/connections/{connectorId}/mcp`。都经网关的平台受众进来，认网关的登录会话或这个人的访问令牌，代发只认访问令牌（`security` 里只有 `bearerAuth`）。管理接口的权限点写在 `x-qian-permission`：读是 `qian.identity.server:connection:read`，写是 `qian.identity.server:connection:manage`。
+- **代发**只写路径、方法、认人与 Kun 自己的错误。MCP 的消息体不给 Schema，对方的答复写成 `default`、不描述内容；转发哪些头写在路径的说明里。
+- **错误**：Kun 自己的错误一律是 ErrorDetail。新增的七个码在 `Kun.Identity.Abstractions` 的 `IdentityErrors` 里定义，归 `qian.identity`，随 `IdentityErrors.Register` 登记：业务类 `CONNECTION_NOT_ENABLED`、`CONNECTION_REQUIRED`、`CONNECTION_REAUTH_REQUIRED`、`CONNECTION_SCOPE_INSUFFICIENT`（都是 409），`CONNECTION_FLOW_STATE_INVALID`、`CONNECTION_DENIED`（都是 422），协议类 `CONNECTION_ADDRESS_NOT_ALLOWED`（502，不可原样重试，错误体里不写地址）。导出样例在 `contracts/v0/fixtures/error-catalog.valid.json`。
+- **三条已定的裁定落在哪里**：租户关掉连接器后成员已有的连接收回（D25.12），在启用状态的 `PUT` 说明里，答复带 `revoking`，收回进行中的连接在管理员的列表里是 `disconnecting`，审计原因是 `tenant_disabled`；内网地址只放行登记里明写的、云元数据地址一律不放行（D25.13），落到 `CONNECTION_ADDRESS_NOT_ALLOWED`，出现在发起、回调、读结果与代发里，断开与收回遇到时不去吊销、本地照删、结果是 `failed`；代发的计数成员看自己的、本租户管理员看合计、平台运营这一步不看（D25.14），计数的查询只有账号页的本人计数与经网关的本租户合计两个，运营受众下没有计数接口。2026-12-03 又定了三条：管理员看成员的连接列表时，不显示单人的用量和最近一次使用时间（D25.15）；管理员看的用量合计不按成员分，只按连接器合计，另给连着的人数（D25.16），人数照整理者的读法就是连接器列表里的 `connected_members`；用量计数保留 180 天（D25.17）。见契约草案第 5.8、6.4、6.6、6.8 节。
+- **令牌**：第三方令牌与它在密钥库里的引用不出现在任何请求与响应里。
+
+`Kun.Identity.Server.Tests` 的 `ConnectionContractTests` 核对：两份都是 OpenAPI 3.1，路径与方法是上面这些，`operationId` 唯一；请求与响应的示例符合 Schema，多一个字段、少一个必填字段都被拒；ErrorDetail 的示例与错误码目录渲染的文案一致；错误响应一律是 ErrorDetail，说明里点到的错误码都已登记；两份共用的定义逐字相同；代发只认访问令牌、管理接口写了权限点、不出现令牌与引用；上面三条裁定落在契约里的几处，包括两份契约的路径都不在网关缺省路由表的运营受众下。`Kun.Identity.Abstractions.Tests` 的 `ConnectionErrorsTests` 核对七个码的类别、状态码与归属，以及导出与 fixture 逐项一致。接口实现以后，由实现任务补上路径与实际端点一致的核对。
+
 ## 共同约定
 
 载荷不含信封字段（[S1-DEC-020](../../../pm/tasks/S1-DEC-020.md)）：`event_id`、`occurred_at` 由 Kun.EventBus 的写入端入队时生成，`tenant_id` 取发布时的租户上下文，三者只在信封上，消费端从信封读取。生产方在事件所属租户的作用域内入队；平台级身份事件在租户作用域外入队，信封 `tenant_id` 为 null。目录事件一律在所属租户作用域内入队。

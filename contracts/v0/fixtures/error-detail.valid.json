@@ -142,5 +142,44 @@
       "message": "登录请求已失效或被篡改，请重新开始。",
       "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
     }
+  },
+  {
+    "name": "连接器代发：本人还没连接 409",
+    "data": {
+      "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_REQUIRED",
+      "title": "需要先连接",
+      "status": 409,
+      "detail": "还没有连接这个连接器，请先到账号页连接。",
+      "instance": "/api/connections/example-mcp/mcp",
+      "code": "CONNECTION_REQUIRED",
+      "message": "还没有连接这个连接器，请先到账号页连接。",
+      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+    }
+  },
+  {
+    "name": "连接回调的 state 已用过或不属于当前浏览器 422",
+    "data": {
+      "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_FLOW_STATE_INVALID",
+      "title": "连接请求已失效",
+      "status": 422,
+      "detail": "连接请求已失效或被篡改，请重新发起。",
+      "instance": "/connect/grant/callback/example-mcp",
+      "code": "CONNECTION_FLOW_STATE_INVALID",
+      "message": "连接请求已失效或被篡改，请重新发起。",
+      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+    }
+  },
+  {
+    "name": "连接器的地址解析到没有放行的地址：协议错误 502，错误体里不写地址",
+    "data": {
+      "type": "https://kun.zcclaw.cn/problems/protocol/CONNECTION_ADDRESS_NOT_ALLOWED",
+      "title": "连接器地址不被允许",
+      "status": 502,
+      "detail": "连接器的地址不在允许连接的范围内，请联系平台核对连接器的登记。",
+      "instance": "/api/identity/connections/example-mcp/begin",
+      "code": "CONNECTION_ADDRESS_NOT_ALLOWED",
+      "message": "连接器的地址不在允许连接的范围内，请联系平台核对连接器的登记。",
+      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+    }
   }
 ]

@@ -5,10 +5,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kun.Configuration.Secrets;
 
-/// <summary>不可变策略与按需文件读取的组合；不缓存已解析值。</summary>
+/// <summary>不可变策略、按需文件读取与可选的可写密钥库的组合；不缓存已解析值。</summary>
 public sealed class SecretResolverFactory : ISecretResolverFactory
 {
-    private readonly MountedSecretStore _store;
+    private readonly MountedSecretStore _mounted;
+    private readonly EncryptedSecretStore? _writable;
     private readonly Dictionary<string, Binding> _bindings = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SecretAccessPolicy> _policies = new(StringComparer.Ordinal);
     private readonly ISecretAccessObserver _observer;
@@ -18,7 +19,7 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
     public SecretResolverFactory(SecretResolverOptions options, ISecretAccessObserver observer)
     {
         ArgumentNullException.ThrowIfNull(options); ArgumentNullException.ThrowIfNull(observer);
-        _store = new MountedSecretStore(options.MountRoot); _observer = observer; _allowDev = options.AllowDevelopmentReferences;
+        _mounted = new MountedSecretStore(options.MountRoot); _writable = options.Store; _observer = observer; _allowDev = options.AllowDevelopmentReferences;
         foreach (var item in options.Bindings)
         {
             var reference = Parse(item.Reference);
@@ -62,26 +63,41 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
     private async ValueTask<SecretValue> ResolveAsync(string input, string caller, string? tenantId, Action check,
         CancellationToken cancellationToken)
     {
-        var auditReference = "[invalid-reference]";
+        var auditReference = SecretLocator.InvalidReference;
         var auditCaller = _policies.ContainsKey(caller) ? caller : "[unknown-caller]";
         SecretValue? result = null;
         try
         {
             check();
             var reference = Parse(input);
+            // 引用解析得了就记规范引用，即使随后被拒；解析不了才记占位符。
+            auditReference = SecretLocator.Audited(reference);
             if (!_policies.TryGetValue(caller, out var policy)) throw Error(SecretErrors.AccessDenied);
             _bindings.TryGetValue(reference.ToString(), out var binding);
             if (binding is null && reference.Scope == "tenant" && tenantId is not null)
                 _bindings.TryGetValue("secretRef://tenant/" + tenantId + "/" + reference.Path, out binding);
-            // 未登记和无权访问的引用不对调用方暴露不同的存在性信息。
-            if (binding is null) throw Error(SecretErrors.AccessDenied);
-            auditReference = binding.Reference.ToString();
-            if (!Allows(policy.Declared, binding) || !Allows(policy.Approved, binding) ||
-                binding.Reference.Scope == "tenant" && (tenantId is null || binding.TenantId != tenantId) ||
-                binding.Reference.Scope == "dev" && !_allowDev) throw Error(SecretErrors.AccessDenied);
-            result = await _store.ReadAsync(binding.Location, cancellationToken).ConfigureAwait(false);
+            long? version = null;
+            if (binding is not null)
+            {
+                auditReference = binding.Reference.ToString();
+                if (!Allows(policy.Declared, binding.Reference.Scope, binding.Path) || !Allows(policy.Approved, binding.Reference.Scope, binding.Path) ||
+                    binding.Reference.Scope == "tenant" && (tenantId is null || binding.TenantId != tenantId) ||
+                    binding.Reference.Scope == "dev" && !_allowDev) throw Error(SecretErrors.AccessDenied);
+                result = await _mounted.ReadAsync(binding.Location, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                // 未登记和无权访问的引用不对调用方暴露不同的存在性信息：没有可写库、定位不了或无权时都报拒绝，
+                // 有权的调用方才会看到库里有没有这把密钥。
+                if (_writable is null) throw Error(SecretErrors.AccessDenied);
+                var locator = EncryptedSecretStore.Locate(reference, tenantId, _allowDev);
+                auditReference = locator.Reference;
+                if (!Allows(policy.Declared, locator.Scope, locator.Path) || !Allows(policy.Approved, locator.Scope, locator.Path))
+                    throw Error(SecretErrors.AccessDenied);
+                (result, version) = await _writable.ReadCurrentAsync(locator, cancellationToken).ConfigureAwait(false);
+            }
             check();
-            await _observer.RecordAsync(new(auditCaller, auditReference, tenantId, true, "resolved"), cancellationToken).ConfigureAwait(false);
+            await _observer.RecordAsync(new(auditCaller, auditReference, tenantId, true, "resolved") { Version = version }, cancellationToken).ConfigureAwait(false);
             check();
             return result;
         }
@@ -98,15 +114,16 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
                 ObjectDisposedException or ServiceNotReadyException => Error(SecretErrors.AccessDenied),
                 _ => Error(SecretErrors.Unavailable)
             };
-            try { await _observer.RecordAsync(new(auditCaller, auditReference, tenantId, false, failure.Error.Code.Code), CancellationToken.None).ConfigureAwait(false); }
+            var reference = failure.Error.Code.Code == SecretErrors.InvalidReference.Code ? SecretLocator.InvalidReference : auditReference;
+            try { await _observer.RecordAsync(new(auditCaller, reference, tenantId, false, failure.Error.Code.Code), CancellationToken.None).ConfigureAwait(false); }
             catch { throw Error(SecretErrors.Unavailable); }
             throw failure;
         }
     }
 
-    private static bool Allows(IReadOnlyList<SecretGrant> grants, Binding binding) => grants.Any(grant =>
-        grant.Scope == binding.Reference.Scope && (grant.Name == binding.Path ||
-            grant.Name.EndsWith("/*", StringComparison.Ordinal) && binding.Path.StartsWith(grant.Name[..^1], StringComparison.Ordinal)));
+    private static bool Allows(IReadOnlyList<SecretGrant> grants, string scope, string path) => grants.Any(grant =>
+        grant.Scope == scope && (grant.Name == path ||
+            grant.Name.EndsWith("/*", StringComparison.Ordinal) && path.StartsWith(grant.Name[..^1], StringComparison.Ordinal)));
     private static void ValidatePermission(SecretGrant permission)
     {
         if (string.IsNullOrWhiteSpace(permission.Name)) throw Error(SecretErrors.InvalidReference);

@@ -1,1 +1,4 @@
 #nullable enable
+Kun.Configuration.Platform.SecretAuditChainObserver
+Kun.Configuration.Platform.SecretAuditChainObserver.RecordAsync(Kun.Configuration.SecretAccessEvent! access, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Kun.Configuration.Platform.SecretAuditChainObserver.SecretAuditChainObserver(System.Func<Kun.Runtime.IPluginContext!>! producer) -> void

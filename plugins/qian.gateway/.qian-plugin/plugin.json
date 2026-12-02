@@ -1,7 +1,7 @@
 {
   "$schema": "https://qian.dev/schemas/plugin/v2",
   "id": "qian.gateway",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "网关组件：强制认证、Cookie 换短时 S2S、逐 cluster 受众、可信代理与签名密钥热轮换；已完成生产宿主 Linux NativeAOT 发布与真实依赖运行验收。",
   "author": {
     "name": "Qian"
@@ -49,7 +49,7 @@
         "$generated": true,
         "component": "qian.gateway",
         "source": "Kun.Gateway.Shell.GatewayComponent, Kun.Gateway.Shell",
-        "sha256": "c8972796fe97054944a8b91d6526a895ec3fbe1c576f3b567419b6c163d571c4",
+        "sha256": "bc9508466a77d9e74dd9f1c2663a66341d4883485c32a158627732cf18725f74",
         "fields": [
           ""
         ]

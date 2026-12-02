@@ -1,1 +1,8 @@
 #nullable enable
+static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionAddressNotAllowed -> Kun.Errors.ErrorCode!
+static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionDenied -> Kun.Errors.ErrorCode!
+static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionFlowStateInvalid -> Kun.Errors.ErrorCode!
+static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionNotEnabled -> Kun.Errors.ErrorCode!
+static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionReauthRequired -> Kun.Errors.ErrorCode!
+static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionRequired -> Kun.Errors.ErrorCode!
+static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionScopeInsufficient -> Kun.Errors.ErrorCode!

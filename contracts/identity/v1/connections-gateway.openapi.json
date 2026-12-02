@@ -1,0 +1,1747 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "连接器代持授权：经网关的接口与代发",
+    "version": "1.0.0",
+    "description": "身份组件 Identity Server 经网关的连接接口（ADR-025 取舍八，S1-IDP-051 定稿）：成员查本人的连接；本租户的管理员看、开关本租户的连接器，看、收回本租户成员的连接，看本租户的代发计数合计；代发把 MCP 请求转给连接器。都经网关进来（/api/connections/**，平台受众 qian-platform），由网关核验外部身份、换签内部令牌转给身份服务；运营受众 qian-operations 下没有这一组接口，计数接口也不在那里（D25.14：平台运营这一步不看）。只收用户主体，而且要有成员身份；服务主体、带 act 的委托主体回 403 AUTHZ_DENIED。租户取自内部令牌，请求体与查询串里不收租户，管理员只能看、改本租户的。管理接口的权限点写在 x-qian-permission（qian.identity.server:connection:read 与 qian.identity.server:connection:manage，授给 tenant.owner 与 tenant.admin，取舍十三），判定走 Kun.Authorization，权限不进令牌；平台身份调管理接口回 403。查询与管理接口认网关的登录会话或这个人的访问令牌，经登录会话来的写请求带网关的防伪请求头；代发只认这个人的访问令牌（取舍八）。第三方令牌与它在密钥库里的引用不出现在任何请求与响应里（取舍一）。字段 snake_case，空值字段省略；查询与管理接口的响应 no-store，错误一律是 ErrorDetail；代发里对方的协议答复原样转回。账号页用的接口见 connections-account.openapi.json。现状：规划。由 S1-IDP-049（查询与管理）与 S1-IDP-050（代发与计数）实现，网关的两条路由由 S1-GW-006 加；单测核对契约本身，实现以后再核对路径与实际端点一致。"
+  },
+  "tags": [
+    {
+      "name": "connections",
+      "description": "成员查本人的连接"
+    },
+    {
+      "name": "connections-admin",
+      "description": "本租户的管理员管连接器与成员的连接"
+    },
+    {
+      "name": "connections-mcp",
+      "description": "代发"
+    }
+  ],
+  "paths": {
+    "/api/connections": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "connections.list",
+        "summary": "本人的连接",
+        "description": "本人的连接，形状与账号页用的 GET /api/identity/connections 相同（同一份 Connection 定义）。产品服务、桌面端用它判断要不要提示成员去账号页连接；去哪里连，产品自己知道。不要权限点，只回本人的。平台身份得到空列表。",
+        "x-qian-side-effect": "read",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "gatewaySession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "本人的连接",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionList"
+                },
+                "examples": {
+                  "member": {
+                    "summary": "本租户打开了三个连接器：一个已连接，一个要重新连接，一个还没连",
+                    "value": {
+                      "items": [
+                        {
+                          "connector": {
+                            "id": "example-mcp",
+                            "display_name": "示例服务"
+                          },
+                          "status": "connected",
+                          "connected_at": "2026-12-02T08:00:00Z",
+                          "scopes": [
+                            "read"
+                          ]
+                        },
+                        {
+                          "connector": {
+                            "id": "example-docs",
+                            "display_name": "示例文档服务"
+                          },
+                          "status": "reauth_required",
+                          "connected_at": "2026-11-20T02:30:00Z",
+                          "scopes": [
+                            "read",
+                            "write"
+                          ],
+                          "reauth_reason": "refresh_rejected"
+                        },
+                        {
+                          "connector": {
+                            "id": "example-tracker",
+                            "display_name": "示例任务服务"
+                          },
+                          "status": "not_connected"
+                        }
+                      ]
+                    }
+                  },
+                  "platform": {
+                    "summary": "平台身份（没有租户）：空列表",
+                    "value": {
+                      "items": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "description": "服务主体或带 act 的委托主体（AUTHZ_DENIED）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connections/admin/connectors": {
+      "get": {
+        "tags": [
+          "connections-admin"
+        ],
+        "operationId": "connections.admin.connectors.list",
+        "summary": "本租户的连接器与启用状态",
+        "description": "列出平台登记的全部连接器，带它在本租户的启用状态，按登记的顺序。enabled 缺省 false（D25.2：连接器对租户缺省关），读不到当关；revision 是启用状态的修订号，从没改过是 0。status 取最近一次核对登记的结果：available 或 unavailable。connected_members 是本租户里有这个连接器授权记录的成员数，不算正在断开或收回的，只有数，就是 D25.16 说的连着的人数。",
+        "x-qian-side-effect": "read",
+        "x-qian-permission": "qian.identity.server:connection:read",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "gatewaySession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "本租户的连接器",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantConnectorList"
+                },
+                "examples": {
+                  "default": {
+                    "summary": "一个已打开、有 3 个成员连着，一个还没打开",
+                    "value": {
+                      "items": [
+                        {
+                          "connector": {
+                            "id": "example-mcp",
+                            "display_name": "示例服务"
+                          },
+                          "enabled": true,
+                          "revision": 1,
+                          "status": "available",
+                          "connected_members": 3
+                        },
+                        {
+                          "connector": {
+                            "id": "example-docs",
+                            "display_name": "示例文档服务"
+                          },
+                          "enabled": false,
+                          "revision": 0,
+                          "status": "available",
+                          "connected_members": 0
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminDenied"
+          }
+        }
+      }
+    },
+    "/api/connections/admin/connectors/{connectorId}": {
+      "put": {
+        "tags": [
+          "connections-admin"
+        ],
+        "operationId": "connections.admin.connectors.set",
+        "summary": "给本租户打开或关掉一个连接器",
+        "description": "改连接器在本租户的启用状态（D25.2）。expected_revision 是读到的 revision，对不上回 409 CONFLICT，读最新的再改；连接器没登记回 404。状态没变时不改修订号、不记审计，revoking 是 0。开与关都记审计（ADR-025 取舍十四）。关掉以后成员已有的连接收回（D25.12）：发起连接与代发马上拒绝，刷新停止；同一个事务里本租户成员在这个连接器上的连接都置为断开中，revoking 是这次进入收回的连接数；到对方吊销与删除在后台逐条做，对方吊销失败不挡本地删除，每条记审计「收回」，原因 tenant_disabled；收回进行中，GET /api/connections/admin/grants 里这些连接的 status 是 disconnecting，删完就不再列出。收回没做完又打开，还没删的照样删完；打开以后成员各自重新连接，不会接着用被收回的令牌。经登录会话来的写请求要带网关的防伪请求头。",
+        "x-qian-side-effect": "write",
+        "x-qian-permission": "qian.identity.server:connection:manage",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "gatewaySession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConnectorId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetConnectorEnabled"
+              },
+              "examples": {
+                "enable": {
+                  "summary": "打开（从没改过，修订号是 0）",
+                  "value": {
+                    "enabled": true,
+                    "expected_revision": 0
+                  }
+                },
+                "disable": {
+                  "summary": "关掉",
+                  "value": {
+                    "enabled": false,
+                    "expected_revision": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "改好以后的启用状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorEnabledState"
+                },
+                "examples": {
+                  "enabled": {
+                    "summary": "已打开",
+                    "value": {
+                      "enabled": true,
+                      "revision": 1,
+                      "revoking": 0
+                    }
+                  },
+                  "disabled": {
+                    "summary": "已关掉，12 条连接进入收回",
+                    "value": {
+                      "enabled": false,
+                      "revision": 2,
+                      "revoking": 12
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求体无法解析或带了不认识的字段（BAD_REQUEST）；字段不合规（INPUT_INVALID）；经登录会话来的请求没带防伪请求头或不符（INPUT_INVALID）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminDenied"
+          },
+          "404": {
+            "description": "连接器没登记（NOT_FOUND）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "修订号对不上（CONFLICT），读最新的再改",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                },
+                "examples": {
+                  "revision": {
+                    "summary": "别人刚改过",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/business/CONFLICT",
+                      "title": "状态冲突",
+                      "status": 409,
+                      "detail": "资源状态已变化或与现有数据冲突。重新读取最新状态后再决定是否重试。",
+                      "instance": "/api/connections/admin/connectors/example-mcp",
+                      "code": "CONFLICT",
+                      "message": "资源状态已变化或与现有数据冲突。重新读取最新状态后再决定是否重试。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "请求体不是 JSON（UNSUPPORTED_MEDIA_TYPE）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connections/admin/grants": {
+      "get": {
+        "tags": [
+          "connections-admin"
+        ],
+        "operationId": "connections.admin.grants.list",
+        "summary": "本租户成员的连接",
+        "description": "列出本租户成员的连接，按连接时间从新到旧，同一时间按 id。connector 可选，按连接器编号筛，没登记的编号得到空列表；limit 1 至 200，缺省 50；offset 缺省 0；total 是筛选以后的总数。status：connected、reauth_required，或 disconnecting（正在断开或收回）。没有令牌与引用，也没有对方的任何账号信息；不带单个成员的计数，也不带最近一次使用的时间（D25.15），计数合计见 GET /api/connections/admin/usage。",
+        "x-qian-side-effect": "read",
+        "x-qian-permission": "qian.identity.server:connection:read",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "gatewaySession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ConnectorFilter"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Offset"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "本租户成员的连接",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantList"
+                },
+                "examples": {
+                  "default": {
+                    "summary": "两条连接，一条正在收回",
+                    "value": {
+                      "items": [
+                        {
+                          "id": "0193a4c2-5d1e-7b3a-9c41-2f6e8d0a7b55",
+                          "member": {
+                            "membership_id": "0193a4c2-0000-7000-8000-000000000001",
+                            "display_name": "示例成员"
+                          },
+                          "connector_id": "example-mcp",
+                          "status": "connected",
+                          "connected_at": "2026-12-02T08:00:00Z"
+                        },
+                        {
+                          "id": "0193a4c2-5d1e-7b3a-9c41-2f6e8d0a7b56",
+                          "member": {
+                            "membership_id": "0193a4c2-0000-7000-8000-000000000002",
+                            "display_name": "另一位成员"
+                          },
+                          "connector_id": "example-docs",
+                          "status": "disconnecting",
+                          "connected_at": "2026-11-28T09:15:00Z"
+                        }
+                      ],
+                      "total": 2
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数不合规：connector 不是连接器编号的写法，limit、offset 越界（INPUT_INVALID）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminDenied"
+          }
+        }
+      }
+    },
+    "/api/connections/admin/grants/{grantId}:revoke": {
+      "post": {
+        "tags": [
+          "connections-admin"
+        ],
+        "operationId": "connections.admin.grants.revoke",
+        "summary": "收回一个成员的连接",
+        "description": "收回本租户一个成员的连接，步骤与本人断开相同：置为断开中、到对方吊销、删除；响应与账号页用的断开相同。记录不在本租户回 404，与不存在答复相同。记审计「收回」，原因 admin，主体是管理员，带被收回的成员与吊销的结果。对方的吊销端点解析到没有放行的地址（ADR-025 D25.13）时不去吊销，本地照样删，upstream_revocation 是 failed。密钥库删不掉回 503 UNAVAILABLE：停在断开中，后台重试删除。没有请求体。经登录会话来的写请求要带网关的防伪请求头。",
+        "x-qian-side-effect": "write",
+        "x-qian-permission": "qian.identity.server:connection:manage",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "gatewaySession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/GrantId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "已删除本地的连接，带到对方吊销的结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevocationResult"
+                },
+                "examples": {
+                  "revoked": {
+                    "summary": "对方已吊销，本地已删除",
+                    "value": {
+                      "upstream_revocation": "revoked"
+                    }
+                  },
+                  "failed": {
+                    "summary": "对方吊销失败（或吊销端点的地址不放行），本地照样删了",
+                    "value": {
+                      "upstream_revocation": "failed"
+                    }
+                  },
+                  "unsupported": {
+                    "summary": "对方没有标准的吊销端点，本地照样删了",
+                    "value": {
+                      "upstream_revocation": "unsupported"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "经登录会话来的请求没带防伪请求头或不符（INPUT_INVALID）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminDenied"
+          },
+          "404": {
+            "description": "没有这条连接，或它不在本租户（NOT_FOUND）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "密钥库删不掉（UNAVAILABLE）：连接停在断开中，后台重试删除，代发一直拒绝",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connections/admin/usage": {
+      "get": {
+        "tags": [
+          "connections-admin"
+        ],
+        "operationId": "connections.admin.usage",
+        "summary": "本租户的代发计数合计",
+        "description": "本租户的代发计数合计（D25.14：本租户管理员看合计）：每行是本租户一个连接器一天（UTC）的三个数之和，字段与账号页用的本人计数相同；没有成员这一维（D25.16：只按连接器合计），也不给用过的人数，连着的人数见 GET /api/connections/admin/connectors 的 connected_members。connector 可选，按连接器筛；from、to 的规矩与本人计数相同，同样保留 180 天（D25.17）。租户取自内部令牌，查不到别的租户的。",
+        "x-qian-side-effect": "read",
+        "x-qian-permission": "qian.identity.server:connection:read",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "gatewaySession": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/From"
+          },
+          {
+            "$ref": "#/components/parameters/To"
+          },
+          {
+            "$ref": "#/components/parameters/ConnectorFilter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "本租户的计数合计",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageReport"
+                },
+                "examples": {
+                  "default": {
+                    "summary": "本租户最近 30 天按连接器的合计",
+                    "value": {
+                      "from": "2026-11-03",
+                      "to": "2026-12-02",
+                      "items": [
+                        {
+                          "connector_id": "example-mcp",
+                          "date": "2026-12-01",
+                          "requests": 230,
+                          "refused": 2,
+                          "upstream_errors": 0
+                        },
+                        {
+                          "connector_id": "example-mcp",
+                          "date": "2026-12-02",
+                          "requests": 420,
+                          "refused": 3,
+                          "upstream_errors": 1
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "from 或 to 不是日期，from 晚于 to，或区间超过 90 天；connector 不是连接器编号的写法（INPUT_INVALID）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/AdminDenied"
+          }
+        }
+      }
+    },
+    "/api/connections/{connectorId}/mcp": {
+      "description": "代发：身份服务替成员把 MCP 请求转给登记的资源地址，一个连接器一个地址（ADR-025 §3.3）。本契约只写路径、方法、认人与 Kun 自己的错误，MCP 的消息体与对方的答复不描述。同时支持 MCP 2026-07-28 与 2025-03-26 至 2025-11-25 两种 Streamable HTTP 的形状（取舍十）；2024-11-05 那种 HTTP 加 SSE 的旧传输不支持。POST、GET、DELETE 以外的方法回 405 METHOD_NOT_ALLOWED。带查询串的请求回 400 INPUT_INVALID；调用方给的路径与查询串都不拼到登记的地址上，对方回 3xx 不跟随（取舍六）。出网只连登记的主机，地址照 ADR-025 D25.13 核。转给对方的请求头只有 Content-Type、Accept、MCP-Protocol-Version、Mcp-Method、Mcp-Name、Mcp-Param-*、Mcp-Session-Id、Last-Event-ID；Authorization 换成第三方令牌，来路上的 Kun 令牌、Cookie、来源与转发类的头一概不外发。转回的响应头只有 Content-Type、Mcp-Session-Id、Retry-After，外加身份服务自己的 Cache-Control: no-store（对方回 SSE 时另加 X-Accel-Buffering: no）；对方的 Set-Cookie 与 WWW-Authenticate 去掉。响应逐块转回、不缓冲；调用方断开就中止发往对方的请求。每次代发都对着身份库核对成员与租户的状态、启用状态与授权记录；计数按租户、成员、连接器、UTC 日累计，不记内容（D25.3）。Kun 自己回的错误是 ErrorDetail（application/problem+json，type 以 https://kun.zcclaw.cn/problems/ 开头）；对方的答复原样转回，媒体类型是对方给的；对方自己也回 problem+json 时，按 type 分。超时、请求体上限与同一成员同时打开的连接数上限由实现定（S1-IDP-050），超了分别回 504、413、429。",
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ConnectorId"
+        }
+      ],
+      "post": {
+        "tags": [
+          "connections-mcp"
+        ],
+        "operationId": "connections.mcp.post",
+        "summary": "代发一条 MCP 消息",
+        "description": "各修订都用 POST 发 MCP 的每一条消息。请求体原样转发，不解析、不记录；在身份服务里留一份（有上限），供对方回 401 时刷新令牌以后重试一次。",
+        "x-qian-side-effect": "write",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "MCP 的 JSON-RPC 消息，原样转发，本契约不描述。",
+          "content": {
+            "application/json": {}
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "对方的协议答复原样转回：成功的答复，以及对方回的 4xx（除了下面另有处理的 401 与质询为 insufficient_scope 的 403），比如 MCP 常见的 400、404、405、406、409、413、415、422、429。状态码与体照对方给的，响应头照白名单（含 Retry-After）；媒体类型是对方给的 application/json 或 text/event-stream，本契约不描述它的内容。"
+          },
+          "400": {
+            "description": "Kun 自己回的：带查询串（INPUT_INVALID）。对方回的 400 原样转回，媒体类型是对方给的",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌缺失、无效或过期（网关回）；成员已不在本租户、被停用，租户冻结或到期（UNAUTHENTICATED）。对方回的 401 不转回：刷新令牌以后重试一次，仍是 401 回 409 CONNECTION_REAUTH_REQUIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Kun 自己回的：服务主体或带 act 的委托主体（AUTHZ_DENIED）。对方回 403 且质询里是 insufficient_scope 时回 409 CONNECTION_SCOPE_INSUFFICIENT；对方别的 403 原样转回",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Kun 自己回的：连接器没登记（NOT_FOUND）。对方回的 404 原样转回",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Kun 自己回的：CONNECTION_NOT_ENABLED（本租户没打开，或是平台身份）；CONNECTION_REQUIRED（本人还没连接）；CONNECTION_REAUTH_REQUIRED（连接已失效：刷新被拒，对方刷新以后仍回 401，刷新以后写不回密钥库，平台改了登记）；CONNECTION_SCOPE_INSUFFICIENT（对方回 403，质询里是 insufficient_scope）。这四个码都要提示成员去账号页连接、重新连接，或找管理员、平台。对方回的 409 原样转回",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                },
+                "examples": {
+                  "not_enabled": {
+                    "summary": "本租户没打开这个连接器",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_NOT_ENABLED",
+                      "title": "连接器未启用",
+                      "status": 409,
+                      "detail": "这个连接器在本租户没有启用，请联系本租户的管理员。",
+                      "instance": "/api/connections/example-mcp/mcp",
+                      "code": "CONNECTION_NOT_ENABLED",
+                      "message": "这个连接器在本租户没有启用，请联系本租户的管理员。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  },
+                  "required": {
+                    "summary": "本人还没连接",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_REQUIRED",
+                      "title": "需要先连接",
+                      "status": 409,
+                      "detail": "还没有连接这个连接器，请先到账号页连接。",
+                      "instance": "/api/connections/example-mcp/mcp",
+                      "code": "CONNECTION_REQUIRED",
+                      "message": "还没有连接这个连接器，请先到账号页连接。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  },
+                  "reauth": {
+                    "summary": "连接已失效，要重新连接",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_REAUTH_REQUIRED",
+                      "title": "需要重新连接",
+                      "status": 409,
+                      "detail": "这个连接已失效，请到账号页重新连接。",
+                      "instance": "/api/connections/example-mcp/mcp",
+                      "code": "CONNECTION_REAUTH_REQUIRED",
+                      "message": "这个连接已失效，请到账号页重新连接。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  },
+                  "scope": {
+                    "summary": "对方说授权范围不够",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_SCOPE_INSUFFICIENT",
+                      "title": "授权范围不够",
+                      "status": 409,
+                      "detail": "对方认为这次授权的范围不够，请联系平台调整连接器的授权范围以后重新连接。",
+                      "instance": "/api/connections/example-mcp/mcp",
+                      "code": "CONNECTION_SCOPE_INSUFFICIENT",
+                      "message": "对方认为这次授权的范围不够，请联系平台调整连接器的授权范围以后重新连接。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Kun 自己回的：请求体超过上限（PAYLOAD_TOO_LARGE）。对方回的 413 原样转回",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Kun 自己回的：同一成员同时打开的代发连接太多，或网关限流（RATE_LIMITED），照 Retry-After 退避。对方回的 429 原样转回，带对方的 Retry-After",
+            "headers": {
+              "Retry-After": {
+                "description": "再次尝试前应等待的秒数。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Kun 自己回的：CONNECTION_ADDRESS_NOT_ALLOWED（对方的资源地址或令牌端点解析到没有放行的地址，ADR-025 D25.13；不重试，找平台核对登记）；BAD_GATEWAY（刷新时对方连不上或回 5xx，刷新失败以后的退避期里要刷新才能转发的请求也是它；对方回 3xx、5xx，连不上，答复不合规；不带对方的原文，可重试）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                },
+                "examples": {
+                  "address": {
+                    "summary": "资源地址解析到没有放行的地址",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/protocol/CONNECTION_ADDRESS_NOT_ALLOWED",
+                      "title": "连接器地址不被允许",
+                      "status": 502,
+                      "detail": "连接器的地址不在允许连接的范围内，请联系平台核对连接器的登记。",
+                      "instance": "/api/connections/example-mcp/mcp",
+                      "code": "CONNECTION_ADDRESS_NOT_ALLOWED",
+                      "message": "连接器的地址不在允许连接的范围内，请联系平台核对连接器的登记。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  },
+                  "upstream": {
+                    "summary": "对方回 5xx",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/protocol/BAD_GATEWAY",
+                      "title": "上游服务错误",
+                      "status": 502,
+                      "detail": "上游服务返回了无效响应，稍后重试。",
+                      "instance": "/api/connections/example-mcp/mcp",
+                      "code": "BAD_GATEWAY",
+                      "message": "上游服务返回了无效响应，稍后重试。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Kun 自己回的：密钥库不可用（UNAVAILABLE），可重试",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Kun 自己回的：对方迟迟不回响应头，或等这条连接正在做的刷新超过上限（GATEWAY_TIMEOUT），可重试",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "connections-mcp"
+        ],
+        "operationId": "connections.mcp.get",
+        "summary": "打开服务端的流（2025-03-26 至 2025-11-25）",
+        "description": "2025-03-26 至 2025-11-25 的修订里用 GET 打开服务端的流，Last-Event-ID 原样转。说 2026-07-28 的服务会回 405，原样转回。",
+        "x-qian-side-effect": "read",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "对方的协议答复原样转回：成功的答复，以及对方回的 4xx（除了下面另有处理的 401 与质询为 insufficient_scope 的 403），比如 MCP 常见的 400、404、405、406、409、413、415、422、429。状态码与体照对方给的，响应头照白名单（含 Retry-After）；媒体类型是对方给的 application/json 或 text/event-stream，本契约不描述它的内容。"
+          },
+          "400": {
+            "description": "Kun 自己回的：带查询串（INPUT_INVALID）。对方回的 400 原样转回，媒体类型是对方给的",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌缺失、无效或过期（网关回）；成员已不在本租户、被停用，租户冻结或到期（UNAUTHENTICATED）。对方回的 401 不转回：刷新令牌以后重试一次，仍是 401 回 409 CONNECTION_REAUTH_REQUIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Kun 自己回的：服务主体或带 act 的委托主体（AUTHZ_DENIED）。对方回 403 且质询里是 insufficient_scope 时回 409 CONNECTION_SCOPE_INSUFFICIENT；对方别的 403 原样转回",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Kun 自己回的：连接器没登记（NOT_FOUND）。对方回的 404 原样转回",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Kun 自己回的：CONNECTION_NOT_ENABLED（本租户没打开，或是平台身份）；CONNECTION_REQUIRED（本人还没连接）；CONNECTION_REAUTH_REQUIRED（连接已失效：刷新被拒，对方刷新以后仍回 401，刷新以后写不回密钥库，平台改了登记）；CONNECTION_SCOPE_INSUFFICIENT（对方回 403，质询里是 insufficient_scope）。这四个码都要提示成员去账号页连接、重新连接，或找管理员、平台。对方回的 409 原样转回",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                },
+                "examples": {
+                  "not_enabled": {
+                    "summary": "本租户没打开这个连接器",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_NOT_ENABLED",
+                      "title": "连接器未启用",
+                      "status": 409,
+                      "detail": "这个连接器在本租户没有启用，请联系本租户的管理员。",
+                      "instance": "/api/connections/example-mcp/mcp",
+                      "code": "CONNECTION_NOT_ENABLED",
+                      "message": "这个连接器在本租户没有启用，请联系本租户的管理员。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  },
+                  "required": {
+                    "summary": "本人还没连接",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_REQUIRED",
+                      "title": "需要先连接",
+                      "status": 409,
+                      "detail": "还没有连接这个连接器，请先到账号页连接。",
+                      "instance": "/api/connections/example-mcp/mcp",
+                      "code": "CONNECTION_REQUIRED",
+                      "message": "还没有连接这个连接器，请先到账号页连接。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  },
+                  "reauth": {
+                    "summary": "连接已失效，要重新连接",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_REAUTH_REQUIRED",
+                      "title": "需要重新连接",
+                      "status": 409,
+                      "detail": "这个连接已失效，请到账号页重新连接。",
+                      "instance": "/api/connections/example-mcp/mcp",
+                      "code": "CONNECTION_REAUTH_REQUIRED",
+                      "message": "这个连接已失效，请到账号页重新连接。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  },
+                  "scope": {
+                    "summary": "对方说授权范围不够",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_SCOPE_INSUFFICIENT",
+                      "title": "授权范围不够",
+                      "status": 409,
+                      "detail": "对方认为这次授权的范围不够，请联系平台调整连接器的授权范围以后重新连接。",
+                      "instance": "/api/connections/example-mcp/mcp",
+                      "code": "CONNECTION_SCOPE_INSUFFICIENT",
+                      "message": "对方认为这次授权的范围不够，请联系平台调整连接器的授权范围以后重新连接。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Kun 自己回的：同一成员同时打开的代发连接太多，或网关限流（RATE_LIMITED），照 Retry-After 退避。对方回的 429 原样转回，带对方的 Retry-After",
+            "headers": {
+              "Retry-After": {
+                "description": "再次尝试前应等待的秒数。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Kun 自己回的：CONNECTION_ADDRESS_NOT_ALLOWED（对方的资源地址或令牌端点解析到没有放行的地址，ADR-025 D25.13；不重试，找平台核对登记）；BAD_GATEWAY（刷新时对方连不上或回 5xx，刷新失败以后的退避期里要刷新才能转发的请求也是它；对方回 3xx、5xx，连不上，答复不合规；不带对方的原文，可重试）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                },
+                "examples": {
+                  "address": {
+                    "summary": "资源地址解析到没有放行的地址",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/protocol/CONNECTION_ADDRESS_NOT_ALLOWED",
+                      "title": "连接器地址不被允许",
+                      "status": 502,
+                      "detail": "连接器的地址不在允许连接的范围内，请联系平台核对连接器的登记。",
+                      "instance": "/api/connections/example-mcp/mcp",
+                      "code": "CONNECTION_ADDRESS_NOT_ALLOWED",
+                      "message": "连接器的地址不在允许连接的范围内，请联系平台核对连接器的登记。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  },
+                  "upstream": {
+                    "summary": "对方回 5xx",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/protocol/BAD_GATEWAY",
+                      "title": "上游服务错误",
+                      "status": 502,
+                      "detail": "上游服务返回了无效响应，稍后重试。",
+                      "instance": "/api/connections/example-mcp/mcp",
+                      "code": "BAD_GATEWAY",
+                      "message": "上游服务返回了无效响应，稍后重试。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Kun 自己回的：密钥库不可用（UNAVAILABLE），可重试",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Kun 自己回的：对方迟迟不回响应头，或等这条连接正在做的刷新超过上限（GATEWAY_TIMEOUT），可重试",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "connections-mcp"
+        ],
+        "operationId": "connections.mcp.delete",
+        "summary": "结束会话（2025-03-26 至 2025-11-25）",
+        "description": "2025-03-26 至 2025-11-25 的修订里用 DELETE 带 Mcp-Session-Id 结束会话。说 2026-07-28 的服务会回 405，原样转回。",
+        "x-qian-side-effect": "write",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "对方的协议答复原样转回：成功的答复，以及对方回的 4xx（除了下面另有处理的 401 与质询为 insufficient_scope 的 403），比如 MCP 常见的 400、404、405、406、409、413、415、422、429。状态码与体照对方给的，响应头照白名单（含 Retry-After）；媒体类型是对方给的 application/json 或 text/event-stream，本契约不描述它的内容。"
+          },
+          "400": {
+            "description": "Kun 自己回的：带查询串（INPUT_INVALID）。对方回的 400 原样转回，媒体类型是对方给的",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "访问令牌缺失、无效或过期（网关回）；成员已不在本租户、被停用，租户冻结或到期（UNAUTHENTICATED）。对方回的 401 不转回：刷新令牌以后重试一次，仍是 401 回 409 CONNECTION_REAUTH_REQUIRED",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Kun 自己回的：服务主体或带 act 的委托主体（AUTHZ_DENIED）。对方回 403 且质询里是 insufficient_scope 时回 409 CONNECTION_SCOPE_INSUFFICIENT；对方别的 403 原样转回",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Kun 自己回的：连接器没登记（NOT_FOUND）。对方回的 404 原样转回",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Kun 自己回的：CONNECTION_NOT_ENABLED（本租户没打开，或是平台身份）；CONNECTION_REQUIRED（本人还没连接）；CONNECTION_REAUTH_REQUIRED（连接已失效：刷新被拒，对方刷新以后仍回 401，刷新以后写不回密钥库，平台改了登记）；CONNECTION_SCOPE_INSUFFICIENT（对方回 403，质询里是 insufficient_scope）。这四个码都要提示成员去账号页连接、重新连接，或找管理员、平台。对方回的 409 原样转回",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                },
+                "examples": {
+                  "not_enabled": {
+                    "summary": "本租户没打开这个连接器",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_NOT_ENABLED",
+                      "title": "连接器未启用",
+                      "status": 409,
+                      "detail": "这个连接器在本租户没有启用，请联系本租户的管理员。",
+                      "instance": "/api/connections/example-mcp/mcp",
+                      "code": "CONNECTION_NOT_ENABLED",
+                      "message": "这个连接器在本租户没有启用，请联系本租户的管理员。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  },
+                  "required": {
+                    "summary": "本人还没连接",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_REQUIRED",
+                      "title": "需要先连接",
+                      "status": 409,
+                      "detail": "还没有连接这个连接器，请先到账号页连接。",
+                      "instance": "/api/connections/example-mcp/mcp",
+                      "code": "CONNECTION_REQUIRED",
+                      "message": "还没有连接这个连接器，请先到账号页连接。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  },
+                  "reauth": {
+                    "summary": "连接已失效，要重新连接",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_REAUTH_REQUIRED",
+                      "title": "需要重新连接",
+                      "status": 409,
+                      "detail": "这个连接已失效，请到账号页重新连接。",
+                      "instance": "/api/connections/example-mcp/mcp",
+                      "code": "CONNECTION_REAUTH_REQUIRED",
+                      "message": "这个连接已失效，请到账号页重新连接。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  },
+                  "scope": {
+                    "summary": "对方说授权范围不够",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_SCOPE_INSUFFICIENT",
+                      "title": "授权范围不够",
+                      "status": 409,
+                      "detail": "对方认为这次授权的范围不够，请联系平台调整连接器的授权范围以后重新连接。",
+                      "instance": "/api/connections/example-mcp/mcp",
+                      "code": "CONNECTION_SCOPE_INSUFFICIENT",
+                      "message": "对方认为这次授权的范围不够，请联系平台调整连接器的授权范围以后重新连接。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Kun 自己回的：同一成员同时打开的代发连接太多，或网关限流（RATE_LIMITED），照 Retry-After 退避。对方回的 429 原样转回，带对方的 Retry-After",
+            "headers": {
+              "Retry-After": {
+                "description": "再次尝试前应等待的秒数。",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Kun 自己回的：CONNECTION_ADDRESS_NOT_ALLOWED（对方的资源地址或令牌端点解析到没有放行的地址，ADR-025 D25.13；不重试，找平台核对登记）；BAD_GATEWAY（刷新时对方连不上或回 5xx，刷新失败以后的退避期里要刷新才能转发的请求也是它；对方回 3xx、5xx，连不上，答复不合规；不带对方的原文，可重试）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                },
+                "examples": {
+                  "address": {
+                    "summary": "资源地址解析到没有放行的地址",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/protocol/CONNECTION_ADDRESS_NOT_ALLOWED",
+                      "title": "连接器地址不被允许",
+                      "status": 502,
+                      "detail": "连接器的地址不在允许连接的范围内，请联系平台核对连接器的登记。",
+                      "instance": "/api/connections/example-mcp/mcp",
+                      "code": "CONNECTION_ADDRESS_NOT_ALLOWED",
+                      "message": "连接器的地址不在允许连接的范围内，请联系平台核对连接器的登记。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  },
+                  "upstream": {
+                    "summary": "对方回 5xx",
+                    "value": {
+                      "type": "https://kun.zcclaw.cn/problems/protocol/BAD_GATEWAY",
+                      "title": "上游服务错误",
+                      "status": 502,
+                      "detail": "上游服务返回了无效响应，稍后重试。",
+                      "instance": "/api/connections/example-mcp/mcp",
+                      "code": "BAD_GATEWAY",
+                      "message": "上游服务返回了无效响应，稍后重试。",
+                      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Kun 自己回的：密钥库不可用（UNAVAILABLE），可重试",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Kun 自己回的：对方迟迟不回响应头，或等这条连接正在做的刷新超过上限（GATEWAY_TIMEOUT），可重试",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "这个人的访问令牌（身份服务签发，受众是网关），与经网关调平台别的接口一样；网关核验以后换签内部令牌转给身份服务。代发只认它。"
+      },
+      "gatewaySession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "qian.sid",
+        "description": "网关的登录会话（浏览器经网关登录以后的会话 Cookie）。经它来的写请求还要带网关的防伪请求头 X-CSRF-TOKEN，令牌从网关的防伪令牌端点取（缺省 GET /auth/csrf）。代发不收它。"
+      }
+    },
+    "parameters": {
+      "ConnectorId": {
+        "name": "connectorId",
+        "in": "path",
+        "required": true,
+        "description": "连接器编号。",
+        "schema": {
+          "$ref": "#/components/schemas/ConnectorId"
+        },
+        "example": "example-mcp"
+      },
+      "GrantId": {
+        "name": "grantId",
+        "in": "path",
+        "required": true,
+        "description": "授权记录编号。",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "example": "0193a4c2-5d1e-7b3a-9c41-2f6e8d0a7b55"
+      },
+      "ConnectorFilter": {
+        "name": "connector",
+        "in": "query",
+        "required": false,
+        "description": "按连接器编号筛；没登记的编号得到空的结果。",
+        "schema": {
+          "$ref": "#/components/schemas/ConnectorId"
+        },
+        "example": "example-mcp"
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "description": "本页条数，缺省 50，上限 200。",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "default": 50
+        },
+        "example": 50
+      },
+      "Offset": {
+        "name": "offset",
+        "in": "query",
+        "required": false,
+        "description": "跳过的条数，缺省 0。",
+        "schema": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "example": 0
+      },
+      "From": {
+        "name": "from",
+        "in": "query",
+        "required": false,
+        "description": "查询区间的第一天（UTC 日期，含）；缺省是 to 往前推 29 天，连 to 共 30 天。",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        },
+        "example": "2026-11-03"
+      },
+      "To": {
+        "name": "to",
+        "in": "query",
+        "required": false,
+        "description": "查询区间的最后一天（UTC 日期，含）；缺省是今天。from 晚于 to，或区间超过 90 天，回 400 INPUT_INVALID。",
+        "schema": {
+          "type": "string",
+          "format": "date"
+        },
+        "example": "2026-12-02"
+      }
+    },
+    "responses": {
+      "Unauthenticated": {
+        "description": "访问令牌或网关的登录会话缺失、无效；成员已不在本租户、被停用，租户冻结或到期（UNAUTHENTICATED）",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+            }
+          }
+        }
+      },
+      "AdminDenied": {
+        "description": "不是本租户的管理员（没有权限点）、平台身份、服务主体或带 act 的委托主体（AUTHZ_DENIED）",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ConnectorId": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,39}$",
+        "not": {
+          "const": "admin"
+        },
+        "description": "连接器编号：登记时定（ADR-025 §4.1），小写字母开头，由小写字母、数字和连字符组成，至多 40 个字符；admin 保留不用。上线以后不改。"
+      },
+      "ConnectorRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ConnectorId"
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "登记里的显示名。"
+          }
+        }
+      },
+      "ReauthReason": {
+        "type": "string",
+        "enum": [
+          "refresh_rejected",
+          "upstream_unauthorized",
+          "registration_changed",
+          "token_write_failed"
+        ],
+        "description": "要重新连接的原因：refresh_rejected 对方拒绝刷新；upstream_unauthorized 对方刷新以后仍不认令牌；registration_changed 平台改了登记（授权服务器、资源地址或 client id）；token_write_failed 刷新以后新令牌写不回密钥库。"
+      },
+      "Connection": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "本人在一个连接器上的连接状态。connected_at 与 scopes 只在有授权记录（connected、reauth_required）时出现；reauth_reason 只在 reauth_required 时出现。",
+        "required": [
+          "connector",
+          "status"
+        ],
+        "properties": {
+          "connector": {
+            "$ref": "#/components/schemas/ConnectorRef"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_connected",
+              "connected",
+              "reauth_required",
+              "unavailable"
+            ],
+            "description": "connected 已连接；reauth_required 连接已失效、要重新连接；本人没有授权记录时，登记最近一次核对没通过的是 unavailable（现在发起不了），否则是 not_connected。"
+          },
+          "connected_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "这条连接建立（或最近一次重连）的时间。"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "对方给的授权范围；对方没回就是请求的。"
+          },
+          "reauth_reason": {
+            "$ref": "#/components/schemas/ReauthReason"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "reauth_required"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "reauth_reason"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "reauth_reason"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "enum": [
+                    "connected",
+                    "reauth_required"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "connected_at",
+                "scopes"
+              ]
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "connected_at"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "scopes"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "ConnectionList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Connection"
+            }
+          }
+        }
+      },
+      "RevocationResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "upstream_revocation"
+        ],
+        "properties": {
+          "upstream_revocation": {
+            "type": "string",
+            "enum": [
+              "revoked",
+              "failed",
+              "unsupported"
+            ],
+            "description": "到对方吊销的结果：revoked 对方已吊销；failed 吊销失败，或吊销端点解析到没有放行的地址而没有去吊销；unsupported 对方没有标准的吊销端点。三种情形本地都已删除。"
+          }
+        }
+      },
+      "UsageDay": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "一个连接器一天（UTC）的计数（ADR-025 取舍十五）。refused 与 upstream_errors 是 requests 里的两部分。",
+        "required": [
+          "connector_id",
+          "date",
+          "requests",
+          "refused",
+          "upstream_errors"
+        ],
+        "properties": {
+          "connector_id": {
+            "$ref": "#/components/schemas/ConnectorId"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "UTC 日期。"
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "计入的代发请求数。"
+          },
+          "refused": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "其中被 Kun 拒绝的数，包括地址不放行。"
+          },
+          "upstream_errors": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "其中对方出错的数：代发回的 502 与 504。"
+          }
+        }
+      },
+      "UsageReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to",
+          "items"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "实际查询区间的第一天（UTC），含。"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "description": "实际查询区间的最后一天（UTC），含。"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageDay"
+            },
+            "description": "没有代发的日子不出行；按 date 升序，同一天按 connector_id 升序。"
+          }
+        }
+      },
+      "TenantConnector": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "connector",
+          "enabled",
+          "revision",
+          "status",
+          "connected_members"
+        ],
+        "properties": {
+          "connector": {
+            "$ref": "#/components/schemas/ConnectorRef"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "在本租户的启用状态；缺省 false，读不到当关。"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "启用状态的修订号，从没改过是 0。"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "description": "最近一次核对登记的结果。"
+          },
+          "connected_members": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "本租户里有这个连接器授权记录的成员数，不算正在断开或收回的，就是 D25.16 说的连着的人数。"
+          }
+        }
+      },
+      "TenantConnectorList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TenantConnector"
+            }
+          }
+        }
+      },
+      "SetConnectorEnabled": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "改启用状态的请求；没有租户字段，租户只取自内部令牌。",
+        "required": [
+          "enabled",
+          "expected_revision"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "true 打开，false 关掉。"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "读到的 revision；对不上回 409 CONFLICT。"
+          }
+        }
+      },
+      "ConnectorEnabledState": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "revision",
+          "revoking"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "revoking": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "这次关掉时进入收回的连接数；打开或状态没变时是 0。"
+          }
+        }
+      },
+      "GrantMember": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "membership_id",
+          "display_name"
+        ],
+        "properties": {
+          "membership_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "成员编号。"
+          },
+          "display_name": {
+            "type": "string",
+            "description": "成员在本租户的显示名。"
+          }
+        }
+      },
+      "Grant": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "本租户一个成员的一条连接（授权记录）。",
+        "required": [
+          "id",
+          "member",
+          "connector_id",
+          "status",
+          "connected_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "授权记录编号。"
+          },
+          "member": {
+            "$ref": "#/components/schemas/GrantMember"
+          },
+          "connector_id": {
+            "$ref": "#/components/schemas/ConnectorId"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "connected",
+              "reauth_required",
+              "disconnecting"
+            ]
+          },
+          "connected_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GrantList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "筛选以后的总数。"
+          }
+        }
+      }
+    }
+  }
+}

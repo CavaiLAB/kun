@@ -145,7 +145,7 @@
 | 限流桶的请求头 `x-qian-consumer`；模型网关上的消费者 | 7.16 节；10.5.3 节 | 规划。照 ADR-024 不装模型网关，这两样都不再需要：限流的桶由模型入口从验过的凭据里取 |
 | 计量事件 `qian.meter.v1` 与 `IMeter` | 7.11.2 节；任务 [S1-AUD-004](../../../pm/tasks/S1-AUD-004.md) | 规划，没有代码 |
 | 错误码 `MODEL_BUDGET_EXCEEDED` | 10.5.11 节 | 规划：错误码目录里没有 |
-| 密钥引用 `secretRef://…` 与解析 | `src/Kun.Configuration.Abstractions`；[密钥解析的说明](../../../src/Kun.Configuration.Secrets/README.md) | 已有：只有解析这一侧，密钥从挂载的文件读。没有写入口 |
+| 密钥引用 `secretRef://…` 与解析 | `src/Kun.Configuration.Abstractions`；[密钥解析的说明](../../../src/Kun.Configuration.Secrets/README.md) | 已有：解析，密钥从挂载的文件读。可写密钥库的写入、轮换、删除端口与解析接入也已有（可信宿主 API，S1-CFG-010 的服务端一半），但 `Kun.Platform.Host` 还没有装配，平台上现在还不能用；还没有管理接口 |
 | 注册表 seam 的写法，如 `Identity.Connectors:oidc` | 组件模型规格 6.1 节；`src/Kun.Identity.Abstractions` | 已有：身份连接器照这个写法实现了，模型的适配可以照它写 |
 | 服务身份的令牌（`client_credentials`）；访问令牌按受众收窄 | [身份服务的说明](../../../src/Kun.Identity.Server/README.md) | 已有。固定密钥形态的凭据（ADR-010 D10.8 的 API Key）与代人签发是规划 |
 | 三个任务 [S1-MGW-001](../../../pm/tasks/S1-MGW-001.md)、[S1-MGW-002](../../../pm/tasks/S1-MGW-002.md)、[S1-MGW-003](../../../pm/tasks/S1-MGW-003.md) | 看板 | 都没有开始。2026-11-27 照 ADR-024 改了一次，同一天照《决策表》的答复又改了：S1-MGW-001 改成模型目录与上游，S1-MGW-003、S1-MGW-002 去掉了等答复的话，后续任务建了，见第 10.3、10.4 节。拆分的口径（[S1-DEC-033](../../../pm/tasks/S1-DEC-033.md) D6）照原表第 12 条确认了 |

@@ -17,4 +17,9 @@ public sealed class SecretResolverOptions
     public IReadOnlyList<SecretAccessPolicy> Policies { get; init; } = [];
     /// <summary>只有开发宿主显式开启才可访问 dev 引用。</summary>
     public bool AllowDevelopmentReferences { get; init; }
+    /// <summary>
+    /// 可选的可写密钥库。没有挂载绑定的引用改到这里取，权限检查（声明与审批取交集、租户、开发引用开关）与审计照旧；
+    /// 同一引用既有挂载绑定又在库里时，挂载绑定优先。不配时没有绑定的引用一律拒绝。
+    /// </summary>
+    public EncryptedSecretStore? Store { get; init; }
 }

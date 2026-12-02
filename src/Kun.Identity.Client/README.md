@@ -82,7 +82,7 @@ app.UseKunErrors(); app.UseAuthentication(); app.UseAuthorization();
 - **规范模式**（配置了 `Resource`，对接 qian-identity）：缺省认证方案是 `qian.session`。每个请求在 Kun 验证过的 Cookie 会话之上取访问令牌（必要时刷新），按发行方 JWKS 验签（`typ` 必须 `at+jwt`、受众 `Resource`、寿命），投影出规范身份：`sub`、`principal_kind`、恰好一个 `tenant_id`（平台身份为 JSON null）、`membership_id`、`identity_revision`、`session_id`（取发行方的 `sid`；不透明的 `qian.sid` 永不当作会话标识）、`scope`、`amr`、`acr`，并核对与登录时的 id_token 同一主体、同一租户。投影出的主体正好是 Kun 网关签发器 `S2sTokenIssuer` 的输入，网关可直接为下游受众铸 S2S。访问令牌校验失败的请求按匿名处理。
 - **任意发行方模式**（不配置 `Resource`）：会话主体只取自 id_token（`ICurrentUser.UserId` 为 `sub`，`ClaimTypes.Email` / `Name` 可读），`ICurrentUser.Principal` 为空——没有 Qian 的规范身份声明，授权 PEP 会一律拒绝。
 
-`IdentitySessionTokens.GetAccessTokenAsync(HttpContext)` 给服务端代码取当前会话的有效访问令牌（必要时刷新）；令牌不得写入日志、响应或前端存储。
+`IdentitySessionTokens.GetAccessTokenAsync(HttpContext)` 给服务端代码取当前会话的有效访问令牌（必要时刷新）。需要绑定成员的服务器转发使用 `GetValidatedAccessAsync(HttpContext)`。该方法按已配置的 `Resource` 验证同一份令牌的签名、受众、类型和寿命，核对用户、租户、发行方和发行方会话，并在返回前重新读取当前会话。调用方用返回的 `Principal` 核对预留的成员、会话与身份修订，只将 `AccessToken` 发往已配置的接收方。缺少发行方会话信息的旧会话须重新登录。两种方法都仅供服务端使用。平台用户的规范主体没有成员，限定成员的调用方须拒绝。存储故障或请求取消向上抛出，转发方须结束请求和已打开的流。内置 Redis 和内存会话库在撤销与刷新写回之间做原子比较。自定义会话库需要实现 `ISessionRefreshRegistry` 才能换发访问令牌。
 
 ## 端点
 

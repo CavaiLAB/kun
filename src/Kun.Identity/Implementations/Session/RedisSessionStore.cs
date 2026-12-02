@@ -7,7 +7,7 @@ using StackExchange.Redis;
 namespace Kun.Identity.Implementations.Session;
 
 /// <summary>Redis session registry with atomic user/provider indexes, renewal and logout replay protection.</summary>
-public sealed class RedisSessionStore : ISessionRegistry
+public sealed class RedisSessionStore : ISessionRefreshRegistry
 {
     private readonly IKunCache? _legacy;
     private readonly IDatabase? _database;
@@ -68,16 +68,31 @@ public sealed class RedisSessionStore : ISessionRegistry
     }
 
     /// <inheritdoc />
+    public async Task<bool> TryFinishRefreshAsync(string sessionId, SessionData expected, SessionData? updated, TimeSpan ttl, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(sessionId); ArgumentNullException.ThrowIfNull(expected); ValidateTtl(ttl);
+        var key = SessionKey(sessionId);
+        var original = await Database.HashGetAsync(key, "payload").WaitAsync(cancellationToken).ConfigureAwait(false);
+        if (original.IsNullOrEmpty) return false;
+        // 先兼容读取旧格式，再用实际读取的字节做 CAS，避免序列化字段顺序或旧记录缺省字段影响比较。
+        var current = JsonSerializer.Deserialize(original.ToString(), SessionJsonContext.Default.SessionData);
+        if (current is null || !current.MatchesRefresh(expected)) return false;
+        var next = updated is null ? Array.Empty<byte>() : JsonSerializer.SerializeToUtf8Bytes(current.WithRefresh(updated), SessionJsonContext.Default.SessionData);
+        var result = await Database.ScriptEvaluateAsync(RemoveFunction + IndexFunction + """
+            if redis.call('HGET', KEYS[1], 'payload') ~= ARGV[2] then return 0 end
+            if ARGV[3] == '' then return remove(KEYS[1]) end
+            redis.call('HSET', KEYS[1], 'payload', ARGV[3])
+            """ + "\n" + ExtendIndexes, [key], [Milliseconds(ttl), original, next]).WaitAsync(cancellationToken).ConfigureAwait(false);
+        return (long)result == 1;
+    }
+
+    /// <inheritdoc />
     public async Task<bool> RenewAsync(string sessionId, TimeSpan ttl, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(sessionId); ValidateTtl(ttl);
         var result = await Database.ScriptEvaluateAsync(IndexFunction + """
             if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
-            redis.call('PEXPIRE', KEYS[1], ARGV[1])
-            local links = redis.call('HMGET', KEYS[1], 'user', 'subject', 'sid')
-            for _, key in ipairs(links) do if key and key ~= '' then index(key, KEYS[1], tonumber(ARGV[1])) end end
-            return 1
-            """, [SessionKey(sessionId)], [Milliseconds(ttl)]).WaitAsync(cancellationToken).ConfigureAwait(false);
+            """ + "\n" + ExtendIndexes, [SessionKey(sessionId)], [Milliseconds(ttl)]).WaitAsync(cancellationToken).ConfigureAwait(false);
         return (long)result == 1;
     }
 
@@ -133,6 +148,13 @@ public sealed class RedisSessionStore : ISessionRegistry
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private static long Milliseconds(TimeSpan ttl) => checked((long)Math.Ceiling(ttl.TotalMilliseconds));
     private static void ValidateTtl(TimeSpan ttl) => ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(ttl, TimeSpan.Zero);
+
+    private const string ExtendIndexes = """
+        redis.call('PEXPIRE', KEYS[1], ARGV[1])
+        local links = redis.call('HMGET', KEYS[1], 'user', 'subject', 'sid')
+        for _, key in ipairs(links) do if key and key ~= '' then index(key, KEYS[1], tonumber(ARGV[1])) end end
+        return 1
+        """;
 
     private const string RemoveFunction = """
         local function remove(id)

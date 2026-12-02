@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+- 宿主可通过 `IdentitySessionTokens.GetValidatedAccessAsync` 取得与已验签主体绑定的成员访问令牌。Redis 与内存会话库现在以原子操作发布刷新结果，注销后进行中的刷新不能恢复旧会话。自定义会话库需要实现 `ISessionRefreshRegistry` 才能刷新。[身份客户端说明](src/Kun.Identity.Client/README.md)（S1-IDP-052）
+
 - 连接器成员代发支持 MCP 流式请求、按成员授权跨副本刷新与即时撤权。账号页可查本人用量，租户管理员可查按连接器和 UTC 日汇总的最近 180 天用量。升级时先运行身份库迁移。见[成员代发与用量](https://github.com/CavaiLAB/kun/blob/main/src/Kun.Identity.Server/README.md#成员代发与用量)。（S1-IDP-050）
 
 - 密钥库跨删除保留版本水位，核验各副本使用的主密钥与挂载配置。升级前排空旧写副本，用迁移角色登记全部在用主密钥。管理凭据可显式保留上一版本最多 24 小时；成员代持令牌轮换立即撤下旧值。详见[密钥库装配](https://github.com/CavaiLAB/kun/blob/main/src/Kun.Configuration.Secrets/README.md)。（S1-CFG-012）

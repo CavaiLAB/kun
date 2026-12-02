@@ -1,1 +1,5 @@
 #nullable enable
+Kun.Identity.ISessionRefreshRegistry
+Kun.Identity.ISessionRefreshRegistry.TryFinishRefreshAsync(string! sessionId, Kun.Identity.SessionData! expected, Kun.Identity.SessionData? updated, System.TimeSpan ttl, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Kun.Identity.Implementations.Session.InMemorySessionStore.TryFinishRefreshAsync(string! sessionId, Kun.Identity.SessionData! expected, Kun.Identity.SessionData? updated, System.TimeSpan ttl, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Kun.Identity.Implementations.Session.RedisSessionStore.TryFinishRefreshAsync(string! sessionId, Kun.Identity.SessionData! expected, Kun.Identity.SessionData? updated, System.TimeSpan ttl, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!

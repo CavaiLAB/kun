@@ -292,7 +292,7 @@ plugin_id（服务主体为插件时）
 | 配置 Schema | 插件配置以 JSON Schema 2020-12 声明，`sensitive: true` 字段只能填 secretRef；取值范围进 Schema；运行期变更先校验、失败保留上一份有效值并告警 | S1 |
 | K8s Secret | K3s 开启静态加密（`--secrets-encryption`）；仓库只存模板 / 键名 / secretRef；Secret 以文件形式挂载（KeyPerFile），不进环境变量明文日志 | S1 |
 | Infisical | 现状为「纸面权威」；补 Operator / ESO 或应用内 `ISecretResolver` 解析后才算运行时权威 —— **过渡态（2026-10）** | S1 评估 |
-| 轮换 | `qian.identity` JWKS 轮换（新旧并存窗口）；`qian.gateway` S2S 私钥热轮换；连接器凭据按 `version` 轮换，旧版本保留一个过渡窗口 | S1 |
+| 轮换 | `qian.identity` JWKS 轮换（新旧并存窗口）；`qian.gateway` S2S 私钥热轮换；连接器客户端凭据按 `version` 轮换，可由管理端显式指定上一版的交接期限（至多 24 小时），仅可按版本读取。成员代持令牌轮换后立即撤下旧值 | S1 |
 | 凭据回传 | 任何详情接口不回传密钥 / 密码 / 连接串明文；参考平台「数据库连接密码可回传还原」是反例 | S1 |
 | 服务间信任 | 控制面 ↔ 数据面走 S2S 令牌（mTLS 可选）；回调（调度、外部任务、Webhook）带签名或令牌 + 幂等键 + 超时 + 租户路由；不接受「请求头存在即信任」 | S1 |
 | 对称密钥 | 不使用共享对称密钥作跨服务信任；不存在带默认值的 AES Key | S1 |

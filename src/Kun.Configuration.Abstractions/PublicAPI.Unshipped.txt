@@ -1,7 +1,9 @@
 #nullable enable
+Kun.Configuration.ISecretResolver.ResolveVersionAsync(string! reference, long version, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Configuration.SecretValue!>
 Kun.Configuration.ISecretStore
 Kun.Configuration.ISecretStore.DeleteAsync(string! reference, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
 Kun.Configuration.ISecretStore.RotateAsync(string! reference, Kun.Configuration.SecretValue! value, long? expectedVersion = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Configuration.SecretVersion!>
+Kun.Configuration.ISecretStore.RotateWithGraceAsync(string! reference, Kun.Configuration.SecretValue! value, System.TimeSpan previousLifetime, long? expectedVersion = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Configuration.SecretVersion!>
 Kun.Configuration.ISecretStore.WriteAsync(string! reference, Kun.Configuration.SecretValue! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Configuration.SecretVersion!>
 Kun.Configuration.SecretAccessEvent.Operation.get -> string!
 Kun.Configuration.SecretAccessEvent.Operation.init -> void

@@ -7,13 +7,17 @@ namespace Kun.Configuration;
 /// </summary>
 public interface ISecretStore
 {
-    /// <summary>写入还不存在的密钥，版本从 1 起；已存在时报 CONFLICT，改值用 <see cref="RotateAsync"/>。<paramref name="value"/> 仍由调用方持有和释放。</summary>
+    /// <summary>写入还不存在的密钥，第一次版本从 1 起，删除后重建继续递增；已存在时报 CONFLICT，改值用 <see cref="RotateAsync"/>。<paramref name="value"/> 仍由调用方持有和释放。</summary>
     ValueTask<SecretVersion> WriteAsync(string reference, SecretValue value, CancellationToken cancellationToken = default);
     /// <summary>
     /// 以新值替换已有的密钥，版本加一；给了 <paramref name="expectedVersion"/> 时只在当前版本与它相同时替换，否则报 CONFLICT。
     /// 旧版本不保留，替换以后只能解析到新值。
     /// </summary>
     ValueTask<SecretVersion> RotateAsync(string reference, SecretValue value, long? expectedVersion = null, CancellationToken cancellationToken = default);
+    /// <summary>管理凭据轮换可为上一版指定正数、至多 24 小时的窗口。上一版只能显式按版本读取。普通轮换仍立即撤下旧值。</summary>
+    ValueTask<SecretVersion> RotateWithGraceAsync(string reference, SecretValue value, TimeSpan previousLifetime,
+        long? expectedVersion = null, CancellationToken cancellationToken = default) =>
+        ValueTask.FromException<SecretVersion>(new Kun.Errors.ErrorException(new Kun.Errors.Error(SecretErrors.Unavailable)));
     /// <summary>删除密钥；本来就没有时返回 false。</summary>
     ValueTask<bool> DeleteAsync(string reference, CancellationToken cancellationToken = default);
 }

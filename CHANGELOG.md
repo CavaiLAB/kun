@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+- 密钥库跨删除保留版本水位，核验各副本使用的主密钥与挂载配置。升级前排空旧写副本，用迁移角色登记全部在用主密钥。管理凭据可显式保留上一版本最多 24 小时；成员代持令牌轮换立即撤下旧值。详见[密钥库装配](https://github.com/CavaiLAB/kun/blob/main/src/Kun.Configuration.Secrets/README.md)。（S1-CFG-012）
+
 - 修正公开客户端会话的对账判据。只有仍可用的访问或刷新令牌、刚完成兑换且处于写入宽限期的请求保留会话。孤立的身份令牌不再让桌面客户端保留已失效会话。
 
 - **自己维护网关路由表的部署，加两条连接器路由。** 网关宿主的缺省路由表新增代发 `/api/connections/{connectorId}/mcp`（路由 id `connections-mcp`）与 `/api/connections/{**rest}`（`connections`），都指到 `qian-platform`、限流策略 `user`。用自己的 `Gateway:Routes` 的部署照样加上，与缺省配置一样放在兜底的 `/api/{**rest}` 之前，代发那条带上 `"Credential":"access-token"` 与 `"Streaming":true`：只收 `Authorization` 头里的访问令牌，只带登录会话的请求回 401 `UNAUTHENTICATED`、不转发；上游的响应头一到就发、响应体不缓冲；转发的活动超时缺省 600 秒，不受转发组件缺省 100 秒的约束。漏了这一条，代发请求落到别的路由上：登录会话也能进，转发照 cluster 的活动超时（没配就是 100 秒）没有字节就断。按下标覆盖路由表某几项的部署核对下标：兜底路由的下标从 7 变成了 9，覆盖里没写的键会从交付表同一下标的那一项继承。网关前面的入口与负载均衡也要放得下这么久的静默。两组端点由身份服务提供，还没有实现（S1-IDP-049、S1-IDP-050），这一版先把网关这一段备好。见[网关宿主说明](https://github.com/CavaiLAB/kun/blob/main/hosts/Kun.Gateway.Host/README.md)。（S1-GW-006）

@@ -126,12 +126,15 @@ public sealed class SecretStoreUnitTests : IDisposable
         await Expect("SECRET_UNAVAILABLE", "k9", wrapped.Value.ToArray(), context);
         await Expect("SECRET_INTEGRITY_FAILED", "k1", wrapped.Value[..20].ToArray(), context);
         // 格式字节（0）、算法名（2）、盐（13 起）与密文（57 起）任一字节被改都解不开；格式不认识也报校验失败。
-        foreach (var (offset, value) in new[] { (0, (byte)2), (0, (byte)0), (2, (byte)'b'), (13, (byte)0), (57, (byte)0) })
+        foreach (var (offset, value) in new[] { (0, (byte)2), (0, (byte)0), (2, (byte)'!'), (13, (byte)0), (57, (byte)0) })
         {
             var tampered = wrapped.Value.ToArray();
             tampered[offset] = tampered[offset] == value ? (byte)(value ^ 1) : value;
             await Expect("SECRET_INTEGRITY_FAILED", "k1", tampered, context);
         }
+        var otherAlgorithm = wrapped.Value.ToArray();
+        otherAlgorithm[2] = (byte)'b';
+        await Expect("SECRET_UNAVAILABLE", "k1", otherAlgorithm, context);
         var renamed = wrapped.Value.ToArray(); renamed[1] = 64;
         await Expect("SECRET_INTEGRITY_FAILED", "k1", renamed, context);
     }
@@ -308,6 +311,41 @@ public sealed class SecretStoreUnitTests : IDisposable
             observer.Events.Select(item => item.Reference));
     }
 
+    [Fact]
+    public void 主密钥读取实际打开的文件权限_接受投射卷只读文件_拒绝组可读与执行位()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var path = WriteKey("projected", RandomNumberGenerator.GetBytes(32));
+        var mounted = Path.Combine(_directory, "key-link");
+        File.CreateSymbolicLink(mounted, path);
+        var files = new Dictionary<string, string> { ["k1"] = mounted };
+        Assert.Throws<ErrorException>(() => FileSecretMasterKey.FromProjectedVolume("k1", files));
+        File.SetUnixFileMode(path, UnixFileMode.UserRead);
+        _ = FileSecretMasterKey.FromProjectedVolume("k1", files);
+        _ = new FileSecretMasterKey("k1", files);
+        foreach (var extra in new[] { UnixFileMode.GroupRead, UnixFileMode.OtherRead, UnixFileMode.UserExecute })
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | extra);
+            Assert.Equal("CONFIG_BOOTSTRAP_INVALID", Assert.Throws<ErrorException>(() => new FileSecretMasterKey("k1", files)).Error.Code.Code);
+        }
+    }
+
+    [Fact]
+    public async Task 挂载引用禁止库写_租户全称和相对写法都受约束_装配时核对两侧集合()
+    {
+        var tenant = new Tenant { TenantId = Guid.Parse(TenantA) };
+        var observer = new Observer();
+        var reference = $"secretRef://tenant/{TenantA}/db/mounted";
+        var store = new EncryptedSecretStore(Unused, new() { TenantBinding = "tenant", MountedReferences = [reference] }, Keys(), observer);
+        var mount = new SecretBinding(reference, new KubernetesSecretLocation("fixtures", "files", "data"), TenantA);
+        _ = new SecretResolverFactory(new() { MountRoot = _directory, Bindings = [mount], Store = store }, observer);
+        Assert.Throws<ErrorException>(() => new SecretResolverFactory(new() { MountRoot = _directory, Store = store }, observer));
+        using var value = new SecretValue(RandomNumberGenerator.GetBytes(16));
+        foreach (var name in new[] { reference, "secretRef://tenant/db/mounted" })
+            Assert.Equal("SECRET_ACCESS_DENIED", (await Assert.ThrowsAsync<ErrorException>(async () =>
+                await store.ForHost("test", tenant).WriteAsync(name, value, Ct))).Error.Code.Code);
+    }
+
     public void Dispose() => Directory.Delete(_directory, true);
 
     private static IPluginContext Unused() => throw new InvalidOperationException("不应打开数据库");
@@ -316,7 +354,10 @@ public sealed class SecretStoreUnitTests : IDisposable
     private string Write(string name, byte[] content)
     {
         var path = Path.Combine(_directory, name);
-        File.WriteAllBytes(path, content);
+        var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        using var stream = new FileStream(path, options);
+        stream.Write(content);
         return path;
     }
 

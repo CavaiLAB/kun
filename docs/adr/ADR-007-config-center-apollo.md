@@ -119,7 +119,7 @@ Apollo 的隐性成本：MySQL 是其唯一官方生产库（PostgreSQL 不受�
 
 现状与承接：
 
-- `Kun.Configuration.Secrets` 按 `secretRef://` 解析部署挂载的密钥文件，带访问审计（已有）。2026-12-02 起 S1-CFG-010 的服务端一半也已有：写入、轮换、删除端口，缺省的加密表后端，访问审计进审计链；管理接口与 `Kun.Platform.Host` 里的装配还没有做。集成中心把管理端新增的凭据用 ASP.NET Core Data Protection 加密后存进身份库；模型上游的凭据由部署方挂载（已有）。
+- `Kun.Configuration.Secrets` 按 `secretRef://` 解析部署挂载的密钥文件，带访问审计（已有）。2026-12-02 起 S1-CFG-010 的服务端一半也已有：写入、轮换、删除端口，缺省的加密表后端，访问审计进审计链；`Kun.Platform.Host` 还没有装配它，平台上现在还不能用，管理接口也还没有做。集成中心把管理端新增的凭据用 ASP.NET Core Data Protection 加密后存进身份库；模型上游的凭据由部署方挂载（已有）。
 - 可写的密钥库是 [S1-CFG-010](../../pm/tasks/S1-CFG-010.md)，企业版的后端与可选国密是 [S1-CFG-011](../../pm/tasks/S1-CFG-011.md)，集成中心凭据的迁移是 [S1-IDP-043](../../pm/tasks/S1-IDP-043.md)，模型上游的凭据是 [S1-MGW-023](../../pm/tasks/S1-MGW-023.md)，微信扫码登录的小程序凭据随 [S1-IDP-042](../../pm/tasks/S1-IDP-042.md)。除了 S1-CFG-010 的服务端一半，都还没有做。
 
 没有定的：

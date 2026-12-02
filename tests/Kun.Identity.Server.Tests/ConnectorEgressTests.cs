@@ -415,6 +415,52 @@ public sealed class ConnectorEgressTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => egress.SendAsync(other.All[0], Get("https://public.connector.test/"), Ct));
     }
 
+    [Fact]
+    public async Task 连不上_TLS失败与对方答复不合规时_整条异常链里也没有主机端口与对方原文()
+    {
+        const string marker = "upstream-said-something-secret";
+        // 一个只回不合规响应头的 TCP 服务：HTTP 栈的异常消息会带上这一行。
+        var raw = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        raw.Start();
+        var rawPort = ((IPEndPoint)raw.LocalEndpoint).Port;
+        var serve = Task.Run(async () =>
+        {
+            using var client = await raw.AcceptTcpClientAsync(Ct);
+            var stream = client.GetStream();
+            var request = new byte[4096];
+            Assert.True(await stream.ReadAsync(request, Ct) > 0);
+            await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\n" + marker + "\r\nContent-Length: 0\r\n\r\n"), Ct);
+        }, Ct);
+        // 一个没人听的端口：建连被拒。
+        var closed = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        closed.Start();
+        var closedPort = ((IPEndPoint)closed.LocalEndpoint).Port;
+        closed.Stop();
+        // 收了连接就关掉：TLS 握手失败。
+        using var trap = new TcpTrap();
+
+        var resolver = new FakeResolver();
+        resolver.Map("localhost", "127.0.0.1");
+        var logs = new AccountsHost.CapturedLogs();
+        var registry = Registry(true, Open(0, "a", "127.0.0.1"));
+        using var egress = Egress(registry, logs, resolver);
+        foreach (var (url, port) in new[] { ($"http://localhost:{rawPort}/", rawPort), ($"http://localhost:{closedPort}/", closedPort), ($"https://localhost:{trap.Port}/", trap.Port) })
+        {
+            var (code, reason, error) = await Failure(() => egress.SendAsync(registry.All[0], Get(url), Ct));
+            Assert.Equal(BadGateway, code); Assert.Equal(EgressReasons.UpstreamFailed, reason);
+            var chain = error.ToString();
+            foreach (var text in new[] { "localhost", "127.0.0.1", ":" + port.ToString(System.Globalization.CultureInfo.InvariantCulture), marker })
+                Assert.DoesNotContain(text, chain, StringComparison.Ordinal);
+            // 只留 HTTP 栈的错误类别名，够分清是连接、TLS 还是协议出的错。
+            var failure = Assert.IsType<ConnectorEgressFailure>(error.InnerException);
+            Assert.Null(failure.InnerException);
+            Assert.Contains(Enum.GetNames<HttpRequestError>(), name => failure.Message.EndsWith("（" + name + "）", StringComparison.Ordinal));
+        }
+        await serve;
+        raw.Stop();
+        Assert.All(logs.Entries, entry => Assert.DoesNotContain(marker, entry.Message, StringComparison.Ordinal));
+    }
+
     private static readonly int[] LogEvents = [2401, 2402, 2403];
     private static readonly string[] LogParameters = ["connectorId", "reason"];
     private static readonly string[] LogPlaceholders = ["ConnectorId", "Reason"];

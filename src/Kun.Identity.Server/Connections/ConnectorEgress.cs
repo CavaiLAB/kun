@@ -20,8 +20,12 @@ internal static class EgressReasons
     internal const string ResponseInterrupted = "response_interrupted";
 }
 
-/// <summary>出网失败的原因类别，挂在 <see cref="ErrorException"/> 的内部异常上；消息里没有地址。</summary>
-internal sealed class ConnectorEgressFailure(string reason, Exception? cause) : Exception("连接器出网失败：" + reason, cause)
+/// <summary>
+/// 出网失败的原因类别，挂在 <see cref="ErrorException"/> 的内部异常上。消息里没有地址，也没有对方答复的原文：
+/// HTTP 栈的异常不往下挂（它的消息可能带主机与端口，或者对方答复里的片段），只留它的类别名作 <paramref name="detail"/>。
+/// </summary>
+internal sealed class ConnectorEgressFailure(string reason, Exception? cause, string? detail = null)
+    : Exception("连接器出网失败：" + reason + (detail is null ? "" : "（" + detail + "）"), cause)
 {
     internal string Reason { get; } = reason;
 }
@@ -125,7 +129,8 @@ internal sealed partial class ConnectorEgress : IDisposable
         }
         catch (HttpRequestException error)
         {
-            throw Fail(PlatformErrors.BadGateway, EgressReasons.UpstreamFailed, error);
+            // 只留类别名（解析、连接、TLS、协议错误……），原异常不挂。
+            throw Fail(PlatformErrors.BadGateway, EgressReasons.UpstreamFailed, detail: error.HttpRequestError.ToString());
         }
         catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested)
         {
@@ -174,7 +179,7 @@ internal sealed partial class ConnectorEgress : IDisposable
         }
         catch (SocketException error)
         {
-            throw Fail(PlatformErrors.BadGateway, EgressReasons.UpstreamFailed, error);
+            throw Fail(PlatformErrors.BadGateway, EgressReasons.UpstreamFailed, detail: error.SocketErrorCode.ToString());
         }
     }
 
@@ -203,7 +208,13 @@ internal sealed partial class ConnectorEgress : IDisposable
         }
         catch (Exception error) when (error is IOException or HttpRequestException)
         {
-            throw Fail(PlatformErrors.BadGateway, EgressReasons.ResponseInterrupted, error);
+            var detail = error switch
+            {
+                HttpRequestException http => http.HttpRequestError.ToString(),
+                HttpIOException http => http.HttpRequestError.ToString(),
+                _ => nameof(IOException)
+            };
+            throw Fail(PlatformErrors.BadGateway, EgressReasons.ResponseInterrupted, detail: detail);
         }
     }
 
@@ -264,7 +275,8 @@ internal sealed partial class ConnectorEgress : IDisposable
         return null;
     }
 
-    private static ErrorException Fail(ErrorCode code, string reason, Exception? cause = null) => new(new Error(code), new ConnectorEgressFailure(reason, cause));
+    private static ErrorException Fail(ErrorCode code, string reason, Exception? cause = null, string? detail = null) =>
+        new(new Error(code), new ConnectorEgressFailure(reason, cause, detail));
 
     // 地址不放行：ConnectCallback 里抛，HTTP 栈把它包进 HttpRequestException，SendAsync 再拆出来换成错误码。消息里没有地址。
     private sealed class AddressRefusedException(string reason) : Exception("连接器的地址不被允许。")

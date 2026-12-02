@@ -39,7 +39,8 @@ internal sealed class GatewayTestHost(WebApplication app, PluginLoader loader, G
         string identityIssuer, string clientId, string identityAudience, string clientSecret, string redis,
         string issuer, IReadOnlyList<GatewayRoute> routes, IReadOnlyList<GatewayCluster> clusters, RSA signing,
         IReadOnlyList<string>? trustedNetworks = null, TimeProvider? clock = null, Action<WebApplication>? map = null,
-        IReadOnlyList<string>? scopes = null, GatewayRateLimits? rateLimits = null, Action<IServiceCollection>? configure = null)
+        IReadOnlyList<string>? scopes = null, GatewayRateLimits? rateLimits = null, Action<IServiceCollection>? configure = null,
+        bool routingAfterGateway = false)
     {
         var address = new Uri($"https://localhost:{reservation.Port}/");
         var directory = Directory.CreateTempSubdirectory("qian-gateway-").FullName;
@@ -87,7 +88,10 @@ internal sealed class GatewayTestHost(WebApplication app, PluginLoader loader, G
         builder.Services.AddKunGateway(configuration, IdentityClientDefaults.SessionScheme);
         configure?.Invoke(builder.Services);
         var app = builder.Build();
-        app.UseForwardedHeaders(); app.UseRouting(); app.UseKunIdentityClient(); app.UseKunGateway();
+        app.UseForwardedHeaders();
+        // routingAfterGateway：故意把 UseRouting 放到 UseKunGateway 之后，验证中间件顺序配错时网关拒绝而不是放行（S1-GW-006）。
+        if (routingAfterGateway) { app.UseKunIdentityClient(); app.UseKunGateway(); app.UseRouting(); }
+        else { app.UseRouting(); app.UseKunIdentityClient(); app.UseKunGateway(); }
         app.MapKunIdentityClient(); app.MapKunGateway(); map?.Invoke(app);
         var loader = new PluginLoader(app.Services);
         try

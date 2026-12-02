@@ -21,5 +21,7 @@
     <Compile Include="../Shared/IdentityProtocolHost.cs" Link="IdentityProtocolHost.cs" />
     <Compile Include="../Shared/GatewayTestHost.cs" Link="GatewayTestHost.cs" />
     <Compile Include="../Kun.Identity.Client.Tests/IdentityServerHost.cs" Link="IdentityAccountHost.cs" />
+    <!-- 网关宿主读路由表的代码：连接器路由的用例照宿主交付的 appsettings.json 起网关（S1-GW-006）。 -->
+    <Compile Include="../../hosts/Kun.Gateway.Host/GatewayRouteTable.cs" Link="GatewayRouteTable.cs" />
   </ItemGroup>
 </Project>

@@ -41,7 +41,9 @@ internal sealed record SecretStoreDatabase(string Admin, string TenantRole, stri
                 CREATE ROLE {platformRole} LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{platformPassword}';
                 """, admin)) await command.ExecuteNonQueryAsync(ct);
             await SecretStoreStorage.MigrateAsync(admin, tenantRole, platformRole, ct);
-            // 迁移可以重跑。
+            // 模拟旧版曾授出过多的列权限，两种在线角色升级后都只能更新重新包裹的两列。
+            await using (var grants = new NpgsqlCommand($"GRANT UPDATE (state, ciphertext) ON {SecretStoreStorage.Schema}.{SecretStoreStorage.Table} TO {tenantRole}, {platformRole}", admin))
+                await grants.ExecuteNonQueryAsync(ct);
             await SecretStoreStorage.MigrateAsync(admin, tenantRole, platformRole, ct);
         }
         string Connection(string role, string password) => new NpgsqlConnectionStringBuilder(postgres.ConnectionString)
@@ -92,6 +94,11 @@ internal sealed class SecretStoreTestHost : IAsyncDisposable
     internal static async Task<SecretStoreTestHost> Create(SecretStoreDatabase database, ISecretMasterKey masterKey, CancellationToken ct,
         Func<ISecretAccessObserver, ISecretAccessObserver>? observer = null)
     {
+        await using (var admin = new NpgsqlConnection(database.Admin))
+        {
+            await admin.OpenAsync(ct);
+            await SecretStoreStorage.RegisterMasterKeyAsync(admin, masterKey, ct);
+        }
         var logs = new ConcurrentQueue<string>();
         var tenant = new AsyncLocalTenantContext();
         var mountRoot = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "kun-secret-mount-" + Guid.NewGuid().ToString("N"))).FullName;
@@ -117,7 +124,8 @@ internal sealed class SecretStoreTestHost : IAsyncDisposable
         services.AddSingleton<ISecretAccessObserver>(sink);
         services.AddKunSecrets(resolverOptions).AddKunConfiguration(configuration);
         var secretGuard = SecretStoreStorage.ExpectedGuard(database.TenantRole, database.PlatformRole);
-        NativeDataTable[] secretTables = [new(SecretStoreStorage.Schema, SecretStoreStorage.Table, SecretStoreStorage.GuardPolicy, secretGuard, secretGuard)];
+        NativeDataTable[] secretTables = [new(SecretStoreStorage.Schema, SecretStoreStorage.Table, SecretStoreStorage.GuardPolicy, secretGuard, secretGuard),
+            new(SecretStoreStorage.Schema, "secret_heads", SecretStoreStorage.GuardPolicy, secretGuard, secretGuard)];
         services.AddKunNativeData(new("secrets_tenant", database.TenantRole, NativeDataAccess.Tenant, _ => ValueTask.FromResult(database.TenantConnection), secretTables));
         services.AddKunNativeData(new("secrets_platform", database.PlatformRole, NativeDataAccess.Platform, _ => ValueTask.FromResult(database.PlatformConnection), secretTables));
         var roles = database.Audit.Roles;
@@ -162,7 +170,14 @@ internal sealed class SecretStoreTestHost : IAsyncDisposable
     }
 
     /// <summary>主密钥文件的内容：32 字节随机数的 Base64 文本，末尾带换行，跟部署时常见的写法一样。</summary>
-    internal static void WriteKey(string path, byte[] key) => File.WriteAllText(path, Convert.ToBase64String(key) + "\n");
+    internal static void WriteKey(string path, byte[] key)
+    {
+        var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        using var stream = new FileStream(path, options);
+        using var writer = new StreamWriter(stream);
+        writer.WriteLine(Convert.ToBase64String(key));
+    }
 
     /// <summary>以超级用户执行，模拟拿到整个库的人改写或读取数据。</summary>
     internal Task<int> AdminAsync(string sql, CancellationToken ct) => AdminAsync(Database.Admin, sql, ct);

@@ -3,7 +3,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Kun.Audit;
+using Kun.Core.MultiTenancy;
+using Kun.Errors;
 using Kun.Runtime;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Kun.Configuration.Platform;
 
@@ -23,8 +26,14 @@ public sealed class SecretAuditChainObserver(Func<IPluginContext> producer) : IS
     public async ValueTask RecordAsync(SecretAccessEvent access, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(access);
-        var record = Record(access);
         var context = _producer();
+        var ambient = context.Services.GetService<ITenantContext>()?.TenantId?.ToString("D");
+        if (access.TenantId != ambient)
+        {
+            if (access.Allowed) throw new ErrorException(new Error(SecretErrors.AccessDenied));
+            access = access with { TenantId = ambient, Reference = "[tenant-context-mismatch]", Outcome = SecretErrors.AccessDenied.Code };
+        }
+        var record = Record(access);
         var audit = context.Audit();
         if (record.TenantId is null) await audit.AppendPlatformAsync(context, record, cancellationToken).ConfigureAwait(false);
         else await audit.AppendAsync(record, cancellationToken).ConfigureAwait(false);

@@ -22,15 +22,16 @@
 
 ## 可写密钥库
 
-S1-CFG-010 的服务端一半（已有）：按引用写入、轮换、删除，缺省后端是平台自带的加密表，每次访问记审计。`Kun.Platform.Host` 还没有装配它，平台上现在还不能用。管理接口、写侧的授权、国密 SM4 与企业版后端（[S1-CFG-011](../../pm/tasks/S1-CFG-011.md)）、密钥管理服务的对接都还没有做（规划）；复核留下的加固在 [S1-CFG-012](../../pm/tasks/S1-CFG-012.md)，上线前的审计压力在 [S1-CFG-013](../../pm/tasks/S1-CFG-013.md)。依据是 [ADR-007](../../docs/adr/ADR-007-config-center-apollo.md) §11 与需求文档 13.7 节。
+S1-CFG-010 的服务端一半（已有）：按引用写入、轮换、删除，缺省后端是平台自带的加密表，每次访问记审计。`Kun.Platform.Host` 还没有装配它，平台上现在还不能用。管理接口、写侧的授权、国密 SM4 与企业版后端（[S1-CFG-011](../../pm/tasks/S1-CFG-011.md)）、密钥管理服务的对接都还没有做（规划）；版本保护、主密钥登记与挂载互斥见 [S1-CFG-012](../../pm/tasks/S1-CFG-012.md)，上线前的审计压力在 [S1-CFG-013](../../pm/tasks/S1-CFG-013.md)。依据是 [ADR-007](../../docs/adr/ADR-007-config-center-apollo.md) §11 与需求文档 13.7 节。
 
 ### 端口
 
 写入端口是 Definition 里的 `ISecretStore`，调用方只拿到引用与版本号（`SecretVersion`），拿值要显式经解析器 `ResolveAsync`：
 
-- `WriteAsync`：引用还没有值时写入版本 1，已有值报 `CONFLICT`。
-- `RotateAsync`：删掉原来的行、写入新版本（版本号加一），库里每个引用只有当前一行；可带 `expectedVersion`，与当前版本不符报 `CONFLICT`；引用没有值报 `SECRET_NOT_FOUND`。旧版本不保留，需求文档 13.7 节说的旧版本过渡窗口这一步没有做。
-- `DeleteAsync`：删掉这个引用（硬删除），返回是否删了东西。
+- `WriteAsync` 第一次写入版本 1。删除后重建使用更高的版本，已有值返回 `CONFLICT`。
+- `RotateAsync` 校验可选的 `expectedVersion`，新值生效时删除旧值。连接器代持令牌一律使用此入口。
+- 管理凭据的 `RotateWithGraceAsync` 可为上一版本指定大于零、至多 24 小时的交接期限。只有 `ResolveVersionAsync` 能按版本读取仍在窗口内的值。普通解析始终只取当前版。期限按数据库时钟计算，精度一微秒。过期即收回读取权限，下一次轮换或删除时清除对应密文。
+- `DeleteAsync` 删除本引用所有版本的密文并保留受保护的版本水位，返回是否实际删除。
 
 `EncryptedSecretStore.ForHost(caller, tenantContext)` 返回绑定调用方与租户的端口。`caller` 只作审计里的主体，不授予权限：这是可信宿主 API，不能绑定为 HTTP 或模型入口。租户取自 `tenantContext` 的当前值：有租户时只能写本租户的引用（`secretRef://tenant/db/token`，完整写法里的租户 id 必须是当前租户），没有租户时只能写平台与开发引用；开发引用另要 `AllowDevelopmentReferences`。单个值 1 字节到 64 KiB，路径最长 512 个字符。
 
@@ -38,18 +39,18 @@ S1-CFG-010 的服务端一半（已有）：按引用写入、轮换、删除，
 
 ### 加密
 
-一张表 `plugin_qian_config_secrets.secret_versions`，每个引用一行：平台与开发引用的 `tenant_id` 为空，租户引用写租户 id。信封加密：每个版本一把随机数据密钥，用选定的算法加密值；数据密钥由主密钥（`ISecretMasterKey`）包裹后存进同一行，行里记着主密钥编号与算法名，主密钥不进库。值与数据密钥两层都把租户、scope、路径、版本号与算法作关联数据：把行挪到别的租户、路径或版本，或者换成别的行的材料，都解不开，报 `SECRET_INTEGRITY_FAILED`；行里的算法名或主密钥编号不是已配置的，报 `SECRET_UNAVAILABLE`。库被整个拿走而主密钥不在时读不出明文。
+密文表 `plugin_qian_config_secrets.secret_versions` 保存当前版本与显式保留的上一版本：平台与开发引用的 `tenant_id` 为空，租户引用写租户 id。信封加密：每个版本一把随机数据密钥，用选定的算法加密值；数据密钥由主密钥（`ISecretMasterKey`）包裹后存进同一行，行里记着主密钥编号与算法名，主密钥不进库。值与数据密钥两层都把租户、scope、路径、版本号与算法作关联数据：把行挪到别的租户、路径或版本，或者换成别的行的材料，都解不开，报 `SECRET_INTEGRITY_FAILED`；行里的算法名或主密钥编号不是已配置的，报 `SECRET_UNAVAILABLE`。库被整个拿走而主密钥不在时读不出明文。
 
 - 算法：`ISecretCipher`，缺省 `SecretCiphers.Aes256Gcm`（AES-256-GCM，32 字节密钥、12 字节随机数、16 字节标签）。`EncryptedSecretStoreOptions.Cipher` 选新写入与轮换用的算法，读时按行里的算法名取，AES-256-GCM 始终能读；SM4 等别的算法按这个接口另加，本包不带。
-- 包裹格式（格式 1）：格式字节、算法名（带长度）、32 字节随机盐、随机数、密文、标签。包裹密钥每次用 HKDF-SHA256 从主密钥、随机盐与「固定标签、格式头、上下文」派生，只用一次，不直接拿主密钥加密；格式头与上下文同时作认证加密的附加数据。解包按格式字节与算法名取实现，不认识的一律报 `SECRET_INTEGRITY_FAILED`；以后换包裹算法加新的格式，旧行照旧能读。
-- 主密钥：缺省实现 `FileSecretMasterKey(currentKeyId, keyFiles)` 从文件读，集群里是投射成文件的 Kubernetes Secret，单机版是部署者私有目录里的文件。每个编号一个文件（绝对路径），内容只能是 32 字节随机数的 Base64 文本（首尾空白不算），原始字节、口令、十六进制与全零都拒绝；没有缺省值，也不读环境变量。文件要只有属主能读：集群里投射卷设 `defaultMode: 0400`，单机版文件权限只给属主读；代码不查权限位。缺文件、格式不对在构造时报 `CONFIG_BOOTSTRAP_INVALID`。
-- 用过的编号内容永远不改，换主密钥只能加新编号。构造时给每个编号记一个校验值（HMAC-SHA256 截断，推不出主密钥），之后每次使用都重新读文件、核对校验值、用完清零；同一编号的内容在运行中变了，这个编号的包裹与解包都报 `SECRET_UNAVAILABLE`，不会悄悄分成两套。进程重启以后以文件当时的内容为准，所以这条规矩要靠运维守住。
+- 包裹格式（格式 1）：格式字节、算法名（带长度）、32 字节随机盐、随机数、密文、标签。包裹密钥每次用 HKDF-SHA256 从主密钥、随机盐与「固定标签、格式头、上下文」派生，只用一次，不直接拿主密钥加密；格式头与上下文同时作认证加密的附加数据。解包按格式字节与算法名取实现，格式损坏报 `SECRET_INTEGRITY_FAILED`，合法但本副本未配置的算法报 `SECRET_UNAVAILABLE`；以后换包裹算法加新的格式，旧行照旧能读。
+- 主密钥：缺省实现 `FileSecretMasterKey(currentKeyId, keyFiles)` 从文件读，集群里是投射成文件的 Kubernetes Secret，单机版是部署者私有目录里的文件。每个编号一个文件（绝对路径），内容只能是 32 字节随机数的 Base64 文本（首尾空白不算），原始字节、口令、十六进制与全零都拒绝；没有缺省值，也不读环境变量。文件要只有属主能读：集群里投射卷设 `defaultMode: 0400`，集群通过 `FileSecretMasterKey.FromProjectedVolume` 强制 0400，单机接受 0400、0600。每次校验已打开的文件句柄，支持投射卷原子换链。Windows 单机检查属主和文件读取 ACL。缺文件、格式不对在构造时报 `CONFIG_BOOTSTRAP_INVALID`。
+- 主密钥编号不可复用。文件在同一进程内每次使用时重新打开并比对。跨重启由迁移角色持久登记加密检查值，在线角色只有读取权限。每次加密、解密和重新包裹均核验编号，引用全部删除后登记仍保留。
 - 以后接密钥管理服务，实现 `ISecretMasterKey` 的包裹与解包即可，表不用改。
 
 ### 换主密钥
 
 1. 生成新的 32 字节随机数，写成 Base64，挂成新编号的文件，旧编号的文件留着。先把新编号作为非当前编号（只加进 `keyFiles`，`currentKeyId` 不动）发到全部副本；不这样做，滚动重启期间老副本读到新副本用新编号写的行会报 `SECRET_UNAVAILABLE`。
-2. 全部副本都认得新编号以后，再把 `currentKeyId` 改成新编号、重新装配。之后的写入与轮换用新主密钥，旧记录仍按行里的编号用旧主密钥解。
+2. 部署侧先用 `RegisterMasterKeyAsync` 核验并登记新编号。全部副本都认得新编号以后，再把 `currentKeyId` 改成新编号、重新装配。之后的写入与轮换用新主密钥，旧记录仍按行里的编号用旧主密钥解。
 3. 调 `RewrapAsync(caller)` 处理平台与开发引用；租户的行受 RLS 限制，要在每个租户的上下文里各调一次 `RewrapAsync(caller, tenantContext)`。它只把数据密钥改用新主密钥包裹，密文不动、值不经手；每把密钥一个事务，成功、失败各记审计。某一把解不开时记失败审计、跳过它接着处理，返回 `SecretRewrapResult`（重新包裹与失败的个数）；失败的修好以后重跑。
 4. 撤下旧编号以前，用迁移连接调 `SecretStoreStorage.CountRowsByKeyIdAsync(connection)` 确认旧编号的行数为 0。它跨租户数整张表，要求连接能绕过行级安全（超级用户或 BYPASSRLS），不能时直接报错、不返回 0；只看各租户的 `RewrapAsync` 返回值不够。
 
@@ -59,18 +60,18 @@ S1-CFG-010 的服务端一半（已有）：按引用写入、轮换、删除，
 - 写入、轮换、删除、重新包裹各记一笔审计，失败也记（结果是错误码）；解析由解析器记。审计先于提交：审计写不进去时整笔回滚，报 `SECRET_UNAVAILABLE`。事务里的活做完以后，审计与提交不再受调用方取消影响。记录不含值与密钥。引用解析得了就记规范引用（被拒的也记，事后看得出想动哪一把），解析不了或路径超长才记占位符 `[invalid-reference]`。进现有审计链用 `Kun.Configuration.Platform` 的 `SecretAuditChainObserver`：带租户的进该租户的链，平台与开发引用进平台链。
 - 错误只带错误码：`SECRET_REFERENCE_INVALID`、`SECRET_ACCESS_DENIED`、`SECRET_NOT_FOUND`、`SECRET_UNAVAILABLE`、`SECRET_INTEGRITY_FAILED`、`CONFLICT`、`INPUT_INVALID`。数据库与密码学异常的原文（可能含 SQL 片段）不带出来。本库不记日志；`SecretValue`、`WrappedSecretKey`、`FileSecretMasterKey` 打印出来都是脱敏的形式。
 
-### 已知限制
+### 升级与边界
 
-- 某个引用登记了挂载绑定时，往库里写或轮换同一个引用会成功，但解析仍读挂载文件。
-- 平台引用放在库里时，带租户的请求里读不到（库按会话收窄到当前租户或平台）；挂载绑定的平台引用不受这个限制。
-- 有库写权限的人可以把保存过的旧行放回去：关联数据相同、主密钥还配着就解得开。解析审计带版本号，事后看得出来，这一步没有防；删了重写的引用版本号也会从 1 重新起。
+- 首次升级先排空旧版本写副本。迁移为旧库中当前密文登记水位，旧行仍用原有关联数据解密。之后的写入只接受第二版信封，从旧库删除过的第一版密文不能重新作为新密文读出。升级前已经硬删除且没有外部历史的引用无法从旧库还原历史版本号。受限数据库角色不能改写水位、主密钥检查值或挂载登记；整库和备份的回滚需要部署方另行校验。
+- 数据库行中不规范的路径在重新包裹时记为 `[invalid-reference]` 并跳过。绑定租户与环境租户不一致时，实际租户（没有租户时为平台）的审计链记录拒绝和占位符，不包含另一租户的引用。
+- 切换挂载先从旧后端迁移并删除引用。用 `ConfigureMountedReferencesAsync` 设置完整挂载引用集合，有密文冲突时回滚。所有副本在使用对应后端时核验数据库中的配置指纹。旧配置会返回 `SECRET_UNAVAILABLE`。使用同一份挂载清单装配 `EncryptedSecretStoreOptions.MountedReferences` 与解析器的 `Bindings`。
 
 ### 宿主装配
 
-1. 迁移：部署时用有建 schema 权限的独立连接调 `SecretStoreStorage.MigrateAsync(connection, tenantRole, platformRole)`，可以重复执行。它建 schema、表、索引与 RLS 策略，只给两个登录授权（SELECT、INSERT、DELETE 与 `key_id`、`wrapped_key` 两列的 UPDATE，重新包裹用）；两个受限登录（LOGIN、NOINHERIT、不属于任何角色）与口令由部署方建和管，在线的密钥库不执行 DDL。
-2. NativeData：登记两条绑定，租户绑定用租户登录，平台绑定用平台登录；表声明写 `SecretStoreStorage.Schema`、`Table`，守卫策略 `GuardPolicy`，期望表达式 `ExpectedGuard(tenantRole, platformRole)`，NativeData 挂载与开会话时逐字核对。
+1. 迁移：部署时用有建 schema 权限并能绕过行级安全的独立迁移连接调 `SecretStoreStorage.MigrateAsync(connection, tenantRole, platformRole)`，可以重复执行。它建 schema、表、索引与 RLS 策略，只给两个登录授权（SELECT、INSERT、DELETE 与 `key_id`、`wrapped_key` 两列的 UPDATE，重新包裹用）；两个受限登录（LOGIN、NOINHERIT、不属于任何角色）与口令由部署方建和管，在线的密钥库不执行 DDL。用 `RegisterMasterKeysAsync` 登记或核验所有仍有密文的主密钥编号以及当前编号；每个输入以相应编号为当前编号。缺少任一现存编号或核验失败，保持停写，修正后重跑。旧库首次登记会逐条在内存中验证包裹的数据密钥并清零。
+2. NativeData：登记两条绑定，租户绑定用租户登录，平台绑定用平台登录；在 `SecretStoreStorage.Schema` 下声明密文表 `Table` 与水位表 `secret_heads`，守卫策略 `GuardPolicy`，期望表达式 `ExpectedGuard(tenantRole, platformRole)`，NativeData 挂载与开会话时逐字核对。
 3. 构造 `EncryptedSecretStore(owner, options, masterKey, observer)`：`owner` 返回挂在 global、能注入 NativeData 的可信组件上下文（平台会话以它作调用方）；`observer` 用 `SecretAuditChainObserver`，没有审计不能写。
-4. 交给解析器：`SecretResolverOptions.Store = store`。挂载文件与密钥库并存：同一引用登记了 `SecretBinding` 时从挂载文件读，没有登记时才查密钥库，权限（声明与审批取交集、租户、开发引用开关）与审计照旧。不配 `Store` 时行为与以前相同，没有绑定的引用一律拒绝。只用密钥库时 `MountRoot` 仍要指向一个存在的目录，空目录即可。
+4. 交给解析器：`SecretResolverOptions.Store = store`。挂载文件与密钥库并存：离线登记、写端与解析端的挂载清单必须一致，已登记的引用只能从挂载文件读，权限（声明与审批取交集、租户、开发引用开关）与审计照旧。不配 `Store` 时行为与以前相同，没有绑定的引用一律拒绝。只用密钥库时 `MountRoot` 仍要指向一个存在的目录，空目录即可。
 
 ## 配置扫描
 

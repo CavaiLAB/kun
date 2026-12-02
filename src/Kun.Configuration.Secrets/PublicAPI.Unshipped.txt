@@ -9,6 +9,8 @@ Kun.Configuration.Secrets.EncryptedSecretStoreOptions.AllowDevelopmentReferences
 Kun.Configuration.Secrets.EncryptedSecretStoreOptions.Cipher.get -> Kun.Configuration.Secrets.ISecretCipher!
 Kun.Configuration.Secrets.EncryptedSecretStoreOptions.Cipher.init -> void
 Kun.Configuration.Secrets.EncryptedSecretStoreOptions.EncryptedSecretStoreOptions() -> void
+Kun.Configuration.Secrets.EncryptedSecretStoreOptions.MountedReferences.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Kun.Configuration.Secrets.EncryptedSecretStoreOptions.MountedReferences.init -> void
 Kun.Configuration.Secrets.EncryptedSecretStoreOptions.PlatformBinding.get -> string?
 Kun.Configuration.Secrets.EncryptedSecretStoreOptions.PlatformBinding.init -> void
 Kun.Configuration.Secrets.EncryptedSecretStoreOptions.TenantBinding.get -> string!
@@ -55,9 +57,13 @@ override Kun.Configuration.Secrets.SecretRewrapResult.Equals(object? obj) -> boo
 override Kun.Configuration.Secrets.SecretRewrapResult.GetHashCode() -> int
 override Kun.Configuration.Secrets.SecretRewrapResult.ToString() -> string!
 override Kun.Configuration.Secrets.WrappedSecretKey.ToString() -> string!
+static Kun.Configuration.Secrets.FileSecretMasterKey.FromProjectedVolume(string! currentKeyId, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! keyFiles, Kun.Configuration.Secrets.ISecretCipher? cipher = null) -> Kun.Configuration.Secrets.FileSecretMasterKey!
 static Kun.Configuration.Secrets.SecretCiphers.Aes256Gcm.get -> Kun.Configuration.Secrets.ISecretCipher!
 static Kun.Configuration.Secrets.SecretRewrapResult.operator !=(Kun.Configuration.Secrets.SecretRewrapResult? left, Kun.Configuration.Secrets.SecretRewrapResult? right) -> bool
 static Kun.Configuration.Secrets.SecretRewrapResult.operator ==(Kun.Configuration.Secrets.SecretRewrapResult? left, Kun.Configuration.Secrets.SecretRewrapResult? right) -> bool
+static Kun.Configuration.Secrets.SecretStoreStorage.ConfigureMountedReferencesAsync(System.Data.Common.DbConnection! connection, System.Collections.Generic.IEnumerable<string!>! references, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 static Kun.Configuration.Secrets.SecretStoreStorage.CountRowsByKeyIdAsync(System.Data.Common.DbConnection! connection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyDictionary<string!, long>!>!
 static Kun.Configuration.Secrets.SecretStoreStorage.ExpectedGuard(string! tenantRole, string! platformRole) -> string!
 static Kun.Configuration.Secrets.SecretStoreStorage.MigrateAsync(System.Data.Common.DbConnection! connection, string! tenantRole, string! platformRole, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+static Kun.Configuration.Secrets.SecretStoreStorage.RegisterMasterKeyAsync(System.Data.Common.DbConnection! connection, Kun.Configuration.Secrets.ISecretMasterKey! masterKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+static Kun.Configuration.Secrets.SecretStoreStorage.RegisterMasterKeysAsync(System.Data.Common.DbConnection! connection, System.Collections.Generic.IReadOnlyCollection<Kun.Configuration.Secrets.ISecretMasterKey!>! keys, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!

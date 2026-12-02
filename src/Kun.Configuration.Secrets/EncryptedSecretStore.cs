@@ -17,6 +17,8 @@ public sealed class EncryptedSecretStoreOptions
     public string? PlatformBinding { get; init; }
     /// <summary>只有开发宿主显式开启才能写开发引用。</summary>
     public bool AllowDevelopmentReferences { get; init; }
+    /// <summary>由同一份可信挂载配置生成的完整引用。密钥库拒绝写入这些引用，解析器在装配时核对集合一致。</summary>
+    public IReadOnlyCollection<string> MountedReferences { get; init; } = [];
     /// <summary>新写入与轮换用的算法，缺省 AES-256-GCM。记录里写着算法名，换算法以后已有的 AES-256-GCM 记录照旧能读。</summary>
     public ISecretCipher Cipher { get; init; } = SecretCiphers.Aes256Gcm;
 }
@@ -38,6 +40,8 @@ public sealed class EncryptedSecretStore
     private readonly string _tenantBinding;
     private readonly string? _platformBinding;
     private readonly bool _allowDev;
+    private readonly HashSet<string> _mounted;
+    private readonly byte[] _mountFingerprint;
     private readonly ISecretCipher _cipher;
     private readonly Dictionary<string, ISecretCipher> _ciphers = new(StringComparer.Ordinal);
     private readonly ISecretMasterKey _masterKey;
@@ -57,6 +61,8 @@ public sealed class EncryptedSecretStore
         if (!FileSecretMasterKey.ValidKeyId(masterKey.CurrentKeyId)) throw new ArgumentException("主密钥编号无效。", nameof(masterKey));
         _owner = owner; _tenantBinding = options.TenantBinding; _platformBinding = options.PlatformBinding;
         _allowDev = options.AllowDevelopmentReferences; _cipher = options.Cipher; _masterKey = masterKey; _observer = observer;
+        _mounted = SecretMountRegistry.Canonical(options.MountedReferences);
+        _mountFingerprint = SecretMountRegistry.Fingerprint(_mounted);
         _ciphers[_cipher.Algorithm] = _cipher;
         _ciphers.TryAdd(SecretCiphers.Aes256Gcm.Algorithm, SecretCiphers.Aes256Gcm);
     }
@@ -88,6 +94,7 @@ public sealed class EncryptedSecretStore
         {
             await using var session = await OpenAsync(tenantId, cancellationToken).ConfigureAwait(false);
             await session.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false);
+            await CheckMountConfigurationAsync(session, cancellationToken).ConfigureAwait(false);
             (string Name, object? Value)[] parameters = tenantId is null ? [("key", current)] : [("tenant", tenantId), ("key", current)];
             await using (var select = Command(session, "SELECT DISTINCT scope, path FROM " + TableName + " WHERE " + TenantFilter(tenantId) +
                 " AND key_id <> @key ORDER BY scope, path", parameters))
@@ -96,10 +103,21 @@ public sealed class EncryptedSecretStore
                     pending.Add(new SecretLocator(tenantId, reader.GetString(0), reader.GetString(1)));
             await session.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception error) when (!(error is OperationCanceledException && cancellationToken.IsCancellationRequested)) { throw Map(error); }
+        catch (Exception error) when (!(error is OperationCanceledException && cancellationToken.IsCancellationRequested))
+        {
+            var failure = Map(error);
+            await RecordRewrapFailureAsync(caller, "[rewrap-batch]", tenantId, failure.Error.Code.Code).ConfigureAwait(false);
+            throw failure;
+        }
         int rewrapped = 0, failed = 0;
         foreach (var locator in pending)
         {
+            if (!locator.IsCanonical)
+            {
+                await RecordRewrapFailureAsync(caller, SecretLocator.InvalidReference, tenantId, SecretErrors.InvalidReference.Code).ConfigureAwait(false);
+                failed++;
+                continue;
+            }
             var count = await RewrapAsync(caller, locator, current, cancellationToken).ConfigureAwait(false);
             if (count < 0) failed++;
             else rewrapped += count;
@@ -107,26 +125,47 @@ public sealed class EncryptedSecretStore
         return new SecretRewrapResult(rewrapped, failed);
     }
 
-    // 解析器在权限检查之后调用；不记审计，由解析器记。错误都换成密钥库的错误码。
-    internal async ValueTask<(SecretValue Value, long Version)> ReadCurrentAsync(SecretLocator locator, CancellationToken cancellationToken)
+    private async ValueTask RecordRewrapFailureAsync(string caller, string reference, string? tenantId, string outcome)
     {
         try
         {
-            long version; string algorithm, keyId; byte[] wrapped, nonce, sealedData;
+            await _observer.RecordAsync(new(caller, reference, tenantId, false, outcome) { Operation = SecretOperations.Rewrap },
+                CancellationToken.None).ConfigureAwait(false);
+        }
+        catch { throw Error(SecretErrors.Unavailable); }
+    }
+
+    // 解析器在权限检查之后调用；不记审计，由解析器记。错误都换成密钥库的错误码。
+    internal async ValueTask<(SecretValue Value, long Version)> ReadAsync(SecretLocator locator, long? requestedVersion, CancellationToken cancellationToken)
+    {
+        try
+        {
+            long version; short envelopeFormat; string algorithm, keyId; byte[] wrapped, nonce, sealedData;
             await using (var session = await OpenAsync(locator.TenantId, cancellationToken).ConfigureAwait(false))
             {
                 await session.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false);
-                await using (var select = Command(session, "SELECT version, algorithm, key_id, wrapped_key, nonce, ciphertext FROM " + TableName +
-                    " WHERE " + KeyFilter(locator) + " AND state = 'current'", KeyParameters(locator)))
+                await CheckMountConfigurationAsync(session, cancellationToken).ConfigureAwait(false);
+                var state = requestedVersion is null ? "v.state = 'current'" :
+                    "v.version = @requested AND (v.state = 'current' OR v.state = 'previous' AND v.previous_until > clock_timestamp())";
+                var parameters = KeyParameters(locator);
+                if (requestedVersion is { } requested) parameters = [.. parameters, ("requested", requested)];
+                await using (var select = Command(session,
+                    "SELECT v.version, v.algorithm, v.key_id, v.wrapped_key, v.nonce, v.ciphertext, " +
+                    "CASE WHEN v.state='current' THEN h.version = v.version AND h.current_id = v.id " +
+                    "ELSE h.version = v.version + 1 AND h.current_id IS NOT NULL END AS valid, v.envelope_format " +
+                    "FROM (SELECT * FROM " + TableName + " WHERE " + KeyFilter(locator) + ") v LEFT JOIN " + SecretVersionHistory.Heads +
+                    " h ON h.tenant_id IS NOT DISTINCT FROM v.tenant_id AND h.scope=v.scope AND h.path=v.path WHERE " + state, parameters))
                 await using (var reader = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
                 {
                     if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) throw Error(SecretErrors.NotFound);
-                    version = reader.GetInt64(0); algorithm = reader.GetString(1); keyId = reader.GetString(2);
+                    if (reader.IsDBNull(6) || !reader.GetBoolean(6)) throw Error(SecretErrors.IntegrityFailed);
+                    envelopeFormat = reader.GetInt16(7); version = reader.GetInt64(0); algorithm = reader.GetString(1); keyId = reader.GetString(2);
                     wrapped = (byte[])reader.GetValue(3); nonce = (byte[])reader.GetValue(4); sealedData = (byte[])reader.GetValue(5);
                 }
+                await CheckMasterKeyAsync(session, keyId, cancellationToken).ConfigureAwait(false);
                 await session.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
-            return (await DecryptAsync(locator, version, algorithm, keyId, wrapped, nonce, sealedData, cancellationToken).ConfigureAwait(false), version);
+            return (await DecryptAsync(locator, version, algorithm, envelopeFormat, keyId, wrapped, nonce, sealedData, cancellationToken).ConfigureAwait(false), version);
         }
         catch (Exception error) when (!(error is OperationCanceledException && cancellationToken.IsCancellationRequested)) { throw Map(error); }
     }
@@ -140,6 +179,34 @@ public sealed class EncryptedSecretStore
         return locator.Path.Length <= SecretLocator.MaximumPathLength ? locator : throw Error(SecretErrors.InvalidReference);
     }
 
+    internal async ValueTask<SecretValue> ReadMountAsync(MountedSecretStore mounts, KubernetesSecretLocation location, string? tenantId, CancellationToken ct)
+    {
+        await using var session = await OpenAsync(tenantId, ct).ConfigureAwait(false);
+        await session.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct).ConfigureAwait(false);
+        await CheckMountConfigurationAsync(session, ct).ConfigureAwait(false);
+        var value = await mounts.ReadAsync(location, ct).ConfigureAwait(false);
+        try
+        {
+            await session.CommitAsync(ct).ConfigureAwait(false);
+            return value;
+        }
+        catch { value.Dispose(); throw; }
+    }
+
+    private async ValueTask CheckMountConfigurationAsync(INativeDataSession session, CancellationToken ct)
+    {
+        await using var acquire = Command(session, "SELECT pg_catalog.pg_advisory_xact_lock_shared(" + SecretMountRegistry.Gate + ")");
+        await acquire.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        await using var configuration = Command(session, "SELECT digest FROM " + SecretMountRegistry.State + " WHERE singleton");
+        if (await configuration.ExecuteScalarAsync(ct).ConfigureAwait(false) is not byte[] digest || !digest.AsSpan().SequenceEqual(_mountFingerprint))
+            throw Error(SecretErrors.Unavailable);
+    }
+
+    internal void CheckMounts(IEnumerable<string> references)
+    {
+        if (!_mounted.SetEquals(references)) throw Error(SecretErrors.InvalidReference);
+    }
+
     private static SecretReference Parse(string input)
     {
         try { return SecretReference.Parse(input); }
@@ -147,7 +214,7 @@ public sealed class EncryptedSecretStore
     }
 
     private async ValueTask<Receipt> MutateAsync(string operation, string caller, ITenantContext? tenantContext, string input, SecretValue? value,
-        long? expectedVersion, CancellationToken cancellationToken)
+        long? expectedVersion, TimeSpan? previousLifetime, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var auditReference = SecretLocator.InvalidReference; string? tenantId = null; var recorded = false;
@@ -159,32 +226,33 @@ public sealed class EncryptedSecretStore
             tenantId = Tenant(tenantContext);
             var locator = Locate(reference, tenantId, _allowDev);
             auditReference = locator.Reference;
+            if (_mounted.Contains(locator.Reference)) throw Error(SecretErrors.AccessDenied);
             var plaintext = value?.Bytes ?? default;
-            if ((value is not null && plaintext.Length is 0 or > MaximumValueBytes) || expectedVersion is <= 0) throw Error(PlatformErrors.InputInvalid);
+            if ((value is not null && plaintext.Length is 0 or > MaximumValueBytes) || expectedVersion is <= 0 ||
+                previousLifetime is { } duration && (duration <= TimeSpan.Zero || duration > TimeSpan.FromDays(1))) throw Error(PlatformErrors.InputInvalid);
             await using var session = await OpenAsync(locator.TenantId, cancellationToken).ConfigureAwait(false);
             await session.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false);
+            await CheckMountConfigurationAsync(session, cancellationToken).ConfigureAwait(false);
             // 同一把密钥的写入、轮换、删除与重新包裹按引用串行；不同密钥互不等待。
             await LockAsync(session, locator, cancellationToken).ConfigureAwait(false);
-            var current = await CurrentVersionAsync(session, locator, cancellationToken).ConfigureAwait(false);
+            var (last, present) = await HeadAsync(session, locator, cancellationToken).ConfigureAwait(false);
             Receipt receipt;
             switch (operation)
             {
                 case SecretOperations.Write:
-                    if (current is not null) throw Error(PlatformErrors.Conflict);
-                    await InsertAsync(session, locator, 1, plaintext, cancellationToken).ConfigureAwait(false);
-                    receipt = new(new(locator.Reference, 1), true, "written");
+                    if (present) throw Error(PlatformErrors.Conflict);
+                    await InsertAsync(session, locator, checked(last + 1), plaintext, null, cancellationToken).ConfigureAwait(false);
+                    receipt = new(new(locator.Reference, last + 1), true, "written");
                     break;
                 case SecretOperations.Rotate:
-                    if (current is not { } version) throw Error(SecretErrors.NotFound);
-                    if (expectedVersion is { } expected && expected != version) throw Error(PlatformErrors.Conflict);
-                    // 不留旧版本：删掉这个引用原来的行，再写入新版本，库里每个引用只有当前一行。
-                    await ExecuteAsync(session, "DELETE FROM " + TableName + " WHERE " + KeyFilter(locator), KeyParameters(locator), cancellationToken).ConfigureAwait(false);
-                    await InsertAsync(session, locator, version + 1, plaintext, cancellationToken).ConfigureAwait(false);
-                    receipt = new(new(locator.Reference, version + 1), true, "rotated");
+                    if (!present) throw Error(SecretErrors.NotFound);
+                    if (expectedVersion is { } expected && expected != last) throw Error(PlatformErrors.Conflict);
+                    await InsertAsync(session, locator, checked(last + 1), plaintext, previousLifetime, cancellationToken).ConfigureAwait(false);
+                    receipt = new(new(locator.Reference, last + 1), true, "rotated");
                     break;
                 default:
                     var removed = await ExecuteAsync(session, "DELETE FROM " + TableName + " WHERE " + KeyFilter(locator), KeyParameters(locator), cancellationToken).ConfigureAwait(false);
-                    receipt = new(new(locator.Reference, current ?? 0), removed > 0, removed > 0 ? "deleted" : "absent");
+                    receipt = new(new(locator.Reference, last), removed > 0, removed > 0 ? "deleted" : "absent");
                     break;
             }
             // 审计先于提交：审计写不进去时整笔回滚，不留没有审计的写入。事务里的活做完以后，审计与提交不再受调用方取消影响，
@@ -221,20 +289,24 @@ public sealed class EncryptedSecretStore
         {
             await using var session = await OpenAsync(locator.TenantId, cancellationToken).ConfigureAwait(false);
             await session.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false);
+            await CheckMountConfigurationAsync(session, cancellationToken).ConfigureAwait(false);
             await LockAsync(session, locator, cancellationToken).ConfigureAwait(false);
-            var rows = new List<(Guid Id, long Version, string Algorithm, string KeyId, byte[] Wrapped)>();
-            await using (var select = Command(session, "SELECT id, version, algorithm, key_id, wrapped_key FROM " + TableName + " WHERE " + KeyFilter(locator) +
+            var rows = new List<(Guid Id, long Version, string Algorithm, string KeyId, byte[] Wrapped, short Format)>();
+            await using (var select = Command(session, "SELECT id, version, algorithm, key_id, wrapped_key, envelope_format FROM " + TableName + " WHERE " + KeyFilter(locator) +
                 " AND key_id <> @key ORDER BY version FOR UPDATE", [.. KeyParameters(locator), ("key", current)]))
             await using (var reader = await select.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                    rows.Add((reader.GetGuid(0), reader.GetInt64(1), reader.GetString(2), reader.GetString(3), (byte[])reader.GetValue(4)));
+                    rows.Add((reader.GetGuid(0), reader.GetInt64(1), reader.GetString(2), reader.GetString(3), (byte[])reader.GetValue(4), reader.GetInt16(5)));
+            if (rows.Count > 0) await CheckMasterKeyAsync(session, current, cancellationToken).ConfigureAwait(false);
             foreach (var row in rows)
             {
-                var context = SecretEnvelope.Context(locator, row.Version, row.Algorithm);
+                await CheckMasterKeyAsync(session, row.KeyId, cancellationToken).ConfigureAwait(false);
+                var context = SecretEnvelope.Context(locator, row.Version, row.Algorithm, row.Format);
                 var dataKey = await _masterKey.UnwrapAsync(row.KeyId, row.Wrapped, context, cancellationToken).ConfigureAwait(false);
                 WrappedSecretKey wrapped;
                 try { wrapped = await _masterKey.WrapAsync(dataKey, context, cancellationToken).ConfigureAwait(false); }
                 finally { CryptographicOperations.ZeroMemory(dataKey); }
+                if (wrapped.KeyId != current) throw Error(SecretErrors.Unavailable);
                 await ExecuteAsync(session, "UPDATE " + TableName + " SET key_id = @key, wrapped_key = @wrapped WHERE id = @id",
                     [("key", wrapped.KeyId), ("wrapped", wrapped.Value.ToArray()), ("id", row.Id)], cancellationToken).ConfigureAwait(false);
             }
@@ -264,28 +336,38 @@ public sealed class EncryptedSecretStore
         }
     }
 
-    private async ValueTask InsertAsync(INativeDataSession session, SecretLocator locator, long version, ReadOnlyMemory<byte> plaintext, CancellationToken cancellationToken)
+    private async ValueTask InsertAsync(INativeDataSession session, SecretLocator locator, long version, ReadOnlyMemory<byte> plaintext, TimeSpan? previousLifetime, CancellationToken cancellationToken)
     {
-        var context = SecretEnvelope.Context(locator, version, _cipher.Algorithm);
+        var currentKey = _masterKey.CurrentKeyId;
+        await CheckMasterKeyAsync(session, currentKey, cancellationToken).ConfigureAwait(false);
+        var context = SecretEnvelope.Context(locator, version, _cipher.Algorithm, 2);
         var dataKey = RandomNumberGenerator.GetBytes(_cipher.KeySize);
         try
         {
             var (nonce, sealedData) = SecretEnvelope.Seal(_cipher, dataKey, plaintext.Span, context);
             var wrapped = await _masterKey.WrapAsync(dataKey, context, cancellationToken).ConfigureAwait(false);
-            await ExecuteAsync(session, "INSERT INTO " + TableName + " (id, tenant_id, scope, path, version, state, algorithm, key_id, wrapped_key, nonce, ciphertext) " +
-                "VALUES (@id, @tenant, @scope, @path, @version, 'current', @algorithm, @key, @wrapped, @nonce, @sealed)",
+            if (wrapped.KeyId != currentKey) throw Error(SecretErrors.Unavailable);
+            await ExecuteAsync(session, "INSERT INTO " + TableName + " (id, tenant_id, scope, path, version, state, algorithm, key_id, wrapped_key, nonce, ciphertext, previous_until, envelope_format) " +
+                "VALUES (@id, @tenant, @scope, @path, @version, 'pending', @algorithm, @key, @wrapped, @nonce, @sealed, CASE WHEN @lifetime > 0 THEN statement_timestamp() + @lifetime * interval '1 microsecond' END, 2)",
                 [("id", Guid.CreateVersion7()), ("tenant", locator.TenantId), ("scope", locator.Scope), ("path", locator.Path), ("version", version),
-                    ("algorithm", _cipher.Algorithm), ("key", wrapped.KeyId), ("wrapped", wrapped.Value.ToArray()), ("nonce", nonce), ("sealed", sealedData)],
+                    ("algorithm", _cipher.Algorithm), ("key", wrapped.KeyId), ("wrapped", wrapped.Value.ToArray()), ("nonce", nonce), ("sealed", sealedData), ("lifetime", (previousLifetime.GetValueOrDefault().Ticks + 9) / 10)],
                 cancellationToken).ConfigureAwait(false);
         }
         finally { CryptographicOperations.ZeroMemory(dataKey); }
     }
 
-    private async ValueTask<SecretValue> DecryptAsync(SecretLocator locator, long version, string algorithm, string keyId, byte[] wrapped, byte[] nonce,
+    private async ValueTask CheckMasterKeyAsync(INativeDataSession session, string id, CancellationToken ct)
+    {
+        await using var command = Command(session, "SELECT wrapped_check FROM " + SecretMasterKeyRegistration.TableName + " WHERE key_id = @key", ("key", id));
+        var check = await command.ExecuteScalarAsync(ct).ConfigureAwait(false) as byte[];
+        await SecretMasterKeyRegistration.VerifyAsync(_masterKey, id, check, ct).ConfigureAwait(false);
+    }
+
+    private async ValueTask<SecretValue> DecryptAsync(SecretLocator locator, long version, string algorithm, short envelopeFormat, string keyId, byte[] wrapped, byte[] nonce,
         byte[] sealedData, CancellationToken cancellationToken)
     {
         if (!_ciphers.TryGetValue(algorithm, out var cipher)) throw Error(SecretErrors.Unavailable);
-        var context = SecretEnvelope.Context(locator, version, algorithm);
+        var context = SecretEnvelope.Context(locator, version, algorithm, envelopeFormat);
         var dataKey = await _masterKey.UnwrapAsync(keyId, wrapped, context, cancellationToken).ConfigureAwait(false);
         try
         {
@@ -316,10 +398,12 @@ public sealed class EncryptedSecretStore
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private static async ValueTask<long?> CurrentVersionAsync(INativeDataSession session, SecretLocator locator, CancellationToken cancellationToken)
+    private static async ValueTask<(long Last, bool Present)> HeadAsync(INativeDataSession session, SecretLocator locator, CancellationToken cancellationToken)
     {
-        await using var command = Command(session, "SELECT version FROM " + TableName + " WHERE " + KeyFilter(locator) + " AND state = 'current'", KeyParameters(locator));
-        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is long version ? version : null;
+        await using var command = Command(session, "SELECT version, current_id IS NOT NULL FROM " + SecretVersionHistory.Heads + " WHERE " +
+            KeyFilter(locator), KeyParameters(locator));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? (reader.GetInt64(0), reader.GetBoolean(1)) : (0, false);
     }
 
     private static async ValueTask<int> ExecuteAsync(INativeDataSession session, string sql, (string Name, object? Value)[] parameters, CancellationToken cancellationToken)
@@ -382,17 +466,25 @@ public sealed class EncryptedSecretStore
         public async ValueTask<SecretVersion> WriteAsync(string reference, SecretValue value, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(value);
-            return (await owner.MutateAsync(SecretOperations.Write, caller, tenantContext, reference, value, null, cancellationToken).ConfigureAwait(false)).Version;
+            return (await owner.MutateAsync(SecretOperations.Write, caller, tenantContext, reference, value, null, null, cancellationToken).ConfigureAwait(false)).Version;
         }
 
         public async ValueTask<SecretVersion> RotateAsync(string reference, SecretValue value, long? expectedVersion = null, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(value);
-            return (await owner.MutateAsync(SecretOperations.Rotate, caller, tenantContext, reference, value, expectedVersion, cancellationToken).ConfigureAwait(false)).Version;
+            return (await owner.MutateAsync(SecretOperations.Rotate, caller, tenantContext, reference, value, expectedVersion, null, cancellationToken).ConfigureAwait(false)).Version;
+        }
+
+        public async ValueTask<SecretVersion> RotateWithGraceAsync(string reference, SecretValue value, TimeSpan previousLifetime,
+            long? expectedVersion = null, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            return (await owner.MutateAsync(SecretOperations.Rotate, caller, tenantContext, reference, value, expectedVersion, previousLifetime, cancellationToken)
+                .ConfigureAwait(false)).Version;
         }
 
         public async ValueTask<bool> DeleteAsync(string reference, CancellationToken cancellationToken = default) =>
-            (await owner.MutateAsync(SecretOperations.Delete, caller, tenantContext, reference, null, null, cancellationToken).ConfigureAwait(false)).Changed;
+            (await owner.MutateAsync(SecretOperations.Delete, caller, tenantContext, reference, null, null, null, cancellationToken).ConfigureAwait(false)).Changed;
 
         public override string ToString() => "SecretStore(" + caller + ")";
     }

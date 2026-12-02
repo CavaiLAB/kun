@@ -32,6 +32,7 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
             else if (item.TenantId is not null) throw Error(SecretErrors.InvalidReference);
             if (!_bindings.TryAdd(reference.ToString(), new Binding(reference, path, item.Location, item.TenantId))) throw Error(SecretErrors.InvalidReference);
         }
+        _writable?.CheckMounts(_bindings.Keys);
         foreach (var policy in options.Policies)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(policy.Id);
@@ -60,7 +61,7 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
         return new Bound(this, policyId, () => tenantContext?.TenantId?.ToString("D"), static () => { });
     }
 
-    private async ValueTask<SecretValue> ResolveAsync(string input, string caller, string? tenantId, Action check,
+    private async ValueTask<SecretValue> ResolveAsync(string input, string caller, string? tenantId, Action check, long? requestedVersion,
         CancellationToken cancellationToken)
     {
         var auditReference = SecretLocator.InvalidReference;
@@ -69,6 +70,7 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
         try
         {
             check();
+            if (requestedVersion is <= 0) throw Error(PlatformErrors.InputInvalid);
             var reference = Parse(input);
             // 引用解析得了就记规范引用，即使随后被拒；解析不了才记占位符。
             auditReference = SecretLocator.Audited(reference);
@@ -83,7 +85,9 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
                 if (!Allows(policy.Declared, binding.Reference.Scope, binding.Path) || !Allows(policy.Approved, binding.Reference.Scope, binding.Path) ||
                     binding.Reference.Scope == "tenant" && (tenantId is null || binding.TenantId != tenantId) ||
                     binding.Reference.Scope == "dev" && !_allowDev) throw Error(SecretErrors.AccessDenied);
-                result = await _mounted.ReadAsync(binding.Location, cancellationToken).ConfigureAwait(false);
+                if (requestedVersion is not null) throw Error(SecretErrors.NotFound);
+                result = _writable is null ? await _mounted.ReadAsync(binding.Location, cancellationToken).ConfigureAwait(false) :
+                    await _writable.ReadMountAsync(_mounted, binding.Location, tenantId, cancellationToken).ConfigureAwait(false);
             }
             else
             {
@@ -94,7 +98,7 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
                 auditReference = locator.Reference;
                 if (!Allows(policy.Declared, locator.Scope, locator.Path) || !Allows(policy.Approved, locator.Scope, locator.Path))
                     throw Error(SecretErrors.AccessDenied);
-                (result, version) = await _writable.ReadCurrentAsync(locator, cancellationToken).ConfigureAwait(false);
+                (result, version) = await _writable.ReadAsync(locator, requestedVersion, cancellationToken).ConfigureAwait(false);
             }
             check();
             await _observer.RecordAsync(new(auditCaller, auditReference, tenantId, true, "resolved") { Version = version }, cancellationToken).ConfigureAwait(false);
@@ -140,7 +144,9 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
     private sealed record Binding(SecretReference Reference, string Path, KubernetesSecretLocation Location, string? TenantId);
     private sealed class Bound(SecretResolverFactory owner, string caller, Func<string?> tenant, Action check) : ISecretResolver
     {
-        public ValueTask<SecretValue> ResolveAsync(string reference, CancellationToken cancellationToken = default)
+        public ValueTask<SecretValue> ResolveAsync(string reference, CancellationToken cancellationToken = default) => Read(reference, null, cancellationToken);
+        public ValueTask<SecretValue> ResolveVersionAsync(string reference, long version, CancellationToken cancellationToken = default) => Read(reference, version, cancellationToken);
+        private ValueTask<SecretValue> Read(string reference, long? version, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var expectedTenant = tenant();
@@ -148,7 +154,7 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
             {
                 check();
                 if (tenant() != expectedTenant) throw Error(SecretErrors.AccessDenied);
-            }, cancellationToken);
+            }, version, cancellationToken);
         }
     }
 }

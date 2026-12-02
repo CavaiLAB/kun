@@ -152,9 +152,11 @@ public sealed class EncryptedSecretStoreTests(PostgresFixture postgres) : IClass
             await host.Platform.RotateAsync("secretRef://platform/models/key", Value("synthetic-platform-2"), 1, Ct);
             using (host.In(TenantA)) await host.ForTenant().WriteAsync("secretRef://tenant/db/token", Value("synthetic-tenant"), Ct);
         }
-        // 同一个编号换成了别的主密钥：解不开，报校验失败。
-        await using (var wrong = await SecretStoreTestHost.Create(database, Keys(_keys, "k1", ("k1", Key())), Ct))
-            await Expect("SECRET_INTEGRITY_FAILED", async () => await wrong.Resolvers.ForHost(Consumer).ResolveAsync("secretRef://platform/models/key", Ct));
+        // 重新装配时先核查持久登记的编号，即使第一次写新引用也不能另开一套主密钥。
+        await Expect("SECRET_UNAVAILABLE", async () =>
+        {
+            await using var wrong = await SecretStoreTestHost.Create(database, Keys(_keys, "k1", ("k1", Key())), Ct);
+        });
         // 记录用的主密钥编号没有配置：报不可用，运维把旧主密钥补回来就能读。
         var second = Key();
         await using (var missing = await SecretStoreTestHost.Create(database, Keys(_keys, "k2", ("k2", second)), Ct))
@@ -259,6 +261,147 @@ public sealed class EncryptedSecretStoreTests(PostgresFixture postgres) : IClass
             $"has_column_privilege('{database.TenantRole}', '{Table}', 'ciphertext', 'UPDATE'), has_column_privilege('{database.TenantRole}', '{Table}', 'key_id', 'UPDATE'), " +
             $"has_column_privilege('{database.PlatformRole}', '{Table}', 'wrapped_key', 'UPDATE')", Ct);
         Assert.Equal(new object?[] { false, false, false, true, true }, Assert.Single(privileges));
+    }
+
+    [Fact]
+    public async Task 删除后重建继续计数_保存过的版本不能重新写入()
+    {
+        var database = await SecretStoreDatabase.Create(postgres, Ct);
+        await using var host = await SecretStoreTestHost.Create(database, Keys(_keys, "v1", ("v1", Key())), Ct);
+        const string reference = "secretRef://platform/models/test";
+        using var value = new SecretValue(Key());
+        Assert.Equal(1, (await host.Platform.WriteAsync(reference, value, Ct)).Version);
+        await using var connection = new NpgsqlConnection(database.PlatformConnection);
+        await connection.OpenAsync(Ct);
+        await using var snapshot = new NpgsqlCommand($"CREATE TEMP TABLE saved AS SELECT * FROM {Table}", connection);
+        await snapshot.ExecuteNonQueryAsync(Ct);
+        await using var skipped = new NpgsqlCommand($"INSERT INTO {Table} SELECT * FROM saved ON CONFLICT DO NOTHING", connection);
+        Assert.Equal(0, await skipped.ExecuteNonQueryAsync(Ct));
+        using (var still = await host.Resolvers.ForHost(Consumer).ResolveAsync(reference, Ct))
+            Assert.True(still.Bytes.Span.SequenceEqual(value.Bytes.Span));
+        Assert.True(await host.Platform.DeleteAsync(reference, Ct));
+        await using var stale = new NpgsqlCommand($"INSERT INTO {Table} SELECT * FROM saved", connection);
+        Assert.Equal("23514", (await Assert.ThrowsAsync<PostgresException>(() => stale.ExecuteNonQueryAsync(Ct))).SqlState);
+        Assert.Equal(2, (await host.Platform.WriteAsync(reference, value, Ct)).Version);
+        foreach (var role in new[] { database.PlatformRole, database.TenantRole })
+        {
+            var permissions = await host.AdminRowsAsync($"SELECT has_table_privilege('{role}', '{SecretVersionHistory.Heads}', 'UPDATE'), " +
+                $"has_table_privilege('{role}', '{SecretMasterKeyRegistration.TableName}', 'INSERT')", Ct);
+            Assert.Equal(new object?[] { false, false }, Assert.Single(permissions));
+        }
+    }
+
+    [Fact]
+    public async Task 重新包裹遇到不规范路径只审计占位符_继续处理合法行()
+    {
+        var database = await SecretStoreDatabase.Create(postgres, Ct);
+        var old = Key();
+        await using var first = await SecretStoreTestHost.Create(database, Keys(_keys, "v1", ("v1", old)), Ct);
+        using var value = new SecretValue(Key());
+        await first.Platform.WriteAsync("secretRef://platform/models/first", value, Ct);
+        await first.Platform.WriteAsync("secretRef://platform/models/second", value, Ct);
+        await first.AdminAsync($"UPDATE {Table} SET path = 'invalid:path' WHERE path = 'models/first'", Ct);
+        await using var next = await SecretStoreTestHost.Create(database, Keys(_keys, "v2", ("v1", old), ("v2", Key())), Ct);
+        Assert.Equal(new SecretRewrapResult(1, 1), await next.Store.RewrapAsync("qian.host", cancellationToken: Ct));
+        var entries = await next.Audit.ReadPlatformAsync(next.Owner, 0, 100, cancellationToken: Ct);
+        var failure = Assert.Single(entries, e => e.Record.CapabilityId == ConfigEvents.SecretRewrapCapabilityId &&
+            e.Record.Result == SecretErrors.InvalidReference.Code).Record;
+        Assert.Equal("[invalid-reference]", failure.Payload.GetProperty("reference").GetString());
+        Assert.DoesNotContain("invalid:path", failure.Payload.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 挂载切换检查既有密文_旧副本失败关闭_切回以后不会读到旧值()
+    {
+        var database = await SecretStoreDatabase.Create(postgres, Ct);
+        var key = Keys(_keys, "v1", ("v1", Key()));
+        await using var first = await SecretStoreTestHost.Create(database, key, Ct);
+        await using var admin = new NpgsqlConnection(database.Admin);
+        await admin.OpenAsync(Ct);
+        using var value = new SecretValue(Key());
+        const string reference = "secretRef://platform/models/mounted";
+        await first.Platform.WriteAsync(reference, value, Ct);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => SecretStoreStorage.ConfigureMountedReferencesAsync(admin, [reference], Ct));
+        Assert.True(await first.Platform.DeleteAsync(reference, Ct));
+        await SecretStoreStorage.ConfigureMountedReferencesAsync(admin, [reference], Ct);
+        await Expect("SECRET_UNAVAILABLE", async () => await first.Platform.WriteAsync(reference, value, Ct));
+        await Expect("SECRET_UNAVAILABLE", async () => await first.Resolvers.ForHost(Consumer).ResolveAsync(reference, Ct));
+        await SecretStoreStorage.ConfigureMountedReferencesAsync(admin, [], Ct);
+        await Expect("SECRET_NOT_FOUND", async () => await first.Resolvers.ForHost(Consumer).ResolveAsync(reference, Ct));
+        Assert.Equal(2, (await first.Platform.WriteAsync(reference, value, Ct)).Version);
+    }
+
+    [Fact]
+    public async Task 过渡窗口只有显式上一版本可用_过期与删除都立即失效()
+    {
+        await using var host = await SecretStoreTestHost.Create(await SecretStoreDatabase.Create(postgres, Ct), Keys(_keys, "v1", ("v1", Key())), Ct);
+        const string reference = "secretRef://tenant/db/window";
+        using var tenant = host.In(TenantA);
+        var store = host.ForTenant();
+        var resolver = host.Resolver();
+        using var before = new SecretValue(Key());
+        using var after = new SecretValue(Key());
+        await store.WriteAsync(reference, before, Ct);
+        await Expect("INPUT_INVALID", async () => await store.RotateWithGraceAsync(reference, after, TimeSpan.FromDays(2), 1, Ct));
+        await store.RotateWithGraceAsync(reference, after, TimeSpan.FromMinutes(3), 1, Ct);
+        using (var previous = await resolver.ResolveVersionAsync(reference, 1, Ct)) Assert.True(previous.Bytes.Span.SequenceEqual(before.Bytes.Span));
+        using (var current = await resolver.ResolveAsync(reference, Ct)) Assert.True(current.Bytes.Span.SequenceEqual(after.Bytes.Span));
+        await host.AdminAsync($"UPDATE {Table} SET previous_until = clock_timestamp() - interval '1 second' WHERE state='previous'", Ct);
+        await Expect("SECRET_NOT_FOUND", async () => await resolver.ResolveVersionAsync(reference, 1, Ct));
+        await store.RotateWithGraceAsync(reference, before, TimeSpan.FromMinutes(3), 2, Ct);
+        await Expect("SECRET_NOT_FOUND", async () => await resolver.ResolveVersionAsync(reference, 1, Ct));
+        Assert.True(await store.DeleteAsync(reference, Ct));
+        foreach (var version in new long[] { 2, 3 })
+            await Expect("SECRET_NOT_FOUND", async () => await resolver.ResolveVersionAsync(reference, version, Ct));
+        var entries = await host.Audit.ReadAsync(0, 100, cancellationToken: Ct);
+        Assert.Contains(entries, e => e.Record.Payload.TryGetProperty("version", out var v) && v.GetInt64() == 1 && e.Record.Result == "resolved");
+    }
+
+    [Fact]
+    public async Task 主密钥登记跨重启及清空后仍有效_升级旧库要核过所有租户()
+    {
+        var database = await SecretStoreDatabase.Create(postgres, Ct);
+        var good = Keys(_keys, "enroll", ("enroll", Key()));
+        var changed = Keys(_keys, "enroll", ("enroll", Key()));
+        await using var host = await SecretStoreTestHost.Create(database, good, Ct);
+        using var value = new SecretValue(Key());
+        const string reference = "secretRef://tenant/db/check";
+        using var tenant = host.In(TenantB);
+        await host.ForTenant().WriteAsync(reference, value, Ct);
+        await using var admin = new NpgsqlConnection(database.Admin);
+        await admin.OpenAsync(Ct);
+        // 旧版数据没有主密钥登记行；第一次登记必须能解开另一租户的包裹，失败的登记须回滚。
+        await host.AdminAsync($"DELETE FROM {SecretMasterKeyRegistration.TableName}", Ct);
+        await Expect("SECRET_INTEGRITY_FAILED", () => SecretStoreStorage.RegisterMasterKeyAsync(admin, changed, Ct));
+        Assert.Empty(await host.AdminRowsAsync($"SELECT key_id FROM {SecretMasterKeyRegistration.TableName}", Ct));
+        await SecretStoreStorage.RegisterMasterKeyAsync(admin, good, Ct);
+        Assert.True(await host.ForTenant().DeleteAsync(reference, Ct));
+        await Expect("SECRET_UNAVAILABLE", () => SecretStoreStorage.RegisterMasterKeyAsync(admin, changed, Ct));
+        await SecretStoreStorage.RegisterMasterKeyAsync(admin, good, Ct);
+        Assert.Equal(2, (await host.ForTenant().WriteAsync(reference, value, Ct)).Version);
+    }
+
+    [Fact]
+    public async Task 绑定租户与环境租户不一致_写与解析都拒绝且只记实际租户()
+    {
+        await using var host = await SecretStoreTestHost.Create(await SecretStoreDatabase.Create(postgres, Ct), Keys(_keys, "v1", ("v1", Key())), Ct);
+        var other = new Kun.MultiTenancy.AsyncLocalTenantContext();
+        using var bound = other.BeginScope(Guid.Parse(TenantB));
+        using var scope = host.In(TenantA);
+        const string reference = "secretRef://tenant/db/context";
+        using var value = new SecretValue(Key());
+        await Expect("SECRET_ACCESS_DENIED", async () => await host.Store.ForHost("qian.host", other).WriteAsync(reference, value, Ct));
+        await Expect("SECRET_ACCESS_DENIED", async () => await host.Resolvers.ForHost(Consumer, other).ResolveAsync(reference, Ct));
+        await Expect("SECRET_ACCESS_DENIED", async () => await host.Store.RewrapAsync("qian.host", other, Ct));
+        var entries = await host.Audit.ReadAsync(0, 10, cancellationToken: Ct);
+        Assert.Equal(3, entries.Count);
+        Assert.All(entries, e =>
+        {
+            Assert.Equal(TenantA, e.Record.TenantId);
+            Assert.Equal("SECRET_ACCESS_DENIED", e.Record.Result);
+            Assert.Equal("[tenant-context-mismatch]", e.Record.Payload.GetProperty("reference").GetString());
+        });
+        using (host.In(TenantB)) Assert.Empty(await host.Audit.ReadAsync(0, 10, cancellationToken: Ct));
     }
 
     public void Dispose() => Directory.Delete(_keys, true);

@@ -1,4 +1,6 @@
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
 using Kun.Errors;
@@ -48,7 +50,7 @@ public sealed class WrappedSecretKey
 /// 32 字节随机数的 Base64 文本（首尾空白不算），不收原始字节，全零拒绝；没有缺省值，也不读环境变量。构造时读一遍每个文件、
 /// 核对格式，并给每个编号记下一个校验值（HMAC-SHA256 截断，推不出主密钥）；缺了或不对就抛 CONFIG_BOOTSTRAP_INVALID，宿主
 /// 启动失败。之后每次使用都重新读、核对校验值、用完清零；同一编号的内容在运行中变了，这个编号的包裹与解包都报 SECRET_UNAVAILABLE，
-/// 不会悄悄分成两套。校验值只记在进程里：换了内容再重启就以新内容为准，这一种现在发现不了（S1-CFG-012）。
+/// 不会悄悄分成两套。密钥库还使用离线登记的包裹检查值跨进程核验编号，内容变化时拒绝读写。
 /// 用过的编号内容永远不改，换主密钥只能加新编号。
 /// <para>
 /// 包裹格式 1：格式字节、算法名（带长度）、32 字节随机盐、随机数、密文、标签。包裹密钥每次用 HKDF-SHA256 从主密钥、随机盐与
@@ -65,12 +67,21 @@ public sealed partial class FileSecretMasterKey : ISecretMasterKey
     private readonly Dictionary<string, KeyFile> _files = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ISecretCipher> _ciphers = new(StringComparer.Ordinal);
     private readonly ISecretCipher _cipher;
+    private readonly bool _projected;
     private readonly byte[] _header;
 
     /// <summary>登记主密钥文件；<paramref name="keyFiles"/> 是编号到绝对路径的映射，必须含 <paramref name="currentKeyId"/>。旧编号留到全部记录重新包裹以后再去掉。</summary>
     public FileSecretMasterKey(string currentKeyId, IReadOnlyDictionary<string, string> keyFiles, ISecretCipher? cipher = null)
+        : this(currentKeyId, keyFiles, cipher, projected: false) { }
+
+    /// <summary>从集群的只读投射卷读取，Unix 要求文件为 0400。单机文件可使用公开构造方法并设置 0400 或 0600。</summary>
+    public static FileSecretMasterKey FromProjectedVolume(string currentKeyId, IReadOnlyDictionary<string, string> keyFiles, ISecretCipher? cipher = null) =>
+        new(currentKeyId, keyFiles, cipher, projected: true);
+
+    private FileSecretMasterKey(string currentKeyId, IReadOnlyDictionary<string, string> keyFiles, ISecretCipher? cipher, bool projected)
     {
         ArgumentNullException.ThrowIfNull(keyFiles);
+        _projected = projected;
         _cipher = cipher ?? SecretCiphers.Aes256Gcm;
         SecretCiphers.Check(_cipher);
         _ciphers[_cipher.Algorithm] = _cipher;
@@ -128,12 +139,13 @@ public sealed partial class FileSecretMasterKey : ISecretMasterKey
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (keyId is null || !_files.ContainsKey(keyId)) throw Error(SecretErrors.Unavailable);
-        // 先认格式头：格式字节与算法名都要认识，否则一律当作被改过。
+        // 格式损坏与滚动升级期间尚未装配该算法分开报告。
         var span = wrappedKey.Span;
         if (span.Length < 2 || span[0] != FormatVersion || span[1] is 0 or > 64 || span.Length < 2 + span[1]) throw Error(SecretErrors.IntegrityFailed);
         var header = 2 + span[1];
         var algorithm = Encoding.ASCII.GetString(span[2..header]);
-        if (!SecretCiphers.ValidName(algorithm) || !_ciphers.TryGetValue(algorithm, out var cipher)) throw Error(SecretErrors.IntegrityFailed);
+        if (span.Length <= header + SaltBytes || !SecretCiphers.ValidName(algorithm)) throw Error(SecretErrors.IntegrityFailed);
+        if (!_ciphers.TryGetValue(algorithm, out var cipher)) throw Error(SecretErrors.Unavailable);
         var length = span.Length - header - SaltBytes - cipher.NonceSize - cipher.TagSize;
         if (length is <= 0 or > 64) throw Error(SecretErrors.IntegrityFailed);
         var master = Use(keyId);
@@ -173,7 +185,28 @@ public sealed partial class FileSecretMasterKey : ISecretMasterKey
     }
 
     // 文件内容只收 Base64 文本，解出来恰好 32 字节、而且不是全零。读不出、格式不对一律报不可用，不带路径与内容。
-    private static byte[] ReadKey(string path)
+    private void CheckFileAccess(FileStream stream)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var acl = stream.GetAccessControl();
+            using var identity = WindowsIdentity.GetCurrent();
+            var owner = acl.GetOwner(typeof(SecurityIdentifier));
+            if (owner is null || !owner.Equals(identity.User)) throw Error(SecretErrors.Unavailable);
+            foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+            {
+                if (rule.AccessControlType != AccessControlType.Allow) continue;
+                if (!owner.Equals(rule.IdentityReference) && (rule.FileSystemRights & FileSystemRights.ReadData) != 0 ||
+                    _projected && (rule.FileSystemRights & FileSystemRights.WriteData) != 0) throw Error(SecretErrors.Unavailable);
+            }
+            return;
+        }
+        const UnixFileMode read = UnixFileMode.UserRead;
+        var mode = File.GetUnixFileMode(stream.SafeFileHandle);
+        if (mode != read && (_projected || mode != (read | UnixFileMode.UserWrite))) throw Error(SecretErrors.Unavailable);
+    }
+
+    private byte[] ReadKey(string path)
     {
         byte[]? content = null;
         var key = new byte[MasterKeyBytes];
@@ -182,6 +215,7 @@ public sealed partial class FileSecretMasterKey : ISecretMasterKey
         {
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.None))
             {
+                CheckFileAccess(stream);
                 if (stream.Length is 0 or > MaximumFileBytes) throw Error(SecretErrors.Unavailable);
                 content = new byte[stream.Length];
                 stream.ReadExactly(content);

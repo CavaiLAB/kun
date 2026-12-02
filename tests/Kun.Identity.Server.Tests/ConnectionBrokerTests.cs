@@ -68,6 +68,8 @@ public sealed class ConnectionBrokerTests(PostgresFixture postgres) : IClassFixt
         Assert.All(projection, call => Assert.True(call.Headers && call.Bearer));
         Assert.Equal(" { \"v\" : 1 } ", projection[0].Body);
         Assert.Equal(2, h.Secrets.Operations.Count(op => op.Op == "resolve" && op.TenantId is not null));
+        Assert.DoesNotContain(h.Host.Logs.Entries, entry => entry.Level >= Microsoft.Extensions.Logging.LogLevel.Information &&
+            entry.Message.Contains("/api/connections/{connectorId}/mcp", StringComparison.Ordinal));
         Assert.Equal(1, await Requests(alice.Http, Self));
         Assert.Equal(2, await Requests(bob.Http, Self));
         Assert.Equal(3, await Requests(gateway, Admin));
@@ -220,6 +222,45 @@ public sealed class ConnectionBrokerTests(PostgresFixture postgres) : IClassFixt
         Assert.Equal(6, row.GetProperty("requests").GetInt32());
         Assert.Equal(2, row.GetProperty("refused").GetInt32());
         Assert.Equal(2, row.GetProperty("upstream_errors").GetInt32());
+    }
+
+    [Fact]
+    public async Task 八路SSE立即送达_第九路限流_断开传播到上游并释放槽位()
+    {
+        await using var h = await ConnectionHarness.StartAsync(postgres);
+        await Connect(h);
+        var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        h.Upstream.McpReply = async http =>
+        {
+            http.Response.ContentType = "text/event-stream";
+            await http.Response.WriteAsync("data: ready\n\n", http.RequestAborted);
+            await http.Response.Body.FlushAsync(http.RequestAborted);
+            try { await Task.Delay(Timeout.InfiniteTimeSpan, http.RequestAborted); }
+            catch (OperationCanceledException) when (http.RequestAborted.IsCancellationRequested) { disconnected.TrySetResult(); }
+        };
+        var gateway = h.GatewayMemberClient(h.Alice);
+        var streams = new List<HttpResponseMessage>();
+        try
+        {
+            for (var i = 0; i < 8; i++)
+            {
+                var response = await gateway.GetAsync(Mcp, HttpCompletionOption.ResponseHeadersRead, Ct);
+                streams.Add(response);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                Assert.Equal("no", Assert.Single(response.Headers.GetValues("X-Accel-Buffering")));
+                var source = await response.Content.ReadAsStreamAsync(Ct);
+                using var reader = new StreamReader(source, leaveOpen: true);
+                Assert.Equal("data: ready", await reader.ReadLineAsync(Ct).AsTask().WaitAsync(TimeSpan.FromSeconds(5), Ct));
+            }
+            using var limited = await gateway.GetAsync(Mcp, Ct);
+            Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+            Assert.NotNull(limited.Headers.RetryAfter);
+            streams[0].Dispose();
+            await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(12), Ct);
+            using var retry = await gateway.GetAsync(Mcp, HttpCompletionOption.ResponseHeadersRead, Ct);
+            Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        }
+        finally { foreach (var stream in streams) stream.Dispose(); }
     }
 
     [Fact]

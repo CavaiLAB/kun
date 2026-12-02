@@ -49,9 +49,9 @@ public static class ConnectionGatewayEndpoints
         const string mcp = "/api/connections/{connectorId}/mcp";
         var memberOnly = new PermissionEnforcedInHandlerAttribute("代发逐次验证网关用户主体、在任成员、启用状态和成员本人的授权。");
         foreach (var method in new[] { "GET", "POST", "DELETE" })
-            endpoints.MapMethods(mcp, [method], (Delegate)Broker).RequireAuthorization().WithMetadata(memberOnly);
+            endpoints.MapMethods(mcp, [method], (Delegate)Broker).RequireAuthorization().WithMetadata(memberOnly, ConnectionBrokerLogFilter.Metadata);
         // 精确模板的低优先级端点给其他方法返回统一错误，同时避免通配子路径进入代发。
-        endpoints.Map(mcp, (Delegate)Broker).WithOrder(1).RequireAuthorization().WithMetadata(memberOnly).ExcludeFromDescription();
+        endpoints.Map(mcp, (Delegate)Broker).WithOrder(1).RequireAuthorization().WithMetadata(memberOnly, ConnectionBrokerLogFilter.Metadata).ExcludeFromDescription();
         var usage = endpoints.MapGet("/api/connections/admin/usage", (Delegate)TenantUsage);
         requirePermission(usage, ReadPermission);
 

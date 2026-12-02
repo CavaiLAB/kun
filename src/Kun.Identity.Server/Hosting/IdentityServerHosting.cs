@@ -135,6 +135,7 @@ public static class IdentityServerHosting
     // 宿主启动时读一次（排在其他后台服务之前），只校验字段、不访问对方，不合规宿主起不来；出网组件每个连接器一个连接池；核对的结果缓存在进程里。
     private static void AddConnections(IServiceCollection services, IdentityServerOptions options)
     {
+        ConnectionBrokerLogFilter.Add(services);
         services.AddSingleton(sp => ConnectorRegistry.Read(sp.GetService<IConfiguration>(), options.AllowLoopbackHttp));
         services.AddHostedService<ConnectorRegistryCheck>();
         services.AddSingleton(sp => new ConnectorEgress(sp.GetRequiredService<ConnectorRegistry>(),

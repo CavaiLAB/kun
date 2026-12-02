@@ -99,6 +99,7 @@ internal sealed partial class ConnectionService
         catch (ErrorException error) when (error.Error.Code == PlatformErrors.Unauthenticated || error.Error.Code == IdentityErrors.ConnectionNotEnabled ||
             error.Error.Code == IdentityErrors.ConnectionRequired || error.Error.Code == IdentityErrors.ConnectionReauthRequired)
         { throw; }
+        catch (OperationCanceledException canceled) when (ct.IsCancellationRequested && canceled.CancellationToken == ct) { throw; }
         catch (ConnectionOAuthClient.RefreshOutcomeUnknown)
         {
             await RefreshFailureAsync(member, grant, ConnectionReauthReasons.TokenWriteFailed, "upstream_unavailable").ConfigureAwait(false);

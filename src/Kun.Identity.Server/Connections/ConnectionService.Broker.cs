@@ -48,6 +48,11 @@ internal sealed partial class ConnectionService
                         BrokerOutcome.UpstreamError : BrokerOutcome.Refused).ConfigureAwait(false);
                 throw;
             }
+            catch (OperationCanceledException) when (!http.RequestAborted.IsCancellationRequested && slot?.Token.IsCancellationRequested == true)
+            {
+                await CountAsync(member, connectorId, day, BrokerOutcome.Refused).ConfigureAwait(false);
+                throw IdentityAccountContext.Error(PlatformErrors.Unavailable);
+            }
             catch (OperationCanceledException)
             {
                 await CountAsync(member, connectorId, day, BrokerOutcome.Forwarded).ConfigureAwait(false);

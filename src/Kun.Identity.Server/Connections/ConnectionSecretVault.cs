@@ -101,6 +101,7 @@ internal sealed class ConnectionSecretVault(IdentityAccountContext context, Conn
         {
             using var value = new SecretValue(bytes);
             var version = await access.Store(context.Tenant).RotateAsync(tokenRef, value, expectedVersion, ct).ConfigureAwait(false);
+            if (!string.Equals(version.Reference, tokenRef, StringComparison.Ordinal) || version.Version <= expectedVersion) throw Unavailable();
             return version.Version;
         }
         finally { CryptographicOperations.ZeroMemory(bytes); }

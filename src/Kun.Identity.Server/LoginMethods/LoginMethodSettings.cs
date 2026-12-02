@@ -77,10 +77,8 @@ internal sealed record LoginMethodDocument(IReadOnlyList<LoginMethodSetting> Met
         var suffix = Optional(sso.DomainSuffix)?.ToLowerInvariant();
         if (suffix is not null && !DomainSuffix(suffix)) throw Invalid("sso/domainSuffix");
         if (input.Terms is not { } terms) throw Invalid("terms");
-        var service = Optional(terms.ServiceUrl);
-        if (service is not null && !HttpsUrl(service)) throw Invalid("terms/serviceUrl");
-        var privacy = Optional(terms.PrivacyUrl);
-        if (privacy is not null && !HttpsUrl(privacy)) throw Invalid("terms/privacyUrl");
+        var service = HttpsUrl(Optional(terms.ServiceUrl), "terms/serviceUrl");
+        var privacy = HttpsUrl(Optional(terms.PrivacyUrl), "terms/privacyUrl");
         return new([.. methods.Select(method => new LoginMethodSetting(method.Id, method.Web, method.Desktop))],
             new SsoSetting(domain, suffix, sso.SearchEnabled), new TermsSetting(service, privacy));
     }
@@ -102,7 +100,14 @@ internal sealed record LoginMethodDocument(IReadOnlyList<LoginMethodSetting> Met
         return true;
     }
 
-    // 协议链接：带主机的 https 绝对地址，不带用户信息，不含空白与控制字符，最长 2048。
-    private static bool HttpsUrl(string value) => value.Length <= 2048 && !value.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)) &&
-        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.UserInfo.Length == 0 && uri.Host.Length > 0;
+    // 协议链接：以 https:// 开头、带主机的绝对地址，不带用户信息，不含空白与控制字符；存规范化后的写法（Uri.AbsoluteUri），规范化前后都不超过 2048。
+    // 只认 https:// 开头，Uri 也能解析的 https:example.com、https:/example.com 不收，与管理端、登录页的口径一致。
+    private static string? HttpsUrl(string? value, string field)
+    {
+        if (value is null) return null;
+        if (value.Length > 2048 || value.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)) || !value.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+            !Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo.Length > 0 || uri.Host.Length == 0 ||
+            uri.AbsoluteUri.Length > 2048) throw Invalid(field);
+        return uri.AbsoluteUri;
+    }
 }

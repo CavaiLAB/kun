@@ -452,7 +452,8 @@
               "null"
             ],
             "maxLength": 2048,
-            "description": "用户服务协议的链接（https）"
+            "description": "用户服务协议的链接：以 https:// 开头、带主机；存规范化后的写法",
+            "pattern": "^https://"
           },
           "privacyUrl": {
             "type": [
@@ -460,7 +461,8 @@
               "null"
             ],
             "maxLength": 2048,
-            "description": "隐私政策的链接（https）"
+            "description": "隐私政策的链接：以 https:// 开头、带主机；存规范化后的写法",
+            "pattern": "^https://"
           }
         },
         "required": [

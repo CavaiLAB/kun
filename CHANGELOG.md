@@ -12,9 +12,9 @@
 - 公开指南新增面向 AI 编程助手的入口和 `design.md`。开发者可下载附带当前版本指南的只读命令行工具，离线查阅示例，或通过本地 MCP 服务在编辑器中检索同一份文档。（S1-DOCS-016）
 - 仓库根新增 [安全策略](https://github.com/CavaiLAB/kun/blob/main/SECURITY.md)：安全问题经 GitHub 的私下报告漏洞提交，不要写在公开的 Issue 里；其中写明报告里写什么、维护者怎么回应，以及哪些版本在范围内。README 与贡献指南指向它。（S1-DOCS-018）
 - **登录方式能在后台配置；登录页按登录入口拿到登录方式，企业单点登录能按企业名称搜索。** `Kun.Identity.Server` 新增一次迁移（登录方式设置的表 `login_method_config`），先跑迁移，再起新版。
-  - 平台超管在 `GET`/`PUT /api/integrations/login-methods` 配五种登录方式的顺序与在网页登录页、客户端上开不开，企业单点登录的默认企业域名、只用于显示的域名后缀与按企业名称搜索，以及用户协议、隐私政策两个链接。它挂在集成中心的运营接口下，权限点与审计与集成中心相同，网关路由不用加；带修订号整份替换，对不上回 409。从没配过时与原来的行为相同。
+  - 平台超管在 `GET`/`PUT /api/integrations/login-methods` 配五种登录方式的顺序与在网页登录页、客户端上开不开，企业单点登录的默认企业域名、只用于显示的域名后缀与按企业名称搜索，以及用户协议、隐私政策两个链接（只收以 `https://` 开头、带主机的地址，存规范化后的写法）。它挂在集成中心的运营接口下，权限点与审计与集成中心相同，网关路由不用加；带修订号整份替换，对不上回 409。从没配过时与原来的行为相同。
   - `GET /api/identity/login-methods` 加可选的 `client_id`，按客户端登记的端类型分网页与客户端，多回 `surface`、`methods`（能用且打开的方式，按顺序；一个都没有时只有账号密码）、`sso` 与 `terms`。原来的四个字段照旧给出，其中邮箱、短信、微信三项改成「能用且在这个入口打开」。
-  - 新增 `GET /api/identity/sso/enterprises?q=`，按企业名称搜索开通了企业单点登录的企业：缺省关闭，关着时一律 404；打开时只回名称与企业域名，最多 10 个，按来源地址限流。
+  - 新增 `GET /api/identity/sso/enterprises?q=`，按企业名称搜索开通了企业单点登录的企业：缺省关闭，关着时一律 404；打开时只回名称与企业域名，最多 10 个，按来源地址限流；放在反向代理后面的部署要配 `Identity:TrustedProxyNetworks` 与 `Identity:ForwardLimit`，不然所有人共用一份额度。
   - `Kun.Tenancy.Abstractions` 的 `ITenantDirectory` 新增 `ListAsync`（按名称分页列出主档），带缺省实现（返回空列表），自己实现这个接口的不用改；它只供可信服务在服务端用。
   - 契约 `login-channels.openapi.json` 升到 1.1.0，新增 `login-methods-admin.openapi.json`。（S1-IDP-052）
 

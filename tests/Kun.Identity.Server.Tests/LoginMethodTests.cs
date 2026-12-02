@@ -278,7 +278,7 @@ public sealed class LoginMethodTests(PostgresFixture postgres, RedisFixture redi
         foreach (var suffix in new[] { "bad suffix", ".-a.example", "a..example", ".", "a_b.example", "-a", "a.example-" })
             Assert.Equal("#/sso/domainSuffix", await Rejected(Input(0, sso: new(DomainSuffix: suffix))));
         foreach (var url in new[] { "http://example.test/terms", "javascript:alert(1)", "https://user@example.test/terms", "/terms", "https://exa mple.test/", "ftp://example.test/",
-                     "https://example.test/" + new string('a', 2048) })
+                     "https://example.test/" + new string('a', 2048), "https:example.test/terms", "https:/example.test/terms", "https:///terms", "//example.test/terms" })
             Assert.Equal("#/terms/serviceUrl", await Rejected(Input(0, terms: new(url))));
         Assert.Equal("#/terms/privacyUrl", await Rejected(Input(0, terms: new(null, "http://example.test/privacy"))));
         Assert.Equal(0, (await service.ViewAsync(Ct)).Revision);
@@ -290,6 +290,12 @@ public sealed class LoginMethodTests(PostgresFixture postgres, RedisFixture redi
         Assert.Null(view.Sso.DefaultDomain);
         Assert.Null(view.Sso.DomainSuffix);
         Assert.Equal(new TermsSetting("https://example.test/terms", null), view.Terms);
+
+        // 协议链接存规范化后的写法：协议与主机转成小写，只有主机时补上末尾的斜杠，非 ASCII 的路径按百分号编码。
+        await service.EditAsync(Input(1, terms: new("HTTPS://Example.TEST/Terms", "https://example.test")), Ct);
+        Assert.Equal(new TermsSetting("https://example.test/Terms", "https://example.test/"), (await service.ViewAsync(Ct)).Terms);
+        await service.EditAsync(Input(2, terms: new("https://example.test/\u6761\u6b3e", null)), Ct);
+        Assert.Equal("https://example.test/%E6%9D%A1%E6%AC%BE", (await service.ViewAsync(Ct)).Terms.ServiceUrl);
 
         // 存着的文档：不认识与重复的方式丢掉，缺了的按缺省值补在后面（以后加了方式，老文档照样能读）；缺了的节按缺省值。
         await host.Exec("""

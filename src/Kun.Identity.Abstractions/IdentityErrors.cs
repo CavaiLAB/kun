@@ -121,6 +121,41 @@ public static class IdentityErrors
     public static readonly ErrorCode DirectoryTransitionInvalid = Business("DIRECTORY_TRANSITION_INVALID", 409,
         "不允许该成员状态迁移", "不允许该成员状态迁移。", "The member state transition is not allowed.", "The member state transition is not allowed.");
 
+    // 连接器代持授权（ADR-025，契约在 contracts/identity/v1/connections-*.openapi.json）：前六个是业务码，最后一个是协议码。
+    // 名字与登录连接器的 AUTH_CONNECTOR_* 分开，审计与日志里不把登录和连接混在一起。
+
+    /// <summary>本租户没有启用这个连接器，或调用方是平台身份（没有租户）；发起连接与代发都回此码。</summary>
+    public static readonly ErrorCode ConnectionNotEnabled = Business("CONNECTION_NOT_ENABLED", 409,
+        "连接器未启用", "这个连接器在本租户没有启用，请联系本租户的管理员。",
+        "Connector not enabled", "This connector is not enabled for the tenant; contact the tenant administrator.");
+    /// <summary>代发时本人还没有连接这个连接器。</summary>
+    public static readonly ErrorCode ConnectionRequired = Business("CONNECTION_REQUIRED", 409,
+        "需要先连接", "还没有连接这个连接器，请先到账号页连接。",
+        "Connection required", "This connector is not connected yet; connect it on the account page first.");
+    /// <summary>连接已失效（刷新被对方拒绝、对方刷新后仍不认令牌、刷新以后写不回密钥库，或平台改了登记），要重新连接。</summary>
+    public static readonly ErrorCode ConnectionReauthRequired = Business("CONNECTION_REAUTH_REQUIRED", 409,
+        "需要重新连接", "这个连接已失效，请到账号页重新连接。",
+        "Reconnection required", "This connection is no longer valid; reconnect it on the account page.");
+    /// <summary>对方答复授权范围不够（403 且质询里是 insufficient_scope）；平台改了登记的授权范围以后，成员重新连接。</summary>
+    public static readonly ErrorCode ConnectionScopeInsufficient = Business("CONNECTION_SCOPE_INSUFFICIENT", 409,
+        "授权范围不够", "对方认为这次授权的范围不够，请联系平台调整连接器的授权范围以后重新连接。",
+        "Insufficient scope", "The service reports that the granted scope is insufficient; ask the platform to adjust the connector scopes, then reconnect.");
+    /// <summary>连接回调的 state 未知、过期、已用、属于别的连接器或不是发起它的浏览器，或者 iss 对不上；不换令牌。</summary>
+    public static readonly ErrorCode ConnectionFlowStateInvalid = Business("CONNECTION_FLOW_STATE_INVALID", 422,
+        "连接请求已失效", "连接请求已失效或被篡改，请重新发起。",
+        "Connection request invalid", "The connection request has expired or been tampered with; start again.");
+    /// <summary>成员在对方取消了授权，或对方拒绝（回调带 error）；对方的 error_description 不作为文案。</summary>
+    public static readonly ErrorCode ConnectionDenied = Business("CONNECTION_DENIED", 422,
+        "连接未完成", "对方拒绝或取消了这次授权，请返回重试。",
+        "Connection not completed", "The service denied or cancelled the authorization; go back and retry.");
+    /// <summary>
+    /// 连接器的地址（资源地址、授权服务器或它的端点）解析到没有放行的内网地址，或云元数据地址（ADR-025 D25.13）；没有发起连接。
+    /// 调用方改不了，错误体里不写是哪个地址。
+    /// </summary>
+    public static readonly ErrorCode ConnectionAddressNotAllowed = Protocol("CONNECTION_ADDRESS_NOT_ALLOWED", 502,
+        "连接器地址不被允许", "连接器的地址不在允许连接的范围内，请联系平台核对连接器的登记。",
+        "Connector address not allowed", "The connector address is outside the allowed range; ask the platform to check the connector registration.");
+
     /// <summary>可登记和导出的完整错误词汇。</summary>
     public static IReadOnlyList<ErrorCode> All { get; } = Array.AsReadOnly(new[]
     {
@@ -128,7 +163,9 @@ public static class IdentityErrors
         OidcIssuerMismatch, OidcTokenInvalid, OperationUnsupported,
         PasswordPolicyViolation, PasswordReused, CurrentPasswordInvalid, IdentifierInUse, LastVerifiedIdentifier, LastLoginMethod, AccountInUse,
         ConnectorStateInvalid, ConnectorDenied, BindingConflict, BindingExpired,
-        DirectoryHasMembers, DirectoryDepthExceeded, DirectoryCycle, DirectoryAdministratorProtected, DirectoryTransitionInvalid
+        DirectoryHasMembers, DirectoryDepthExceeded, DirectoryCycle, DirectoryAdministratorProtected, DirectoryTransitionInvalid,
+        ConnectionNotEnabled, ConnectionRequired, ConnectionReauthRequired, ConnectionScopeInsufficient, ConnectionFlowStateInvalid, ConnectionDenied,
+        ConnectionAddressNotAllowed
     });
 
     /// <summary>成组登记本组件错误码；失败撤销已登记项，返回可交给 ctx.Effect 的幂等释放句柄。</summary>

@@ -1,6 +1,6 @@
 # Kun.Identity.Server
 
-身份端口按职责装配。账号与成员开户位于 `Accounts/`，组织与人员目录位于 `Directory/`，连接器登录流程位于 `Connectors/`，会话校验与吊销位于 `Sessions/`。协议处理、HTTP 端点、宿主装配和数据库模型分别位于 `Protocol/`、`Endpoints/`、`Hosting/` 与 `Persistence/`。组件每次挂载独立创建这些服务。
+身份端口按职责装配。账号与成员开户位于 `Accounts/`，组织与人员目录位于 `Directory/`，连接器登录流程位于 `Connectors/`，连接器代持授权（ADR-025）的登记、出网与核对位于 `Connections/`，会话校验与吊销位于 `Sessions/`。协议处理、HTTP 端点、宿主装配和数据库模型分别位于 `Protocol/`、`Endpoints/`、`Hosting/` 与 `Persistence/`。组件每次挂载独立创建这些服务。
 
 身份 seam 的 Provider：基于 OpenIddict 7.7.2 的协议面（S1-IDP-002）加内置的 Person / Membership 账号模型与统一登录流水线（S1-IDP-003）、会话中心（S1-IDP-004）、连接器登录（S1-IDP-007：统一回调、确认绑定、JIT）与组织目录（S1-IDP-009）。可嵌入独立 ASP.NET Core 宿主，拥有 discovery、JWKS、授权码、token、userinfo、revocation、introspection 和 end_session 协议面，以及账号、凭据、会话与登录审计的持久存储。OpenIddict 是唯一的令牌发行者；Kun 只提供 OIDC 依赖方与 Cookie 原语，不持有业务用户与租户。
 
@@ -158,6 +158,93 @@
 - **会话签发走统一流水线**：绑定已存在或刚确认后，服务端发一张 1 分钟、一次性的连接器票据（`login_tickets.purpose = connector`），再以 `ConnectorId` + 票据构造同一个 `LoginInput` 走 `SignInAsync`，审计、单端与并发策略、登录事件与密码登录完全一致；外部拿不到这张票据，伪造的一律 `LOGIN_TICKET_INVALID`。票据记下这次登录所依据的身份修订：已绑定时取查到绑定时的值（与绑定在同一条语句里读出），确认绑定时取第一步认证时的值，JIT 取新建 Person 的值；签发会话时照「会话中心」的规则比对。会话 `amr` 含 `fed`（确认绑定时前面还有那次认证用的因子，如 `pwd`）。连接器登录不要求修改初始密码；已登记第二因子的账号与密码登录一样 `MFA_UNAVAILABLE`，不降级。
 - **参数** `IdentityAccountOptions.Connectors`（`ConnectorPolicy`）：流程寿命与绑定票据寿命（缺省都是 10 分钟，取值 1 分钟–1 小时）、重新认证窗口（缺省 5 分钟，不超过绑定票据寿命）、界面落点（站内路径，须含 `{connectorId}`）。
 
+## 连接器代持授权：登记、出网与核对
+
+连接器代持授权（[ADR-025](../../docs/adr/ADR-025-connector-delegated-authorization.md)）让平台代成员连第三方的 MCP 服务：成员在对方授权一次，令牌由身份服务代持，请求由 Kun 代发。这里的连接器是第三方的 MCP 服务，与上一节登录用的连接器不是一回事。
+
+**已有**的是第一块（S1-IDP-049）：连接器的登记（配置）、出网组件与地址核对、对方元数据的核对。**规划**：授权流程、令牌存进密钥库、账号页与经网关的接口、断开与收回、启用状态与审计（S1-IDP-049 的其余各条），代发（S1-IDP-050）。所以今天没有任何 HTTP 接口用到这一块，登记了连接器也没有人去连它。
+
+### 登记
+
+连接器登记在宿主配置的 `Identity:Connections:Connectors` 下，写成数组，每项一个连接器（ADR-025 取舍五：这一步用配置，管理界面以后做）：
+
+| 字段 | 必填 | 规则 |
+|---|---|---|
+| `Id` | 是 | 小写字母开头，只含小写字母、数字与连字符，至多 40 个字符；`admin` 保留不用；不能重复 |
+| `DisplayName` | 是 | 1–64 个字符，不含控制字符 |
+| `Resource` | 是 | 对方 MCP 服务的规范地址（RFC 8707 的资源标识）。绝对地址，HTTPS，不带用户信息、查询串与片段，至多 2048 个字符。照原文保存，与对方资源元数据的 `resource` 逐字节比，结尾斜杠与大小写都要和对方一致 |
+| `Issuer` | 是 | 预登记客户端所在的授权服务器的 issuer。形状规则同 `Resource`，同样逐字节比 |
+| `ClientId` | 是 | 在对方预登记得到的 client id：1–256 个可见的 ASCII 字符，首尾不带空格 |
+| `ClientSecretRef` | 否 | client secret 的引用，只收平台的 `secretRef://platform/…`，不收租户的引用；不填表示公开客户端。引用本身也不进日志与响应。现在只校验写法，不解析 |
+| `TokenEndpointAuthMethod` | 否 | `client_secret_basic`、`client_secret_post` 或 `none`。配了 `ClientSecretRef` 就不能是 `none`，没配就只能是 `none`；不填按对方元数据选 |
+| `Scopes` | 否 | 授权范围（RFC 6749 的 scope-token），不重复，至多 32 项。现在只校验，用它的授权流程是规划 |
+| `AllowedInternalAddresses` | 否 | 这个连接器明写放行的内网地址（D25.13），见下文「地址规则」 |
+
+```json
+{
+  "Identity": {
+    "Connections": {
+      "Connectors": [
+        {
+          "Id": "example-mcp",
+          "DisplayName": "示例服务",
+          "Resource": "https://mcp.example.com/mcp",
+          "Issuer": "https://auth.example.com",
+          "ClientId": "kun-platform",
+          "ClientSecretRef": "secretRef://platform/connectors/example-mcp"
+        }
+      ]
+    }
+  }
+}
+```
+
+启动时只校验字段：不访问对方，也不解析域名，对方连不上不会让身份服务起不来。不合规时宿主起不来（`InvalidOperationException`），消息只写配置路径，不回显值。没有这个配置节就是一个连接器也没有，原来的宿主不受影响。另外几条：
+
+- 未知字段与写错形状（该写数组的写成字符串等）都拒绝。
+- `AllowedInternalAddresses` 每项只收单个 IP 地址的标准写法：IPv4 是不带前导零的四段十进制，IPv6 只有十六进制数字与冒号。网段、主机名、端口、zone、十六进制或八进制或缩写的 IPv4、内嵌点分 IPv4 的 IPv6 写法都不收。下面三类也不收：云元数据地址（写了也不放行，D25.13）；不能作为连接目标的地址（`0.0.0.0/8`、组播、`240.0.0.0/4`、`::`）；IPv6 的过渡写法（IPv4 映射、IPv4 兼容、NAT64、6to4、Teredo），要放行就写它代表的 IPv4。
+- `Resource` 与 `Issuer` 的主机写成 IP 字面量时，启动就按这个连接器的地址规则核：云元数据地址、没放行的内网地址都起不来。
+- 回环地址上的 HTTP 只在身份服务的 `AllowLoopbackHttp` 生效时收（Development 且 issuer 是回环地址，见「协议与客户端边界」）。它只放宽 scheme，不放宽地址：回环地址照样要写进 `AllowedInternalAddresses` 才连。生产只有 HTTPS，没写进名单的回环地址一律不连。
+
+### 地址规则
+
+规则是 D25.13：内网地址只放行登记里明写的，云元数据地址一律不放行。落到实现的细节照契约草案第 7.7 节：
+
+- **缺省拒绝**：IPv4 的 `127.0.0.0/8`、`169.254.0.0/16`、`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、`0.0.0.0/8`、`100.64.0.0/10`、`224.0.0.0/4`、`240.0.0.0/4`（含 `255.255.255.255`）；IPv6 的 `::/96`（含 `::1`、`::` 与 IPv4 兼容写法）、`fe80::/10`、`fc00::/7`、`fec0::/10`、`ff00::/8`。IPv4 映射（`::ffff:a.b.c.d`）与 NAT64 知名前缀 `64:ff9b::/96` 按里面的 IPv4 判；其余过渡写法（`::ffff:0:0:0/96`、`64:ff9b:1::/48`、Teredo `2001::/32`、6to4 `2002::/16`）整段当内网。解析到这些地址，只有写在这个连接器的 `AllowedInternalAddresses` 里才连。放行名单只对登记它的连接器有效，别的连接器用不上。
+- **云元数据地址**：`169.254.169.254`、`fd00:ec2::254`、`100.100.100.200`，另加几家云的凭据与宿主通信地址 `169.254.170.2`、`169.254.170.23`、`fd00:ec2::23`、`169.254.0.23`、`168.63.129.16`。一律不连，换成映射或 NAT64 写法也认得出；写进放行名单，启动失败。
+- **什么时候核**：每次要新建连接时，在建连回调里自己解析主机，核这一次解析出的每个地址，再只连核过的地址，HTTP 栈不再解析一次。一个名字解析出多个地址，有一个不放行就整个不连；连不上时只换下一个核过的地址，不重新解析。复用的连接在建立时已经核过，一条连接最多用 5 分钟。主机是 IP 字面量时直接核；十进制、八进制、十六进制与缩写的 IPv4 写法在地址解析时就规范成了点分四段，绕不过去。
+- **不放行时**：502 `CONNECTION_ADDRESS_NOT_ALLOWED`，错误体与日志里都没有地址。服务端日志（类别 `Kun.Identity.Server.Connections`，事件 2401）只记连接器编号与原因类别（`internal_address` 或 `cloud_metadata`）。
+
+### 出网组件
+
+`ConnectorEgress`：身份服务为连接器连对方的每一处都走它。今天用到它的只有元数据核对；换令牌、刷新、吊销与代发的调用点是规划，做的时候都走这一个组件。
+
+- 每个连接器一个连接池，池不跨连接器：靠 A 的放行名单连上的连接，B 的请求用不上，哪怕主机相同。
+- 不经任何代理，`HTTP_PROXY` 一类环境变量与系统代理都不起作用（见下文限制）。不跟随重定向，不带 Cookie，不发 `Accept-Encoding`、也不解压，不往外带追踪头（`traceparent` 等），User-Agent 固定为 `Kun-Identity-Connector`，只说 HTTP/1.1。
+- 建连（含解析、核对、TCP 与 TLS 握手）10 秒。小响应（元数据，以后的换令牌、刷新、吊销）整段读进来：调用方给全程时限与大小上限，声明的长度超了不读，带 `Content-Encoding` 的不认。
+- 错误：地址不放行是 502 `CONNECTION_ADDRESS_NOT_ALLOWED`；地址的 scheme 或形状不合规、连不上、TLS 失败、对方答复不合规或过大是 502 `BAD_GATEWAY`；超时是 504 `GATEWAY_TIMEOUT`。原因类别只在服务端。
+
+### 核对对方的元数据
+
+`ConnectorMetadataService`，照 ADR-025 §4.1，全程经出网组件：
+
+1. 资源元数据（RFC 9728）：先发一个不带令牌的 MCP `initialize` 请求，取 401 质询里的 `resource_metadata`。这个地址同样要合 HTTPS 规则，取它时照样核地址。没有这个参数，就依次取路径插入式与根上的 `/.well-known/oauth-protected-resource`。`resource` 要与登记的 `Resource` 逐字节相同。
+2. 登记的 `Issuer` 要在 `authorization_servers` 里。照 MCP 2026-07-28 的顺序取授权服务器元数据（RFC 8414 与 OIDC 发现；issuer 带路径时依次三个地址），`issuer` 要与登记的逐字节相同。
+3. `code_challenge_methods_supported` 里要有 `S256`。授权、令牌、吊销端点都要合 HTTPS 规则（回环地址上的 HTTP 同上），不带用户信息与片段。登记写了 `TokenEndpointAuthMethod`、对方又列了支持的方式时，要在里面。没写时，公开客户端用 `none`，带密钥的优先 `client_secret_basic`、其次 `client_secret_post`。
+4. 记下 `authorization_response_iss_parameter_supported`、有没有吊销端点、对方支不支持 `offline_access`，以及资源元数据的 `scopes_supported`。
+5. 三个端点的主机照地址规则核，只解析、不连。授权端点由浏览器去连，身份服务不连它。
+
+每份元数据至多 64 KiB，每次取 10 秒，整次核对 30 秒。3xx 不跟随，算没通过。JSON 里同名字段重复出现，按不合规处理。
+
+结果缓存：通过的缓存一小时，过期以后在下一次要用时重取；没通过的缓存 30 秒，这段时间里再要用直接回同一个错误，不去对方取。同一个连接器同一时间只核一次，别的调用等它的结果；调用方断开不中止核对。启动时不核。
+
+没通过时是 502：地址不放行是 `CONNECTION_ADDRESS_NOT_ALLOWED`，其余是 `BAD_GATEWAY`。连接器的状态记为不可用，原因类别只进服务端日志（事件 2403），不带地址，也不带对方答复的原文。连接器列表照这个状态显示 `unavailable`、发起连接时回这个 502，要等列表与发起接口做出来（规划）。
+
+### 限制
+
+- 不经出口代理。经代理时域名由代理解析，「只连核过的地址」就落空了。与需求文档 13 章「一律经出口代理」的关系，是 ADR-025 §12.2 第 7 条，没有解决。
+- 测试用的是进程内的回环假服务与解析器替身。真实的 TLS、DNS 与 IPv6 网络下没有端到端验过。
+
 ## HTTP 接口
 
 `MapKunIdentityAccounts()` 映射（均在 `/api/identity` 下，响应一律 no-store）：
@@ -251,7 +338,7 @@ OpenIddict 的低级日志及 ASP.NET Hosting 的请求日志可能包含令牌�
 
 ## 错误码
 
-`IdentityErrors` 在挂载时登记到 `ErrorCatalog`，卸载即撤销：`INVALID_CREDENTIALS` 401、`ACCOUNT_LOCKED` 423（可重试）、`ACCOUNT_DISABLED` 403、`LOGIN_TICKET_INVALID` 401、`TENANT_NOT_ACTIVE` 403、`NO_AVAILABLE_TENANT` 403、`CAPTCHA_REQUIRED` 428、`CAPTCHA_INVALID` 400、`MFA_UNAVAILABLE` 503；业务类 `PASSWORD_POLICY_VIOLATION`（参数 `rule`）、`PASSWORD_REUSED`（参数 `count`）、`CURRENT_PASSWORD_INVALID`、`IDENTIFIER_IN_USE` 409、`LAST_VERIFIED_IDENTIFIER` 422、`LAST_LOGIN_METHOD` 422、`ACCOUNT_IN_USE` 409；连接器登录（业务类）`AUTH_CONNECTOR_STATE_INVALID` 422、`AUTH_CONNECTOR_DENIED` 422、`AUTH_BINDING_CONFLICT` 409、`AUTH_BINDING_EXPIRED` 422，这四个码沿用认证页族规格的 `AUTH_` 前缀，与上面不带前缀的登录码命名不同；新增成员遇到已被占用的标识复用 `IDENTIFIER_IN_USE`（S1-IDP-017，R163）；配额满额复用 Tenancy 的 `CARDINALITY_USER_LIMIT`（422，参数 `limit`）。这些码都归本组件（owner `qian.identity`），不进平台内置目录 `contracts/v0/error-codes.json`；连接器四个码的导出样例在 `contracts/v0/fixtures/error-catalog.valid.json`，测试比对防漂移。连接器代持授权（ADR-025，连接器是第三方的 MCP 服务）的七个码也在 `IdentityErrors` 里，随挂载一起登记（S1-IDP-051）：业务类 `CONNECTION_NOT_ENABLED`、`CONNECTION_REQUIRED`、`CONNECTION_REAUTH_REQUIRED`、`CONNECTION_SCOPE_INSUFFICIENT`（都是 409）、`CONNECTION_FLOW_STATE_INVALID`、`CONNECTION_DENIED`（都是 422），协议类 `CONNECTION_ADDRESS_NOT_ALLOWED`（502）。用到它们的接口还没有实现（规划，S1-IDP-049、S1-IDP-050），契约在 `contracts/identity/v1/connections-account.openapi.json` 与 `connections-gateway.openapi.json`，导出样例同在上面那个 fixture 里。
+`IdentityErrors` 在挂载时登记到 `ErrorCatalog`，卸载即撤销：`INVALID_CREDENTIALS` 401、`ACCOUNT_LOCKED` 423（可重试）、`ACCOUNT_DISABLED` 403、`LOGIN_TICKET_INVALID` 401、`TENANT_NOT_ACTIVE` 403、`NO_AVAILABLE_TENANT` 403、`CAPTCHA_REQUIRED` 428、`CAPTCHA_INVALID` 400、`MFA_UNAVAILABLE` 503；业务类 `PASSWORD_POLICY_VIOLATION`（参数 `rule`）、`PASSWORD_REUSED`（参数 `count`）、`CURRENT_PASSWORD_INVALID`、`IDENTIFIER_IN_USE` 409、`LAST_VERIFIED_IDENTIFIER` 422、`LAST_LOGIN_METHOD` 422、`ACCOUNT_IN_USE` 409；连接器登录（业务类）`AUTH_CONNECTOR_STATE_INVALID` 422、`AUTH_CONNECTOR_DENIED` 422、`AUTH_BINDING_CONFLICT` 409、`AUTH_BINDING_EXPIRED` 422，这四个码沿用认证页族规格的 `AUTH_` 前缀，与上面不带前缀的登录码命名不同；新增成员遇到已被占用的标识复用 `IDENTIFIER_IN_USE`（S1-IDP-017，R163）；配额满额复用 Tenancy 的 `CARDINALITY_USER_LIMIT`（422，参数 `limit`）。这些码都归本组件（owner `qian.identity`），不进平台内置目录 `contracts/v0/error-codes.json`；连接器四个码的导出样例在 `contracts/v0/fixtures/error-catalog.valid.json`，测试比对防漂移。连接器代持授权（ADR-025，连接器是第三方的 MCP 服务）的七个码也在 `IdentityErrors` 里，随挂载一起登记（S1-IDP-051）：业务类 `CONNECTION_NOT_ENABLED`、`CONNECTION_REQUIRED`、`CONNECTION_REAUTH_REQUIRED`、`CONNECTION_SCOPE_INSUFFICIENT`（都是 409）、`CONNECTION_FLOW_STATE_INVALID`、`CONNECTION_DENIED`（都是 422），协议类 `CONNECTION_ADDRESS_NOT_ALLOWED`（502）。`CONNECTION_ADDRESS_NOT_ALLOWED` 已由出网组件与元数据核对抛出（见上文「连接器代持授权：登记、出网与核对」）；用到这些码的接口还没有实现（规划，S1-IDP-049、S1-IDP-050），契约在 `contracts/identity/v1/connections-account.openapi.json` 与 `connections-gateway.openapi.json`，导出样例同在上面那个 fixture 里。
 
 ## 对其他任务登记的接口
 

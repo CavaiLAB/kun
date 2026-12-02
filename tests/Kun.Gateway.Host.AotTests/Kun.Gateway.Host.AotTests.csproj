@@ -24,4 +24,8 @@
     <Compile Include="../../hosts/Kun.Gateway.Host/GatewayBootstrap.cs" Link="GatewayBootstrap.cs" />
     <Compile Include="../Kun.Identity.Client.Tests/IdentityServerHost.cs" Link="IdentityServerHost.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- 网关宿主交付的 appsettings.json 放进测试输出目录（测试进程的程序目录），内容根用例照它核对路由表。 -->
+    <None Include="../../hosts/Kun.Gateway.Host/appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

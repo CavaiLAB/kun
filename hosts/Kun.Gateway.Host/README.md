@@ -6,6 +6,8 @@
 
 `appsettings.json` 提供不含凭据的配置结构。部署前把示例地址替换为当前环境的规范 issuer、下游地址与实际 Traefik CIDR；空 CIDR 数组不会信任任何转发头。环境变量前缀为 `QIAN_`，也可用命令行覆盖；Apollo 的公共/组件/application namespace 仍按 Config Provider 的固定优先级合成。
 
+内容根固定为程序所在目录（`AppContext.BaseDirectory`），与平台宿主相同，不随启动时的工作目录变（S1-GW-005）：`appsettings.json` 与 `appsettings.<环境名>.json` 从程序目录读，写成相对路径的 `Secrets:Directory`、`Apollo:CacheDir` 与 Kestrel 证书路径也按程序目录解析。命令行的 `--contentRoot` 与环境变量 `ASPNETCORE_CONTENTROOT`、`DOTNET_CONTENTROOT` 不改变内容根；要换配置，改程序目录里的文件，或者用 `QIAN_` 环境变量、命令行与 `Secrets:Directory` 覆盖。`Identity:SecretMountRoot`、`Identity:DataProtectionKeysDirectory` 与 `Shell:*` 写成相对路径时按当前工作目录解析，部署时写绝对路径；`Gateway:SigningKeyPath`、`Gateway:PublicKeyPath` 与 `ConnectionFiles:*` 只收绝对路径。
+
 - 身份服务登记 `Identity:ClientId`、精确的 `Identity:RedirectUri` 与 `Gateway:IdentityAudience`。回调在服务端 `/auth/callback`，与外壳未来页面的最终路径须按身份产品决定配置。
 - RSA 私钥投射到 `Gateway:SigningKeyPath`，以原子文件替换完成轮换；不会在生产缺钥时自动生成密钥。
 - `ConnectionFiles:Audit`、`ConnectionFiles:PlatformAudit`、`ConnectionFiles:Redis` 指向宿主 Secret 文件。数据库使用独立的 NOINHERIT 受限登录，分别对应 `Audit:TenantRole` / `Audit:PlatformRole`；`Audit:FunctionOwner` 是离线迁移配置的专用 NOLOGIN 函数 owner。宿主登记 `audit_tenant` / `audit_platform` 两个 NativeData 绑定，表与精确保护策略来自 NativeAudit 的固定源码声明。
@@ -23,7 +25,7 @@
 dotnet run --project hosts/Kun.Gateway.Host -c Release -- --urls http://0.0.0.0:8080
 ```
 
-此命令需要上述真实依赖和 Secret 文件，不会以测试替身自动补齐。开发诊断可使用 `ASPNETCORE_ENVIRONMENT=Development` 连接回环 HTTP 身份发行方；生产要求 HTTPS metadata。
+此命令需要上述真实依赖和 Secret 文件，不会以测试替身自动补齐。用 `dotnet run` 时程序目录是构建输出目录（如 `bin/Release/net10.0/`），读的是构建时复制过去的 `appsettings.json`。开发诊断可使用 `ASPNETCORE_ENVIRONMENT=Development` 连接回环 HTTP 身份发行方；生产要求 HTTPS metadata。
 
 ## 当前验证与接续
 

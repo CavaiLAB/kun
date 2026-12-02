@@ -74,9 +74,8 @@ public sealed class GatewayHostTests(PostgresFixture postgres, RedisFixture redi
                 ConnectionFiles = new { Audit = auditFile, PlatformAudit = platformFile, Redis = redisFile },
                 Audit = new { TenantRole = database.Roles.TenantLogin, PlatformRole = database.Roles.PlatformLogin, FunctionOwner = database.Roles.FunctionOwner }
             };
-            await File.WriteAllTextAsync(Path.Combine(directory, "appsettings.json"), JsonSerializer.Serialize(configuration), Ct);
-            reservation.Dispose();
-            await using var gateway = GatewayProcess.Start(directory, [.. databaseSecrets, identity.Secret, database.TenantConnection, database.PlatformConnection, redis.ConnectionString]);
+            await using var gateway = GatewayProcess.Start(directory, JsonSerializer.Serialize(configuration), reservation,
+                [.. databaseSecrets, identity.Secret, database.TenantConnection, database.PlatformConnection, redis.ConnectionString]);
             await gateway.WaitReady(browser, address, Ct);
             using (var anonymous = await browser.GetAsync(new Uri(address, "api/native-acceptance"), Ct))
                 Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);

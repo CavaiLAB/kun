@@ -25,7 +25,7 @@ internal sealed class GatewayProcess : IAsyncDisposable
         _process = process; Native = native; _secrets = secrets;
         _stdout = Capture(process.StandardOutput); _stderr = Capture(process.StandardError);
     }
-    internal static GatewayProcess Start(string directory, params string[] secrets)
+    internal static GatewayProcess Start(string directory, string settings, IDisposable port, params string[] secrets)
     {
         var executable = Environment.GetEnvironmentVariable("QIAN_GATEWAY_HOST_EXECUTABLE");
         var jit = Environment.GetEnvironmentVariable("QIAN_GATEWAY_HOST_DLL");
@@ -40,17 +40,33 @@ internal sealed class GatewayProcess : IAsyncDisposable
             artifact.ReadExactly(header);
             Assert.True(header.SequenceEqual("\u007fELF"u8), "生产宿主必须是 Linux ELF 原生发布产物。");
         }
-        var start = new ProcessStartInfo(executable ?? "dotnet")
+        // 宿主的内容根是程序所在目录：把发布目录整份复制到 directory/app，测试配置写成副本里的 appsettings.json，
+        // 不动原来的发布目录。工作目录是 directory，不是程序目录，也不传 --contentRoot：宿主照样要读到副本里的配置。
+        var program = Path.GetFullPath(executable ?? jit!);
+        var app = Path.Combine(directory, "app");
+        CopyDirectory(Path.GetDirectoryName(program)!, app);
+        File.WriteAllText(Path.Combine(app, "appsettings.json"), settings);
+        var copy = Path.Combine(app, Path.GetFileName(program));
+        var start = new ProcessStartInfo(executable is null ? "dotnet" : copy)
         {
             WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false
         };
-        if (jit is not null) start.ArgumentList.Add(jit);
-        start.ArgumentList.Add("--contentRoot=" + directory);
+        if (jit is not null) start.ArgumentList.Add(copy);
         start.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
         start.Environment["DOTNET_ENVIRONMENT"] = "Development";
         start.Environment["DOTNET_NOLOGO"] = "true";
         foreach (var name in start.Environment.Keys.Where(key => key.StartsWith("QIAN_", StringComparison.Ordinal)).ToArray()) start.Environment.Remove(name);
+        // 占住的端口在复制完、起进程前的一刻才放开。
+        port.Dispose();
         return new GatewayProcess(Process.Start(start)!, executable is not null, secrets);
+    }
+    private static void CopyDirectory(string source, string target)
+    {
+        Directory.CreateDirectory(target);
+        foreach (var directory in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
+            Directory.CreateDirectory(Path.Combine(target, Path.GetRelativePath(source, directory)));
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+            File.Copy(file, Path.Combine(target, Path.GetRelativePath(source, file)));
     }
     internal async Task WaitReady(HttpClient client, Uri address, CancellationToken ct)
     {

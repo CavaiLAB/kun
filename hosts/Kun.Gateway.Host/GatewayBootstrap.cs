@@ -9,6 +9,20 @@ internal static class GatewayBootstrap
     internal const string ConfigSourceKey = "Config:Source";
     internal const string ApolloSource = "apollo";
     internal const string HostSource = "host";
+
+    // 宿主构建器与配置源。内容根固定为程序所在目录，与平台宿主相同：不论从哪个目录启动，都从程序目录读 appsettings.json
+    // （交付的路由表在里面）与环境名文件。命令行的 --contentRoot 与 ASPNETCORE_CONTENTROOT、DOTNET_CONTENTROOT 环境变量不改变内容根。
+    // 类型写全名：本文件也编进验收测试项目，那里没有 Web SDK 的隐式命名空间。
+    internal static (Microsoft.AspNetCore.Builder.WebApplicationBuilder Builder, KunConfigurationOptions Options) CreateBuilder(string[] arguments)
+    {
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateSlimBuilder(
+            new Microsoft.AspNetCore.Builder.WebApplicationOptions { Args = arguments, ContentRootPath = AppContext.BaseDirectory });
+        var options = CreateOptions(builder.Environment.ContentRootPath, builder.Environment.EnvironmentName, arguments);
+        builder.Configuration.Sources.Clear();
+        builder.Configuration.AddKunConfigurationSources(options);
+        return (builder, options);
+    }
+
     internal static KunConfigurationOptions CreateOptions(string basePath, string? environmentName, IReadOnlyList<string> arguments)
     {
         var root = Path.GetFullPath(basePath);

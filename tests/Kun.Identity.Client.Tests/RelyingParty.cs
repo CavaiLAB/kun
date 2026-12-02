@@ -115,6 +115,7 @@ internal sealed class RelyingParty : IAsyncDisposable
                 userId = user.UserId
             })
             : Results.StatusCode(StatusCodes.Status500InternalServerError)).RequireAuthorization();
+        app.MapPut("/api/connections/admin/connectors/example", () => Results.NoContent()).RequireAuthorization();
         app.MapGet("/token", async (HttpContext http, IdentitySessionTokens tokens) =>
             Results.Json(new { present = await tokens.GetAccessTokenAsync(http, http.RequestAborted) is { Length: > 0 } }));
         // 网关形态的演示：把已认证的请求主体交给 Kun 网关签发器，为路径里的下游受众签发 S2S（只在测试登记了签发器时可用）。

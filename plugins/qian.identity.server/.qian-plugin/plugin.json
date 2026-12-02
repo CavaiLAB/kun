@@ -56,7 +56,7 @@
         "$generated": true,
         "component": "qian.identity.server",
         "source": "Kun.Identity.Server.IdentityServerComponent, Kun.Identity.Server",
-        "sha256": "083cd4d7c9634e1aa73c569be72ab1b7702a44afca1e761b87ac2a7be4a45c0b",
+        "sha256": "c6ffccf5bce6a0d75fc0a894fdbbe6bb700629970374ca89d2765e80e4871f86",
         "fields": [
           ""
         ]

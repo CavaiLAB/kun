@@ -39,6 +39,7 @@ internal static class PlatformMigrations
         if (admin is not null)
             await AdoptLegacyAsync(services, catalog, admin, settings.Connection("Migrations"), roles!, ct).ConfigureAwait(false);
         await services.GetRequiredService<IDataMigrator>().MigrateAsync(ct).ConfigureAwait(false);
+        await PlatformConnectionVault.MigrateAsync(configuration, app.Environment, ct).ConfigureAwait(false);
         if (admin is null) return;
         await GrantAsync(services, catalog, admin, appRole!, ct).ConfigureAwait(false);
         await ConfigureRolesAsync(roles!, admin, ct).ConfigureAwait(false);

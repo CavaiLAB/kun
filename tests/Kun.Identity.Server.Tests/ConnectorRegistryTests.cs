@@ -288,12 +288,42 @@ public sealed class ConnectorRegistryTests
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => broken.StartAsync(Ct));
             Assert.Contains("Identity:Connections:Connectors:0:AllowedInternalAddresses:0", error.Message, StringComparison.Ordinal);
         }
-        using var valid = Build(Entry(0, "example-mcp", Resource, Issuer, ("AllowedInternalAddresses:0", "10.0.0.5")));
+        using (var missingLanding = Build(Entry(0, "example-mcp", Resource, Issuer)))
+        {
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => missingLanding.StartAsync(Ct));
+            Assert.Contains(ConnectorRegistry.LandingPathKey, error.Message, StringComparison.Ordinal);
+        }
+        var configured = Entry(0, "example-mcp", Resource, Issuer, ("AllowedInternalAddresses:0", "10.0.0.5"));
+        configured[ConnectorRegistry.LandingPathKey] = "/account/connections";
+        using var valid = Build(configured);
         var registry = valid.Services.GetRequiredService<ConnectorRegistry>();
         Assert.Equal("example-mcp", Assert.Single(registry.All).Id);
+        Assert.Equal("/account/connections", registry.LandingPath);
         Assert.False(registry.AllowLoopbackHttp);
         Assert.Same(registry, valid.Services.GetRequiredService<ConnectorRegistry>());
         Assert.NotNull(valid.Services.GetRequiredService<ConnectorEgress>());
         Assert.NotNull(valid.Services.GetRequiredService<ConnectorMetadataService>());
+    }
+
+    [Fact]
+    public void 登记了连接器而没配落点启动失败_落点须是不含查询串与片段的站内路径()
+    {
+        // 没有登记连接器时可以不配落点。
+        Assert.Null(ConnectorRegistry.Read(Settings([]), false).LandingPath);
+        // 登记了连接器而没配落点：启动失败。
+        var missing = Assert.Throws<InvalidOperationException>(() => ConnectorRegistry.Read(Settings(Entry(0, "example-mcp", Resource, Issuer)), false));
+        Assert.Contains(ConnectorRegistry.LandingPathKey, missing.Message, StringComparison.Ordinal);
+        // 非法落点（站外、双斜杠、反斜杠、查询串、片段、控制字符、对象形状）一律拒绝且不回显值。
+        foreach (var bad in new[] { "https://evil.test/cb", "//evil.test/cb", "/ok?a=1", "/ok#frag", "/ok\\bad", "account/connections", "/ok\n" })
+        {
+            var values = Entry(0, "example-mcp", Resource, Issuer);
+            values[ConnectorRegistry.LandingPathKey] = bad;
+            var error = Assert.Throws<InvalidOperationException>(() => ConnectorRegistry.Read(Settings(values), false));
+            Assert.Contains(ConnectorRegistry.LandingPathKey, error.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(bad, error.Message, StringComparison.Ordinal);
+        }
+        var nested = Entry(0, "example-mcp", Resource, Issuer);
+        nested[ConnectorRegistry.LandingPathKey + ":0"] = "/account/connections";
+        Assert.Throws<InvalidOperationException>(() => ConnectorRegistry.Read(Settings(nested), false));
     }
 }

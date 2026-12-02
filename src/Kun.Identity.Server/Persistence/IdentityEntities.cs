@@ -211,7 +211,13 @@ internal sealed class LoginTicketRow
 /// </summary>
 internal sealed class ConnectorFlowRow
 {
+    /// <summary>登录连接器流程（/connect/callback/{connectorId}）。</summary>
+    internal const string LoginPurpose = "login";
+    /// <summary>连接器代持授权流程（/connect/grant/callback/{connectorId}）。</summary>
+    internal const string ConnectionPurpose = "connection";
+
     public Guid Id { get; set; }
+    public string Purpose { get; set; } = LoginPurpose;
     public byte[] StateHash { get; set; } = [];
     public byte[] BrowserHash { get; set; } = [];
     public string ConnectorId { get; set; } = "";
@@ -221,6 +227,11 @@ internal sealed class ConnectorFlowRow
     public string DeviceType { get; set; } = "pc";
     public string? ReturnUrl { get; set; }
     public string Nonce { get; set; } = "";
+    // 连接器代持授权用：发起这次连接的账号会话、核对过的发行方、对方是否声明支持 iss，以及请求过的 scope。
+    public Guid? SessionId { get; set; }
+    public string? ExpectedIssuer { get; set; }
+    public bool IssuerParameterSupported { get; set; }
+    public string[] RequestedScopes { get; set; } = [];
     // pending → processing → bind | completed | failed；bind → completed | failed | cancelled。
     public string Status { get; set; } = "pending";
     public string? ErrorCode { get; set; }

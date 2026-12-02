@@ -13,6 +13,8 @@ internal sealed class S2sAuthTransform(S2sTokenIssuer issuer, GatewayRuntime? ru
         var http = context.HttpContext;
         var headers = context.ProxyRequest.Headers;
         headers.Remove("Authorization");
+        headers.Remove("X-CSRF-TOKEN");
+        headers.Remove("X-Connection-Context");
         if (runtime is not null)
         {
             headers.Remove("Cookie");

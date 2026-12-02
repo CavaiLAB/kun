@@ -146,6 +146,11 @@ public static class IdentityClientHosting
                         http.User = result is { Succeeded: true, Principal: { } principal } ? principal : new ClaimsPrincipal(new ClaimsIdentity());
                     }
                 }
+                if (!IdentityClientEndpoints.ValidConnectionView(http))
+                {
+                    await Kun.Errors.AspNetCore.KunResults.Error(new Kun.Errors.Error(Kun.Errors.PlatformErrors.InputInvalid)).ExecuteAsync(http).ConfigureAwait(false);
+                    return;
+                }
                 await next(http).ConfigureAwait(false);
             });
         });

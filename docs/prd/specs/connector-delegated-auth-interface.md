@@ -77,7 +77,7 @@
 照现有的账号接口：
 
 - 响应一律 `no-store`。
-- 写接口要 JSON 与防伪令牌，体积上限 16 KB，不认识的字段拒绝；没有请求体的写接口只要防伪令牌。防伪令牌缺失或不符回 400 `INPUT_INVALID`；请求体无法解析或带了不认识的字段回 400 `BAD_REQUEST`，超过上限回 413 `PAYLOAD_TOO_LARGE`，不是 JSON 回 415 `UNSUPPORTED_MEDIA_TYPE`，与现有的账号接口相同（定稿时定的）。
+- 写接口要 JSON 与防伪令牌，体积上限 16 KB，不认识的字段拒绝；没有请求体的写接口也校验防伪。已登录成员从同一次 `GET /api/identity/csrf` 取标准令牌和 `connection_context`，把后者放在 `X-Connection-Context`。身份服务核验当前人、会话、租户、成员、身份修订和配对的标准令牌。防伪令牌或连接上下文缺失或不符回 400 `INPUT_INVALID`；请求体无法解析或带了不认识的字段回 400 `BAD_REQUEST`，超过上限回 413 `PAYLOAD_TOO_LARGE`，不是 JSON 回 415 `UNSUPPORTED_MEDIA_TYPE`，与现有的账号接口相同（定稿时定的）。
 - 没有登录、会话失效回 401 `UNAUTHENTICATED`。
 - 人、成员与租户都取自当前的账号会话，请求里不收这几样。平台身份（没有租户）看到的列表是空的，发起回 409 `CONNECTION_NOT_ENABLED`。
 
@@ -251,7 +251,7 @@
 
 ### 6.2 认人
 
-- 网关的登录会话或这个人的访问令牌都可以，网关照现行规矩换签内部令牌。经登录会话来的写请求，照网关现行的规矩带防伪令牌（请求头 `X-CSRF-TOKEN`，令牌从网关的防伪令牌端点取）。
+- 网关的登录会话或这个人的访问令牌都可以，网关照现行规矩换签内部令牌。经登录会话来的写请求，照网关现行的规矩带防伪令牌（请求头 `X-CSRF-TOKEN`，令牌从网关的防伪令牌端点取），并把同次返回的 `connection_context` 放在 `X-Connection-Context`。网关按当前会话的身份修订核验这对值，再在转发前移除这两个请求头。
 - 只收用户主体，而且要有成员身份；服务主体、带 `act` 的委托主体回 403 `AUTHZ_DENIED`。平台身份调 `GET /api/connections` 得到空列表，调管理接口回 403 `AUTHZ_DENIED`。
 - 租户取自内部令牌。请求体与查询串里不收租户；管理员只能看、改本租户的。
 - 判定走 `Kun.Authorization`，权限不进令牌（ADR-006）。

@@ -1,1 +1,9 @@
 #nullable enable
+Kun.Identity.Server.ConnectionGatewayEndpoints
+Kun.Identity.Server.ConnectionSecretAccess
+Kun.Identity.Server.ConnectionSecretAccess.ConnectionSecretAccess(System.Func<Kun.Core.MultiTenancy.ITenantContext!, Kun.Configuration.ISecretStore!>! createStore, System.Func<Kun.Core.MultiTenancy.ITenantContext!, Kun.Configuration.ISecretResolver!>! createResolver) -> void
+Kun.Identity.Server.IdentityServerComponent.IdentityServerComponent(System.Func<Kun.Runtime.IPluginContext!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<Kun.Identity.Server.ConnectionSecretAccess!>>! connections) -> void
+Kun.Identity.Server.IdentityServerPlugin.IdentityServerPlugin(System.Func<Kun.Runtime.IPluginContext!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<Kun.Identity.Server.ConnectionSecretAccess!>>! connections) -> void
+const Kun.Identity.Server.ConnectionGatewayEndpoints.ManagePermission = "qian.identity.server:connection:manage" -> string!
+const Kun.Identity.Server.ConnectionGatewayEndpoints.ReadPermission = "qian.identity.server:connection:read" -> string!
+static Kun.Identity.Server.ConnectionGatewayEndpoints.MapKunConnections(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, System.Action<Microsoft.AspNetCore.Builder.RouteHandlerBuilder!, string!>! requirePermission) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!

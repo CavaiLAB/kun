@@ -198,6 +198,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/ConnectorId"
+          },
+          {
+            "$ref": "#/components/parameters/ConnectionContext"
           }
         ],
         "requestBody": {
@@ -429,6 +432,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/GrantId"
+          },
+          {
+            "$ref": "#/components/parameters/ConnectionContext"
           }
         ],
         "responses": {
@@ -1223,7 +1229,7 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "qian.sid",
-        "description": "网关的登录会话（浏览器经网关登录以后的会话 Cookie）。经它来的写请求还要带网关的防伪请求头 X-CSRF-TOKEN，令牌从网关的防伪令牌端点取（缺省 GET /auth/csrf）。代发不收它。"
+        "description": "网关的登录会话（浏览器经网关登录以后的会话 Cookie）。经它来的写请求还要带网关的防伪请求头 X-CSRF-TOKEN，令牌从网关的防伪令牌端点取（缺省 GET /auth/csrf）。代发不收它。 同次响应返回的 connection_context 放入 X-Connection-Context。"
       }
     },
     "parameters": {
@@ -1304,6 +1310,17 @@
           "format": "date"
         },
         "example": "2026-12-02"
+      },
+      "ConnectionContext": {
+        "name": "X-Connection-Context",
+        "in": "header",
+        "required": false,
+        "description": "浏览器成员写请求与标准防伪令牌同时发送，同次防伪响应的 connection_context 绑定当前身份、会话和修订。访问令牌调用不需要此头。",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        }
       }
     },
     "responses": {

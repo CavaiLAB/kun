@@ -492,7 +492,7 @@ internal sealed partial class ConnectorFlowService
     {
         using var neutral = _context.TenantScope(null);
         await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
-        return await session.Context.ConnectorFlows.AsNoTracking().SingleOrDefaultAsync(where, ct).ConfigureAwait(false);
+        return await session.Context.ConnectorFlows.AsNoTracking().Where(f => f.Purpose == ConnectorFlowRow.LoginPurpose).SingleOrDefaultAsync(where, ct).ConfigureAwait(false);
     }
 
     // 抢占：pending → processing（回调，必须未过期）或 bind → processing（确认绑定）。只有一个并发请求能抢到。
@@ -502,7 +502,7 @@ internal sealed partial class ConnectorFlowService
         await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
         return await IdentitySql.ExecuteAsync(session.Context, $"""
             UPDATE {IdentitySql.ConnectorFlows} SET status = '{FlowProcessing}', callback_at = CASE WHEN @callback THEN @now ELSE callback_at END
-            WHERE id = @id AND status = @from AND (NOT @callback OR expires_at > @now) AND (@callback OR binding_expires_at > @now)
+            WHERE id = @id AND purpose = '{ConnectorFlowRow.LoginPurpose}' AND status = @from AND (NOT @callback OR expires_at > @now) AND (@callback OR binding_expires_at > @now)
             """, ct, ("id", flowId), ("from", from), ("now", now), ("callback", callback)).ConfigureAwait(false) == 1;
     }
 
@@ -511,7 +511,7 @@ internal sealed partial class ConnectorFlowService
         using var neutral = _context.TenantScope(null);
         await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
         return await IdentitySql.ExecuteAsync(session.Context, $"""
-            UPDATE {IdentitySql.ConnectorFlows} SET status = @to, error_code = @error, error_detail = @detail, completed_at = @now WHERE id = @id AND status = @from
+            UPDATE {IdentitySql.ConnectorFlows} SET status = @to, error_code = @error, error_detail = @detail, completed_at = @now WHERE id = @id AND purpose = '{ConnectorFlowRow.LoginPurpose}' AND status = @from
             """, ct, ("to", to), ("error", error?.Code), ("detail", detail), ("now", _context.Now), ("id", flowId), ("from", from)).ConfigureAwait(false) == 1;
     }
 
@@ -527,7 +527,7 @@ internal sealed partial class ConnectorFlowService
         await IdentitySql.ExecuteAsync(session.Context, $"""
             UPDATE {IdentitySql.ConnectorFlows} SET status = '{FlowBind}', external_issuer = @issuer, external_subject = @subject, external_union_id = @union,
                 external_profile = CAST(@profile AS jsonb), binding_expires_at = @expires
-            WHERE id = @id AND status = '{FlowProcessing}'
+            WHERE id = @id AND purpose = '{ConnectorFlowRow.LoginPurpose}' AND status = '{FlowProcessing}'
             """, ct, ("issuer", assertion.Issuer), ("subject", assertion.Subject), ("union", assertion.UnionId), ("profile", WriteProfile(assertion.Profile)),
             ("expires", bindingExpires), ("id", flowId)).ConfigureAwait(false);
     }

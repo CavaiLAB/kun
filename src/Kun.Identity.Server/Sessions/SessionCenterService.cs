@@ -299,7 +299,7 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
     // ---- 管理面 ----
 
     /// <summary>已校验的调用者：谁、在哪个身份下、有什么管理资格。平台资格只在平台身份的会话下生效，租户身份下不继承。</summary>
-    internal sealed record SessionCaller(Guid PersonId, Guid SessionId, Guid? TenantId, Guid? MembershipId, bool Platform, bool TenantAdministrator);
+    internal sealed record SessionCaller(Guid PersonId, Guid SessionId, Guid? TenantId, Guid? MembershipId, bool Platform, bool TenantAdministrator, long IdentityRevision);
 
     // Kind：browser 是浏览器的账号会话，client 是公开客户端自己的会话。
     internal sealed record SessionView(Guid Id, Guid PersonId, Guid? MembershipId, Guid? TenantId, string ClientId, string DeviceType, string? RemoteAddress, string? UserAgent,
@@ -329,7 +329,7 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
             await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
             administrator = await session.Context.Memberships.AsNoTracking().AnyAsync(m => m.Id == membershipId && m.IsTenantAdministrator, ct).ConfigureAwait(false);
         }
-        return new SessionCaller(current.PersonId, current.SessionId, validation.TenantId, validation.MembershipId, platform, administrator);
+        return new SessionCaller(current.PersonId, current.SessionId, validation.TenantId, validation.MembershipId, platform, administrator, validation.IdentityRevision);
     }
 
     /// <summary>某 Person 的有效会话视图；<paramref name="tenantId"/> 非空时只含该租户内的会话（租户管理员的视角）。</summary>

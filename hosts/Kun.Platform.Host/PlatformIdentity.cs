@@ -1,4 +1,5 @@
 using System.Security.Cryptography.X509Certificates;
+using Kun.Authorization.AspNetCore;
 using Kun.Errors.AspNetCore;
 using Kun.Identity.Abstractions;
 using Kun.Identity.Server;
@@ -51,7 +52,7 @@ public static class PlatformIdentity
         var environment = composition.Builder.Environment;
         composition
             .AddPatch(configuration["Identity:Overlay"] is { Length: > 0 } overlay ? overlay : Path.Combine(AppContext.BaseDirectory, OverlayFile))
-            .AddComponent(new PlatformComponent("qian.identity.server", "Kun.Identity.Server.IdentityServerComponent, Kun.Identity.Server", _ => new IdentityServerComponent(),
+            .AddComponent(new PlatformComponent("qian.identity.server", "Kun.Identity.Server.IdentityServerComponent, Kun.Identity.Server", _ => PlatformConnectionVault.Component(configuration, environment),
                 services => RegisterIdentity(services, environment)))
             .AddComponent(new PlatformComponent("qian.tenancy.signup", "Kun.Tenancy.Signup.TenancySignupComponent, Kun.Tenancy.Signup", _ => new TenancySignupComponent(),
                 services => services.AddAppData<TenancySignupDbContext>(TenancySignupDbContext.Schema)))
@@ -60,7 +61,8 @@ public static class PlatformIdentity
             // 运营端点组：列表、详情、通过、驳回、重试与状态机元数据，经 Authz 超管旁路放行并写平台审计链；MapKunTenancySignupOperations 一次映射两个前缀下的端点。
             .AddOperations(OperationPrefixes[0], (endpoints, runtime) => endpoints.MapKunTenancySignupOperations(_ => runtime.Global("tenancy.signup")))
             .AddOperations(OperationPrefixes[1])
-            .AddOperations("/api/integrations", (endpoints, runtime) => endpoints.MapDeliveryIntegrations(() => runtime.Global("identity")));
+            .AddOperations("/api/integrations", (endpoints, runtime) => endpoints.MapDeliveryIntegrations(() => runtime.Global("identity")))
+            .MapEndpoints((routes, _) => routes.MapKunConnections((route, permission) => route.RequireKunPermission(permission)));
     }
 
     /// <summary>身份分支的中间件与端点（<see cref="PlatformHost.RunAsync"/> 的 <c>configure</c>）：排在平台管线之前，按路径接手身份请求。</summary>

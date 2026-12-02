@@ -50,6 +50,8 @@ internal sealed partial class ConnectorRegistry
 {
     /// <summary>登记所在的配置节。</summary>
     internal const string Section = "Identity:Connections:Connectors";
+    /// <summary>回调落点（站内相对路径，没有缺省值；登记了连接器时必填，ADR-025 取舍十九）。</summary>
+    internal const string LandingPathKey = "Identity:Connections:LandingPath";
 
     private static readonly HashSet<string> Fields = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -58,11 +60,12 @@ internal sealed partial class ConnectorRegistry
 
     private readonly Dictionary<string, ConnectorRegistration> _byId;
 
-    internal ConnectorRegistry(IReadOnlyList<ConnectorRegistration> connectors, bool allowLoopbackHttp, Uri? egressProxy = null)
+    internal ConnectorRegistry(IReadOnlyList<ConnectorRegistration> connectors, bool allowLoopbackHttp, Uri? egressProxy = null, string? landingPath = null)
     {
         All = connectors;
         EgressProxy = egressProxy;
         AllowLoopbackHttp = allowLoopbackHttp;
+        LandingPath = landingPath;
         _byId = connectors.ToDictionary(connector => connector.Id, StringComparer.Ordinal);
     }
 
@@ -77,6 +80,12 @@ internal sealed partial class ConnectorRegistry
 
     /// <summary>运维配置的独立出口。仅本机开发允许在未配置时直连已登记的回环地址。</summary>
     internal Uri? EgressProxy { get; }
+
+    /// <summary>回调落点（不含查询串与片段的同源站内路径）；未登记任何连接器且未配置时为 null。</summary>
+    internal string? LandingPath { get; }
+
+    /// <summary>编号是否符合连接器编号规则（小写字母开头，小写字母、数字与连字符，至多 40 字，且不是保留字 <c>admin</c>）。</summary>
+    internal static bool IsValidId(string? id) => id is not null && id != "admin" && IdPattern().IsMatch(id);
 
     /// <summary>按编号找登记；没登记的返回 null。</summary>
     internal ConnectorRegistration? Find(string? id) => id is not null && _byId.TryGetValue(id, out var connector) ? connector : null;
@@ -151,8 +160,9 @@ internal sealed partial class ConnectorRegistry
     internal static ConnectorRegistry Read(IConfiguration? configuration, bool allowLoopbackHttp)
     {
         var proxy = ConnectorProxy.Read(configuration?.GetSection(ConnectorProxy.Section));
+        var landing = ReadLandingPath(configuration);
         var section = configuration?.GetSection(Section);
-        if (section is null || !section.Exists()) return new ConnectorRegistry([], allowLoopbackHttp, proxy);
+        if (section is null || !section.Exists()) return new ConnectorRegistry([], allowLoopbackHttp, proxy, landing);
         if (!string.IsNullOrEmpty(section.Value)) throw Invalid(section.Path, "要写成数组，每一项登记一个连接器");
         var connectors = new List<ConnectorRegistration>();
         var paths = new List<string>();
@@ -165,7 +175,20 @@ internal sealed partial class ConnectorRegistry
             connectors.Add(connector);
             paths.Add(entry.GetSection("Id").Path);
         }
-        return new ConnectorRegistry(connectors, allowLoopbackHttp, proxy);
+        if (connectors.Count > 0 && landing is null)
+            throw Invalid(LandingPathKey, "登记了连接器时必须配置回调落点（站内相对路径，没有缺省值）");
+        return new ConnectorRegistry(connectors, allowLoopbackHttp, proxy, landing);
+    }
+
+    private static string? ReadLandingPath(IConfiguration? configuration)
+    {
+        if (configuration is null) return null;
+        var section = configuration.GetSection(LandingPathKey);
+        if (section.GetChildren().Any()) throw Invalid(LandingPathKey, "要写成字符串");
+        if (string.IsNullOrEmpty(section.Value)) return null;
+        if (!IdentityAccountOptions.IsLocalPath(section.Value) || section.Value.IndexOfAny(['?', '#']) >= 0)
+            throw Invalid(LandingPathKey, "必须是不含查询串与片段的同源站内路径（以单个 / 开头）");
+        return section.Value;
     }
 
     private static ConnectorRegistration ReadEntry(IConfigurationSection entry, bool allowLoopbackHttp)

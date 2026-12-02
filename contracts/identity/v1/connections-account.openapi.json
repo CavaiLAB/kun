@@ -3,7 +3,7 @@
   "info": {
     "title": "连接器代持授权：账号页用的接口",
     "version": "1.0.0",
-    "description": "身份组件 Identity Server 给账号页用的连接接口（ADR-025 取舍八，S1-IDP-051 定稿）：成员在账号页（D25.5；页面在身份服务的域名下，读法见 ADR-025 §2.3）列出本人的连接、发起连接、读连接的结果、断开，以及看本人的代发计数。连接器是第三方的 MCP 服务，第三方令牌由身份服务代持：任何请求与响应里都没有第三方令牌，也没有令牌在密钥库里的引用（取舍一）。调用方是账号页，页面由产品一侧做。认身份服务自己的账号 Cookie，每次请求对照数据库校验，没有登录或会话失效回 401 UNAUTHENTICATED。写接口要 JSON 与防伪令牌（先 GET /api/identity/csrf，按回的请求头名带上），请求体不超过 16 KiB，不认识的字段拒绝；没有请求体的写接口只要防伪令牌。人、成员与租户只取自账号会话，请求里不收这几样；平台身份（没有租户）看到的列表是空的，发起连接回 409 CONNECTION_NOT_ENABLED。回调 /connect/grant/callback/{connectorId} 不在 /api/identity 下，与登录连接器的回调 /connect/callback/{connectorId} 分开（取舍九）。字段 snake_case，空值字段省略；所有响应 no-store；错误一律是 ErrorDetail。经网关的接口与代发见 connections-gateway.openapi.json。现状：规划。身份服务还没有映射这些路径，由 S1-IDP-049 实现，本人计数的查询由 S1-IDP-050 实现；单测核对契约本身（示例符合 Schema、错误码已登记、两份契约共用的定义相同），实现以后再核对路径与实际端点一致。"
+    "description": "身份组件 Identity Server 给账号页用的连接接口（ADR-025 取舍八，S1-IDP-051 定稿）：成员在账号页（D25.5；页面在身份服务的域名下，读法见 ADR-025 §2.3）列出本人的连接、发起连接、读连接的结果、断开，以及看本人的代发计数。连接器是第三方的 MCP 服务，第三方令牌由身份服务代持：任何请求与响应里都没有第三方令牌，也没有令牌在密钥库里的引用（取舍一）。调用方是账号页，页面由产品一侧做。认身份服务自己的账号 Cookie，每次请求对照数据库校验，没有登录或会话失效回 401 UNAUTHENTICATED。写接口要 JSON 与防伪令牌（先 GET /api/identity/csrf，按回的请求头名带上），请求体不超过 16 KiB，不认识的字段拒绝；成员写接口还要带同次签发的 X-Connection-Context，无请求体时也要校验。人、成员与租户只取自账号会话，请求里不收这几样；平台身份（没有租户）看到的列表是空的，发起连接回 409 CONNECTION_NOT_ENABLED。回调 /connect/grant/callback/{connectorId} 不在 /api/identity 下，与登录连接器的回调 /connect/callback/{connectorId} 分开（取舍九）。字段 snake_case，空值字段省略；所有响应 no-store；错误一律是 ErrorDetail。经网关的接口与代发见 connections-gateway.openapi.json。现状：规划。身份服务还没有映射这些路径，由 S1-IDP-049 实现，本人计数的查询由 S1-IDP-050 实现；单测核对契约本身（示例符合 Schema、错误码已登记、两份契约共用的定义相同），实现以后再核对路径与实际端点一致。"
   },
   "tags": [
     {
@@ -96,6 +96,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/ConnectorId"
+          },
+          {
+            "$ref": "#/components/parameters/ConnectionContext"
           }
         ],
         "requestBody": {
@@ -513,6 +516,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/ConnectorId"
+          },
+          {
+            "$ref": "#/components/parameters/ConnectionContext"
           }
         ],
         "responses": {
@@ -710,6 +716,17 @@
           "format": "date"
         },
         "example": "2026-12-02"
+      },
+      "ConnectionContext": {
+        "name": "X-Connection-Context",
+        "in": "header",
+        "required": true,
+        "description": "浏览器成员写请求与标准防伪令牌同时发送，同次防伪响应的 connection_context 绑定当前身份、会话和修订。访问令牌调用不需要此头。",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        }
       }
     },
     "responses": {

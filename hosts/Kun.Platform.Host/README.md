@@ -207,3 +207,18 @@ dotnet run --project hosts/Kun.Platform.Host -c Release -- --bootstrap-operator 
 - 镜像上的实测与供应链检查归 S1-DEP-008。
 - 没有装配 OpenAPI 与 proto 的兼容检查器：组件升级时的契约兼容判定会拒绝执行（fail-closed），在镜像带上检查器之前不能在本宿主上做跨版本升级。
 - 平台组件以平台镜像预装为安装路径（R144 ③）；`qian add` 独立安装 tenancy / authz / audit 另见 S1-RT-040。
+
+## 连接器凭据专库
+
+登记了 `Identity:Connections:Connectors` 的身份宿主从 `Identity:Connections:Vault` 读取下表。在线副本使用单独的 PostgreSQL database，可以与平台共用 PostgreSQL 实例。该库仅容纳身份的加密凭据表。预建两个不同的受限 LOGIN，关闭超级用户、绕过 RLS、建库及建角色权限。公共配置服务、网关、工作区与运行时均无需挂载这些数据库凭据或主密钥。
+
+| 字段 | 用途 |
+| --- | --- |
+| `TenantRole`、`PlatformRole` | 专库两个受限在线登录的角色名。两套连接使用相同的主机、端口与数据库名称。 |
+| `TenantConnectionFile`、`PlatformConnectionFile` | 在线副本可见的连接串文件绝对路径。位置独立于公共 `ConnectionFiles`。 |
+| `MigrationConnectionFile` | 仅挂给 `--migrate-only` 作业的专库迁移登录文件。迁移建表、设置守卫、登记所有在用主密钥编号和挂载绑定，然后再启动在线副本。 |
+| `CurrentKeyId`、`KeyFiles:<编号>` | 当前主密钥编号与各编号的绝对文件路径。文件内容按凭据库格式，生产投射卷使用 0400，本机 Development 接受 0400 或 0600。 |
+| `MountRoot` | 身份私有的只读投射目录绝对路径。 |
+| `Bindings:<序号>:Reference`、`Bindings:<序号>:Locator` | 平台配置的精确客户端密钥引用及底层 `secretRef://k8s/<namespace>/<secret>#<key>`。文件位于 `MountRoot/<namespace>/<secret>/<key>`。仅允许绑定已登记的客户端密钥。 |
+
+身份组件把令牌写入专库，读取或轮换时带经过核验的成员。访问审计记录操作、结果、版本和代办成员，连接器客户端密钥与令牌组的引用均不写入审计。数据库迁移和运行时验证失败会阻止该身份部署启动。替换旧副本、登记密钥材料与版本兼容的步骤见[凭据库说明](../../src/Kun.Configuration.Secrets/README.md)。

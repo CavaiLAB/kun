@@ -127,6 +127,7 @@
     <Project Path="tests/Kun.Capabilities.Tests/Kun.Capabilities.Tests.csproj" />
     <Project Path="tests/Kun.Common.Tests/Kun.Common.Tests.csproj" />
     <Project Path="tests/Kun.Configuration.Platform.Tests/Kun.Configuration.Platform.Tests.csproj" />
+    <Project Path="tests/Kun.Configuration.Secrets.IntegrationTests/Kun.Configuration.Secrets.IntegrationTests.csproj" />
     <Project Path="tests/Kun.Configuration.Secrets.Tests/Kun.Configuration.Secrets.Tests.csproj" />
     <Project Path="tests/Kun.Configuration.Tests/Kun.Configuration.Tests.csproj" />
     <Project Path="tests/Kun.Core.Tests/Kun.Core.Tests.csproj" />

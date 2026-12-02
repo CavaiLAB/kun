@@ -21,6 +21,14 @@ internal sealed class ScopedConnectorRegistry
     internal IIdentityConnectorRegistry ConnectorsIn(Guid? tenantId) =>
         (tenantId is { } id ? _context.Plugin.Scoped(new ScopeKey("tenant", id.ToString("D"))) : _context.Plugin).IdentityConnectors();
 
+    /// <summary>
+    /// 某租户自己 scope 里有没有注册连接器：全局 scope 的不算（它对各企业都可见），restriction 只过滤全局项，不影响这里。
+    /// 企业名称搜索只认它，免得有平台级连接器时每个企业都算开通了企业单点登录；登录时的可见范围照旧按 <see cref="ConnectorsIn"/>。
+    /// </summary>
+    internal bool HasOwnConnectors(Guid tenantId) =>
+        _context.Plugin.Scoped(new ScopeKey("tenant", tenantId.ToString("D"))).List(IdentityDefinition.ConnectorsKey)
+            .Any(registration => registration.Scope != ScopeKey.Global && registration.Value is IIdentityConnector);
+
     // IIdentityService.Connectors：按当前租户上下文解析；Register 落在本组件的全局 scope（连接器组件请用自己的 ctx.IdentityConnectors()）。
     private sealed class TenantConnectorView(ScopedConnectorRegistry owner) : IIdentityConnectorRegistry
     {

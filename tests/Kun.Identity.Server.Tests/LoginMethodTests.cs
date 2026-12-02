@@ -193,7 +193,7 @@ public sealed class LoginMethodTests(PostgresFixture postgres, RedisFixture redi
     }
 
     [Fact]
-    public async Task 企业名称搜索_关着一律404_只回能登录且有连接器的企业的名称与域名_关键词2到64个字_全局连接器对各企业都算_按来源地址限流()
+    public async Task 企业名称搜索_关着一律404_只回能登录且自带连接器的企业的名称与域名_关键词2到64个字_平台级连接器不算_不受名称匹配的企业数量限制_按来源地址限流()
     {
         await using var host = await AccountsHost.Start(postgres);
         var browser = host.NewBrowser();
@@ -242,9 +242,18 @@ public sealed class LoginMethodTests(PostgresFixture postgres, RedisFixture redi
         Assert.Equal(HttpStatusCode.NotFound, (await Search("示例")).Status);
         await service.EditAsync(Input(2, sso: new(SearchEnabled: true)), Ct);
 
-        // 全局连接器对各企业都看得见：没有自带连接器的物流公司也算开通了企业 SSO；冻结的仍不算。
+        // 平台级的连接器对各企业都看得见，登录时物流公司也能用它（默认企业域名填物流公司算可用）；搜索只认企业自带的，结果不变。
         await host.MountAsync(ConnectorsPlugin.Define("global-idp", Kun.Runtime.ScopeKey.Global, new FakeConnector("global-idp")));
-        Assert.Equal([("示例智能装备有限公司", "slzb"), ("示例物流有限公司", "slwl"), ("示例精工科技有限公司", "shili")], Items((await Search("示例")).Body));
+        Assert.Equal([("示例智能装备有限公司", "slzb"), ("示例精工科技有限公司", "shili")], Items((await Search("示例")).Body));
+        await service.EditAsync(Input(3, sso: new("slwl", SearchEnabled: true)), Ct);
+        Assert.Equal(LoginMethodService.DomainReady, (await service.ViewAsync(Ct)).Sso.DefaultDomainStatus);
+
+        // 名称匹配的企业再多，开通了的也搜得到：先取自带连接器的企业再按名称匹配（新加的企业最多一分钟后进到候选里）。
+        for (var i = 1; i <= 250; i++) host.Tenants.Add("pl" + i.ToString("D4", System.Globalization.CultureInfo.InvariantCulture), name: "示例批量企业" + i.ToString("D4", System.Globalization.CultureInfo.InvariantCulture));
+        var last = host.Tenants.Add("pl9999", name: "示例批量企业9999");
+        await host.MountAsync(ConnectorsPlugin.Define("c-last", ConnectorFlow.TenantScope(last.Id), new FakeConnector()));
+        host.Clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal([("示例批量企业9999", "pl9999")], Items((await Search("批量")).Body));
 
         // 限流：每个来源地址每分钟 30 次（没有 Redis 时按本副本计数），超了 429 并带 Retry-After；前面这些请求也算在内。
         HttpResponseMessage? limited = null;

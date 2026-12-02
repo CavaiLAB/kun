@@ -4,7 +4,7 @@
 
 ## 组件与表面
 
-本包提供主档上下文与持久化实现。租户入口与传播器位于 Kun.MultiTenancy，gRPC 适配器位于 Kun.Grpc。TenancyPlugin 消费 Data、提供 Tenancy 服务键，目录挂在 global scope，供 Identity 等可信服务读取最小投影；不把联系方式、管理员、连接凭据或完整租户列表暴露给匿名调用方。按名称分页列出主档的 `ListAsync` 同样只给可信服务；身份服务的企业名称搜索（缺省关闭，只回开通了企业单点登录的企业的名称与租户号，见 [Identity Server](../Kun.Identity.Server/README.md)「登录方式的后台配置」）是它对匿名调用方唯一的出口。物理 schema 遵循 Data 的插件命名规则，使用 plugin_qian_tenancy。
+本包提供主档上下文与持久化实现。租户入口与传播器位于 Kun.MultiTenancy，gRPC 适配器位于 Kun.Grpc。TenancyPlugin 消费 Data、提供 Tenancy 服务键，目录挂在 global scope，供 Identity 等可信服务读取最小投影；不把联系方式、管理员、连接凭据或完整租户列表暴露给匿名调用方。按名称分页列出主档的 `ListAsync` 同样只给可信服务；身份服务的企业名称搜索（缺省关闭，只回自己配了企业单点登录连接器的企业的名称与租户号，见 [Identity Server](../Kun.Identity.Server/README.md)「登录方式的后台配置」）是它对匿名调用方唯一的出口。物理 schema 遵循 Data 的插件命名规则，使用 plugin_qian_tenancy。
 
 默认目标为 platform profile。管理员维护已由 S1-TEN-010 交付（见下文）；权益授予（S1-TEN-015）、拆分部署下的 Identity 联调（S1-IDP-012）和 qian add tenancy（S1-RT-040）尚未完成（包已随 0.1.0 发到 GitHub Packages，R93）。plugins/qian.tenancy 已去掉 x-skeleton（R144 ③）：平台镜像预装、经[平台生产宿主](../../hosts/Kun.Platform.Host/README.md)装配是它的安装与启动路径（S1-DEP-009），独立宿主经 qian add 安装仍待 S1-RT-040。主档目录先提供稳定端口，避免 Identity 登录前查目录依赖尚未创建的 Membership。
 

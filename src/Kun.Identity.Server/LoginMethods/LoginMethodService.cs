@@ -29,8 +29,9 @@ internal sealed class LoginMethodService : IDisposable
     internal const string DomainNone = "none", DomainReady = "ready", DomainUnavailable = "unavailable", DomainNoConnector = "no_connector";
     internal const int SearchResults = 10, KeywordMin = 2, KeywordMax = 64, SearchPerMinute = 30;
 
-    // 各企业自带的身份源挂在租户 scope 里，运行时没有跨 scope 列注册的口子：逐个租户查，结果缓存一分钟，最多看一万个租户。
-    private const int ScanPage = 500, ScanMaxTenants = 10_000, SearchPage = 50, SearchCandidates = 200;
+    // 各企业自带的身份源挂在租户 scope 里，运行时没有跨 scope 列注册的口子：逐页扫租户目录，记下能登录、自带连接器的企业，
+    // 结果缓存一分钟，最多看一万个租户。企业 SSO 的可用状态与企业名称搜索共用这一份。
+    private const int ScanPage = 500, ScanMaxTenants = 10_000;
     private static readonly TimeSpan ScanLifetime = TimeSpan.FromMinutes(1);
     private const string CounterScript = "local n = redis.call('INCR',KEYS[1]); if n == 1 then redis.call('EXPIRE',KEYS[1],60) end; return n";
 
@@ -52,7 +53,7 @@ internal sealed class LoginMethodService : IDisposable
             new FixedWindowRateLimiterOptions { PermitLimit = SearchPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
     }
 
-    private sealed record ScanResult(DateTimeOffset At, bool Found);
+    private sealed record ScanResult(DateTimeOffset At, IReadOnlyList<TenantDescriptor> Tenants);
     internal sealed record MethodState(bool Available, string? Reason);
     internal sealed record SsoState(MethodState State, string DefaultDomainStatus);
     /// <summary>登录页拿到的结果：入口、可用且打开的方式（顺序照设置，第一个是首选）、企业 SSO 的设置（方式里没有它时为 null）与协议链接（都没填时为 null）。</summary>
@@ -150,7 +151,7 @@ internal sealed class LoginMethodService : IDisposable
         }
     }
 
-    // 企业 SSO 可用：有对全平台开放的连接器（各企业都看得见），或默认企业域名对应的企业能用，或有企业自带的连接器。
+    // 企业 SSO 可用：有对全平台开放的连接器（各企业都看得见），或默认企业域名对应的企业能用，或有能登录、自带连接器的企业。
     internal async Task<SsoState> SsoStateAsync(SsoSetting sso, CancellationToken ct)
     {
         var status = DomainNone;
@@ -159,7 +160,7 @@ internal sealed class LoginMethodService : IDisposable
             var tenant = await _context.Directory.GetAsync(code, ct).ConfigureAwait(false);
             status = tenant is null || !CanSignIn(tenant) ? DomainUnavailable : HasConnectors(tenant.Id) ? DomainReady : DomainNoConnector;
         }
-        var available = HasConnectors(null) || status == DomainReady || await AnyTenantWithConnectorsAsync(ct).ConfigureAwait(false);
+        var available = HasConnectors(null) || status == DomainReady || (await TenantsWithOwnConnectorsAsync(ct).ConfigureAwait(false)).Count > 0;
         return new(new(available, available ? null : NoConnector), status);
     }
 
@@ -168,18 +169,19 @@ internal sealed class LoginMethodService : IDisposable
     // 与登录流水线同一口径：正常与试用的租户才能登录。
     private static bool CanSignIn(TenantDescriptor tenant) => tenant.Status is TenantStatus.Active or TenantStatus.Trial;
 
-    private async Task<bool> AnyTenantWithConnectorsAsync(CancellationToken ct)
+    // 能登录、自己 scope 里注册了连接器的企业（平台级的不算）；一分钟内的结果直接用，同一时间只有一个请求去扫。
+    private async Task<IReadOnlyList<TenantDescriptor>> TenantsWithOwnConnectorsAsync(CancellationToken ct)
     {
-        if (Volatile.Read(ref _scanned) is { } cached && _context.Now - cached.At < ScanLifetime) return cached.Found;
+        if (Volatile.Read(ref _scanned) is { } cached && _context.Now - cached.At < ScanLifetime) return cached.Tenants;
         await _scan.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (Volatile.Read(ref _scanned) is { } fresh && _context.Now - fresh.At < ScanLifetime) return fresh.Found;
-            var found = false;
-            for (var offset = 0; !found && offset < ScanMaxTenants; offset += ScanPage)
+            if (Volatile.Read(ref _scanned) is { } fresh && _context.Now - fresh.At < ScanLifetime) return fresh.Tenants;
+            var found = new List<TenantDescriptor>();
+            for (var offset = 0; offset < ScanMaxTenants; offset += ScanPage)
             {
                 var page = await _context.Directory.ListAsync(null, offset, ScanPage, ct).ConfigureAwait(false);
-                found = page.Any(tenant => CanSignIn(tenant) && HasConnectors(tenant.Id));
+                found.AddRange(page.Where(tenant => CanSignIn(tenant) && _registry.HasOwnConnectors(tenant.Id)));
                 if (page.Count < ScanPage) break;
             }
             Volatile.Write(ref _scanned, new ScanResult(_context.Now, found));
@@ -194,18 +196,15 @@ internal sealed class LoginMethodService : IDisposable
     internal static bool SearchOpen(LoginMethodDocument document) =>
         document.Sso.SearchEnabled && document.Methods.Any(method => method.Id == LoginMethodIds.Sso && (method.Web || method.Desktop));
 
-    /// <summary>名称里含关键词、能登录、有可用连接器的企业，按名称排序，最多 10 个；只看名称匹配的前 200 个候选。</summary>
-    internal async Task<IReadOnlyList<TenantDescriptor>> SearchAsync(string keyword, CancellationToken ct)
-    {
-        var found = new List<TenantDescriptor>();
-        for (var offset = 0; offset < SearchCandidates && found.Count < SearchResults; offset += SearchPage)
-        {
-            var page = await _context.Directory.ListAsync(keyword, offset, SearchPage, ct).ConfigureAwait(false);
-            found.AddRange(page.Where(tenant => CanSignIn(tenant) && HasConnectors(tenant.Id)).Take(SearchResults - found.Count));
-            if (page.Count < SearchPage) break;
-        }
-        return found;
-    }
+    /// <summary>
+    /// 名称里含关键词（不区分大小写）、能登录、自己配了连接器的企业，按名称排序，最多 10 个。平台级的连接器不算：
+    /// 否则有它时每个企业都算开通了，打开搜索就能把所有企业的名称试出来。候选先按「自带连接器的企业」取（一分钟内扫出的），
+    /// 再按名称匹配，不受名称匹配的企业有多少影响；返回前按连接器的现状再核一次。
+    /// </summary>
+    internal async Task<IReadOnlyList<TenantDescriptor>> SearchAsync(string keyword, CancellationToken ct) =>
+        [.. (await TenantsWithOwnConnectorsAsync(ct).ConfigureAwait(false))
+            .Where(tenant => tenant.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase) && _registry.HasOwnConnectors(tenant.Id))
+            .OrderBy(tenant => tenant.Name, StringComparer.Ordinal).ThenBy(tenant => tenant.Code, StringComparer.Ordinal).Take(SearchResults)];
 
     /// <summary>按来源地址限流（每分钟 30 次）：有 Redis 时各副本共用计数，与微信扫码的限流同一写法；Redis 连不上时退回本副本的计数。</summary>
     internal async Task<bool> AllowSearchAsync(string address, CancellationToken ct)

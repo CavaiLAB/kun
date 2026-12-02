@@ -1,1 +1,7 @@
 #nullable enable
+Kun.Gateway.GatewayRoute.ActivityTimeoutSeconds.get -> int?
+Kun.Gateway.GatewayRoute.ActivityTimeoutSeconds.init -> void
+Kun.Gateway.GatewayRoute.Credential.get -> string?
+Kun.Gateway.GatewayRoute.Credential.init -> void
+Kun.Gateway.GatewayRoute.Streaming.get -> bool
+Kun.Gateway.GatewayRoute.Streaming.init -> void

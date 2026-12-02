@@ -294,6 +294,38 @@ public sealed class ConnectionBrokerTests(PostgresFixture postgres) : IClassFixt
     }
 
     [Fact]
+    public async Task 两个身份宿主共库共密钥_独立缓存仅刷一次_另一副本热缓存挡不住断开()
+    {
+        await using var first = await ConnectionHarness.StartAsync(postgres, oauth => oauth.InitialLifetimeSeconds = 30);
+        var account = await Connect(first);
+        await using var second = await ConnectionHarness.StartAsync(postgres, primary: first);
+        Assert.NotEqual(first.Host.Issuer, second.Host.Issuer);
+        first.Upstream.TokenDelay = TimeSpan.FromMilliseconds(200);
+        var forwarded = 0;
+        first.Upstream.McpReply = async http =>
+        {
+            Interlocked.Increment(ref forwarded);
+            Assert.True(http.Request.Headers.Authorization.ToString() == "Bearer " + first.Upstream.AccessFor(2));
+            await http.Response.WriteAsJsonAsync(new { ok = true }, http.RequestAborted);
+        };
+        var one = first.GatewayMemberClient(first.Alice);
+        var two = second.GatewayMemberClient(second.Alice);
+        var replies = await Task.WhenAll(one.GetAsync(Mcp, Ct), two.GetAsync(Mcp, Ct));
+        try { Assert.All(replies, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode)); }
+        finally { foreach (var response in replies) response.Dispose(); }
+        Assert.Equal(1, first.Upstream.RefreshCalls);
+        Assert.Equal(1, first.Secrets.Operations.Count(op => op.Op == "rotate"));
+        var reads = first.Secrets.Operations.Count(op => op.Op == "resolve" && op.TenantId is not null);
+        using (var warm = await two.GetAsync(Mcp, Ct)) Assert.Equal(HttpStatusCode.OK, warm.StatusCode);
+        Assert.Equal(reads, first.Secrets.Operations.Count(op => op.Op == "resolve" && op.TenantId is not null));
+        var (status, _, raw) = await account.Json(HttpMethod.Post, "api/identity/connections/example-mcp:disconnect");
+        raw.Dispose();
+        Assert.Equal(HttpStatusCode.OK, status);
+        await Error(two, Mcp, HttpStatusCode.Conflict, "CONNECTION_REQUIRED");
+        Assert.Equal(3, forwarded);
+    }
+
+    [Fact]
     public async Task 取刷新凭据期间会话已注销_不向对方提交()
     {
         await using var h = await ConnectionHarness.StartAsync(postgres, oauth => oauth.InitialLifetimeSeconds = 40);

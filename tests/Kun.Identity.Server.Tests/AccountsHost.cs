@@ -49,17 +49,17 @@ internal static class AccountsHost
     // identityEvents: false 模拟宿主漏装 AddKunIdentityEvents（没有把身份与目录事件写进 Outbox 的处理器）。
     // clients：在 web、mobile、machine 三个缺省客户端之后再登记的客户端（回调不依赖发行方端口的，比如本机回环回调的公开客户端）。
     internal static Task<Running> Start(PostgresFixture postgres, IdentityAccountOptions? accounts = null, string flavor = "default", string? redis = null, LogLevel logLevel = LogLevel.Warning,
-        bool identityEvents = true, Action<WebApplicationBuilder>? configure = null, IReadOnlyList<IdentityClientRegistration>? clients = null, Action<WebApplication>? mapEndpoints = null, IdentityServerPlugin? identity = null) =>
-        LoopbackPort.StartAsync(port => StartOn(port, postgres, accounts, redis, logLevel, identityEvents, configure, clients ?? [], mapEndpoints, identity));
+        bool identityEvents = true, Action<WebApplicationBuilder>? configure = null, IReadOnlyList<IdentityClientRegistration>? clients = null, Action<WebApplication>? mapEndpoints = null, IdentityServerPlugin? identity = null, Running? primary = null) =>
+        LoopbackPort.StartAsync(port => StartOn(port, postgres, accounts, redis, logLevel, identityEvents, configure, clients ?? [], mapEndpoints, identity, primary));
 
     private static async Task<Running> StartOn(int port, PostgresFixture postgres, IdentityAccountOptions? accounts, string? redis, LogLevel logLevel, bool identityEvents,
-        Action<WebApplicationBuilder>? configure, IReadOnlyList<IdentityClientRegistration> clients, Action<WebApplication>? mapEndpoints, IdentityServerPlugin? identity)
+        Action<WebApplicationBuilder>? configure, IReadOnlyList<IdentityClientRegistration> clients, Action<WebApplication>? mapEndpoints, IdentityServerPlugin? identity, Running? primary)
     {
         var issuer = $"http://127.0.0.1:{port}/";
         using var rsa = RSA.Create(2048);
         var cert = new CertificateRequest("CN=Qian accounts", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
             .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
-        var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        var secret = primary?.Secret ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         builder.WebHost.UseUrls(issuer); builder.Logging.ClearProviders(); builder.Logging.SetMinimumLevel(logLevel);
         var logs = new CapturedLogs(); builder.Logging.AddProvider(logs);
@@ -107,8 +107,9 @@ internal static class AccountsHost
             var form = await http.Request.ReadFormAsync(http.RequestAborted); logoutTokens.Enqueue(form["logout_token"].ToString());
             return Results.Ok();
         });
-        await using (var scope = app.Services.CreateAsyncScope())
+        if (primary is null)
         {
+            await using var scope = app.Services.CreateAsyncScope();
             var sql = scope.ServiceProvider.GetRequiredService<IdentityDbContext>().GetService<IMigrator>().GenerateScript();
             await using var db = new NpgsqlConnection(postgres.ConnectionString); await db.OpenAsync(Ct);
             await using var command = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_qian_identity CASCADE;" + sql +
@@ -125,7 +126,7 @@ internal static class AccountsHost
                 await command.ExecuteNonQueryAsync(Ct);
             }
         }
-        var tenancy = new FakeTenancy(app.Services.GetRequiredService<ITenantContext>());
+        var tenancy = new FakeTenancy(app.Services.GetRequiredService<ITenantContext>(), primary?.Tenants);
         var loader = new PluginLoader(app.Services);
         await loader.MountAsync([
             new(new PluginEntry("data", "qian.data", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new DataPlugin(), [DataDefinition.Key]),
@@ -342,10 +343,10 @@ internal static class AccountsHost
     }
 
     /// <summary>可控的租户目录、配额与租户设置：状态、人数上限与设置项由测试设定；配额判定与生产同一规则（达到上限即拒绝，平台超管不计）。</summary>
-    internal sealed class FakeTenancy(ITenantContext tenant) : IKunPlugin, ITenantDirectory, ITenantQuota, ITenantSettings
+    internal sealed class FakeTenancy(ITenantContext tenant, FakeTenancy? primary = null) : IKunPlugin, ITenantDirectory, ITenantQuota, ITenantSettings
     {
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, (TenantDescriptor Descriptor, int? Limit)> _tenants = new();
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid Tenant, string Plugin, string Key), object> _settings = new();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, (TenantDescriptor Descriptor, int? Limit)> _tenants = primary?._tenants ?? new();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid Tenant, string Plugin, string Key), object> _settings = primary?._settings ?? new();
         public IReadOnlyList<ServiceKey> Inject => [];
 
         public ValueTask ApplyAsync(IPluginContext ctx, JsonElement config, CancellationToken ct)

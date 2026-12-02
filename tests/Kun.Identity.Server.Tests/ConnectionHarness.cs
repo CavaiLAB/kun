@@ -58,6 +58,7 @@ internal sealed class ConnectionHarness : IAsyncDisposable
     internal (Person Person, string Phone, Guid SessionId) PlatformUser { get; }
 
     private readonly List<HttpClient> _clients = [];
+    private bool _ownsUpstream = true;
 
     private ConnectionHarness(AccountsHost.Running host, AccountsHost.ManualClock metadataClock, FakeOAuthMcpUpstream upstream, FakeSecretBackend secrets, FakeAuditRecorder audit,
         TenantDescriptor alpha, TenantDescriptor beta,
@@ -80,14 +81,14 @@ internal sealed class ConnectionHarness : IAsyncDisposable
         Action<FakeOAuthMcpUpstream>? configureUpstream = null,
         Action<Dictionary<string, string?>>? configureSettings = null,
         bool wireSecretAccess = true,
-        bool useSecondConnector = false, bool realAudit = false)
+        bool useSecondConnector = false, bool realAudit = false, ConnectionHarness? primary = null)
     {
-        var upstream = await FakeOAuthMcpUpstream.StartAsync();
+        var upstream = primary?.Upstream ?? await FakeOAuthMcpUpstream.StartAsync();
         configureUpstream?.Invoke(upstream);
 
-        var secrets = new FakeSecretBackend();
-        secrets.SetPlatformSecret(ClientSecretRef, upstream.ClientCredential);
-        var audit = new FakeAuditRecorder();
+        var secrets = primary?.Secrets ?? new FakeSecretBackend();
+        if (primary is null) secrets.SetPlatformSecret(ClientSecretRef, upstream.ClientCredential);
+        var audit = primary?.Audit ?? new FakeAuditRecorder();
 
         var settings = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
@@ -118,6 +119,7 @@ internal sealed class ConnectionHarness : IAsyncDisposable
         var host = await AccountsHost.Start(
             postgres,
             logLevel: LogLevel.Information,
+            primary: primary?.Host,
             identity: wireSecretAccess ? new IdentityServerPlugin((_, _) => ValueTask.FromResult(new ConnectionSecretAccess(secrets.StoreFor, secrets.ResolverFor))) : null,
             configure: builder =>
             {
@@ -145,8 +147,8 @@ internal sealed class ConnectionHarness : IAsyncDisposable
                 });
             });
 
-        var alpha = host.Tenants.Add("alpha");
-        var beta = host.Tenants.Add("beta");
+        var alpha = primary?.Alpha ?? host.Tenants.Add("alpha");
+        var beta = primary?.Beta ?? host.Tenants.Add("beta");
         if (realAudit)
         {
             await host.Loader.MountAsync([new(new PluginEntry("audit", "qian.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
@@ -163,6 +165,8 @@ internal sealed class ConnectionHarness : IAsyncDisposable
                 JsonSerializer.SerializeToElement(new { })), new FakeAuditPlugin(audit), [AuditDefinition.Key])], ConnectionSupport.Ct);
         await host.Loader.WhenIdleAsync(ConnectionSupport.Ct);
 
+        if (primary is not null)
+            return new(host, metadataClock, upstream, secrets, audit, alpha, beta, primary.Alice, primary.Bob, primary.BetaUser, primary.PlatformUser) { _ownsUpstream = false };
         var (alice, alicePhone) = await CreatePerson(host, "爱丽丝");
         var aliceMember = await Join(host, alpha, alice.Id, "爱丽丝", account: "alice", admin: true);
         var (bob, bobPhone) = await CreatePerson(host, "鲍勃");
@@ -274,7 +278,7 @@ internal sealed class ConnectionHarness : IAsyncDisposable
     {
         foreach (var client in _clients) client.Dispose();
         await Host.DisposeAsync();
-        await Upstream.DisposeAsync();
+        if (_ownsUpstream) await Upstream.DisposeAsync();
     }
 }
 

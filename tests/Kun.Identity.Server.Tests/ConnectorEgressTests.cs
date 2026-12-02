@@ -109,6 +109,24 @@ public sealed class ConnectorEgressTests
     }
 
     [Fact]
+    public async Task 出口拒绝后不再请求其他已核过的目标()
+    {
+        using var destination = new TcpTrap();
+        await using var proxy = new TestConnectorProxy(new IPEndPoint(IPAddress.Loopback, destination.Port)) { Deny = true };
+        var resolver = new FakeResolver();
+        resolver.Map("mcp.example.test", "127.0.0.1", "127.0.0.2");
+        var entry = Open(0, "prod", "127.0.0.1", "127.0.0.2");
+        entry[ConnectorProxy.Section] = proxy.Address.ToString();
+        var registry = ConnectorRegistry.Read(Settings(entry), false);
+        using var egress = Egress(registry, new AccountsHost.CapturedLogs(), resolver);
+        using var request = Get($"https://mcp.example.test:{destination.Port}/");
+        Assert.Equal(BadGateway, (await Failure(() => egress.SendAsync(registry.All[0], request, Ct))).Code);
+        Assert.Single(proxy.Attempts);
+        Assert.Empty(proxy.Targets);
+        Assert.Equal(0, destination.Accepted);
+    }
+
+    [Fact]
     public async Task 开发HTTP的所有实际目标都必须是登记的回环地址()
     {
         var resolver = new FakeResolver();
@@ -130,30 +148,35 @@ public sealed class ConnectorEgressTests
     public async Task 本机TLS使用系统解析和真实套接字_校验证书链与主机名(bool ipv6, bool tlsProxy)
     {
         if (ipv6) Assert.SkipUnless(System.Net.Sockets.Socket.OSSupportsIPv6, "本机未启用 IPv6");
-        var loopback = ipv6 ? IPAddress.IPv6Loopback : IPAddress.Loopback;
+        var loopback = ipv6 ? IPAddress.IPv6Loopback : tlsProxy ? IPAddress.Loopback
+            : (await Dns.GetHostAddressesAsync("localhost", Ct)).First(IPAddress.IsLoopback);
         using var caKey = RSA.Create(2048);
         var ca = new CertificateRequest("CN=Kun connector test CA", caKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         ca.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
         ca.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign, true));
         var now = DateTimeOffset.UtcNow;
         using var root = ca.CreateSelfSigned(now.AddHours(-1), now.AddDays(2));
-        using var key = RSA.Create(2048);
-        var leaf = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        var names = new SubjectAlternativeNameBuilder();
-        names.AddDnsName("localhost");
-        names.AddDnsName("resource.example.test");
-        leaf.CertificateExtensions.Add(names.Build());
-        leaf.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
-        leaf.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new("1.3.6.1.5.5.7.3.1") }, true));
-        using var issued = leaf.Create(root, now.AddMinutes(-5), now.AddDays(1), RandomNumberGenerator.GetBytes(16));
-        using var certificate = issued.CopyWithPrivateKey(key);
+        var host = tlsProxy || ipv6 ? "resource.example.test" : "localhost";
+        X509Certificate2 Issue(string dnsName)
+        {
+            using var key = RSA.Create(2048);
+            var leaf = new CertificateRequest("CN=" + dnsName, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            var names = new SubjectAlternativeNameBuilder();
+            names.AddDnsName(dnsName);
+            leaf.CertificateExtensions.Add(names.Build());
+            leaf.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+            leaf.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new("1.3.6.1.5.5.7.3.1") }, true));
+            using var issued = leaf.Create(root, now.AddMinutes(-5), now.AddDays(1), RandomNumberGenerator.GetBytes(16));
+            return issued.CopyWithPrivateKey(key);
+        }
+        using var certificate = Issue(host);
+        using var proxyCertificate = tlsProxy ? Issue("localhost") : null;
         await using var server = await FakeUpstream.StartAsync(certificate, loopback);
         server.Handle = context => context.Response.WriteAsync("ok");
-
-        await using var proxy = new TestConnectorProxy(new IPEndPoint(loopback, server.Port), tlsProxy ? certificate : null);
+        await using var proxy = new TestConnectorProxy(new IPEndPoint(loopback, server.Port), proxyCertificate);
         var entries = Open(0, "trusted", "127.0.0.1", "::1").Concat(Open(1, "untrusted", "127.0.0.1", "::1"));
         var registry = ConnectorRegistry.Read(Settings(entries.Append(new(ConnectorProxy.Section, proxy.Address.ToString()))), false);
-        var resolver = tlsProxy ? new FakeResolver() : null;
+        var resolver = tlsProxy || ipv6 ? new FakeResolver() : null;
         resolver?.Map("resource.example.test", loopback.ToString());
         using var egress = Egress(registry, new AccountsHost.CapturedLogs(), resolver);
         if (tlsProxy)
@@ -171,9 +194,9 @@ public sealed class ConnectorEgressTests
         Assert.True(policy.DisableCertificateDownloads);
         policy.TrustMode = X509ChainTrustMode.CustomRootTrust;
         policy.CustomTrustStore.Add(root);
-        var host = tlsProxy ? "resource.example.test" : "localhost";
         var uri = $"https://{host}:{server.Port}/";
         Assert.Equal("ok", await Text(egress.SendAsync(registry.All[0], Get(uri), Ct)));
+        Assert.Equal(host, Assert.Single(server.ServerNames));
         Assert.Equal(BadGateway, (await Failure(() => egress.SendAsync(registry.All[0], Get(server.Origin), Ct))).Code);
         Assert.Equal(BadGateway, (await Failure(() => egress.SendAsync(registry.All[1], Get(uri), Ct))).Code);
         Assert.Single(server.Requests);

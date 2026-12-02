@@ -254,20 +254,16 @@ internal sealed partial class ConnectorEgress : IDisposable
         if (proxy is null && (!_registry.AllowLoopbackHttp || !addresses.All(IPAddress.IsLoopback)))
             throw new AddressRefusedException(EgressReasons.ProxyRequired);
         SocketException? failure = null;
-        for (var i = 0; i < addresses.Length; i++)
+        foreach (var address in addresses)
         {
             try
             {
-                var target = new IPEndPoint(addresses[i], endpoint.Port);
+                var target = new IPEndPoint(address, endpoint.Port);
                 return proxy is null
                     ? await _connect(target, ct).ConfigureAwait(false)
                     : await proxy.OpenTunnelAsync(target, ct).ConfigureAwait(false);
             }
-            catch (SocketException error) { failure = error; }
-            catch (HttpRequestException error) when (error.HttpRequestError == HttpRequestError.ProxyTunnelError && i + 1 < addresses.Length)
-            {
-                ct.ThrowIfCancellationRequested();
-            }
+            catch (SocketException error) when (proxy is null) { failure = error; }
         }
         throw failure ?? new SocketException((int)SocketError.HostNotFound);
     }

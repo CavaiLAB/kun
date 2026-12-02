@@ -138,6 +138,8 @@ internal sealed class FakeUpstream : IAsyncDisposable
 
     internal ConcurrentQueue<Seen> Requests { get; } = new();
 
+    internal ConcurrentQueue<string?> ServerNames { get; } = new();
+
     internal Func<HttpContext, Task> Handle { get; set; } = http =>
     {
         http.Response.StatusCode = StatusCodes.Status404NotFound;
@@ -152,7 +154,14 @@ internal sealed class FakeUpstream : IAsyncDisposable
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.ConfigureKestrel(options => options.Listen(listenAddress ?? IPAddress.Loopback, 0, listener =>
         {
-            if (certificate is not null) listener.UseHttps(certificate);
+            if (certificate is not null)
+            {
+                listener.UseHttps(https => https.ServerCertificateSelector = (_, host) =>
+                {
+                    upstream.ServerNames.Enqueue(host);
+                    return certificate;
+                });
+            }
         }));
         builder.Logging.ClearProviders();
         var app = builder.Build();
@@ -184,6 +193,8 @@ internal sealed class TestConnectorProxy : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _run;
     internal ConcurrentQueue<IPEndPoint> Targets { get; } = new();
+    internal ConcurrentQueue<IPEndPoint> Attempts { get; } = new();
+    internal bool Deny { get; init; }
     internal ConcurrentQueue<string> ServerNames { get; } = new();
     internal Uri Address => _certificate is null ? new("http://" + _listener.LocalEndpoint)
         : new UriBuilder("https", "localhost", ((IPEndPoint)_listener.LocalEndpoint).Port).Uri;
@@ -227,6 +238,12 @@ internal sealed class TestConnectorProxy : IAsyncDisposable
             if (line is not ["CONNECT", var authority, "HTTP/1.1"] || !IPEndPoint.TryParse(authority, out var destination) ||
                 !IPAddress.IsLoopback(destination.Address) || destination.Port != _server.Port) return;
             while (await reader.ReadLineAsync(ct) is { Length: > 0 }) { }
+            Attempts.Enqueue(destination);
+            if (Deny)
+            {
+                await stream.WriteAsync("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), ct);
+                return;
+            }
             if (!destination.Equals(_server))
             {
                 await stream.WriteAsync("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), ct);

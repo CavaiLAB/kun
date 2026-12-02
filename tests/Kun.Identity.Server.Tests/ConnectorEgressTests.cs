@@ -1,0 +1,416 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using static Kun.Identity.Server.Tests.ConnectionSupport;
+
+namespace Kun.Identity.Server.Tests;
+
+// 连接器的出网组件（ADR-025 D25.13，契约草案第 7.7 节）：真实的 SocketsHttpHandler 连进程内的假服务（回环、端口 0）。
+// 解析器是替身：系统解析不了的名字由它说了算，并记下解析了几次；建连可以换成「记下要连的地址、实际连本机假服务」，用来证明连的就是核过的那个地址。
+// 回环地址上的 HTTP 只在开发开关打开时收，所以要走主机名的用例都用 localhost 这个名字（它的解析同样交给替身，不走系统）。
+public sealed class ConnectorEgressTests
+{
+    private const string NotAllowed = "CONNECTION_ADDRESS_NOT_ALLOWED";
+    private const string BadGateway = "BAD_GATEWAY";
+    private const string Resource = "https://mcp.example.test/mcp";
+    private const string Issuer = "https://auth.example.test";
+
+    private static HttpRequestMessage Get(string url) => new(HttpMethod.Get, url);
+
+    private static Dictionary<string, string?> Open(int index, string id, params string[] allowed) =>
+        Entry(index, id, Resource, Issuer, [.. allowed.Select((address, i) => ("AllowedInternalAddresses:" + i, (string?)address))]);
+
+    private static async Task<string> Text(Task<HttpResponseMessage> send)
+    {
+        using var response = await send;
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadAsStringAsync(Ct);
+    }
+
+    private static void NoAddressIn(AccountsHost.CapturedLogs logs, Exception error, params string[] addresses)
+    {
+        foreach (var address in addresses)
+        {
+            Assert.DoesNotContain(address, error.ToString(), StringComparison.Ordinal);
+            Assert.All(logs.Entries, entry => Assert.DoesNotContain(address, entry.Message, StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task 回环假服务要明写放行才连得上_开发开关只放宽scheme不放宽地址()
+    {
+        using var trap = new TcpTrap();
+        await using var upstream = await FakeUpstream.StartAsync();
+        upstream.Handle = http => http.Response.WriteAsync("ok");
+        var logs = new AccountsHost.CapturedLogs();
+        var registry = Registry(true, Open(0, "closed"), Open(1, "open", "127.0.0.1"));
+        using var egress = Egress(registry, logs);
+
+        var (code, reason, error) = await Failure(() => egress.SendAsync(registry.Find("closed")!, Get($"http://127.0.0.1:{trap.Port}/"), Ct));
+        Assert.Equal(NotAllowed, code); Assert.Equal(EgressReasons.InternalAddress, reason);
+        Assert.Equal(0, trap.Accepted);
+        var refusal = Assert.Single(logs.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Equal(ConnectorEgress.LogCategory, refusal.Category);
+        Assert.Contains("closed", refusal.Message, StringComparison.Ordinal); Assert.Contains(EgressReasons.InternalAddress, refusal.Message, StringComparison.Ordinal);
+        NoAddressIn(logs, error, "127.0.0.1", trap.Port.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        // localhost 经系统解析（不出网）也是回环：同样不连。
+        (code, _, _) = await Failure(() => egress.SendAsync(registry.Find("closed")!, Get($"http://localhost:{trap.Port}/"), Ct));
+        Assert.Equal(NotAllowed, code); Assert.Equal(0, trap.Accepted);
+
+        // 明写了 127.0.0.1 的连接器连得上。
+        Assert.Equal("ok", await Text(egress.SendAsync(registry.Find("open")!, Get(upstream.Origin + "/ping"), Ct)));
+    }
+
+    [Fact]
+    public async Task 生产配置下没明写的回环一律拒绝_明写了照D25_13放行但只走HTTPS()
+    {
+        using var trap = new TcpTrap();
+        var logs = new AccountsHost.CapturedLogs();
+        var registry = Registry(false, Open(0, "prod"), Open(1, "sidecar", "127.0.0.1"));
+        using var egress = Egress(registry, logs);
+        var prod = registry.Find("prod")!;
+
+        // 地址在建连以前就核：不放行时 TLS 握手都没有开始，陷阱收不到连接。
+        foreach (var url in new[] { $"https://127.0.0.1:{trap.Port}/", $"https://localhost:{trap.Port}/", $"https://[::1]:{trap.Port}/", $"https://[::ffff:127.0.0.1]:{trap.Port}/" })
+        {
+            var (code, reason, _) = await Failure(() => egress.SendAsync(prod, Get(url), Ct));
+            Assert.Equal(NotAllowed, code); Assert.Equal(EgressReasons.InternalAddress, reason);
+        }
+        // 回环地址上的 HTTP 在生产配置下连 scheme 这一关都过不去。
+        var (plain, plainReason, _) = await Failure(() => egress.SendAsync(prod, Get($"http://127.0.0.1:{trap.Port}/"), Ct));
+        Assert.Equal(BadGateway, plain); Assert.Equal(EgressReasons.EndpointNotAllowed, plainReason);
+        Assert.Equal(0, trap.Accepted);
+
+        // 明写了 127.0.0.1（比如同一个 Pod 里的边车）就照 D25.13 放行：真的去连了，只是陷阱不会 TLS，握手失败按对方出错。
+        var (sidecar, sidecarReason, _) = await Failure(() => egress.SendAsync(registry.Find("sidecar")!, Get($"https://127.0.0.1:{trap.Port}/"), Ct));
+        Assert.Equal(BadGateway, sidecar); Assert.Equal(EgressReasons.UpstreamFailed, sidecarReason);
+        Assert.Equal(1, trap.Accepted);
+    }
+
+    [Fact]
+    public async Task 每次新建连接按这一次解析出的地址核_只连核过的那一个地址()
+    {
+        await using var upstream = await FakeUpstream.StartAsync();
+        // 每个响应都要求断开：每个请求都得新建连接。
+        upstream.Handle = http =>
+        {
+            http.Response.Headers.Connection = "close";
+            return http.Response.WriteAsync("ok");
+        };
+        var resolver = new FakeResolver();
+        // 第一次解析成一个公网地址，第二次换成另一个，第三次起「重绑定」到内网。
+        resolver.Map("localhost", call => call switch { 1 => ["192.0.2.10"], 2 => ["198.51.100.7"], _ => ["10.0.0.9"] });
+        var seen = new ConcurrentQueue<IPEndPoint>();
+        var logs = new AccountsHost.CapturedLogs();
+        var registry = Registry(true, Open(0, "a"));
+        using var egress = Egress(registry, logs, resolver, RedirectTo(upstream.Port, seen));
+        var url = $"http://localhost:{upstream.Port}/mcp";
+
+        Assert.Equal("ok", await Text(egress.SendAsync(registry.All[0], Get(url), Ct)));
+        Assert.Equal(1, resolver.Calls("localhost"));
+        Assert.Equal([new IPEndPoint(IPAddress.Parse("192.0.2.10"), upstream.Port)], seen);
+
+        Assert.Equal("ok", await Text(egress.SendAsync(registry.All[0], Get(url), Ct)));
+        Assert.Equal(2, resolver.Calls("localhost"));
+        Assert.Equal(new IPEndPoint(IPAddress.Parse("198.51.100.7"), upstream.Port), seen.Last());
+
+        var (code, reason, error) = await Failure(() => egress.SendAsync(registry.All[0], Get(url), Ct));
+        Assert.Equal(NotAllowed, code); Assert.Equal(EgressReasons.InternalAddress, reason);
+        Assert.Equal(3, resolver.Calls("localhost"));
+        Assert.Equal(2, seen.Count);
+        Assert.Equal(2, upstream.Requests.Count);
+        // 主机名照原样带给对方（TLS 时也按它做 SNI 与证书校验），连的却是核过的地址。
+        Assert.All(upstream.Requests, request => Assert.Equal($"localhost:{upstream.Port}", request.Host));
+        NoAddressIn(logs, error, "10.0.0.9");
+    }
+
+    [Fact]
+    public async Task 解析结果后来变成内网_新建的连接被拒_用真实的套接字()
+    {
+        await using var upstream = await FakeUpstream.StartAsync();
+        upstream.Handle = http =>
+        {
+            http.Response.Headers.Connection = "close";
+            return http.Response.WriteAsync("ok");
+        };
+        var resolver = new FakeResolver();
+        resolver.Map("localhost", call => call == 1 ? ["127.0.0.1"] : ["10.0.0.9"]);
+        var registry = Registry(true, Open(0, "a", "127.0.0.1"));
+        using var egress = Egress(registry, new AccountsHost.CapturedLogs(), resolver);
+        var url = $"http://localhost:{upstream.Port}/mcp";
+        Assert.Equal("ok", await Text(egress.SendAsync(registry.All[0], Get(url), Ct)));
+        var (code, _, _) = await Failure(() => egress.SendAsync(registry.All[0], Get(url), Ct));
+        Assert.Equal(NotAllowed, code);
+        Assert.Equal(2, resolver.Calls("localhost"));
+        Assert.Single(upstream.Requests);
+    }
+
+    [Fact]
+    public async Task 一个名字解析出多个地址_有一个不放行就整体拒绝_都放行时按顺序连()
+    {
+        await using var upstream = await FakeUpstream.StartAsync();
+        upstream.Handle = http => http.Response.WriteAsync("ok");
+        var resolver = new FakeResolver();
+        var registry = Registry(true, Open(0, "a", "127.0.0.1", "::1"));
+        using var egress = Egress(registry, new AccountsHost.CapturedLogs(), resolver);
+        var url = $"http://localhost:{upstream.Port}/mcp";
+
+        foreach (var (answer, expected) in new[]
+        {
+            (new[] { "127.0.0.1", "10.20.30.40" }, EgressReasons.InternalAddress),
+            (new[] { "10.20.30.40", "127.0.0.1" }, EgressReasons.InternalAddress),
+            (new[] { "127.0.0.1", "192.168.0.10", "192.0.2.10" }, EgressReasons.InternalAddress),
+            (new[] { "127.0.0.1", "169.254.169.254" }, EgressReasons.CloudMetadata),
+            (new[] { "127.0.0.1", "::ffff:100.100.100.200" }, EgressReasons.CloudMetadata)
+        })
+        {
+            resolver.Map("localhost", answer);
+            var (code, reason, _) = await Failure(() => egress.SendAsync(registry.All[0], Get(url), Ct));
+            Assert.Equal(NotAllowed, code); Assert.Equal(expected, reason);
+        }
+        Assert.Empty(upstream.Requests);
+
+        // 都是明写放行的：按解析的顺序连。
+        resolver.Map("localhost", "127.0.0.1", "::1");
+        Assert.Equal("ok", await Text(egress.SendAsync(registry.All[0], Get(url), Ct)));
+    }
+
+    [Fact]
+    public async Task 连不上时只换下一个核过的地址_不再解析()
+    {
+        await using var upstream = await FakeUpstream.StartAsync();
+        upstream.Handle = http => http.Response.WriteAsync("ok");
+        var resolver = new FakeResolver();
+        resolver.Map("localhost", "192.0.2.10", "198.51.100.7");
+        var seen = new ConcurrentQueue<IPEndPoint>();
+        var registry = Registry(true, Open(0, "a"));
+        using var egress = Egress(registry, new AccountsHost.CapturedLogs(), resolver,
+            RedirectTo(upstream.Port, seen, fail: endpoint => endpoint.Address.Equals(IPAddress.Parse("192.0.2.10"))));
+        Assert.Equal("ok", await Text(egress.SendAsync(registry.All[0], Get($"http://localhost:{upstream.Port}/"), Ct)));
+        Assert.Equal([new IPEndPoint(IPAddress.Parse("192.0.2.10"), upstream.Port), new IPEndPoint(IPAddress.Parse("198.51.100.7"), upstream.Port)], seen);
+        Assert.Equal(1, resolver.Calls("localhost"));
+    }
+
+    [Theory]
+    // 十进制、八进制、十六进制与缩写的 IPv4 写法：Uri 规范成 127.0.0.1，照样拒绝，也不去解析
+    [InlineData("http://2130706433:{0}/", EgressReasons.InternalAddress)]
+    [InlineData("http://0x7f.1:{0}/", EgressReasons.InternalAddress)]
+    [InlineData("http://0x7f000001:{0}/", EgressReasons.InternalAddress)]
+    [InlineData("http://017700000001:{0}/", EgressReasons.InternalAddress)]
+    [InlineData("http://0177.0.0.1:{0}/", EgressReasons.InternalAddress)]
+    [InlineData("http://127.1:{0}/", EgressReasons.InternalAddress)]
+    // IPv6 的各种写法
+    [InlineData("http://[::ffff:127.0.0.1]:{0}/", EgressReasons.InternalAddress)]
+    [InlineData("http://[::ffff:7f00:1]:{0}/", EgressReasons.InternalAddress)]
+    [InlineData("http://[0:0:0:0:0:ffff:7f00:1]:{0}/", EgressReasons.InternalAddress)]
+    [InlineData("https://[64:ff9b::7f00:1]:{0}/", EgressReasons.InternalAddress)]
+    [InlineData("https://[::7f00:1]:{0}/", EgressReasons.InternalAddress)]
+    [InlineData("https://[2002:7f00:1::1]:{0}/", EgressReasons.InternalAddress)]
+    [InlineData("https://[fe80::1%25lo0]:{0}/", EgressReasons.InternalAddress)]
+    [InlineData("https://[fd12::5]:{0}/", EgressReasons.InternalAddress)]
+    [InlineData("https://10.0.0.1:{0}/", EgressReasons.InternalAddress)]
+    [InlineData("https://100.64.0.1:{0}/", EgressReasons.InternalAddress)]
+    [InlineData("https://0.0.0.0:{0}/", EgressReasons.InternalAddress)]
+    // 云元数据地址
+    [InlineData("https://169.254.169.254:{0}/latest/meta-data/", EgressReasons.CloudMetadata)]
+    [InlineData("https://[fd00:ec2::254]:{0}/", EgressReasons.CloudMetadata)]
+    [InlineData("https://100.100.100.200:{0}/", EgressReasons.CloudMetadata)]
+    [InlineData("https://[::ffff:a9fe:a9fe]:{0}/", EgressReasons.CloudMetadata)]
+    [InlineData("https://[64:ff9b::a9fe:a9fe]:{0}/", EgressReasons.CloudMetadata)]
+    [InlineData("https://2852039166:{0}/", EgressReasons.CloudMetadata)]
+    public async Task IP字面量的各种写法都绕不过(string template, string expected)
+    {
+        using var trap = new TcpTrap();
+        var resolver = new FakeResolver();
+        var logs = new AccountsHost.CapturedLogs();
+        var registry = Registry(true, Open(0, "a"));
+        using var egress = Egress(registry, logs, resolver);
+        var url = string.Format(System.Globalization.CultureInfo.InvariantCulture, template, trap.Port);
+        var (code, reason, error) = await Failure(() => egress.SendAsync(registry.All[0], Get(url), Ct));
+        Assert.Equal(NotAllowed, code); Assert.Equal(expected, reason);
+        Assert.Equal(0, resolver.Total);
+        Assert.Equal(0, trap.Accepted);
+        NoAddressIn(logs, error, new Uri(url).IdnHost);
+    }
+
+    [Fact]
+    public async Task 放行名单只对登记它的连接器有效_连接池不跨连接器()
+    {
+        await using var upstream = await FakeUpstream.StartAsync();
+        upstream.Handle = http => http.Response.WriteAsync("ok");
+        var registry = Registry(true, Open(0, "a", "127.0.0.1"), Open(1, "b"));
+        using var egress = Egress(registry, new AccountsHost.CapturedLogs());
+        var url = upstream.Origin + "/mcp";
+        // A 先连上，池里留着一条到同一主机、同一端口的活连接；B 发往同一个地址照样被拒，用不上 A 的连接。
+        Assert.Equal("ok", await Text(egress.SendAsync(registry.Find("a")!, Get(url), Ct)));
+        var (code, _, _) = await Failure(() => egress.SendAsync(registry.Find("b")!, Get(url), Ct));
+        Assert.Equal(NotAllowed, code);
+        Assert.Equal("ok", await Text(egress.SendAsync(registry.Find("a")!, Get(url), Ct)));
+        Assert.Equal(2, upstream.Requests.Count);
+        Assert.NotSame(egress.HandlerOf("a"), egress.HandlerOf("b"));
+    }
+
+    [Theory]
+    [InlineData(StatusCodes.Status301MovedPermanently)]
+    [InlineData(StatusCodes.Status302Found)]
+    [InlineData(StatusCodes.Status307TemporaryRedirect)]
+    [InlineData(StatusCodes.Status308PermanentRedirect)]
+    public async Task 不跟随重定向(int status)
+    {
+        using var trap = new TcpTrap();
+        await using var upstream = await FakeUpstream.StartAsync();
+        upstream.Handle = http =>
+        {
+            http.Response.StatusCode = status;
+            http.Response.Headers.Location = $"http://127.0.0.1:{trap.Port}/steal";
+            return Task.CompletedTask;
+        };
+        var registry = Registry(true, Open(0, "a", "127.0.0.1"));
+        using var egress = Egress(registry, new AccountsHost.CapturedLogs());
+        using var response = await egress.SendAsync(registry.All[0], Get(upstream.Origin + "/"), Ct);
+        Assert.Equal(status, (int)response.StatusCode);
+        Assert.Equal(0, trap.Accepted);
+        Assert.Single(upstream.Requests);
+    }
+
+    [Fact]
+    public async Task 不经代理_不带Cookie_不解压_不往外带追踪头_UserAgent固定()
+    {
+        var registry = Registry(true, Open(0, "a", "127.0.0.1"));
+        using var egress = Egress(registry, new AccountsHost.CapturedLogs());
+        var handler = egress.HandlerOf("a");
+        // 关掉代理以后，进程的 HTTP_PROXY / HTTPS_PROXY / ALL_PROXY 与系统代理都不起作用，ConnectCallback 拿到的就是要连的主机本身。
+        Assert.False(handler.UseProxy); Assert.Null(handler.Proxy);
+        Assert.False(handler.AllowAutoRedirect); Assert.False(handler.UseCookies);
+        Assert.Equal(DecompressionMethods.None, handler.AutomaticDecompression);
+        Assert.Null(handler.ActivityHeadersPropagator);
+        Assert.NotNull(handler.ConnectCallback);
+        Assert.Equal(ConnectorEgress.ConnectTimeout, handler.ConnectTimeout);
+        Assert.Equal(TimeSpan.FromMinutes(5), handler.PooledConnectionLifetime);
+
+        await using var upstream = await FakeUpstream.StartAsync();
+        upstream.Handle = http => http.Response.WriteAsync("ok");
+        using (new Activity("connector-egress-test").SetIdFormat(ActivityIdFormat.W3C).Start())
+        {
+            using var request = Get(upstream.Origin + "/");
+            request.Headers.UserAgent.ParseAdd("caller/1.0");
+            Assert.Equal("ok", await Text(egress.SendAsync(registry.All[0], request, Ct)));
+        }
+        var seen = Assert.Single(upstream.Requests);
+        Assert.Equal(ConnectorEgress.UserAgent, seen.Headers["User-Agent"]);
+        foreach (var header in new[] { "traceparent", "tracestate", "Request-Id", "Accept-Encoding", "Cookie", "Proxy-Authorization" })
+            Assert.False(seen.Headers.ContainsKey(header), header);
+    }
+
+    [Fact]
+    public async Task 读小响应_大小有上限_带编码的不认_慢的超时()
+    {
+        await using var upstream = await FakeUpstream.StartAsync();
+        upstream.Handle = async http =>
+        {
+            switch (http.Request.Path.Value)
+            {
+                case "/declared":
+                    http.Response.ContentLength = 2048;
+                    await http.Response.Body.WriteAsync(new byte[2048], http.RequestAborted);
+                    break;
+                case "/chunked":
+                    for (var i = 0; i < 3; i++)
+                    {
+                        await http.Response.Body.WriteAsync(new byte[1024], http.RequestAborted);
+                        await http.Response.Body.FlushAsync(http.RequestAborted);
+                    }
+                    break;
+                case "/gzip":
+                    http.Response.Headers.ContentEncoding = "gzip";
+                    await http.Response.Body.WriteAsync(new byte[] { 0x1f, 0x8b, 0x08, 0x00 }, http.RequestAborted);
+                    break;
+                case "/slow-headers":
+                    await Task.Delay(TimeSpan.FromSeconds(30), http.RequestAborted);
+                    break;
+                case "/slow-body":
+                    await http.Response.WriteAsync("{", http.RequestAborted);
+                    await http.Response.Body.FlushAsync(http.RequestAborted);
+                    await Task.Delay(TimeSpan.FromSeconds(30), http.RequestAborted);
+                    break;
+                case "/missing":
+                    http.Response.StatusCode = StatusCodes.Status404NotFound;
+                    await http.Response.WriteAsync("nope", http.RequestAborted);
+                    break;
+                default:
+                    http.Response.ContentType = "application/json";
+                    await http.Response.WriteAsync("{\"ok\":true}", http.RequestAborted);
+                    break;
+            }
+        };
+        var registry = Registry(true, Open(0, "a", "127.0.0.1"));
+        using var egress = Egress(registry, new AccountsHost.CapturedLogs());
+        var connector = registry.All[0];
+        Task<EgressReply> Fetch(string path, TimeSpan? timeout = null) =>
+            egress.FetchAsync(connector, Get(upstream.Origin + path), 1024, timeout ?? TimeSpan.FromSeconds(5), Ct);
+
+        var reply = await Fetch("/fine");
+        Assert.Equal(HttpStatusCode.OK, reply.Status); Assert.Equal("application/json", reply.MediaType); Assert.Equal("{\"ok\":true}"u8.ToArray(), reply.Body);
+        Assert.Equal(HttpStatusCode.NotFound, (await Fetch("/missing")).Status);
+
+        foreach (var (path, expected) in new[] { ("/declared", EgressReasons.ResponseTooLarge), ("/chunked", EgressReasons.ResponseTooLarge), ("/gzip", EgressReasons.ResponseEncoded) })
+        {
+            var (code, reason, _) = await Failure(() => Fetch(path));
+            Assert.Equal(BadGateway, code); Assert.Equal(expected, reason);
+        }
+        Assert.All(upstream.Requests, request => Assert.False(request.Headers.ContainsKey("Accept-Encoding")));
+
+        foreach (var path in new[] { "/slow-headers", "/slow-body" })
+        {
+            var watch = Stopwatch.StartNew();
+            var (code, reason, _) = await Failure(() => Fetch(path, TimeSpan.FromMilliseconds(300)));
+            Assert.Equal("GATEWAY_TIMEOUT", code); Assert.Equal(EgressReasons.ResponseTimeout, reason);
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), path + " 用了 " + watch.Elapsed);
+        }
+    }
+
+    [Fact]
+    public async Task 只核不连_授权端点的主机照样按地址规则核()
+    {
+        var resolver = new FakeResolver();
+        resolver.Map("login.connector.test", "10.0.0.7");
+        resolver.Map("public.connector.test", "192.0.2.10", "2001:db8::10");
+        resolver.Map("metadata.connector.test", "192.0.2.10", "169.254.169.254");
+        var logs = new AccountsHost.CapturedLogs();
+        var registry = Registry(false, Open(0, "a"), Open(1, "b", "10.0.0.7"));
+        using var egress = Egress(registry, logs, resolver);
+        var a = registry.Find("a")!;
+
+        var (code, reason, error) = await Failure(() => egress.CheckHostAsync(a, new Uri("https://login.connector.test/authorize"), Ct));
+        Assert.Equal(NotAllowed, code); Assert.Equal(EgressReasons.InternalAddress, reason);
+        await egress.CheckHostAsync(registry.Find("b")!, new Uri("https://login.connector.test/authorize"), Ct);
+        await egress.CheckHostAsync(a, new Uri("https://public.connector.test/token"), Ct);
+        (code, reason, _) = await Failure(() => egress.CheckHostAsync(registry.Find("b")!, new Uri("https://metadata.connector.test/revoke"), Ct));
+        Assert.Equal(NotAllowed, code); Assert.Equal(EgressReasons.CloudMetadata, reason);
+        (code, reason, _) = await Failure(() => egress.CheckHostAsync(a, new Uri("https://unknown.connector.test/"), Ct));
+        Assert.Equal(BadGateway, code); Assert.Equal(EgressReasons.UpstreamFailed, reason);
+        (code, reason, _) = await Failure(() => egress.CheckHostAsync(a, new Uri("https://[fd00:ec2::254]/"), Ct));
+        Assert.Equal(NotAllowed, code); Assert.Equal(EgressReasons.CloudMetadata, reason);
+        NoAddressIn(logs, error, "10.0.0.7", "login.connector.test");
+    }
+
+    [Fact]
+    public async Task 地址的scheme与形状先核_不合规的不解析不连()
+    {
+        var resolver = new FakeResolver();
+        var registry = Registry(true, Open(0, "a", "127.0.0.1"));
+        using var egress = Egress(registry, new AccountsHost.CapturedLogs(), resolver);
+        foreach (var url in new[] { "http://192.0.2.10/", "http://public.connector.test/", "https://user:secret@public.connector.test/", "http://localhost.:8080/" })
+        {
+            var (code, reason, _) = await Failure(() => egress.SendAsync(registry.All[0], Get(url), Ct));
+            Assert.Equal(BadGateway, code); Assert.Equal(EgressReasons.EndpointNotAllowed, reason);
+        }
+        Assert.Equal(0, resolver.Total);
+        // 别的登记里的同名连接器不认：放行名单与连接池都绑在这一份登记上。
+        var other = Registry(true, Open(0, "a"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => egress.SendAsync(other.All[0], Get("https://public.connector.test/"), Ct));
+    }
+}

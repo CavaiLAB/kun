@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
+using System.Reflection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using static Kun.Identity.Server.Tests.ConnectionSupport;
@@ -412,5 +413,29 @@ public sealed class ConnectorEgressTests
         // 别的登记里的同名连接器不认：放行名单与连接池都绑在这一份登记上。
         var other = Registry(true, Open(0, "a"));
         await Assert.ThrowsAsync<InvalidOperationException>(() => egress.SendAsync(other.All[0], Get("https://public.connector.test/"), Ct));
+    }
+
+    private static readonly int[] LogEvents = [2401, 2402, 2403];
+    private static readonly string[] LogParameters = ["connectorId", "reason"];
+    private static readonly string[] LogPlaceholders = ["ConnectorId", "Reason"];
+
+    [Fact]
+    public void 连接器的日志点只带编号与原因类别_不带地址密钥与令牌()
+    {
+        // 登记、地址规则、出网与核对的全部日志点：参数与模板占位符都只有连接器编号和原因类别（原因是固定的几个类别名），
+        // 地址、主机、密钥引用、令牌与对方答复的原文都没有路进日志。
+        const BindingFlags all = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        var points = new[] { typeof(ConnectorEgress), typeof(ConnectorMetadataService), typeof(ConnectorRegistry), typeof(ConnectorAddressPolicy) }
+            .SelectMany(type => type.GetMethods(all))
+            .Select(method => (Method: method, Attribute: method.GetCustomAttribute<LoggerMessageAttribute>()))
+            .Where(point => point.Attribute is not null).ToArray();
+        Assert.Equal(LogEvents, points.Select(point => point.Attribute!.EventId).Order());
+        foreach (var (method, attribute) in points)
+        {
+            Assert.All(method.GetParameters().Where(parameter => parameter.ParameterType != typeof(ILogger)),
+                parameter => Assert.Contains(parameter.Name, LogParameters));
+            Assert.All(attribute!.Message.Split('{').Skip(1).Select(part => part[..part.IndexOf('}', StringComparison.Ordinal)]),
+                placeholder => Assert.Contains(placeholder, LogPlaceholders));
+        }
     }
 }

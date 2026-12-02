@@ -23,7 +23,7 @@
   - `AllowedInternalAddresses` 只收逐个 IP 的标准写法，写了网段、主机名、云元数据地址或 IPv6 的过渡写法，启动失败。
   - 新的出网组件照 D25.13 核地址：回环、链路本地、私有网段、共享地址段、组播与保留段缺省拒绝，IPv4 映射与 NAT64 的写法按里面的 IPv4 判；云元数据地址一律不连。每次新建连接按这一次解析出的地址核，只连核过的地址。生产必须配置独立出口 `Identity:Connections:EgressProxy`，经出口与原主机建立 TLS 连接。出网不跟随重定向、不解压；不放行时回 502 `CONNECTION_ADDRESS_NOT_ALLOWED`，错误体与日志里没有地址。
   - 对方元数据的核对：`resource` 与 `issuer` 逐字节相同、`Issuer` 在 `authorization_servers` 里、有 S256、端点是 HTTPS 且主机地址放行。通过的缓存一小时，没通过的缓存 30 秒。
-  - 现在只有这一块。授权流程、令牌存进密钥库、账号页与经网关的接口、断开与收回、启用状态与审计、代发都还没有做，没有任何接口用到它，登记了连接器也没有人去连。见[身份服务说明](https://github.com/CavaiLAB/kun/blob/main/src/Kun.Identity.Server/README.md)「连接器代持授权：登记、出网与核对」。（S1-IDP-049）
+  - 增加授权与回调、账号页和管理员接口、令牌整组写入、断开与收回。回调地址为 `/connect/grant/callback/{connectorId}`，登记连接器时配置 `Identity:Connections:LandingPath` 与身份专有凭据库。浏览器写入同时提交已签名的当前身份上下文。见[身份服务说明](src/Kun.Identity.Server/README.md#授权流程令牌存储与生命周期)。（S1-IDP-049）
 
 ## [2026.12.2] - 2026-12-02
 

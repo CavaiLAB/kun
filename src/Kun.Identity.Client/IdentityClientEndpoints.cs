@@ -1,12 +1,14 @@
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Kun.Common;
 using Kun.Errors;
 using Kun.Errors.AspNetCore;
 using Kun.Identity.Abstractions;
 using Kun.Identity.AspNetCore;
 using Kun.Security;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -230,8 +232,34 @@ internal static partial class IdentityClientEndpoints
             return;
         }
         var tokens = http.RequestServices.GetRequiredService<IAntiforgery>().GetAndStoreTokens(http);
-        await http.Response.WriteAsJsonAsync(new CsrfToken(tokens.HeaderName ?? IdentityClientDefaults.AntiforgeryHeader, tokens.RequestToken!),
+        var proof = BrowserBinding(http)?.Issue(tokens.RequestToken!, ConnectionProtector(http).Protect);
+        await http.Response.WriteAsJsonAsync(new CsrfToken(tokens.HeaderName ?? IdentityClientDefaults.AntiforgeryHeader, tokens.RequestToken!, proof),
             IdentityClientJsonContext.Default.CsrfToken, cancellationToken: http.RequestAborted).ConfigureAwait(false);
+    }
+
+    private static IDataProtector ConnectionProtector(HttpContext http) =>
+        http.RequestServices.GetRequiredService<IDataProtectionProvider>().CreateProtector("kun.connections.gateway-view.v1");
+
+    private static ConnectionBrowserBinding? BrowserBinding(HttpContext http)
+    {
+        if (http.User.Identity is not ClaimsIdentity { AuthenticationType: IdentityClientDefaults.SessionScheme } user) return null;
+        return Guid.TryParseExact(user.FindFirst(ClaimTypes.NameIdentifier)?.Value, "D", out var person) &&
+            Guid.TryParseExact(user.FindFirst(IdentityClaimNames.SessionId)?.Value, "D", out var session) &&
+            Guid.TryParseExact(user.FindFirst(IdentityClaimNames.TenantId)?.Value, "D", out var tenant) &&
+            Guid.TryParseExact(user.FindFirst(IdentityClaimNames.MembershipId)?.Value, "D", out var member) &&
+            long.TryParse(user.FindFirst(IdentityClaimNames.IdentityRevision)?.Value, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var revision) ? new(person, session, tenant, member, revision) : null;
+    }
+
+    internal static bool ValidConnectionView(HttpContext http)
+    {
+        if (!http.Request.Path.StartsWithSegments("/api/connections/admin") || HttpMethods.IsGet(http.Request.Method) ||
+            HttpMethods.IsHead(http.Request.Method) || HttpMethods.IsOptions(http.Request.Method)) return true;
+        // 显式 Authorization 由网关走独立的访问令牌路径；此处只约束已认出的浏览器会话。
+        if (http.Request.Headers.ContainsKey("Authorization") || http.User.Identity is not { AuthenticationType: IdentityClientDefaults.SessionScheme }) return true;
+        return http.Request.Headers[IdentityClientDefaults.AntiforgeryHeader] is { Count: 1 } csrf &&
+            http.Request.Headers[ConnectionBrowserBinding.Header] is { Count: 1 } proof &&
+            BrowserBinding(http)?.Matches(csrf[0], proof[0], ConnectionProtector(http).Unprotect) == true;
     }
 
     // returnTo：同源相对路径，解码后不得含 . / .. 段（浏览器会先归一化路径，否则可绕过白名单）；白名单按路径段前缀匹配；不合法时回缺省落点。
@@ -284,7 +312,7 @@ internal static partial class IdentityClientEndpoints
     }
 }
 
-internal sealed record CsrfToken(string HeaderName, string Token);
+internal sealed record CsrfToken(string HeaderName, string Token, [property: JsonPropertyName("connection_context")] string? ConnectionContext);
 
 /// <summary>GET {PathPrefix}/session 的响应：规范身份快照字段加显示名；不含令牌、会话标识或 Cookie 值。</summary>
 internal sealed record SessionView(string Subject, string Kind, string? TenantId, string? MembershipId, long? IdentityRevision, string? DisplayName);

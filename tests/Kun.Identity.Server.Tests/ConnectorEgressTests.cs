@@ -100,7 +100,7 @@ public sealed class ConnectorEgressTests
         using var unavailable = new TcpTrap();
         var entries = Open(0, "prod", "127.0.0.1");
         entries[ConnectorProxy.Section] = $"http://127.0.0.1:{unavailable.Port}";
-        var registry = ConnectorRegistry.Read(Settings(entries), false);
+        var registry = Registry(false, entries);
         using var egress = Egress(registry, new AccountsHost.CapturedLogs());
         using var request = Get($"https://127.0.0.1:{destination.Port}/");
         Assert.Equal(BadGateway, (await Failure(() => egress.SendAsync(registry.All[0], request, Ct))).Code);
@@ -117,7 +117,7 @@ public sealed class ConnectorEgressTests
         resolver.Map("mcp.example.test", "127.0.0.1", "127.0.0.2");
         var entry = Open(0, "prod", "127.0.0.1", "127.0.0.2");
         entry[ConnectorProxy.Section] = proxy.Address.ToString();
-        var registry = ConnectorRegistry.Read(Settings(entry), false);
+        var registry = Registry(false, entry);
         using var egress = Egress(registry, new AccountsHost.CapturedLogs(), resolver);
         using var request = Get($"https://mcp.example.test:{destination.Port}/");
         Assert.Equal(BadGateway, (await Failure(() => egress.SendAsync(registry.All[0], request, Ct))).Code);
@@ -175,7 +175,7 @@ public sealed class ConnectorEgressTests
         server.Handle = context => context.Response.WriteAsync("ok");
         await using var proxy = new TestConnectorProxy(new IPEndPoint(loopback, server.Port), proxyCertificate);
         var entries = Open(0, "trusted", "127.0.0.1", "::1").Concat(Open(1, "untrusted", "127.0.0.1", "::1"));
-        var registry = ConnectorRegistry.Read(Settings(entries.Append(new(ConnectorProxy.Section, proxy.Address.ToString()))), false);
+        var registry = ConnectorRegistry.Read(Settings(entries.Append(new(ConnectorProxy.Section, proxy.Address.ToString())).Append(new(ConnectorRegistry.LandingPathKey, "/account/connections"))), false);
         var resolver = tlsProxy || ipv6 ? new FakeResolver() : null;
         resolver?.Map("resource.example.test", loopback.ToString());
         using var egress = Egress(registry, new AccountsHost.CapturedLogs(), resolver);

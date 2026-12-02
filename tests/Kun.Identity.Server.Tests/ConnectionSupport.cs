@@ -43,8 +43,13 @@ internal static class ConnectionSupport
     internal static IConfiguration Settings(IEnumerable<KeyValuePair<string, string?>> values) =>
         new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
-    internal static ConnectorRegistry Registry(bool allowLoopbackHttp, params Dictionary<string, string?>[] entries) =>
-        ConnectorRegistry.Read(Settings(entries.SelectMany(entry => entry)), allowLoopbackHttp);
+    internal static ConnectorRegistry Registry(bool allowLoopbackHttp, params Dictionary<string, string?>[] entries)
+    {
+        var values = entries.SelectMany(entry => entry).ToList();
+        if (entries.Length > 0 && !values.Any(item => item.Key.Equals(ConnectorRegistry.LandingPathKey, StringComparison.OrdinalIgnoreCase)))
+            values.Add(new KeyValuePair<string, string?>(ConnectorRegistry.LandingPathKey, "/account/connections"));
+        return ConnectorRegistry.Read(Settings(values), allowLoopbackHttp);
+    }
 
     internal static ConnectorEgress Egress(ConnectorRegistry registry, AccountsHost.CapturedLogs logs, FakeResolver? resolver = null,
         Func<IPEndPoint, CancellationToken, ValueTask<Stream>>? connect = null) =>

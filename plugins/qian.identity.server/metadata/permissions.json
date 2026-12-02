@@ -1,5 +1,31 @@
 [
   {
+    "resource": "connection",
+    "actions": [
+      "read"
+    ],
+    "risk": {
+      "read": "low"
+    },
+    "stepUp": [],
+    "terminals": {
+      "read": []
+    }
+  },
+  {
+    "resource": "connection",
+    "actions": [
+      "manage"
+    ],
+    "risk": {
+      "manage": "high"
+    },
+    "stepUp": [],
+    "terminals": {
+      "manage": []
+    }
+  },
+  {
     "resource": "integration",
     "actions": [
       "read"

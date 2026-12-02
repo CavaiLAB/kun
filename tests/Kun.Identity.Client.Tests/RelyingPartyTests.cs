@@ -495,6 +495,45 @@ public sealed class RelyingPartyTests(PostgresFixture postgres, RedisFixture red
         await SignIn(identity, browser, address);
     }
 
+    [Fact]
+    public async Task 管理写操作只接受与当前网关会话同时签发的连接上下文()
+    {
+        var address = RelyingParty.ReserveAddress();
+        await using var identity = await IdentityServerHost.Start(postgres, new Uri(address, "auth/callback"), _tls);
+        await using var rp = await RelyingParty.Start(identity, redis.ConnectionString, address, _tls);
+        var (browser, _) = RelyingParty.Browser(_tls);
+        using var owned = browser;
+        await SignIn(identity, browser, address);
+        var first = await Context();
+        Assert.Equal(HttpStatusCode.NoContent, await Submit(first.Header, first.Token, first.Proof));
+        Assert.Equal(HttpStatusCode.BadRequest, await Submit(first.Header, first.Token, null));
+        var second = await Context();
+        Assert.Equal(HttpStatusCode.BadRequest, await Submit(second.Header, second.Token, first.Proof));
+        using (var ended = await Logout(browser, address, await Csrf(browser, address))) Assert.Equal(HttpStatusCode.NoContent, ended.StatusCode);
+        await SignIn(identity, browser, address);
+        Assert.Equal(HttpStatusCode.BadRequest, await Submit(second.Header, second.Token, second.Proof));
+        var current = await Context();
+        Assert.Equal(HttpStatusCode.NoContent, await Submit(current.Header, current.Token, current.Proof));
+
+        async Task<(string Header, string Token, string Proof)> Context()
+        {
+            using var response = await browser.GetAsync(new Uri(address, "auth/csrf"), Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var json = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+            Assert.True(json.TryGetProperty("connection_context", out var proof) && proof.ValueKind == JsonValueKind.String);
+            return (json.GetProperty("headerName").GetString()!, json.GetProperty("token").GetString()!, proof.GetString()!);
+        }
+
+        async Task<HttpStatusCode> Submit(string header, string token, string? proof)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Put, new Uri(address, "api/connections/admin/connectors/example"));
+            request.Headers.Add(header, token);
+            if (proof is not null) request.Headers.Add("X-Connection-Context", proof);
+            using var response = await browser.SendAsync(request, Ct);
+            return response.StatusCode;
+        }
+    }
+
     // 取一枚防伪令牌（要有会话）。
     private static async Task<(string Header, string Token)> Csrf(HttpClient browser, Uri address)
     {

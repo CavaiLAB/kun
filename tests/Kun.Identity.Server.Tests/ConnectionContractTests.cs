@@ -4,6 +4,8 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Kun.Errors;
 using Kun.Identity.Abstractions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
 
 namespace Kun.Identity.Server.Tests;
 
@@ -304,6 +306,79 @@ public sealed partial class ConnectionContractTests
             Assert.True(matched.Cluster == "qian-platform", method + " " + path + " 落到了 " + matched.Cluster);
         }
     }
+
+    [GeneratedRegex(@"\{(\w+)(:[^}]+)?\}")]
+    private static partial Regex RouteParameter();
+
+    [Fact]
+    public async Task S1_IDP_049实际映射的端点与两份契约的路径方法权限点及清单角色一致()
+    {
+        var account = DirectoryAgentContract.Load(AccountPath);
+        var gateway = DirectoryAgentContract.Load(GatewayPath);
+
+        // 账号页一组（除 S1-IDP-050 的 /usage 外的 5 个端点）。
+        var accountApp = WebApplication.CreateSlimBuilder().Build();
+        await using (accountApp)
+        {
+            IdentityConnectionEndpoints.Map(accountApp);
+            var actualAccount = Sorted(((IEndpointRouteBuilder)accountApp).DataSources
+                .SelectMany(source => source.Endpoints).OfType<RouteEndpoint>()
+                .SelectMany(endpoint => endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods
+                    .Select(method => (RouteParameter().Replace(endpoint.RoutePattern.RawText!, "{$1}"), method.ToLowerInvariant()))));
+            var expectedAccount = Sorted(account.Operations()
+                .Where(op => !op.Path.EndsWith("/usage", StringComparison.Ordinal))
+                .Select(op => (op.Path, op.Method)));
+            Assert.Equal(expectedAccount, actualAccount);
+        }
+
+        // 经网关一组（除 S1-IDP-050 的 /usage 与 /mcp 外的 5 个端点），连同权限点逐一核对。
+        var recordedPermissions = new List<(string Route, string Permission)>();
+        var gatewayApp = WebApplication.CreateSlimBuilder().Build();
+        await using (gatewayApp)
+        {
+            gatewayApp.MapKunConnections((route, permission) => route.WithMetadata(new RecordedPermission(permission)));
+            var endpoints = ((IEndpointRouteBuilder)gatewayApp).DataSources
+                .SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().ToArray();
+            var actualGateway = Sorted(endpoints
+                .SelectMany(endpoint => endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods
+                    .Select(method => (RouteParameter().Replace(endpoint.RoutePattern.RawText!, "{$1}"), method.ToLowerInvariant()))));
+            var expectedGateway = Sorted(gateway.Operations()
+                .Where(op => !op.Path.EndsWith("/usage", StringComparison.Ordinal) && !op.Path.EndsWith("/mcp", StringComparison.Ordinal))
+                .Select(op => (op.Path, op.Method)));
+            Assert.Equal(expectedGateway, actualGateway);
+
+            foreach (var endpoint in endpoints)
+            {
+                var path = RouteParameter().Replace(endpoint.RoutePattern.RawText!, "{$1}");
+                var method = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Single().ToLowerInvariant();
+                var expectedPermission = gateway.Document["paths"]![path]![method]!["x-qian-permission"]?.GetValue<string>();
+                var actualPermission = endpoint.Metadata.GetMetadata<RecordedPermission>()?.Permission;
+                Assert.Equal(expectedPermission, actualPermission);
+                if (actualPermission is not null) recordedPermissions.Add((path, actualPermission));
+            }
+            Assert.Equal(4, recordedPermissions.Count);
+        }
+
+        // 清单与角色授予：connection:read（low）与 connection:manage（high）在清单里声明，并授给 tenant.owner 与 tenant.admin。
+        using var permissionsDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(DirectoryAgentContract.Root, "plugins/qian.identity.server/metadata/permissions.json")));
+        var connPerms = permissionsDoc.RootElement.EnumerateArray()
+            .Where(item => item.GetProperty("resource").GetString() == "connection")
+            .ToDictionary(item => item.GetProperty("actions")[0].GetString()!, item => item.GetProperty("risk").GetProperty(item.GetProperty("actions")[0].GetString()!).GetString()!);
+        Assert.Equal("low", connPerms["read"]);
+        Assert.Equal("high", connPerms["manage"]);
+
+        using var rolesDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(DirectoryAgentContract.Root, "plugins/qian.identity.server/metadata/roles.json")));
+        var roles = rolesDoc.RootElement.EnumerateArray().ToDictionary(
+            item => item.GetProperty("role").GetString()!,
+            item => item.GetProperty("grant").EnumerateArray().Select(g => g.GetString()!).ToHashSet(StringComparer.Ordinal));
+        foreach (var role in new[] { "tenant.owner", "tenant.admin" })
+        {
+            Assert.Contains(ConnectionGatewayEndpoints.ReadPermission, roles[role]);
+            Assert.Contains(ConnectionGatewayEndpoints.ManagePermission, roles[role]);
+        }
+    }
+
+    private sealed record RecordedPermission(string Permission);
 
     internal static readonly ErrorCode[] ConnectionCodes =
     [

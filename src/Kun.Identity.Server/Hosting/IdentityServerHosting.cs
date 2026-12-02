@@ -131,8 +131,8 @@ public static class IdentityServerHosting
         });
     }
 
-    // 连接器代持授权（ADR-025）的登记、出网组件与元数据核对。登记从宿主配置的 Identity:Connections:Connectors 读，宿主启动时读一次（排在其他后台服务之前），
-    // 只校验字段、不访问对方，不合规宿主起不来；出网组件每个连接器一个连接池；核对的结果缓存在进程里。授权流程与接口还没有接上它们。
+    // 连接器代持授权（ADR-025）的登记、出网组件、元数据核对与后台收回处理器。登记从宿主配置的 Identity:Connections:Connectors 读，
+    // 宿主启动时读一次（排在其他后台服务之前），只校验字段、不访问对方，不合规宿主起不来；出网组件每个连接器一个连接池；核对的结果缓存在进程里。
     private static void AddConnections(IServiceCollection services, IdentityServerOptions options)
     {
         services.AddSingleton(sp => ConnectorRegistry.Read(sp.GetService<IConfiguration>(), options.AllowLoopbackHttp));
@@ -141,6 +141,8 @@ public static class IdentityServerHosting
             sp.GetRequiredService<ILoggerFactory>().CreateLogger(ConnectorEgress.LogCategory)));
         services.AddSingleton(sp => new ConnectorMetadataService(sp.GetRequiredService<ConnectorRegistry>(), sp.GetRequiredService<ConnectorEgress>(),
             sp.GetRequiredService<ILoggerFactory>().CreateLogger(ConnectorEgress.LogCategory), sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        services.AddSingleton<ConnectionRevocationSignal>();
+        services.AddHostedService<ConnectionRevocationWorker>();
     }
 
     // resource 的第一层：请求里的每一项都须逐字命中该客户端的白名单（不做 URI 规范化），否则整个请求 invalid_target。
@@ -206,6 +208,11 @@ public static class IdentityServerHosting
 public sealed class IdentityServerPlugin : IKunPlugin
 {
     private readonly IIdentityService? _accounts;
+    private readonly Func<IPluginContext, CancellationToken, ValueTask<ConnectionSecretAccess>>? _connections;
+
+    /// <summary>内置账号模型，从宿主私有工厂获取连接器凭据访问端口。</summary>
+    public IdentityServerPlugin(Func<IPluginContext, CancellationToken, ValueTask<ConnectionSecretAccess>> connections) =>
+        _connections = connections ?? throw new ArgumentNullException(nameof(connections));
 
     /// <summary>内置账号模型：账号表、统一登录流水线、成员开户与用户计数端口一并提供。</summary>
     public IdentityServerPlugin() { }
@@ -244,7 +251,8 @@ public sealed class IdentityServerPlugin : IKunPlugin
         if (_accounts is null)
         {
             if (accountGate.Service is not null) throw new InvalidOperationException("同一宿主只允许一个 Identity Server。");
-            var built = new IdentityAccountService(ctx, options);
+            var ports = _connections is null ? null : await _connections(ctx, ct).ConfigureAwait(false);
+            var built = new IdentityAccountService(ctx, options, ports);
             service = built;
             ctx.Effect(IdentityErrors.Register(ctx.Services.GetRequiredService<ErrorCatalog>()));
             ctx.Provide<IIdentityAccounts>(IdentityDefinition.AccountsKey, built.Accounts);
@@ -262,8 +270,8 @@ public sealed class IdentityServerPlugin : IKunPlugin
             ctx.Provide<ITenantMembershipProvisioner>(TenantProvisioning.MembershipKey, built.Memberships);
             ctx.Provide<ITenantUserCounter>(TenantSettings.UserCounterKey, built.Memberships);
             accountGate.Service = built; ctx.Effect(() => { accountGate.Service = null; });
-            // 卸载按登记的逆序执行：先排空后台工作（吊销旁路、租户对账），再释放服务；Data 的会话随后才会被释放。
-            ctx.Effect(built); ctx.Effect(built.Sessions.CloseAsync);
+            // 卸载按登记的逆序执行：先排空后台工作（连接收回、吊销旁路、租户对账），再释放服务；Data 的会话随后才会被释放。
+            ctx.Effect(built); ctx.Effect(built.Sessions.CloseAsync); ctx.Effect(built.Connections.CloseAsync);
         }
         else service = _accounts;
         ctx.Provide(IdentityDefinition.Key, service);

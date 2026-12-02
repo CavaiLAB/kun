@@ -8,11 +8,11 @@
 |---|---|---|
 | 部署级引导 | Kustomize / 宿主环境 | Apollo 端点、AppId、环境等；Apollo 不能改写自身引导 |
 | 平台 / 服务级非敏感参数 | Apollo | 发布前扫描；运行期每份原始快照与合并结果都校验，失败保留旧值 |
-| 密钥 | K8s Secret 投射文件 | 配置只保存公开 secretRef，使用时经声明与审批取交集后解析 |
+| 密钥 | K8s Secret 投射文件；可写密钥库（平台自带的加密表，S1-CFG-010） | 配置只保存公开 secretRef，使用时经声明与审批取交集后解析；同一引用登记了挂载绑定时挂载优先 |
 | 租户级在线设置 | ITenantSettings | 不进入 Apollo；能力随 TEN 任务交付 |
 | 前端公开运行配置 | 同源 `/app-config.json`（ConfigMap 挂载，S1-YUE-012） | 只允许浏览器可公开的数据，不能放原始密钥或后端解析能力；外壳只解析与校验，从不执行 |
 
-密钥解析、审计端口与内存边界见 [密钥 Provider 开发说明](../../src/Kun.Configuration.Secrets/README.md)，提交发布前使用 [配置扫描门禁](../../tools/Kun.Configuration.Secrets.Tool/README.md)。`ApolloConfigurationSchema` 由宿主传入合成配置 Schema，敏感属性使用 `x-qian-sensitive`；Schema 自动收集仍属后续 CFG 任务。属性名与 `patternProperties` 的键都和配置键一样不区分大小写；模式按 ECMA-262 可移植子集解释，超出子集或规模上限即判 Schema 无效，键名含各方言判断不同的字符时按敏感处理。
+密钥解析、审计端口与内存边界见 [密钥 Provider 开发说明](../../src/Kun.Configuration.Secrets/README.md)，可写密钥库的迁移、主密钥文件与换主密钥的步骤在同一份说明的「可写密钥库」一节；提交发布前使用 [配置扫描门禁](../../tools/Kun.Configuration.Secrets.Tool/README.md)。`ApolloConfigurationSchema` 由宿主传入合成配置 Schema，敏感属性使用 `x-qian-sensitive`；Schema 自动收集仍属后续 CFG 任务。属性名与 `patternProperties` 的键都和配置键一样不区分大小写；模式按 ECMA-262 可移植子集解释，超出子集或规模上限即判 Schema 无效，键名含各方言判断不同的字符时按敏感处理。
 
 ## 降级矩阵
 

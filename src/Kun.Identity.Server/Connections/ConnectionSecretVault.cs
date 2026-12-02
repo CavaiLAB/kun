@@ -76,19 +76,34 @@ internal sealed class ConnectionSecretVault(IdentityAccountContext context, Conn
     }
 
     /// <summary>按引用读取本租户的令牌组；密钥不存在时返回 null，其他故障抛 503 <c>UNAVAILABLE</c>。</summary>
-    internal async ValueTask<ConnectionTokenBundle?> ResolveTokensAsync(Guid tenantId, string tokenRef, CancellationToken ct)
+    internal async ValueTask<ConnectionTokenBundle?> ResolveTokensAsync(Guid tenantId, string tokenRef, CancellationToken ct, long? version = null)
     {
         using var scope = context.TenantScope(tenantId);
         var resolver = access?.Resolver(context.Tenant);
         if (resolver is null) throw Unavailable();
         try
         {
-            using var secret = await resolver.ResolveAsync(tokenRef, ct).ConfigureAwait(false);
+            using var secret = version is { } expected ? await resolver.ResolveVersionAsync(tokenRef, expected, ct).ConfigureAwait(false) :
+                await resolver.ResolveAsync(tokenRef, ct).ConfigureAwait(false);
             return JsonSerializer.Deserialize<ConnectionTokenBundle>(secret.Bytes.Span, Json);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (ErrorException error) when (error.Error.Code.Code == SecretErrors.NotFound.Code) { return null; }
         catch (Exception) { throw Unavailable(); }
+    }
+
+    internal async ValueTask<long> RotateTokensAsync(Guid tenantId, string tokenRef, ConnectionTokenBundle bundle, long expectedVersion, CancellationToken ct)
+    {
+        if (access is null) throw Unavailable();
+        using var scope = context.TenantScope(tenantId);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(bundle, Json);
+        try
+        {
+            using var value = new SecretValue(bytes);
+            var version = await access.Store(context.Tenant).RotateAsync(tokenRef, value, expectedVersion, ct).ConfigureAwait(false);
+            return version.Version;
+        }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 
     /// <summary>从当前租户的密钥库删除令牌；本来就不存在返回 false，删除失败抛 503 <c>UNAVAILABLE</c>。</summary>

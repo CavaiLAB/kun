@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -23,6 +24,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 using Yarp.ReverseProxy.Configuration;
 
 namespace Kun.Gateway.IntegrationTests;
@@ -35,6 +37,37 @@ public sealed class GatewayConnectionRouteTests(PostgresFixture postgres, RedisF
 {
     private const string Issuer = "https://gateway.qian.test/s2s";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task 已验签委托身份经网关调用连接器得到403且没有下游请求()
+    {
+        await Run(async h =>
+        {
+            var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+            {
+                Issuer = h.Identity.Issuer,
+                Audience = IdentityServerHost.Resource,
+                TokenType = "at+jwt",
+                SigningCredentials = new SigningCredentials(new X509SecurityKey(h.Identity.Certificate), SecurityAlgorithms.RsaSha256),
+                Claims = new Dictionary<string, object>
+                {
+                    ["sub"] = Guid.NewGuid().ToString("D"),
+                    ["principal_kind"] = "user",
+                    ["act"] = new Dictionary<string, object> { ["sub"] = Guid.NewGuid().ToString("D") }
+                }
+            });
+            string[] paths = ["api/connections/gated/mcp", "api/connections/admin/usage"];
+            foreach (var path in paths)
+            {
+                using var input = new HttpRequestMessage(HttpMethod.Get, new Uri(h.Gateway.Address, path));
+                input.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                using var response = await h.Bearer.SendAsync(input, Ct);
+                Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+                Assert.Equal("AUTHZ_DENIED", (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("code").GetString());
+            }
+            Assert.Empty(h.Upstream.Requests);
+        });
+    }
 
     [Fact]
     public async Task 代发路由的SSE事件逐条到达不被攒着_MCP头原样转_换签且不带Cookie与客户端的转发头()
@@ -358,7 +391,7 @@ public sealed class GatewayConnectionRouteTests(PostgresFixture postgres, RedisF
         var stored = await gateway.Services.GetRequiredService<ISessionStore>().GetAsync(session.Value, Ct);
         Assert.NotNull(stored?.AccessToken);
         var (bearerClient, _) = GatewayTestHost.Browser(tls); using var bearer = bearerClient;
-        await body(new Harness(gateway, upstream, browser, bearer, stored.AccessToken, session.Value));
+        await body(new Harness(gateway, upstream, browser, bearer, stored.AccessToken, session.Value, identity));
     }
 
     /// <summary>网关宿主交付的路由表，经宿主自己的读取代码。</summary>
@@ -431,7 +464,7 @@ public sealed class GatewayConnectionRouteTests(PostgresFixture postgres, RedisF
         return path;
     }
 
-    private sealed record Harness(GatewayTestHost Gateway, Upstream Upstream, HttpClient Browser, HttpClient Bearer, string AccessToken, string SessionCookie);
+    private sealed record Harness(GatewayTestHost Gateway, Upstream Upstream, HttpClient Browser, HttpClient Bearer, string AccessToken, string SessionCookie, IdentityServerHost Identity);
 
     // 收下网关写的日志，核对级别、事件号与内容（令牌、Cookie 不能出现在里面）。
     private sealed class LogCapture : ILoggerProvider

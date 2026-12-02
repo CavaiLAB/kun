@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Immutable;
 using System.Net;
 using System.Net.Http.Headers;
@@ -26,6 +27,7 @@ internal sealed record ConnectionTokenExchange(
 /// </summary>
 internal sealed partial class ConnectionOAuthClient(ConnectorEgress egress, ConnectorMetadataService metadataService, ConnectionSecretVault vault, Func<DateTimeOffset> now, ILogger logger)
 {
+    private static readonly SearchValues<char> BearerCharacters = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~+/");
     private const int MaxResponseBytes = 64 * 1024;
     private const int MaxTokenLength = 16 * 1024;
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
@@ -68,6 +70,94 @@ internal sealed partial class ConnectionOAuthClient(ConnectorEgress egress, Conn
         }
 
         return ParseTokenResponse(connector.Id, reply.Body, requestedScopes);
+    }
+
+    internal sealed class RefreshRejected(string code) : Exception("连接器刷新被拒绝。")
+    {
+        internal string OAuthError { get; } = ConnectionAudit.SanitizeOAuthError(code);
+    }
+
+    internal sealed class RefreshOutcomeUnknown : Exception;
+
+    // 首次写正文时才可能把一次性刷新凭据交给对方；DNS、出口核验和建连失败均发生在此之前。
+    private sealed class RefreshForm(IEnumerable<KeyValuePair<string, string>> values) : FormUrlEncodedContent(values)
+    {
+        internal bool Started { get; private set; }
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken ct)
+        {
+            Started = true;
+            return base.SerializeToStreamAsync(stream, context, ct);
+        }
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            Started = true;
+            return base.SerializeToStreamAsync(stream, context);
+        }
+    }
+
+    internal async Task<ConnectionTokenExchange> RefreshAsync(ConnectorRegistration connector, string refreshToken, IReadOnlyList<string> scopes, Func<CancellationToken, Task> mark, CancellationToken ct)
+    {
+        var metadata = await metadataService.GetAsync(connector, ct).ConfigureAwait(false);
+        var form = new List<KeyValuePair<string, string>> { new("grant_type", "refresh_token"), new("refresh_token", refreshToken), new("resource", connector.Resource) };
+        using var request = new HttpRequestMessage(HttpMethod.Post, metadata.TokenEndpoint);
+        request.Headers.Accept.ParseAdd("application/json");
+        await AttachClientAuthAsync(connector, metadata.TokenEndpointAuthMethod, request, form, ct).ConfigureAwait(false);
+        var content = new RefreshForm(form);
+        request.Content = content;
+        request.Headers.ConnectionClose = true;
+        await mark(ct).ConfigureAwait(false);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(RequestTimeout);
+        HttpResponseMessage response;
+        try { response = await egress.SendAsync(connector, request, timeout.Token).ConfigureAwait(false); }
+        catch (Exception error) when (content.Started && error is ErrorException or OperationCanceledException) { throw new RefreshOutcomeUnknown(); }
+        using var received = response;
+        var status = response.StatusCode;
+        if ((int)status >= 500 || status is HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout)
+            throw IdentityAccountContext.Error(PlatformErrors.BadGateway);
+        byte[] bytes;
+        try { bytes = await ConnectorEgress.ReadBodyAsync(response, MaxResponseBytes, timeout.Token).ConfigureAwait(false); }
+        catch (Exception error) when (error is ErrorException or OperationCanceledException) { throw new RefreshOutcomeUnknown(); }
+        try { return await ParseRefreshAsync(status, bytes).ConfigureAwait(false); }
+        finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
+
+        async Task<ConnectionTokenExchange> ParseRefreshAsync(HttpStatusCode responseStatus, byte[] bodyBytes)
+        {
+            if (responseStatus == HttpStatusCode.OK)
+            {
+                ConnectionTokenExchange result;
+                try { result = ParseTokenResponse(connector.Id, bodyBytes, scopes); }
+                catch (ErrorException) { throw new RefreshOutcomeUnknown(); }
+                if (result.Scopes.Except(scopes, StringComparer.Ordinal).Any())
+                {
+                    await CompensateRefreshAsync(connector, new(result.AccessToken, result.RefreshToken ?? refreshToken, result.TokenType, result.AccessExpiresAt)).ConfigureAwait(false);
+                    throw new RefreshRejected("invalid_scope");
+                }
+                return result;
+            }
+            if ((int)responseStatus is >= 400 and < 500)
+            {
+                string? error = null;
+                try
+                {
+                    using var body = JsonDocument.Parse(bodyBytes, Json);
+                    if (body.RootElement.ValueKind == JsonValueKind.Object && body.RootElement.TryGetProperty("error", out var field) && field.ValueKind == JsonValueKind.String)
+                        error = field.GetString();
+                }
+                catch (JsonException) { }
+                if (error is not ("server_error" or "temporarily_unavailable")) throw new RefreshRejected(error ?? "other");
+                throw IdentityAccountContext.Error(PlatformErrors.BadGateway);
+            }
+            throw new RefreshOutcomeUnknown();
+        }
+    }
+
+    internal async Task CompensateRefreshAsync(ConnectorRegistration connector, ConnectionTokenBundle bundle)
+    {
+        using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        try { await RevokeUpstreamAsync(connector, bundle, cleanup.Token).ConfigureAwait(false); }
+        catch (Exception) { TokenRevocationFailed(logger, connector.Id, "compensation_failed"); }
     }
 
     /// <summary>
@@ -174,7 +264,7 @@ internal sealed partial class ConnectionOAuthClient(ConnectorEgress egress, Conn
             if (root.ValueKind != JsonValueKind.Object) throw InvalidToken(connectorId, "not_object");
 
             if (!root.TryGetProperty("access_token", out var accessNode) || accessNode.ValueKind != JsonValueKind.String ||
-                !IsValidToken(accessNode.GetString(), out var accessToken))
+                !IsValidToken(accessNode.GetString(), out var accessToken) || !IsBearerCredential(accessToken))
                 throw InvalidToken(connectorId, "access_token_invalid");
 
             if (!root.TryGetProperty("token_type", out var typeNode) || typeNode.ValueKind != JsonValueKind.String ||
@@ -221,6 +311,13 @@ internal sealed partial class ConnectionOAuthClient(ConnectorEgress egress, Conn
         var parts = raw.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length > 64 || !parts.All(ConnectorRegistry.IsScopeToken)) throw InvalidToken(connectorId, "scope_invalid");
         return [.. parts.Distinct(StringComparer.Ordinal)];
+    }
+
+    // RFC 6750 §2.1，接受不透明的 b64token 和 JWT，填充只能出现在末尾。
+    private static bool IsBearerCredential(string token)
+    {
+        var body = token.AsSpan().TrimEnd('=');
+        return !body.IsEmpty && !body.ContainsAnyExcept(BearerCharacters);
     }
 
     private static bool IsValidToken(string? raw, out string token)

@@ -26,6 +26,7 @@ internal sealed class IdentityAccountContext
         ConnectionRevocationSignal = plugin.Services.GetRequiredService<ConnectionRevocationSignal>();
     }
 
+    internal ConnectionAccessCache ConnectionTokens { get; } = new();
     internal IPluginContext Plugin { get; }
     internal IdentityServerOptions Options { get; }
     internal IdentityAccountOptions AccountOptions => Options.Accounts;

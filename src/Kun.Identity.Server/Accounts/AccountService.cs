@@ -391,6 +391,7 @@ internal sealed class AccountService : IIdentityAccounts
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             result = IdentityAccountStore.ToMembership(row);
         }
+        if (deleted) _context.ConnectionTokens.Forget(tenantId, member: membershipId);
         if (revokingConnections > 0) _context.ConnectionRevocationSignal.Notify();
         if (status != AccountStatuses.Active)
             await _context.Plugin.DispatchAsync(IdentityRuntimeEvents.MemberDisabled, new MembershipChanged(result.Id, result.TenantId, result.IdentityRevision), cancellationToken).ConfigureAwait(false);

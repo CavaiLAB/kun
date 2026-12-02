@@ -27,6 +27,7 @@ internal static class IdentityConnectionEndpoints
     {
         var prefix = IdentityAccountEndpoints.Prefix;
         endpoints.MapGet(prefix + "/connections", (Delegate)List);
+        endpoints.MapGet(prefix + "/connections/usage", (Delegate)Usage);
         endpoints.MapPost(prefix + "/connections/{connectorId}/begin", (Delegate)Begin);
         endpoints.MapGet(CallbackPrefix + "{connectorId}", (Delegate)Callback);
         endpoints.MapGet(prefix + "/connection-flows/{flow}", (Delegate)Flow);
@@ -75,6 +76,19 @@ internal static class IdentityConnectionEndpoints
     {
         if (await IdentityAccountEndpoints.CurrentSession(http).ConfigureAwait(false) is not { } current) return null;
         return await accounts.Sessions.ResolveCallerAsync(current, http.RequestAborted).ConfigureAwait(false);
+    }
+
+    private static async Task<IResult> Usage(HttpContext http)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        if (Accounts(http) is not { } accounts) return NotFound();
+        if (await CallerAsync(http, accounts).ConfigureAwait(false) is not { } caller) return Unauthenticated();
+        try
+        {
+            var report = await accounts.Connections.UsageAsync(caller.TenantId, caller.MembershipId, http.Request.Query, false, http.RequestAborted).ConfigureAwait(false);
+            return Results.Json(report, IdentityAccountEndpoints.JsonOptions);
+        }
+        catch (ErrorException error) { return KunResults.Error(error.Error); }
     }
 
     private static async Task<IResult> List(HttpContext http)

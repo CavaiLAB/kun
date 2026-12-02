@@ -257,6 +257,10 @@ public sealed class ConnectionBrokerTests(PostgresFixture postgres) : IClassFixt
             Assert.NotNull(limited.Headers.RetryAfter);
             streams[0].Dispose();
             await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(12), Ct);
+            using var release = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            release.CancelAfter(TimeSpan.FromSeconds(10));
+            while (await h.Host.Text("SELECT count(*) FROM plugin_qian_identity.connection_stream_slots WHERE membership_id=@id", ("id", h.Alice.Member.Id)) != "7")
+                await Task.Delay(20, release.Token);
             using var retry = await gateway.GetAsync(Mcp, HttpCompletionOption.ResponseHeadersRead, Ct);
             Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
         }

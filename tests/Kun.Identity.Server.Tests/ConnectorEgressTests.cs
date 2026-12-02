@@ -124,9 +124,10 @@ public sealed class ConnectorEgressTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task 本机TLS使用系统解析和真实套接字_校验证书链与主机名(bool ipv6)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task 本机TLS使用系统解析和真实套接字_校验证书链与主机名(bool ipv6, bool tlsProxy)
     {
         if (ipv6) Assert.SkipUnless(System.Net.Sockets.Socket.OSSupportsIPv6, "本机未启用 IPv6");
         var loopback = ipv6 ? IPAddress.IPv6Loopback : IPAddress.Loopback;
@@ -140,6 +141,7 @@ public sealed class ConnectorEgressTests
         var leaf = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         var names = new SubjectAlternativeNameBuilder();
         names.AddDnsName("localhost");
+        names.AddDnsName("resource.example.test");
         leaf.CertificateExtensions.Add(names.Build());
         leaf.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
         leaf.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new("1.3.6.1.5.5.7.3.1") }, true));
@@ -148,22 +150,46 @@ public sealed class ConnectorEgressTests
         await using var server = await FakeUpstream.StartAsync(certificate, loopback);
         server.Handle = context => context.Response.WriteAsync("ok");
 
-        await using var proxy = new TestConnectorProxy(new IPEndPoint(loopback, server.Port));
+        await using var proxy = new TestConnectorProxy(new IPEndPoint(loopback, server.Port), tlsProxy ? certificate : null);
         var entries = Open(0, "trusted", "127.0.0.1", "::1").Concat(Open(1, "untrusted", "127.0.0.1", "::1"));
         var registry = ConnectorRegistry.Read(Settings(entries.Append(new(ConnectorProxy.Section, proxy.Address.ToString()))), false);
-        using var egress = Egress(registry, new AccountsHost.CapturedLogs());
+        var resolver = tlsProxy ? new FakeResolver() : null;
+        resolver?.Map("resource.example.test", loopback.ToString());
+        using var egress = Egress(registry, new AccountsHost.CapturedLogs(), resolver);
+        if (tlsProxy)
+        {
+            foreach (var entry in registry.All)
+            {
+                var outer = egress.ProxyOf(entry.Id)!.ProxyTls.CertificateChainPolicy!;
+                Assert.True(outer.DisableCertificateDownloads);
+                outer.TrustMode = X509ChainTrustMode.CustomRootTrust;
+                outer.CustomTrustStore.Add(root);
+            }
+        }
         // 加信任只作用于测试连接池，保留真实 TLS 握手、主机名校验和生产链策略。
         var policy = egress.HandlerOf("trusted").SslOptions.CertificateChainPolicy!;
         Assert.True(policy.DisableCertificateDownloads);
         policy.TrustMode = X509ChainTrustMode.CustomRootTrust;
         policy.CustomTrustStore.Add(root);
-        var uri = $"https://localhost:{server.Port}/";
+        var host = tlsProxy ? "resource.example.test" : "localhost";
+        var uri = $"https://{host}:{server.Port}/";
         Assert.Equal("ok", await Text(egress.SendAsync(registry.All[0], Get(uri), Ct)));
         Assert.Equal(BadGateway, (await Failure(() => egress.SendAsync(registry.All[0], Get(server.Origin), Ct))).Code);
         Assert.Equal(BadGateway, (await Failure(() => egress.SendAsync(registry.All[1], Get(uri), Ct))).Code);
         Assert.Single(server.Requests);
         Assert.Equal(3, proxy.Targets.Count);
-        Assert.Contains(new IPEndPoint(loopback, server.Port), proxy.Targets);
+        Assert.All(proxy.Targets, target => Assert.Equal(new IPEndPoint(loopback, server.Port), target));
+        if (tlsProxy)
+        {
+            Assert.Contains("localhost", proxy.ServerNames);
+            Assert.All(proxy.ServerNames, name => Assert.Equal("localhost", name));
+            var wrongName = new UriBuilder(proxy.Address) { Host = "127.0.0.1" }.Uri;
+            using var wrong = new ConnectorProxy(wrongName);
+            wrong.ProxyTls.CertificateChainPolicy!.TrustMode = X509ChainTrustMode.CustomRootTrust;
+            wrong.ProxyTls.CertificateChainPolicy.CustomTrustStore.Add(root);
+            await Assert.ThrowsAsync<HttpRequestException>(async () => await wrong.OpenTunnelAsync(new IPEndPoint(loopback, server.Port), Ct));
+            Assert.Equal(3, proxy.Targets.Count);
+        }
     }
 
     [Fact]

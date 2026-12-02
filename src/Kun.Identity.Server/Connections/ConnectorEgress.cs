@@ -103,6 +103,7 @@ internal sealed partial class ConnectorEgress : IDisposable
 
     /// <summary>测试用：这个连接器的连接池。</summary>
     internal SocketsHttpHandler HandlerOf(string connectorId) => _channels[connectorId].Handler;
+    internal ConnectorProxy? ProxyOf(string connectorId) => _channels[connectorId].Proxy;
 
     /// <summary>
     /// 经这个连接器的连接池发请求，响应头到了就返回（响应体由调用方读，流式的代发也用它）。请求地址要合 <see cref="ConnectorRegistry.IsAllowedEndpoint"/>；
@@ -253,16 +254,20 @@ internal sealed partial class ConnectorEgress : IDisposable
         if (proxy is null && (!_registry.AllowLoopbackHttp || !addresses.All(IPAddress.IsLoopback)))
             throw new AddressRefusedException(EgressReasons.ProxyRequired);
         SocketException? failure = null;
-        foreach (var address in addresses)
+        for (var i = 0; i < addresses.Length; i++)
         {
             try
             {
-                var target = new IPEndPoint(address, endpoint.Port);
+                var target = new IPEndPoint(addresses[i], endpoint.Port);
                 return proxy is null
                     ? await _connect(target, ct).ConfigureAwait(false)
                     : await proxy.OpenTunnelAsync(target, ct).ConfigureAwait(false);
             }
             catch (SocketException error) { failure = error; }
+            catch (HttpRequestException error) when (error.HttpRequestError == HttpRequestError.ProxyTunnelError && i + 1 < addresses.Length)
+            {
+                ct.ThrowIfCancellationRequested();
+            }
         }
         throw failure ?? new SocketException((int)SocketError.HostNotFound);
     }

@@ -12,11 +12,15 @@ internal sealed class ConnectorProxy : IDisposable
 {
     internal const string Section = "Identity:Connections:EgressProxy";
     private readonly Uri _proxy;
+    internal SslClientAuthenticationOptions ProxyTls { get; }
     private readonly HttpMessageInvoker _transport;
 
     internal ConnectorProxy(Uri proxy)
     {
         _proxy = proxy;
+        ProxyTls = TlsOptions();
+        ProxyTls.TargetHost = proxy.IdnHost;
+        ProxyTls.ApplicationProtocols = [SslApplicationProtocol.Http11];
         _transport = new HttpMessageInvoker(new SocketsHttpHandler
         {
             UseProxy = false,
@@ -94,10 +98,7 @@ internal sealed class ConnectorProxy : IDisposable
             if (_proxy.Scheme == Uri.UriSchemeHttp) return stream;
             var tls = new SslStream(stream);
             stream = tls;
-            var options = TlsOptions();
-            options.TargetHost = _proxy.IdnHost;
-            options.ApplicationProtocols = [SslApplicationProtocol.Http11];
-            await tls.AuthenticateAsClientAsync(options, ct).ConfigureAwait(false);
+            await tls.AuthenticateAsClientAsync(ProxyTls, ct).ConfigureAwait(false);
             return tls;
         }
         catch

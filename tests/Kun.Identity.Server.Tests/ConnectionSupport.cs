@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Builder;
@@ -179,14 +180,18 @@ internal sealed class TestConnectorProxy : IAsyncDisposable
 {
     private readonly TcpListener _listener;
     private readonly IPEndPoint _server;
+    private readonly X509Certificate2? _certificate;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _run;
     internal ConcurrentQueue<IPEndPoint> Targets { get; } = new();
-    internal Uri Address => new("http://" + _listener.LocalEndpoint);
+    internal ConcurrentQueue<string> ServerNames { get; } = new();
+    internal Uri Address => _certificate is null ? new("http://" + _listener.LocalEndpoint)
+        : new UriBuilder("https", "localhost", ((IPEndPoint)_listener.LocalEndpoint).Port).Uri;
 
-    internal TestConnectorProxy(IPEndPoint server)
+    internal TestConnectorProxy(IPEndPoint server, X509Certificate2? certificate = null)
     {
         _server = server;
+        _certificate = certificate;
         _listener = new TcpListener(server.Address, 0);
         _listener.Start();
         _run = RunAsync();
@@ -208,15 +213,26 @@ internal sealed class TestConnectorProxy : IAsyncDisposable
     {
         using var connection = client;
         var ct = _stop.Token;
-        var stream = connection.GetStream();
+        using var tls = _certificate is null ? null : new SslStream(connection.GetStream());
+        Stream stream = tls is null ? connection.GetStream() : tls;
         try
         {
+            if (tls is not null)
+            {
+                await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = _certificate }, ct);
+                ServerNames.Enqueue(tls.TargetHostName);
+            }
             using var reader = new StreamReader(stream, System.Text.Encoding.ASCII, false, 1024, leaveOpen: true);
             var line = (await reader.ReadLineAsync(ct))?.Split(' ');
             if (line is not ["CONNECT", var authority, "HTTP/1.1"] || !IPEndPoint.TryParse(authority, out var destination) ||
                 !IPAddress.IsLoopback(destination.Address) || destination.Port != _server.Port) return;
-            Targets.Enqueue(destination);
             while (await reader.ReadLineAsync(ct) is { Length: > 0 }) { }
+            if (!destination.Equals(_server))
+            {
+                await stream.WriteAsync("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), ct);
+                return;
+            }
+            Targets.Enqueue(destination);
             using var service = new TcpClient(_server.AddressFamily);
             await service.ConnectAsync(_server, ct);
             await stream.WriteAsync("HTTP/1.1 200 Connection established\r\n\r\n"u8.ToArray(), ct);
@@ -228,7 +244,7 @@ internal sealed class TestConnectorProxy : IAsyncDisposable
             await copy.CancelAsync();
             try { await Task.WhenAll(outbound, inbound); } catch (OperationCanceledException) { }
         }
-        catch (Exception e) when (e is IOException or SocketException or OperationCanceledException) { }
+        catch (Exception e) when (e is IOException or SocketException or OperationCanceledException or System.Security.Authentication.AuthenticationException) { }
     }
 
     public async ValueTask DisposeAsync()

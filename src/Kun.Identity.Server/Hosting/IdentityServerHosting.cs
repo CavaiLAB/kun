@@ -8,6 +8,7 @@ using Kun.Runtime;
 using Kun.Tenancy;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -29,6 +30,7 @@ public static class IdentityServerHosting
         ArgumentNullException.ThrowIfNull(services); ArgumentNullException.ThrowIfNull(options); ArgumentNullException.ThrowIfNull(environment);
         Validate(options, environment);
         services.AddSingleton(options); services.AddSingleton<IdentityProtocolGate>(); services.AddSingleton<IdentityAccountGate>();
+        AddConnections(services, options);
         WechatSignInHosting.Add(services);
         services.AddHostedService<IdentityBackchannelWorker>();
         // 会话中心：Redis 索引可选——宿主登记了 IConnectionMultiplexer 才启用，否则完全由 PostgreSQL 承担；后台处理器负责吊销旁路与租户状态对账。
@@ -127,6 +129,18 @@ public static class IdentityServerHosting
             }
             await next(http).ConfigureAwait(false);
         });
+    }
+
+    // 连接器代持授权（ADR-025）的登记、出网组件与元数据核对。登记从宿主配置的 Identity:Connections:Connectors 读，宿主启动时读一次（排在其他后台服务之前），
+    // 只校验字段、不访问对方，不合规宿主起不来；出网组件每个连接器一个连接池；核对的结果缓存在进程里。授权流程与接口还没有接上它们。
+    private static void AddConnections(IServiceCollection services, IdentityServerOptions options)
+    {
+        services.AddSingleton(sp => ConnectorRegistry.Read(sp.GetService<IConfiguration>(), options.AllowLoopbackHttp));
+        services.AddHostedService<ConnectorRegistryCheck>();
+        services.AddSingleton(sp => new ConnectorEgress(sp.GetRequiredService<ConnectorRegistry>(),
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger(ConnectorEgress.LogCategory)));
+        services.AddSingleton(sp => new ConnectorMetadataService(sp.GetRequiredService<ConnectorRegistry>(), sp.GetRequiredService<ConnectorEgress>(),
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger(ConnectorEgress.LogCategory), sp.GetService<TimeProvider>() ?? TimeProvider.System));
     }
 
     // resource 的第一层：请求里的每一项都须逐字命中该客户端的白名单（不做 URI 规范化），否则整个请求 invalid_target。

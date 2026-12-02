@@ -29,4 +29,4 @@ dotnet add package Kun.Core --version 2026.12.2
 
 内核和平台组件的 .NET 实现在 [src](src/)，可运行项目在 [samples](samples/)。指南示例固定到公开发行版。查找某个版本的变更和发布附件，请查看 [Kun Releases](https://github.com/CavaiLAB/kun/releases)。
 
-参与开发前请阅读[贡献指南](CONTRIBUTING.md)。本项目采用 [MIT 许可证](LICENSE)。
+参与开发前请阅读[贡献指南](CONTRIBUTING.md)。发现安全问题请按[安全策略](SECURITY.md)私下报告，不要提公开的 Issue。本项目采用 [MIT 许可证](LICENSE)。

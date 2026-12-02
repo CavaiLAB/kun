@@ -181,6 +181,8 @@ Closes #42
 
 ## 🐛 报告问题
 
+安全问题请不要提公开的 Issue，按[安全策略](SECURITY.md)私下报告。
+
 提交 Issue 时请包含：
 
 - 使用的 `.NET` 版本与 `Kun.*` NuGet 版本

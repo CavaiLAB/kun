@@ -106,12 +106,18 @@ internal sealed class SecretStoreTestHost : IAsyncDisposable
         IPluginContext Owner() => (loader ?? throw new InvalidOperationException("宿主还没建好。")).GetContext("owner", ScopeKey.Global);
         var chain = new SecretAuditChainObserver(Owner);
         var sink = observer?.Invoke(chain) ?? chain;
-        var store = new EncryptedSecretStore(Owner, new() { TenantBinding = "secrets_tenant", PlatformBinding = "secrets_platform", AllowDevelopmentReferences = true,
-            MountedReferences = mounted?.Select(b => b.Reference).ToArray() ?? [] },
+        var store = new EncryptedSecretStore(Owner, new()
+        {
+            TenantBinding = "secrets_tenant",
+            PlatformBinding = "secrets_platform",
+            AllowDevelopmentReferences = true,
+            MountedReferences = mounted?.Select(b => b.Reference).ToArray() ?? []
+        },
             masterKey, sink);
         var resolverOptions = new SecretResolverOptions
         {
-            MountRoot = mountRoot, Bindings = mounted ?? [],
+            MountRoot = mountRoot,
+            Bindings = mounted ?? [],
             Store = store,
             AllowDevelopmentReferences = true,
             Policies = [new(Consumer, [new("db/*", "tenant"), new("models/*", "platform"), new("app/*", "dev")],

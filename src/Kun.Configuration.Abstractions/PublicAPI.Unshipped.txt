@@ -1,1 +1,35 @@
 #nullable enable
+Kun.Configuration.ISecretStore
+Kun.Configuration.ISecretStore.DeleteAsync(string! reference, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Kun.Configuration.ISecretStore.RotateAsync(string! reference, Kun.Configuration.SecretValue! value, long? expectedVersion = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Configuration.SecretVersion!>
+Kun.Configuration.ISecretStore.WriteAsync(string! reference, Kun.Configuration.SecretValue! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Configuration.SecretVersion!>
+Kun.Configuration.SecretAccessEvent.Operation.get -> string!
+Kun.Configuration.SecretAccessEvent.Operation.init -> void
+Kun.Configuration.SecretAccessEvent.Version.get -> long?
+Kun.Configuration.SecretAccessEvent.Version.init -> void
+Kun.Configuration.SecretOperations
+Kun.Configuration.SecretVersion
+Kun.Configuration.SecretVersion.<Clone>$() -> Kun.Configuration.SecretVersion!
+Kun.Configuration.SecretVersion.Deconstruct(out string! Reference, out long Version) -> void
+Kun.Configuration.SecretVersion.Equals(Kun.Configuration.SecretVersion? other) -> bool
+Kun.Configuration.SecretVersion.Reference.get -> string!
+Kun.Configuration.SecretVersion.Reference.init -> void
+Kun.Configuration.SecretVersion.SecretVersion(string! Reference, long Version) -> void
+Kun.Configuration.SecretVersion.Version.get -> long
+Kun.Configuration.SecretVersion.Version.init -> void
+const Kun.Configuration.ConfigEvents.SecretDeleteCapabilityId = "qian.config:secret:delete" -> string!
+const Kun.Configuration.ConfigEvents.SecretResolveCapabilityId = "qian.config:secret:resolve" -> string!
+const Kun.Configuration.ConfigEvents.SecretRewrapCapabilityId = "qian.config:secret:rewrap" -> string!
+const Kun.Configuration.ConfigEvents.SecretRotateCapabilityId = "qian.config:secret:rotate" -> string!
+const Kun.Configuration.ConfigEvents.SecretWriteCapabilityId = "qian.config:secret:write" -> string!
+const Kun.Configuration.SecretOperations.Delete = "delete" -> string!
+const Kun.Configuration.SecretOperations.Resolve = "resolve" -> string!
+const Kun.Configuration.SecretOperations.Rewrap = "rewrap" -> string!
+const Kun.Configuration.SecretOperations.Rotate = "rotate" -> string!
+const Kun.Configuration.SecretOperations.Write = "write" -> string!
+override Kun.Configuration.SecretVersion.Equals(object? obj) -> bool
+override Kun.Configuration.SecretVersion.GetHashCode() -> int
+override Kun.Configuration.SecretVersion.ToString() -> string!
+static Kun.Configuration.SecretVersion.operator !=(Kun.Configuration.SecretVersion? left, Kun.Configuration.SecretVersion? right) -> bool
+static Kun.Configuration.SecretVersion.operator ==(Kun.Configuration.SecretVersion? left, Kun.Configuration.SecretVersion? right) -> bool
+static readonly Kun.Configuration.SecretErrors.IntegrityFailed -> Kun.Errors.ErrorCode!

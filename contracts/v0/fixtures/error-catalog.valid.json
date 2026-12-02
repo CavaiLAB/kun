@@ -113,5 +113,125 @@
         }
       ]
     }
+  },
+  {
+    "name": "身份组件登记的连接器代持授权错误码（owner qian.identity，S1-IDP-051；与 IdentityErrors 的导出逐项一致）",
+    "data": {
+      "version": "v0",
+      "codes": [
+        {
+          "code": "CONNECTION_ADDRESS_NOT_ALLOWED",
+          "kind": "protocol",
+          "status": 502,
+          "type": "https://kun.zcclaw.cn/problems/protocol/CONNECTION_ADDRESS_NOT_ALLOWED",
+          "owner": "qian.identity",
+          "retryable": false,
+          "title": {
+            "en": "Connector address not allowed",
+            "zh-CN": "连接器地址不被允许"
+          },
+          "message": {
+            "en": "The connector address is outside the allowed range; ask the platform to check the connector registration.",
+            "zh-CN": "连接器的地址不在允许连接的范围内，请联系平台核对连接器的登记。"
+          }
+        },
+        {
+          "code": "CONNECTION_DENIED",
+          "kind": "business",
+          "status": 422,
+          "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_DENIED",
+          "owner": "qian.identity",
+          "retryable": false,
+          "title": {
+            "en": "Connection not completed",
+            "zh-CN": "连接未完成"
+          },
+          "message": {
+            "en": "The service denied or cancelled the authorization; go back and retry.",
+            "zh-CN": "对方拒绝或取消了这次授权，请返回重试。"
+          }
+        },
+        {
+          "code": "CONNECTION_FLOW_STATE_INVALID",
+          "kind": "business",
+          "status": 422,
+          "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_FLOW_STATE_INVALID",
+          "owner": "qian.identity",
+          "retryable": false,
+          "title": {
+            "en": "Connection request invalid",
+            "zh-CN": "连接请求已失效"
+          },
+          "message": {
+            "en": "The connection request has expired or been tampered with; start again.",
+            "zh-CN": "连接请求已失效或被篡改，请重新发起。"
+          }
+        },
+        {
+          "code": "CONNECTION_NOT_ENABLED",
+          "kind": "business",
+          "status": 409,
+          "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_NOT_ENABLED",
+          "owner": "qian.identity",
+          "retryable": false,
+          "title": {
+            "en": "Connector not enabled",
+            "zh-CN": "连接器未启用"
+          },
+          "message": {
+            "en": "This connector is not enabled for the tenant; contact the tenant administrator.",
+            "zh-CN": "这个连接器在本租户没有启用，请联系本租户的管理员。"
+          }
+        },
+        {
+          "code": "CONNECTION_REAUTH_REQUIRED",
+          "kind": "business",
+          "status": 409,
+          "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_REAUTH_REQUIRED",
+          "owner": "qian.identity",
+          "retryable": false,
+          "title": {
+            "en": "Reconnection required",
+            "zh-CN": "需要重新连接"
+          },
+          "message": {
+            "en": "This connection is no longer valid; reconnect it on the account page.",
+            "zh-CN": "这个连接已失效，请到账号页重新连接。"
+          }
+        },
+        {
+          "code": "CONNECTION_REQUIRED",
+          "kind": "business",
+          "status": 409,
+          "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_REQUIRED",
+          "owner": "qian.identity",
+          "retryable": false,
+          "title": {
+            "en": "Connection required",
+            "zh-CN": "需要先连接"
+          },
+          "message": {
+            "en": "This connector is not connected yet; connect it on the account page first.",
+            "zh-CN": "还没有连接这个连接器，请先到账号页连接。"
+          }
+        },
+        {
+          "code": "CONNECTION_SCOPE_INSUFFICIENT",
+          "kind": "business",
+          "status": 409,
+          "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_SCOPE_INSUFFICIENT",
+          "owner": "qian.identity",
+          "retryable": false,
+          "title": {
+            "en": "Insufficient scope",
+            "zh-CN": "授权范围不够"
+          },
+          "message": {
+            "en": "The service reports that the granted scope is insufficient; ask the platform to adjust the connector scopes, then reconnect.",
+            "zh-CN": "对方认为这次授权的范围不够，请联系平台调整连接器的授权范围以后重新连接。"
+          }
+        }
+      ]
+    }
   }
 ]

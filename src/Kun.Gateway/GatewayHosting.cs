@@ -99,7 +99,10 @@ public static class GatewayHosting
         };
     }
 
-    /// <summary>在 UseForwardedHeaders、UseRouting、UseKunIdentityClient 之后调用；业务请求还须通过真实组件挂载门。</summary>
+    /// <summary>
+    /// 必须在 UseForwardedHeaders、UseRouting、UseKunIdentityClient 之后调用；业务请求还须通过真实组件挂载门。
+    /// UseRouting 放在后面时认不出路由，只收访问令牌的路由在转发前一律 401。
+    /// </summary>
     public static IApplicationBuilder UseKunGateway(this IApplicationBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
@@ -110,9 +113,18 @@ public static class GatewayHosting
             if (http.GetEndpoint()?.Metadata.GetMetadata<GatewayEndpoint>() is not null && !runtime.IsReady)
             { http.Response.StatusCode = StatusCodes.Status404NotFound; return; }
             // AuthenticationMiddleware 验签失败不会自动清掉已存在的 Cookie 主体；显式 Authorization 必须独立成功，不能降级回 Cookie。
-            // 只收访问令牌的路由同样清掉：Cookie 中间件认出的会话主体留不到授权那一步。
-            if (http.Request.Headers.ContainsKey("Authorization") || runtime.RouteFor(http) is { AccessTokenOnly: true })
+            // 只收访问令牌的路由同样清掉：Cookie 中间件认出的会话主体留不到授权那一步。认出这种路由要靠前面已经做完路由匹配，
+            // 所以在请求上留记号，代理管线里没见到记号就拒绝（宿主把 UseRouting 放到后面时走这条，见 GatewayRouteBehavior.ApplyAsync）。
+            if (runtime.RouteFor(http) is { AccessTokenOnly: true })
+            {
                 http.User = new ClaimsPrincipal(new ClaimsIdentity());
+                GatewayRouteBehavior.MarkAccessTokenChecked(http);
+            }
+            else
+            {
+                GatewayRouteBehavior.ClearAccessTokenChecked(http);
+                if (http.Request.Headers.ContainsKey("Authorization")) http.User = new ClaimsPrincipal(new ClaimsIdentity());
+            }
             await next(http).ConfigureAwait(false);
         });
         app.UseAuthentication(); app.UseRateLimiter(); app.UseAuthorization();
@@ -133,10 +145,11 @@ public static class GatewayHosting
                 : KunResults.Error(new Error(PlatformErrors.Unavailable)).ExecuteAsync(http)
         }).AllowAnonymous();
         var runtime = endpoints.ServiceProvider.GetRequiredService<GatewayRuntime>();
-        // 与 MapReverseProxy() 的缺省管线相同，只在最前面加按路由的流式与活动超时（S1-GW-006）。
+        var logger = endpoints.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Kun.Gateway");
+        // 与 MapReverseProxy() 的缺省管线相同，只在最前面加按路由的一步（S1-GW-006）：只收访问令牌的路由核对入站凭据检查的记号，流式与活动超时。
         var proxy = endpoints.MapReverseProxy(pipeline =>
         {
-            pipeline.Use((context, next) => GatewayRouteBehavior.ApplyAsync(context, next, runtime));
+            pipeline.Use((context, next) => GatewayRouteBehavior.ApplyAsync(context, next, runtime, logger));
             pipeline.UseSessionAffinity();
             pipeline.UseLoadBalancing();
             pipeline.UsePassiveHealthChecks();

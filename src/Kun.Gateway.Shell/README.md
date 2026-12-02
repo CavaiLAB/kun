@@ -18,7 +18,7 @@
 
 外部 Bearer 只接收配置中唯一身份发行方的 `at+jwt`，验证签名、issuer、audience、寿命，拒绝重复载荷字段和 S2S 类型。Cookie 由 Identity.Client 读取真实 Redis 会话并验证访问令牌；网关不自行解析会话 Cookie。带显式 Authorization 的请求必须独立通过 Bearer 验证，不能在失败时退回已登录 Cookie。
 
-写了 `credential: access-token` 的路由只收访问令牌（S1-GW-006，见下文「按路由的凭据与流式转发」）：这条路由上不论有没有 `Authorization` 头都走上面的 Bearer 验证，Cookie 中间件认出的会话主体在认证之前清掉。只带登录会话的请求在授权这一步回 401 `UNAUTHENTICATED`，不换签、不转发；`Authorization` 为空、不是 `Bearer`、带了两个 `Authorization` 头或一个头里放了两枚令牌、令牌无效，同样 401。判定看的是请求匹配上的 YARP 路由，不看请求头怎么写。
+写了 `credential: access-token` 的路由只收访问令牌（S1-GW-006，见下文「按路由的凭据与流式转发」）：这条路由上不论有没有 `Authorization` 头都走上面的 Bearer 验证，Cookie 中间件认出的会话主体在认证之前清掉。只带登录会话的请求在授权这一步回 401 `UNAUTHENTICATED`，不换签、不转发；`Authorization` 为空、不是 `Bearer`、带了两个 `Authorization` 头或一个头里放了两枚令牌、令牌无效，同样 401。判定看的是请求匹配上的 YARP 路由，不看请求头怎么写，所以宿主必须先调 `UseRouting` 再调 `UseKunGateway`（见下文「宿主调用顺序」）。认证之前那一步认出这种路由时在请求上留一个内部记号，代理管线转发前核对：没有记号的一律 401、不转发，顺序配错时带有效访问令牌也一样。
 
 统一主体经 Kun `S2sTokenIssuer` 签 RS256，固定 60 秒，每个 cluster 只有自己的 audience。用户的 OIDC `sid` 映射到 `session_id`，服务主体由签发器令 `session_id = jti`；不透明 Cookie 值不进入令牌。只保留冻结契约字段，任意附加声明不透传。转发前移除原 Authorization 与 Cookie，再写入新 S2S。
 
@@ -85,6 +85,8 @@ app.MapKunGateway();
 app.MapKunShellBootstrap();      // 可选：GET /api/shell/bootstrap
 app.MapKunShell(shell);          // 可选：/app-config.json 与外壳入口兜底，放在最后
 ```
+
+`UseRouting` 必须在 `UseKunIdentityClient` 与 `UseKunGateway` 之前：网关按请求命中的路由决定认证方式、限流与只收访问令牌的路由。顺序反了是配置错误，表现是（S1-GW-006 实测）：授权中间件在路由之前执行，兜底授权策略把匿名可达的端点拦下，比如 `/healthz` 回 401；框架的端点中间件发现带授权要求的代理端点没经过授权中间件，抛错回 500，什么都不转发。宿主要是还关了框架这项检查（`RouteOptions.SuppressCheckForUnhandledSecurityMetadata`），请求会走进代理管线：写了 `credential: access-token` 的路由由网关自己按 401 拒绝、不转发，带有效访问令牌也拒，并记一条错误日志（类别 `Kun.Gateway`，事件 70，只带路由 id）；别的路由退回按有没有 `Authorization` 头选认证方式。改顺序即可。
 
 前置代理头中间件只能安装一次，不能借重复执行增加可信跳数。业务路由受组件挂载门、认证、授权和限流约束；`/readyz` 包含组件挂载、Kun 签名环与 Identity.Client 的现有检查，完整的 Redis/上游等聚合仍由 GW-003 接续。
 

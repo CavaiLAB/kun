@@ -275,6 +275,68 @@ public sealed class GatewayConnectionRouteTests(PostgresFixture postgres, RedisF
         static (string Route, string Audience) RouteAndAudience(Seen seen) => (seen.Route, Assert.Single(new JsonWebToken(seen.Header("Authorization")![7..]).Audiences));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 宿主把UseRouting放在UseKunGateway之后_代发路由一律拒绝_会话与访问令牌都到不了下游(bool suppressFrameworkCheck)
+    {
+        // 宿主要先 UseRouting 再 UseKunGateway。顺序反了，授权中间件在路由之前跑，框架的端点中间件对带授权要求的代理端点直接抛错（500）；
+        // 宿主要是还关了这项检查（RouteOptions.SuppressCheckForUnhandledSecurityMetadata），请求会走进代理管线，这时由网关自己拦：
+        // 只收访问令牌的路由见不到入站凭据检查的记号就 401、不转发，记一条错误日志。带有效访问令牌也拒：这是配置错误，宁可拒绝。
+        using var tls = GatewayTestHost.Certificate(); using var key = RSA.Create(2048);
+        using var reservation = LoopbackPort.Reserve(); using var misorderedReservation = LoopbackPort.Reserve();
+        var address = new Uri($"https://localhost:{reservation.Port}/");
+        await using var identity = await IdentityServerHost.Start(postgres, new Uri(address, "auth/callback"));
+        await using var upstream = await Upstream.Start();
+        var routes = Delivered();
+        GatewayCluster[] clusters = [new("qian-platform", upstream.Address), new("qian-operations", upstream.Address)];
+        // 照要求的顺序装的网关：在这里登录，拿到会话 Cookie 与访问令牌。
+        await using var gateway = await GatewayTestHost.Start(reservation, tls, identity.Issuer, IdentityServerHost.ClientId, IdentityServerHost.Resource,
+            identity.Secret, redis.ConnectionString, Issuer, routes, clusters, key);
+        var (browserClient, cookies) = GatewayTestHost.Browser(tls); using var browser = browserClient;
+        await identity.SignInAsync(browser); await gateway.CompleteLogin(browser);
+        var session = cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]; Assert.NotNull(session);
+        var stored = await gateway.Services.GetRequiredService<ISessionStore>().GetAsync(session.Value, Ct); Assert.NotNull(stored);
+        // 顺序配错的网关，同一套路由与下游。不在它上面登录（匿名请求在它那里先被兜底授权策略拦下），会话照多副本共用会话存储的样子搬过去：
+        // 配错的副本上线时，别的副本签下的会话照样会带进来。
+        var logs = new LogCapture();
+        await using var misordered = await GatewayTestHost.Start(misorderedReservation, tls, identity.Issuer, IdentityServerHost.ClientId, IdentityServerHost.Resource,
+            identity.Secret, redis.ConnectionString, Issuer, routes, clusters, key, routingAfterGateway: true, configure: services =>
+            {
+                services.AddSingleton<ILoggerProvider>(logs);
+                if (suppressFrameworkCheck) services.Configure<RouteOptions>(options => options.SuppressCheckForUnhandledSecurityMetadata = true);
+            });
+        await misordered.Services.GetRequiredService<ISessionStore>().SetAsync(session.Value, stored, TimeSpan.FromMinutes(5), Ct);
+        var target = new Uri(misordered.Address, "api/connections/demo/mcp");
+        var (bearerClient, _) = GatewayTestHost.Browser(tls); using var bearer = bearerClient;
+        var token = ("Authorization", "Bearer " + stored.AccessToken);
+        if (suppressFrameworkCheck)
+        {
+            await Unauthenticated(browser, HttpMethod.Get, target, "顺序配错：会话 GET");
+            await Unauthenticated(bearer, HttpMethod.Post, target, "顺序配错：访问令牌 POST", Json(), token);
+        }
+        else
+        {
+            using (var response = await browser.GetAsync(target, Ct)) Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+            using var request = new HttpRequestMessage(HttpMethod.Post, target) { Content = Json() };
+            request.Headers.TryAddWithoutValidation(token.Item1, token.Item2);
+            using (var response = await bearer.SendAsync(request, Ct)) Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        }
+        Assert.Empty(upstream.Requests);
+        // 两次请求各一条错误日志：关了框架检查的是网关这一条（事件 70，只带路由 id），没关的是框架抛的错。令牌与 Cookie 不进日志。
+        var errors = logs.Entries.Where(entry => entry.Level >= LogLevel.Error).ToArray();
+        Assert.Equal(2, errors.Length);
+        Assert.All(errors, entry =>
+        {
+            Assert.DoesNotContain(stored.AccessToken, entry.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(session.Value, entry.Message, StringComparison.Ordinal);
+            if (!suppressFrameworkCheck) { Assert.Equal(nameof(InvalidOperationException), entry.Exception); return; }
+            Assert.Equal(("Kun.Gateway", 70, LogLevel.Error), (entry.Category, entry.Id.Id, entry.Level));
+            Assert.Contains("connections-mcp", entry.Message, StringComparison.Ordinal);
+            Assert.Contains("UseRouting", entry.Message, StringComparison.Ordinal);
+        });
+    }
+
     private async Task Run(Func<Harness, Task> body, GatewayRoute[]? extra = null, TimeSpan? clusterIdle = null, string? connectionsCluster = null)
     {
         using var tls = GatewayTestHost.Certificate(); using var key = RSA.Create(2048); using var reservation = LoopbackPort.Reserve();
@@ -370,6 +432,22 @@ public sealed class GatewayConnectionRouteTests(PostgresFixture postgres, RedisF
     }
 
     private sealed record Harness(GatewayTestHost Gateway, Upstream Upstream, HttpClient Browser, HttpClient Bearer, string AccessToken, string SessionCookie);
+
+    // 收下网关写的日志，核对级别、事件号与内容（令牌、Cookie 不能出现在里面）。
+    private sealed class LogCapture : ILoggerProvider
+    {
+        internal ConcurrentQueue<(string Category, LogLevel Level, EventId Id, string Message, string? Exception)> Entries { get; } = new();
+        public ILogger CreateLogger(string categoryName) => new Logger(this, categoryName);
+        public void Dispose() { }
+
+        private sealed class Logger(LogCapture owner, string category) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+                owner.Entries.Enqueue((category, logLevel, eventId, formatter(state, exception), exception?.GetType().Name));
+        }
+    }
 
     // 顶替转发组件缺省的 100 秒：只改指定 cluster 的活动超时，与网关宿主按 Gateway:Clusters 配的一样落在 cluster 上。
     private sealed class ClusterIdle(string cluster, TimeSpan timeout) : IProxyConfigFilter

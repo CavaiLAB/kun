@@ -55,4 +55,6 @@ dotnet run --project hosts/Kun.Gateway.Host -c Release -- --urls http://0.0.0.0:
 
 `Credential` 写成别的值（包括大小写不同的 `Access-Token`）、`Streaming` 不是 `true` / `false`、`ActivityTimeoutSeconds` 超出范围，启动前拒绝。
 
+`Credential` 要求宿主先调 `UseRouting` 再调 `UseKunGateway`，本宿主的 `Program.cs` 就是这样组合的；自己组合宿主的照 [Provider 主文档](../../src/Kun.Gateway.Shell/README.md#宿主调用顺序)「宿主调用顺序」，顺序配错时写了 `access-token` 的路由一律 401、不转发，带有效访问令牌也一样。
+
 活动超时是网关等上游下一批字节的上限，不是整条流的时长上限；网关不往流里插保活。网关前面的边缘代理（入口、负载均衡）有自己的空闲超时，代发要的长连接需要它们同样放得下：比如缺省 60 秒没有字节就断的反向代理，要为 `/api/connections/` 调长。

@@ -58,6 +58,7 @@ internal sealed class ConnectionHarness : IAsyncDisposable
     internal (Person Person, string Phone, Guid SessionId) PlatformUser { get; }
 
     private readonly List<HttpClient> _clients = [];
+    private bool _ownsUpstream = true;
 
     private ConnectionHarness(AccountsHost.Running host, AccountsHost.ManualClock metadataClock, FakeOAuthMcpUpstream upstream, FakeSecretBackend secrets, FakeAuditRecorder audit,
         TenantDescriptor alpha, TenantDescriptor beta,
@@ -80,14 +81,14 @@ internal sealed class ConnectionHarness : IAsyncDisposable
         Action<FakeOAuthMcpUpstream>? configureUpstream = null,
         Action<Dictionary<string, string?>>? configureSettings = null,
         bool wireSecretAccess = true,
-        bool useSecondConnector = false, bool realAudit = false)
+        bool useSecondConnector = false, bool realAudit = false, ConnectionHarness? primary = null)
     {
-        var upstream = await FakeOAuthMcpUpstream.StartAsync();
+        var upstream = primary?.Upstream ?? await FakeOAuthMcpUpstream.StartAsync();
         configureUpstream?.Invoke(upstream);
 
-        var secrets = new FakeSecretBackend();
-        secrets.SetPlatformSecret(ClientSecretRef, upstream.ClientCredential);
-        var audit = new FakeAuditRecorder();
+        var secrets = primary?.Secrets ?? new FakeSecretBackend();
+        if (primary is null) secrets.SetPlatformSecret(ClientSecretRef, upstream.ClientCredential);
+        var audit = primary?.Audit ?? new FakeAuditRecorder();
 
         var settings = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
@@ -118,6 +119,7 @@ internal sealed class ConnectionHarness : IAsyncDisposable
         var host = await AccountsHost.Start(
             postgres,
             logLevel: LogLevel.Information,
+            primary: primary?.Host,
             identity: wireSecretAccess ? new IdentityServerPlugin((_, _) => ValueTask.FromResult(new ConnectionSecretAccess(secrets.StoreFor, secrets.ResolverFor))) : null,
             configure: builder =>
             {
@@ -145,8 +147,8 @@ internal sealed class ConnectionHarness : IAsyncDisposable
                 });
             });
 
-        var alpha = host.Tenants.Add("alpha");
-        var beta = host.Tenants.Add("beta");
+        var alpha = primary?.Alpha ?? host.Tenants.Add("alpha");
+        var beta = primary?.Beta ?? host.Tenants.Add("beta");
         if (realAudit)
         {
             await host.Loader.MountAsync([new(new PluginEntry("audit", "qian.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
@@ -163,6 +165,8 @@ internal sealed class ConnectionHarness : IAsyncDisposable
                 JsonSerializer.SerializeToElement(new { })), new FakeAuditPlugin(audit), [AuditDefinition.Key])], ConnectionSupport.Ct);
         await host.Loader.WhenIdleAsync(ConnectionSupport.Ct);
 
+        if (primary is not null)
+            return new(host, metadataClock, upstream, secrets, audit, alpha, beta, primary.Alice, primary.Bob, primary.BetaUser, primary.PlatformUser) { _ownsUpstream = false };
         var (alice, alicePhone) = await CreatePerson(host, "爱丽丝");
         var aliceMember = await Join(host, alpha, alice.Id, "爱丽丝", account: "alice", admin: true);
         var (bob, bobPhone) = await CreatePerson(host, "鲍勃");
@@ -274,7 +278,7 @@ internal sealed class ConnectionHarness : IAsyncDisposable
     {
         foreach (var client in _clients) client.Dispose();
         await Host.DisposeAsync();
-        await Upstream.DisposeAsync();
+        if (_ownsUpstream) await Upstream.DisposeAsync();
     }
 }
 
@@ -338,6 +342,7 @@ internal sealed class FakeSecretBackend
     internal bool FailWrites { get; set; }
     internal bool FailDeletes { get; set; }
     internal bool FailResolves { get; set; }
+    internal Func<Task>? BeforeVersionRead { get; set; }
     internal ConcurrentQueue<(string Op, string Ref, string? TenantId)> Operations { get; } = new();
 
     internal void SetPlatformSecret(string reference, string value) =>
@@ -389,13 +394,20 @@ internal sealed class FakeSecretBackend
 
     private sealed class BoundResolver(FakeSecretBackend owner, ITenantContext tenant) : ISecretResolver
     {
-        public ValueTask<SecretValue> ResolveAsync(string reference, CancellationToken cancellationToken = default)
+        public ValueTask<SecretValue> ResolveAsync(string reference, CancellationToken cancellationToken = default) => Read(reference, null);
+        public async ValueTask<SecretValue> ResolveVersionAsync(string reference, long version, CancellationToken cancellationToken = default)
+        {
+            if (owner.BeforeVersionRead is { } before) await before();
+            return await Read(reference, version);
+        }
+
+        private ValueTask<SecretValue> Read(string reference, long? version)
         {
             var tenantId = tenant.TenantId?.ToString("D");
             owner.Operations.Enqueue(("resolve", reference, tenantId));
             if (owner.FailResolves) throw new ErrorException(new Error(SecretErrors.Unavailable));
             VerifyTenantBinding(reference, tenantId);
-            if (!owner._items.TryGetValue(reference, out var stored)) throw new ErrorException(new Error(SecretErrors.NotFound));
+            if (!owner._items.TryGetValue(reference, out var stored) || version is not null && version != stored.Version) throw new ErrorException(new Error(SecretErrors.NotFound));
             return ValueTask.FromResult(new SecretValue(stored.Bytes));
         }
     }
@@ -469,6 +481,8 @@ internal sealed class FakeOAuthMcpUpstream : IAsyncDisposable
     private readonly FakeUpstream _server;
     private readonly ConcurrentDictionary<string, IssuedCode> _codes = new(StringComparer.Ordinal);
     private int _tokenCounter;
+    private int _refreshCalls;
+    private readonly ConcurrentDictionary<string, string> _refreshable = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<int, (string Access, string Refresh)> _issued = new();
     internal string ClientCredential { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
     internal string AccessFor(int issue) => _issued[issue].Access;
@@ -507,6 +521,12 @@ internal sealed class FakeOAuthMcpUpstream : IAsyncDisposable
     internal TimeSpan TokenDelay { get; set; }
     internal Func<Task>? BeforeTokenReply { get; set; }
     internal bool OmitRefreshToken { get; set; }
+    internal int RefreshCalls => Volatile.Read(ref _refreshCalls);
+    internal int RefreshStatus { get; set; } = 200;
+    internal Func<HttpContext, Task>? McpReply { get; set; }
+    internal int InitialLifetimeSeconds { get; set; } = 3600;
+    internal bool RotateRefresh { get; set; } = true;
+    internal bool InterruptRefreshResponse { get; set; }
 
     internal ConcurrentQueue<TokenExchangeCall> TokenExchanges { get; } = new();
     internal ConcurrentQueue<RevokeCall> Revocations { get; } = new();
@@ -541,6 +561,11 @@ internal sealed class FakeOAuthMcpUpstream : IAsyncDisposable
         }
         if (path == "/mcp" || path == "/mcp/v2")
         {
+            if (McpReply is { } respond && http.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.Ordinal))
+            {
+                await respond(http);
+                return;
+            }
             http.Response.StatusCode = StatusCodes.Status401Unauthorized;
             http.Response.Headers.WWWAuthenticate = $"Bearer resource_metadata=\"{Origin}/.well-known/oauth-protected-resource{path}\"";
             return;
@@ -576,6 +601,26 @@ internal sealed class FakeOAuthMcpUpstream : IAsyncDisposable
         {
             if (TokenDelay > TimeSpan.Zero) await Task.Delay(TokenDelay, http.RequestAborted);
             var form = await http.Request.ReadFormAsync(http.RequestAborted);
+            if (form["grant_type"] == "refresh_token")
+            {
+                Interlocked.Increment(ref _refreshCalls);
+                if (RefreshStatus != 200)
+                {
+                    http.Response.StatusCode = RefreshStatus;
+                    await WriteJson(http, new { error = "invalid_grant" });
+                    return;
+                }
+                var previous = form["refresh_token"].ToString();
+                if (!_refreshable.TryGetValue(previous, out var audience) || form["resource"] != audience ||
+                    RotateRefresh && !_refreshable.TryRemove(previous, out _))
+                {
+                    http.Response.StatusCode = 400;
+                    await WriteJson(http, new { error = "invalid_grant" });
+                    return;
+                }
+                await IssueTokensAsync(http, audience, true);
+                return;
+            }
             var code = form["code"].ToString();
             var verifier = form["code_verifier"].ToString();
             var resource = form["resource"].ToString();
@@ -602,19 +647,7 @@ internal sealed class FakeOAuthMcpUpstream : IAsyncDisposable
                 await WriteJson(http, new { error = "invalid_grant" });
                 return;
             }
-            var seq = Interlocked.Increment(ref _tokenCounter);
-            var tokens = (Access: Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), Refresh: Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
-            _issued[seq] = tokens;
-            var payload = new Dictionary<string, object?>
-            {
-                ["access_token"] = tokens.Access,
-                ["token_type"] = ReturnInvalidTokenType ? "MAC" : "Bearer",
-                ["expires_in"] = 3600
-            };
-            if (!OmitRefreshToken) payload["refresh_token"] = tokens.Refresh;
-            if (ReturnedScope is not null) payload["scope"] = ReturnedScope;
-            if (BeforeTokenReply is { } before) await before();
-            await WriteJson(http, payload);
+            await IssueTokensAsync(http, resource, false);
             return;
         }
         if (path == "/auth/revoke")
@@ -625,6 +658,36 @@ internal sealed class FakeOAuthMcpUpstream : IAsyncDisposable
             return;
         }
         http.Response.StatusCode = StatusCodes.Status404NotFound;
+    }
+
+    private async Task IssueTokensAsync(HttpContext http, string resource, bool refreshing)
+    {
+        var seq = Interlocked.Increment(ref _tokenCounter);
+        var tokens = (Access: Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), Refresh: Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+        _issued[seq] = tokens;
+        var payload = new Dictionary<string, object?>
+        {
+            ["access_token"] = tokens.Access,
+            ["token_type"] = ReturnInvalidTokenType ? "MAC" : "Bearer",
+            ["expires_in"] = refreshing ? 3600 : InitialLifetimeSeconds
+        };
+        if (!OmitRefreshToken && (!refreshing || RotateRefresh))
+        {
+            payload["refresh_token"] = tokens.Refresh;
+            _refreshable[tokens.Refresh] = resource;
+        }
+        if (refreshing && InterruptRefreshResponse)
+        {
+            http.Response.ContentType = "application/json";
+            http.Response.ContentLength = 1024;
+            await http.Response.WriteAsync("{", http.RequestAborted);
+            await http.Response.Body.FlushAsync(http.RequestAborted);
+            http.Abort();
+            return;
+        }
+        if (ReturnedScope is not null) payload["scope"] = ReturnedScope;
+        if (BeforeTokenReply is { } before) await before();
+        await WriteJson(http, payload);
     }
 
     private static Task WriteJson(HttpContext http, object value)

@@ -162,7 +162,7 @@
 
 连接器代持授权（[ADR-025](../../docs/adr/ADR-025-connector-delegated-authorization.md)）让平台代成员连第三方的 MCP 服务：成员在对方授权一次，令牌由身份服务代持，请求由 Kun 代发。这里的连接器是第三方的 MCP 服务，与上一节登录用的连接器不是一回事。
 
-本组件已完成 [S1-IDP-049](../../pm/tasks/S1-IDP-049.md)：连接器的登记与启动校验、出网组件与地址核对、对方元数据核对、授权流程（PKCE S256 / `resource` / `iss`）、令牌写入平台密钥库与写入端口隔离、账号页与经网关的全部查询和管理接口、断开与收回、租户启用状态与关掉即收回（D25.12）、成员删除连带收回、权限点与租户审计。代发（`/api/connections/{connectorId}/mcp`）与用量计数查询（`/usage`）归 [S1-IDP-050](../../pm/tasks/S1-IDP-050.md)。
+本组件已完成 [S1-IDP-049](../../pm/tasks/S1-IDP-049.md)：连接器的登记与启动校验、出网组件与地址核对、对方元数据核对、授权流程（PKCE S256 / `resource` / `iss`）、令牌写入平台密钥库与写入端口隔离、账号页与经网关的全部查询和管理接口、断开与收回、租户启用状态与关掉即收回（D25.12）、成员删除连带收回、权限点与租户审计。成员代发、个人用量与租户用量见下文。
 
 ### 登记与回调地址
 
@@ -253,7 +253,23 @@
 - **断开、收回与连带清理**：本人断开（`POST /api/identity/connections/{connectorId}:disconnect`）与管理员收回（`POST /api/connections/admin/grants/{grantId}:revoke`）先置为 `disconnecting`，再按 RFC 7009 先吊销刷新令牌、再吊销访问令牌（吊销端点地址不放行时不去吊销、直接记 `failed`），不论上游吊销成败或不支持都删除密钥与授权记录并返回 `upstream_revocation`（`revoked` / `failed` / `unsupported`）。密钥库删不掉时回 503 `UNAVAILABLE` 并停在 `disconnecting`，由后台 `ConnectionRevocationWorker` 经全局队列 `connection_revocations`（`FOR UPDATE SKIP LOCKED`）退避重试，成员列表在此期间按 `not_connected` 显示，`connected_members` 不计入。
 - **租户启用状态与关掉即收回（D25.12）**：启用状态存 `tenant_connector_settings`（强制 RLS，缺省关，带乐观并发修订号 `revision`；状态未变不涨修订、不写审计）。关掉的同一事务内把本租户在该连接器上的授权记录全部置为 `disconnecting` 并入后台收回队列，答复带 `revoking`；后台逐条吊销、删除并记审计 `qian.identity.server/connection.revoke`（主体 `service:qian.identity.server`，原因 `tenant_disabled`）。收回途中重新打开不影响旧记录删完，成员可立即重新连接。
 - **成员删除与登记变更**：成员从目录删除时同事务将其授权记录置为 `disconnecting` 并由后台连带收回（原因 `member_removed`）；成员停用或锁定不动授权记录，仅拒绝访问。连接器登记的 `Issuer`、`Resource` 或 `ClientId` 变化时，已有连接显示为 `reauth_required`（原因 `registration_changed`）。
-- **接口、权限与审计**：账号页 5 个接口随 `MapKunIdentityAccounts()` 映射；经网关的 5 个接口由 `MapKunConnections(requirePermission)` 映射（平台宿主已接入 `RequireKunPermission`），只收用户主体（服务主体、委托主体一律 403；平台身份查本人连接回空列表，调管理接口 403）。权限点 `qian.identity.server:connection:read`（低风险）与 `qian.identity.server:connection:manage`（高风险）声明在组件清单中并授给 `tenant.owner` 与 `tenant.admin`。管理员成员连接列表严格只返回 5 个字段（D25.15），不含单人用量、最近使用时间或授权范围。连接、断开、收回、启用与关闭均经租户 `IAuditService` 记入目标租户审计链（代成员操作带 `on_behalf_of = membershipId`），日志、审计、事件与响应均不含令牌、授权码、state、verifier、client secret、`token_ref` 或对方错误原文。
+- **接口、权限与审计**：账号页 6 个接口随 `MapKunIdentityAccounts()` 映射；经网关的成员、代发、用量与管理接口由 `MapKunConnections(requirePermission)` 映射（平台宿主已接入 `RequireKunPermission`），只收用户主体（服务主体、委托主体一律 403；平台身份查本人连接回空列表，调管理接口 403）。权限点 `qian.identity.server:connection:read`（低风险）与 `qian.identity.server:connection:manage`（高风险）声明在组件清单中并授给 `tenant.owner` 与 `tenant.admin`。管理员成员连接列表严格只返回 5 个字段（D25.15），不含单人用量、最近使用时间或授权范围。连接、断开、收回、启用与关闭均经租户 `IAuditService` 记入目标租户审计链（代成员操作带 `on_behalf_of = membershipId`），日志、审计、事件与响应均不含令牌、授权码、state、verifier、client secret、`token_ref` 或对方错误原文。
+
+### 成员代发与用量
+
+成员访问令牌经网关换签后才能调用 `/api/connections/{connectorId}/mcp`。每次实际发送前都从身份库核对会话、成员、租户、开关、授权和当前凭据版本。目的地址始终取登记的 `Resource`，生产连接经独立出口建立。POST、GET、DELETE 支持两代 Streamable HTTP。身份服务只转契约第 7.3 节允许的字段，授权头使用该成员的第三方凭据。请求体保持原字节，最多 4 MiB，供上游 401 后重试一次。响应逐块刷新，客户端断开同时取消上游读取。
+
+| 限制 | 实现 |
+|---|---|
+| 网络等待 | 建连最多 10 秒、等响应头最多 60 秒，流连续 5 分钟没有字节时断开。网关交付路由的活动时限为 600 秒。 |
+| 同一成员并发 | 每个租户成员跨副本共 8 个在途请求。PostgreSQL 分配 90 秒租约，25 秒续一次，断开即释放。额度耗尽返回 429 和 `Retry-After`。 |
+| 刷新 | 访问凭据剩余 60 秒或收到上游 401 即刷新。其他副本同一授权最多等 10 秒。明确的上游故障冷却 30 秒。上游可能已经轮换而回包中断、成功答复不完整、写库失败或持锁进程中断时要求成员重新连接。 |
+| 进程内缓存 | 每个身份实例最多 1,024 个访问凭据，以授权编号和密钥版本为键。只缓存有明确到期时间的访问凭据。过期即不可读取，后台移除空闲条目。断开、收回、关闭连接器及移出成员时失效。 |
+| 用量与清理 | 以 UTC 日按租户、成员和连接器加总请求、被拒、对方出错三项。总数包含后两项，认人失败与未登记的连接器不计入。保留今天及前 179 天，查询立即按界限过滤。后台每批最多清理 64 个过期租户日，未扫完下次继续。 |
+| 查询 | 账号页 `GET /api/identity/connections/usage` 只给当前成员，`GET /api/connections/admin/usage` 只按当天与连接器给本租户管理员合计。默认最近 30 天，每次最多 90 天，起止均包含。已连接人数来自管理员连接器列表。 |
+| 观测 | 成功代发只加计数，三个指标的唯一业务标签是连接器编号。身份宿主按已匹配的代发端点过滤信息级日志，交付平台宿主的 ASP.NET 请求诊断设为 Warning。自定义前置访问日志在其宿主配置中控制。请求和响应内容、工具名、参数均不写日志、指标或业务审计。缓存未命中的凭据读取通过凭据专库追加访问审计。 |
+
+**单租户审计追加基线（2026-12-03）。** 测量从生产凭据观察器调用正式审计组件，事务提交到 PostgreSQL 16.14，使用受 RLS 约束的角色。在 Apple M5 Max / ARM64、18 核、Docker 29.5.2、.NET 10 Release 上，以同一租户、同一成员串行预热 16 次，再连续测三批，每批 128 条。三批分别耗时 534.38、503.46、664.42 毫秒，合计 384 条耗时 1.702 秒，平均 **225.6 条/秒**。各批 p95 为 5.36、5.08、6.65 毫秒。测后验证完整审计链的 400 条成员归属记录。该测量从审计追加开始计时，生产容量还需计入密钥解析、网络和租户并发。复测可在独立 PostgreSQL 库里用上述规模调用 `ConnectionVaultObserver` 的解析审计入口，并用 `IAuditService.VerifyAsync` 核对链。
 
 ### 限制
 

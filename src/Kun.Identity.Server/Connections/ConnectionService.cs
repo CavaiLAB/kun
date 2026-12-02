@@ -70,6 +70,9 @@ internal sealed partial class ConnectionService : IDisposable
         _oauth = new ConnectionOAuthClient(context.Plugin.Services.GetRequiredService<ConnectorEgress>(), metadata, _vault, () => context.Now,
             context.Plugin.Services.GetRequiredService<ILoggerFactory>().CreateLogger(ConnectorEgress.LogCategory));
         _audit = new ConnectionAudit(context);
+        _requests = _meter.CreateCounter<long>("kun.connections.requests");
+        _refusals = _meter.CreateCounter<long>("kun.connections.refused");
+        _upstreamErrors = _meter.CreateCounter<long>("kun.connections.upstream_errors");
     }
 
     // ---- 视图 ----
@@ -97,7 +100,12 @@ internal sealed partial class ConnectionService : IDisposable
         _background.Release();
     }
 
-    public void Dispose() => _background.Dispose();
+    public void Dispose()
+    {
+        _context.ConnectionTokens.Clear();
+        _meter.Dispose();
+        _background.Dispose();
+    }
 
     // ---- 成员视图（账号页与经网关共用） ----
 
@@ -420,6 +428,7 @@ internal sealed partial class ConnectionService : IDisposable
             await transaction.CommitAsync(ct).ConfigureAwait(false);
         }
 
+        _context.ConnectionTokens.Forget(tenantId, grant: grantId);
         return await FinishRevocationAsync(tenantId, grantId, "ui", throwOnSecretDeleteFailure: true, ct).ConfigureAwait(false);
     }
 
@@ -448,6 +457,7 @@ internal sealed partial class ConnectionService : IDisposable
             await transaction.CommitAsync(ct).ConfigureAwait(false);
         }
 
+        _context.ConnectionTokens.Forget(tenantId, grant: grantId);
         return await FinishRevocationAsync(tenantId, grantId, "api", throwOnSecretDeleteFailure: true, ct).ConfigureAwait(false);
     }
 
@@ -555,6 +565,7 @@ internal sealed partial class ConnectionService : IDisposable
             await _audit.EnableChangedAsync(tenantId, adminPersonId, connectorId, enabled, revisionBefore, revisionAfter, revoking, ct, transaction.GetDbTransaction()).ConfigureAwait(false);
             await transaction.CommitAsync(ct).ConfigureAwait(false);
         }
+        if (!enabled) _context.ConnectionTokens.Forget(tenantId, connector: connectorId);
         if (revoking > 0) _signal.Notify();
         return new ConnectorEnabledStateView(enabled, revisionAfter, revoking);
     }
@@ -626,6 +637,8 @@ internal sealed partial class ConnectionService : IDisposable
         try
         {
             if (_closed) return 0;
+            _context.ConnectionTokens.Prune(_context.Now);
+            await PruneUsageAsync(ct).ConfigureAwait(false);
             var now = _context.Now;
             var lease = now + TimeSpan.FromMinutes(2);
             List<PendingRevocationItem> claimed;
@@ -672,7 +685,7 @@ internal sealed partial class ConnectionService : IDisposable
 
     // ---- 网关调用方复核 ----
 
-    internal sealed record GatewayMember(Guid PersonId, Guid TenantId, Guid MembershipId);
+    internal sealed record GatewayMember(Guid PersonId, Guid TenantId, Guid MembershipId, Guid? SessionId, long? Revision);
 
     /// <summary>核对网关换签主体对应的数据库实时状态（成员在任、自然人启用、租户可用、会话与身份修订未过期）。</summary>
     internal async Task<GatewayMember?> ResolveGatewayMemberAsync(Guid personId, Guid tenantId, Guid? membershipId, Guid? sessionId, long? identityRevision, CancellationToken ct)
@@ -682,7 +695,7 @@ internal sealed partial class ConnectionService : IDisposable
             var validation = await _sessions.ValidateAsync(sid, personId, membershipId, ct).ConfigureAwait(false);
             if (validation is null || validation.TenantId != tenantId || validation.MembershipId is not { } validMember) return null;
             if (identityRevision is { } rev && validation.IdentityRevision > rev) return null;
-            return new GatewayMember(personId, tenantId, validMember);
+            return new GatewayMember(personId, tenantId, validMember, sessionId, identityRevision);
         }
         var tenant = await _context.Directory.GetByIdAsync(tenantId, ct).ConfigureAwait(false);
         if (tenant is null || tenant.Status is not (Kun.Tenancy.TenantStatus.Active or Kun.Tenancy.TenantStatus.Trial)) return null;
@@ -707,7 +720,7 @@ internal sealed partial class ConnectionService : IDisposable
                 .SingleOrDefaultAsync(ct).ConfigureAwait(false);
             if (member is null) return null;
             if (identityRevision is { } rev && personRevision + member.IdentityRevision > rev) return null;
-            return new GatewayMember(personId, tenantId, member.Id);
+            return new GatewayMember(personId, tenantId, member.Id, sessionId, identityRevision);
         }
     }
 
@@ -808,6 +821,7 @@ internal sealed partial class ConnectionService : IDisposable
     private async Task<string> CompleteRevocationAsync(Guid tenantId, ConnectionGrantRow grant, string upstreamResult, string channel, CancellationToken ct)
     {
         var grantId = grant.Id;
+        _context.ConnectionTokens.Forget(tenantId, grant: grantId);
         using (_context.TenantScope(tenantId))
         {
             await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);

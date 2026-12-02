@@ -103,7 +103,8 @@ public static class KunGatewayServiceCollectionExtensions
                 var issuer = ctx.Services.GetRequiredService<S2sTokenIssuer>();
                 var runtime = ctx.Services.GetService<GatewayRuntime>();
                 var audience = runtime?.AudienceFor(ctx.Route.ClusterId ?? throw new InvalidOperationException("网关路由必须绑定 cluster。"));
-                ctx.RequestTransforms.Add(new S2sAuthTransform(issuer, runtime, audience));
+                var connectionRoute = ctx.Route.Match.Path is "/api/connections/{connectorId}/mcp" or "/api/connections/{**rest}";
+                ctx.RequestTransforms.Add(new S2sAuthTransform(issuer, runtime, audience, connectionRoute));
                 // 流式路由（S1-GW-006）：响应头随到随发。放在最后，前面的响应变换都改完了头再发。
                 if (runtime?.RouteFor(ctx.Route.RouteId) is { Streaming: true }) ctx.ResponseTransforms.Add(StreamingResponseTransform.Instance);
             });

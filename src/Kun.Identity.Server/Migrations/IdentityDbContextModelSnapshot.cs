@@ -244,6 +244,14 @@ namespace Kun.Identity.Server.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("reauth_reason");
 
+                    b.Property<DateTimeOffset?>("RefreshRetryAfter")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("refresh_retry_after");
+
+                    b.Property<DateTimeOffset?>("RefreshStartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("refresh_started_at");
+
                     b.Property<string>("Resource")
                         .IsRequired()
                         .HasMaxLength(2048)
@@ -365,6 +373,105 @@ namespace Kun.Identity.Server.Migrations
                         .HasDatabaseName("ix_connection_revocations_next_attempt_at_created_at");
 
                     b.ToTable("connection_revocations", "plugin_qian_identity");
+                });
+
+            modelBuilder.Entity("Kun.Identity.Server.ConnectionStreamSlot", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.Property<int>("Slot")
+                        .HasColumnType("integer")
+                        .HasColumnName("slot");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("LeaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lease_id");
+
+                    b.HasKey("TenantId", "MembershipId", "Slot")
+                        .HasName("pk_connection_stream_slots");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_connection_stream_slots_tenant_id");
+
+                    b.ToTable("connection_stream_slots", "plugin_qian_identity");
+
+                    b.HasAnnotation("Qian:MultiTenant", true);
+                });
+
+            modelBuilder.Entity("Kun.Identity.Server.ConnectionUsageDay", b =>
+                {
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_tenant_id");
+
+                    b.HasKey("Date", "OwnerTenantId")
+                        .HasName("pk_connection_usage_days");
+
+                    b.ToTable("connection_usage_days", "plugin_qian_identity");
+                });
+
+            modelBuilder.Entity("Kun.Identity.Server.ConnectionUsageRow", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.Property<string>("ConnectorId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("connector_id");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<long>("Refused")
+                        .HasColumnType("bigint")
+                        .HasColumnName("refused");
+
+                    b.Property<long>("Requests")
+                        .HasColumnType("bigint")
+                        .HasColumnName("requests");
+
+                    b.Property<long>("UpstreamErrors")
+                        .HasColumnType("bigint")
+                        .HasColumnName("upstream_errors");
+
+                    b.HasKey("TenantId", "MembershipId", "ConnectorId", "Date")
+                        .HasName("pk_connection_usage");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_connection_usage_tenant_id");
+
+                    b.HasIndex("TenantId", "Date", "ConnectorId")
+                        .HasDatabaseName("ix_connection_usage_tenant_id_date_connector_id");
+
+                    b.ToTable("connection_usage", "plugin_qian_identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_connection_usage_counts", "requests >= refused + upstream_errors AND refused >= 0 AND upstream_errors >= 0");
+                        });
+
+                    b.HasAnnotation("Qian:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Identity.Server.ConnectorFlowRow", b =>

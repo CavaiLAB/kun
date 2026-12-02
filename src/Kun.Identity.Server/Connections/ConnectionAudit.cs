@@ -54,12 +54,12 @@ internal sealed class ConnectionAudit(IdentityAccountContext context)
         WriteAsync(tenantId, actorType, actorId, membershipId.ToString("D"), RevokeCapability, channel, "connector:" + connectorId, "success",
             new { connectorId, grantId, membershipId, reason, upstreamRevocation }, ct, transaction);
 
-    internal Task RefreshFailedAsync(Guid tenantId, Guid membershipId, string connectorId, Guid grantId, string cause, string? oauthError, CancellationToken ct)
+    internal Task RefreshFailedAsync(Guid tenantId, Guid membershipId, string connectorId, Guid grantId, string cause, string? oauthError, CancellationToken ct, DbTransaction? transaction = null)
     {
         object payload = cause == "oauth_error"
             ? new { connectorId, grantId, cause, oauthError = SanitizeOAuthError(oauthError) }
             : new { connectorId, grantId, cause };
-        return WriteAsync(tenantId, "service", ServiceActor, membershipId.ToString("D"), RefreshCapability, "api", "connector:" + connectorId, "failure", payload, ct);
+        return WriteAsync(tenantId, "service", ServiceActor, membershipId.ToString("D"), RefreshCapability, "api", "connector:" + connectorId, "failure", payload, ct, transaction);
     }
 
     internal Task EnableChangedAsync(Guid tenantId, Guid adminPersonId, string connectorId, bool enabled, long revisionBefore, long revisionAfter, long revoking, CancellationToken ct, DbTransaction? transaction = null)

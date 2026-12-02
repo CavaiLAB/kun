@@ -46,6 +46,15 @@ public static class ConnectionGatewayEndpoints
             .RequireAuthorization()
             .WithMetadata(SelfListInHandler);
 
+        const string mcp = "/api/connections/{connectorId}/mcp";
+        var memberOnly = new PermissionEnforcedInHandlerAttribute("代发逐次验证网关用户主体、在任成员、启用状态和成员本人的授权。");
+        foreach (var method in new[] { "GET", "POST", "DELETE" })
+            endpoints.MapMethods(mcp, [method], (Delegate)Broker).RequireAuthorization().WithMetadata(memberOnly, ConnectionBrokerLogFilter.Metadata);
+        // 精确模板的低优先级端点给其他方法返回统一错误，同时避免通配子路径进入代发。
+        endpoints.Map(mcp, (Delegate)Broker).WithOrder(1).RequireAuthorization().WithMetadata(memberOnly, ConnectionBrokerLogFilter.Metadata).ExcludeFromDescription();
+        var usage = endpoints.MapGet("/api/connections/admin/usage", (Delegate)TenantUsage);
+        requirePermission(usage, ReadPermission);
+
         var listConnectors = endpoints.MapGet("/api/connections/admin/connectors", (Delegate)ListTenantConnectors);
         requirePermission(listConnectors, ReadPermission);
 
@@ -105,6 +114,46 @@ public static class ConnectionGatewayEndpoints
             return Results.Json(new IdentityConnectionEndpoints.ConnectionListBody([]), IdentityAccountEndpoints.JsonOptions);
         var items = await accounts.Connections.ListMemberConnectionsAsync(resolved.Member.TenantId, resolved.Member.MembershipId, http.RequestAborted).ConfigureAwait(false);
         return Results.Json(IdentityConnectionEndpoints.RenderList(items), IdentityAccountEndpoints.JsonOptions);
+    }
+
+    private static async Task<IResult> Broker(HttpContext http, string connectorId)
+    {
+        NoStore(http);
+        if (Accounts(http) is not { } accounts) return NotFound();
+        var caller = await ResolveCallerAsync(http, accounts, allowPlatform: true, requireMembership: true).ConfigureAwait(false);
+        if (caller.Failure is { } failure) return failure;
+        if (caller.Member is null) return KunResults.Error(new Error(IdentityErrors.ConnectionNotEnabled));
+        try
+        {
+            await accounts.Connections.BrokerAsync(caller.Member, connectorId, http).ConfigureAwait(false);
+            return Results.Empty;
+        }
+        catch (Exception) when (http.Response.HasStarted || http.RequestAborted.IsCancellationRequested)
+        {
+            http.Abort();
+            return Results.Empty;
+        }
+        catch (ErrorException error)
+        {
+            if (error.Error.Code == PlatformErrors.RateLimited) http.Response.Headers.RetryAfter = "1";
+            if (error.Error.Code == PlatformErrors.MethodNotAllowed) http.Response.Headers.Allow = "GET, POST, DELETE";
+            return KunResults.Error(error.Error);
+        }
+        catch (Exception) { return KunResults.Error(new Error(PlatformErrors.Unavailable)); }
+    }
+
+    private static async Task<IResult> TenantUsage(HttpContext http)
+    {
+        NoStore(http);
+        if (Accounts(http) is not { } accounts) return NotFound();
+        var caller = await ResolveCallerAsync(http, accounts, allowPlatform: false).ConfigureAwait(false);
+        if (caller.Failure is { } failure) return failure;
+        try
+        {
+            var report = await accounts.Connections.UsageAsync(caller.Member!.TenantId, null, http.Request.Query, true, http.RequestAborted).ConfigureAwait(false);
+            return Results.Json(report, IdentityAccountEndpoints.JsonOptions);
+        }
+        catch (ErrorException error) { return KunResults.Error(error.Error); }
     }
 
     private static async Task<IResult> ListTenantConnectors(HttpContext http)
@@ -190,7 +239,7 @@ public static class ConnectionGatewayEndpoints
 
     private sealed record ResolvedCaller(ConnectionService.GatewayMember? Member, IResult? Failure);
 
-    private static async Task<ResolvedCaller> ResolveCallerAsync(HttpContext http, IdentityAccountService accounts, bool allowPlatform)
+    private static async Task<ResolvedCaller> ResolveCallerAsync(HttpContext http, IdentityAccountService accounts, bool allowPlatform, bool requireMembership = false)
     {
         var current = http.RequestServices.GetService<ICurrentUser>();
         if (http.User.Identity?.IsAuthenticated != true || current is not { IsAuthenticated: true } || current.Principal is not { } principal ||
@@ -231,6 +280,8 @@ public static class ConnectionGatewayEndpoints
             membershipId = mid;
         }
 
+        if (requireMembership && membershipId is null) return new(null, Denied());
+        if (requireMembership && sessionId is null) return new(null, Unauthenticated());
         var member = await accounts.Connections.ResolveGatewayMemberAsync(personId, tenantId, membershipId, sessionId, principal.IdentityRevision, http.RequestAborted).ConfigureAwait(false);
         return member is null ? new(null, Unauthenticated()) : new(member, null);
     }

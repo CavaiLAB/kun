@@ -311,12 +311,12 @@ public sealed partial class ConnectionContractTests
     private static partial Regex RouteParameter();
 
     [Fact]
-    public async Task S1_IDP_049实际映射的端点与两份契约的路径方法权限点及清单角色一致()
+    public async Task 实际映射的授权管理用量与代发接口符合两份契约和清单角色()
     {
         var account = DirectoryAgentContract.Load(AccountPath);
         var gateway = DirectoryAgentContract.Load(GatewayPath);
 
-        // 账号页一组（除 S1-IDP-050 的 /usage 外的 5 个端点）。
+        // 账号页六个端点。
         var accountApp = WebApplication.CreateSlimBuilder().Build();
         await using (accountApp)
         {
@@ -326,24 +326,22 @@ public sealed partial class ConnectionContractTests
                 .SelectMany(endpoint => endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods
                     .Select(method => (RouteParameter().Replace(endpoint.RoutePattern.RawText!, "{$1}"), method.ToLowerInvariant()))));
             var expectedAccount = Sorted(account.Operations()
-                .Where(op => !op.Path.EndsWith("/usage", StringComparison.Ordinal))
                 .Select(op => (op.Path, op.Method)));
             Assert.Equal(expectedAccount, actualAccount);
         }
 
-        // 经网关一组（除 S1-IDP-050 的 /usage 与 /mcp 外的 5 个端点），连同权限点逐一核对。
+        // 经网关的九个操作，低优先级的 405 方法处理器没有方法声明。
         var recordedPermissions = new List<(string Route, string Permission)>();
         var gatewayApp = WebApplication.CreateSlimBuilder().Build();
         await using (gatewayApp)
         {
             gatewayApp.MapKunConnections((route, permission) => route.WithMetadata(new RecordedPermission(permission)));
             var endpoints = ((IEndpointRouteBuilder)gatewayApp).DataSources
-                .SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().ToArray();
+                .SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().Where(endpoint => endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Count > 0).ToArray();
             var actualGateway = Sorted(endpoints
                 .SelectMany(endpoint => endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods
                     .Select(method => (RouteParameter().Replace(endpoint.RoutePattern.RawText!, "{$1}"), method.ToLowerInvariant()))));
             var expectedGateway = Sorted(gateway.Operations()
-                .Where(op => !op.Path.EndsWith("/usage", StringComparison.Ordinal) && !op.Path.EndsWith("/mcp", StringComparison.Ordinal))
                 .Select(op => (op.Path, op.Method)));
             Assert.Equal(expectedGateway, actualGateway);
 
@@ -356,7 +354,7 @@ public sealed partial class ConnectionContractTests
                 Assert.Equal(expectedPermission, actualPermission);
                 if (actualPermission is not null) recordedPermissions.Add((path, actualPermission));
             }
-            Assert.Equal(4, recordedPermissions.Count);
+            Assert.Equal(5, recordedPermissions.Count);
         }
 
         // 清单与角色授予：connection:read（low）与 connection:manage（high）在清单里声明，并授给 tenant.owner 与 tenant.admin。

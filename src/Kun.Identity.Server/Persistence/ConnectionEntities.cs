@@ -68,6 +68,8 @@ internal sealed class ConnectionGrantRow : IMultiTenant
     public string? UpstreamRevocation { get; set; }
     public DateTimeOffset ConnectedAt { get; set; }
     public DateTimeOffset? LastRefreshedAt { get; set; }
+    public DateTimeOffset? RefreshStartedAt { get; set; }
+    public DateTimeOffset? RefreshRetryAfter { get; set; }
     public DateTimeOffset? LastUsedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 

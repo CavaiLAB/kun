@@ -22,6 +22,8 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     internal DbSet<CaptchaRow> Captchas => Set<CaptchaRow>();
     internal DbSet<ConsentRequestRow> ConsentRequests => Set<ConsentRequestRow>();
     internal DbSet<ConnectorFlowRow> ConnectorFlows => Set<ConnectorFlowRow>();
+    internal DbSet<ConnectionUsageRow> ConnectionUsage => Set<ConnectionUsageRow>();
+    internal DbSet<ConnectionUsageDay> ConnectionUsageDays => Set<ConnectionUsageDay>();
     internal DbSet<ConnectionGrantRow> ConnectionGrants => Set<ConnectionGrantRow>();
     internal DbSet<ConnectionRevocationRow> ConnectionRevocations => Set<ConnectionRevocationRow>();
     internal DbSet<TenantConnectorSettingRow> TenantConnectorSettings => Set<TenantConnectorSettingRow>();
@@ -251,6 +253,26 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             entity.HasOne<MembershipRow>().WithMany().HasForeignKey(row => new { row.TenantId, row.MembershipId })
                 .HasPrincipalKey(member => new { member.TenantId, member.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<PersonRow>().WithMany().HasForeignKey(row => row.PersonId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<ConnectionUsageRow>(entity =>
+        {
+            entity.ToTable("connection_usage", table => table.HasCheckConstraint("ck_connection_usage_counts",
+                "requests >= refused + upstream_errors AND refused >= 0 AND upstream_errors >= 0"));
+            entity.HasKey(row => new { row.TenantId, row.MembershipId, row.ConnectorId, row.Date });
+            entity.Property(row => row.TenantId).HasMaxLength(36);
+            entity.Property(row => row.ConnectorId).HasMaxLength(40);
+            entity.HasIndex(row => new { row.TenantId, row.Date, row.ConnectorId });
+        });
+        modelBuilder.Entity<ConnectionStreamSlot>(entity =>
+        {
+            entity.ToTable("connection_stream_slots");
+            entity.HasKey(row => new { row.TenantId, row.MembershipId, row.Slot });
+            entity.Property(row => row.TenantId).HasMaxLength(36);
+        });
+        modelBuilder.Entity<ConnectionUsageDay>(entity =>
+        {
+            entity.ToTable("connection_usage_days");
+            entity.HasKey(row => new { row.Date, row.OwnerTenantId });
         });
         modelBuilder.Entity<ConnectionRevocationRow>(entity =>
         {

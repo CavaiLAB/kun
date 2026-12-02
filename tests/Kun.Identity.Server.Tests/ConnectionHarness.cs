@@ -375,7 +375,8 @@ internal sealed class FakeSecretBackend
 
     internal bool Contains(string reference) => _items.ContainsKey(reference);
     internal string? ReadUtf8(string reference) => _items.TryGetValue(reference, out var item) ? Encoding.UTF8.GetString(item.Bytes) : null;
-    internal IReadOnlyCollection<string> TenantReferences => [.. _items.Where(kv => kv.Value.TenantId is not null).Select(kv => kv.Key)];
+    internal int TenantReferenceCount => _items.Count(item => item.Value.TenantId is not null);
+    internal string SingleTenantReference => _items.Single(item => item.Value.TenantId is not null).Key;
 
     internal ISecretStore StoreFor(ITenantContext tenant) => new BoundStore(this, tenant);
     internal ISecretResolver ResolverFor(ITenantContext tenant) => new BoundResolver(this, tenant);

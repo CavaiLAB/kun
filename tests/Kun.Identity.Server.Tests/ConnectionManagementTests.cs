@@ -39,7 +39,7 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
         Assert.Equal(2, revokes.Length);
         Assert.Equal("refresh_token", revokes[0].TokenTypeHint);
         Assert.Equal("access_token", revokes[1].TokenTypeHint);
-        Assert.Empty(harness.Secrets.TenantReferences);
+        Assert.Equal(0, harness.Secrets.TenantReferenceCount);
         Assert.Equal("0", await harness.Host.Text("SELECT COUNT(*) FROM plugin_qian_identity.connection_grants"));
         var discAudit = Assert.Single(harness.Audit.Snapshot(), r => r.CapabilityId == ConnectionAudit.DisconnectCapability);
         Assert.Equal(harness.Alice.Member.Id.ToString("D"), discAudit.OnBehalfOf);
@@ -53,7 +53,7 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
         r2.Dispose();
         Assert.Equal(HttpStatusCode.OK, failRevStatus);
         Assert.Equal("failed", failRevBody.GetProperty("upstream_revocation").GetString());
-        Assert.Empty(harness.Secrets.TenantReferences);
+        Assert.Equal(0, harness.Secrets.TenantReferenceCount);
         Assert.Equal("0", await harness.Host.Text("SELECT COUNT(*) FROM plugin_qian_identity.connection_grants"));
         harness.Upstream.FailRevocation = false;
 
@@ -90,7 +90,7 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
         // 常驻处理器可能已经领到同一条；以存储、授权和唯一审计的最终状态验收。
         await harness.Host.Service.Connections.ProcessPendingRevocationsAsync(10, Ct);
         Assert.Equal("0", await harness.Host.Text("SELECT COUNT(*) FROM plugin_qian_identity.connection_grants"));
-        Assert.Empty(harness.Secrets.TenantReferences);
+        Assert.Equal(0, harness.Secrets.TenantReferenceCount);
         Assert.Equal(auditCountBefore + 1, harness.Audit.Snapshot().Count(r => r.CapabilityId == ConnectionAudit.DisconnectCapability));
     }
 
@@ -262,7 +262,7 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
         await harness.Host.Service.Connections.ProcessPendingRevocationsAsync(10, Ct);
 
         Assert.Equal("0", await harness.Host.Text("SELECT COUNT(*) FROM plugin_qian_identity.connection_grants"));
-        Assert.Empty(harness.Secrets.TenantReferences);
+        Assert.Equal(0, harness.Secrets.TenantReferenceCount);
         var audit = Assert.Single(harness.Audit.Snapshot(), r => r.CapabilityId == ConnectionAudit.RevokeCapability);
         Assert.Equal("service", audit.ActorType);
         Assert.Equal(ConnectionAudit.ServiceActor, audit.ActorId);
@@ -402,7 +402,7 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal("failed", body.GetProperty("upstream_revocation").GetString());
         Assert.Equal("0", await harness.Host.Text("SELECT COUNT(*) FROM plugin_qian_identity.connection_grants"));
-        Assert.Empty(harness.Secrets.TenantReferences);
+        Assert.Equal(0, harness.Secrets.TenantReferenceCount);
         Assert.Equal(0, trap.Accepted);
         _ = harness.Host.Services.GetRequiredService<ConnectorMetadataService>();
     }

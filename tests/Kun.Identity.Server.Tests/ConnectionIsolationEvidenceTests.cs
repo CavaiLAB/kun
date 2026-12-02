@@ -132,7 +132,7 @@ public sealed class ConnectionIsolationEvidenceTests(PostgresFixture postgres) :
         await Rejected(h.GatewayMemberClient(h.Bob), Mcp, HttpStatusCode.Conflict, "CONNECTION_NOT_ENABLED");
         await h.Host.Service.Connections.ProcessPendingRevocationsAsync(10, Ct);
         Assert.Single(h.Upstream.Revocations);
-        Assert.Empty(h.Secrets.TenantReferences);
+        Assert.Equal(0, h.Secrets.TenantReferenceCount);
         Assert.Equal("0", await h.Host.Text("SELECT count(*) FROM plugin_qian_identity.connection_grants"));
         var audit = Assert.Single(h.Audit.Snapshot(), r => r.CapabilityId == ConnectionAudit.RevokeCapability);
         Assert.Equal("failed", audit.Payload.GetProperty("upstreamRevocation").GetString());
@@ -173,7 +173,7 @@ public sealed class ConnectionIsolationEvidenceTests(PostgresFixture postgres) :
         await Rejected(h.GatewayMemberClient(h.Bob), Mcp, HttpStatusCode.BadGateway, "CONNECTION_ADDRESS_NOT_ALLOWED");
         Assert.Equal(0, h.Upstream.RefreshCalls);
         Assert.Single(h.Upstream.TokenExchanges);
-        Assert.Empty(denied.Requests);
+        Assert.True(denied.Requests.IsEmpty, "未登记端点收到了请求。");
         var audit = Assert.Single(h.Audit.Snapshot(), r => r.CapabilityId == ConnectionAudit.RefreshCapability);
         Assert.Equal("address_not_allowed", audit.Payload.GetProperty("cause").GetString());
     }

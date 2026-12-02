@@ -117,7 +117,7 @@
         ],
         "operationId": "connections.admin.connectors.list",
         "summary": "本租户的连接器与启用状态",
-        "description": "列出平台登记的全部连接器，带它在本租户的启用状态，按登记的顺序。enabled 缺省 false（D25.2：连接器对租户缺省关），读不到当关；revision 是启用状态的修订号，从没改过是 0。status 取最近一次核对登记的结果：available 或 unavailable。connected_members 是本租户里有这个连接器授权记录的成员数，不算正在断开或收回的，只有数。",
+        "description": "列出平台登记的全部连接器，带它在本租户的启用状态，按登记的顺序。enabled 缺省 false（D25.2：连接器对租户缺省关），读不到当关；revision 是启用状态的修订号，从没改过是 0。status 取最近一次核对登记的结果：available 或 unavailable。connected_members 是本租户里有这个连接器授权记录的成员数，不算正在断开或收回的，只有数，就是 D25.16 说的连着的人数。",
         "x-qian-side-effect": "read",
         "x-qian-permission": "qian.identity.server:connection:read",
         "security": [
@@ -326,7 +326,7 @@
         ],
         "operationId": "connections.admin.grants.list",
         "summary": "本租户成员的连接",
-        "description": "列出本租户成员的连接，按连接时间从新到旧，同一时间按 id。connector 可选，按连接器编号筛，没登记的编号得到空列表；limit 1 至 200，缺省 50；offset 缺省 0；total 是筛选以后的总数。status：connected、reauth_required，或 disconnecting（正在断开或收回）。没有令牌与引用，也没有对方的任何账号信息；不带单个成员的计数，也不带最近一次使用的时间，计数合计见 GET /api/connections/admin/usage。",
+        "description": "列出本租户成员的连接，按连接时间从新到旧，同一时间按 id。connector 可选，按连接器编号筛，没登记的编号得到空列表；limit 1 至 200，缺省 50；offset 缺省 0；total 是筛选以后的总数。status：connected、reauth_required，或 disconnecting（正在断开或收回）。没有令牌与引用，也没有对方的任何账号信息；不带单个成员的计数，也不带最近一次使用的时间（D25.15），计数合计见 GET /api/connections/admin/usage。",
         "x-qian-side-effect": "read",
         "x-qian-permission": "qian.identity.server:connection:read",
         "security": [
@@ -508,7 +508,7 @@
         ],
         "operationId": "connections.admin.usage",
         "summary": "本租户的代发计数合计",
-        "description": "本租户的代发计数合计（D25.14：本租户管理员看合计）：每行是本租户一个连接器一天（UTC）的三个数之和，字段与账号页用的本人计数相同；没有成员这一维，也不给用过的人数。connector 可选，按连接器筛；from、to 的规矩与本人计数相同。租户取自内部令牌，查不到别的租户的。",
+        "description": "本租户的代发计数合计（D25.14：本租户管理员看合计）：每行是本租户一个连接器一天（UTC）的三个数之和，字段与账号页用的本人计数相同；没有成员这一维（D25.16：只按连接器合计），也不给用过的人数，连着的人数见 GET /api/connections/admin/connectors 的 connected_members。connector 可选，按连接器筛；from、to 的规矩与本人计数相同，同样保留 180 天（D25.17）。租户取自内部令牌，查不到别的租户的。",
         "x-qian-side-effect": "read",
         "x-qian-permission": "qian.identity.server:connection:read",
         "security": [
@@ -1599,7 +1599,7 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0,
-            "description": "本租户里有这个连接器授权记录的成员数，不算正在断开或收回的。"
+            "description": "本租户里有这个连接器授权记录的成员数，不算正在断开或收回的，就是 D25.16 说的连着的人数。"
           }
         }
       },

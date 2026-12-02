@@ -589,7 +589,7 @@
         ],
         "operationId": "identity.connections.usage",
         "summary": "本人的代发计数",
-        "description": "本人的代发计数（D25.14：成员看自己的）：只回当前账号会话这个成员自己的，同租户别的成员的拿不到。每行是一个连接器一天（UTC）的三个数（ADR-025 取舍十五）：requests 计入的代发请求数，refused 其中被 Kun 拒绝的数，upstream_errors 其中对方出错的数；认人没过（401、403）与连接器没登记（404）的代发不计数。不记内容（D25.3）。from、to 是 UTC 日期，含两头：to 缺省是今天，from 缺省是 to 往前推 29 天；from 晚于 to，或一次查超过 90 天，回 400 INPUT_INVALID。保留期以外的日子没有行。成员与租户取自账号会话，请求里不收；平台身份得到空的 items。",
+        "description": "本人的代发计数（D25.14：成员看自己的）：只回当前账号会话这个成员自己的，同租户别的成员的拿不到。每行是一个连接器一天（UTC）的三个数（ADR-025 取舍十五）：requests 计入的代发请求数，refused 其中被 Kun 拒绝的数，upstream_errors 其中对方出错的数；认人没过（401、403）与连接器没登记（404）的代发不计数。不记内容（D25.3）。from、to 是 UTC 日期，含两头：to 缺省是今天，from 缺省是 to 往前推 29 天；from 晚于 to，或一次查超过 90 天，回 400 INPUT_INVALID。用量计数保留 180 天（D25.17），保留期以外的日子没有行。成员与租户取自账号会话，请求里不收；平台身份得到空的 items。",
         "x-qian-side-effect": "read",
         "parameters": [
           {

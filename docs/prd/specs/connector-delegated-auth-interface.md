@@ -1,0 +1,455 @@
+# 连接器代持授权的接口：契约草案（提议）
+
+状态：2026-12-02 起草，都还没有实现。决策记录是 [ADR-025](../../adr/ADR-025-connector-delegated-authorization.md)，本文写它的接口一层。草案本身是 [S1-IDP-048](../../../pm/tasks/S1-IDP-048.md)；定稿以后写成 OpenAPI、登记错误码，是 [S1-IDP-051](../../../pm/tasks/S1-IDP-051.md)。
+
+| 项 | 值 |
+|---|---|
+| 依据 | ADR-025 §2.1 的五条（产品负责人 2026-12-02 照建议定的），§2.2 的七条取舍（整理者定的）。产品负责人的答复登记在 [S1-DEC-054](../../../pm/tasks/S1-DEC-054.md) |
+| 本文不做的事 | 不写实现；不改 ADR 与需求文档的原文；不动 `contracts/` 下已发布的契约；不写产品一侧的页面与实现，产品一侧只写它调的接口（第 8 节） |
+
+本文的标法与 ADR-025 相同：
+
+- **已定（照建议）**：产品负责人答「都按建议」采纳的，标出 ADR-025 的条号（D25.x）。
+- **设计选择**：整理者定的技术取舍，标出 ADR-025 §2.2 的取舍号，不是产品负责人的裁定。
+- **提议**：本文没有标的路径、字段、错误码与数值都是提议，没有裁定。
+- **没有定**：集中在第 13 节。
+
+本文的用词照 ADR-025 §1：连接器、连接、代持、代发、产品服务。JSON 字段照身份服务现有的接口用小写加下划线。
+
+## 1 一页看完
+
+1. 接口分三组：账号页用的，经网关的，代发。成员连接、断开的页面在登录服务域名下的账号页（D25.5），接口在身份服务的域名下（读法见 ADR-025 §2.3）；发起连接与断开只放在账号页用的那一组。
+2. 第三方令牌不出现在任何接口的请求与响应里（取舍一），令牌在密钥库里的引用也不出现。
+3. 连接器对租户缺省关（D25.2），本租户的管理员经网关的接口打开（「管理员」的读法见 ADR-025 §2.3）。没打开的连接器，成员在列表里看不到，发起与代发都回 `CONNECTION_NOT_ENABLED`。
+4. 代发只发往登记的地址，流式转发 MCP 的请求与响应，只带协议需要的头（取舍六）。代发只认这个人的访问令牌，同时支持 MCP 2026-07-28 与 2025-03-26 至 2025-11-25 两种 Streamable HTTP 的形状。
+5. Kun 自己的错误一律是 ErrorDetail（`application/problem+json`）；代发里对方的协议答复原样转回，媒体类型是对方给的。
+6. 新增六个错误码，都是业务类（409 或 422），见第 9 节。
+
+## 2 名词与标识
+
+| 名字 | 是什么 | 形状 |
+|---|---|---|
+| 连接器编号 `connector_id` | 登记时定的编号，见 ADR-025 §4.1 | 小写字母开头，小写字母、数字、连字符，至多 40 个字符；`admin` 保留 |
+| 流程编号 `flow` | 一次发起连接的流程 | 不透明的字符串 |
+| 授权记录编号 `grant_id` | 一条连接 | UUID |
+| 成员编号 `membership_id` | 成员在租户里的身份 | UUID，同身份服务现有的 |
+
+## 3 现状
+
+- 已有：身份服务的账号接口在 `/api/identity` 下，认账号 Cookie，写接口要防伪令牌（`GET /api/identity/csrf`）。登录连接器的发起、回调与读流程（`/api/identity/connectors/{id}/begin`、`/connect/callback/{connectorId}`、`/api/identity/connector-flows/{flow}`），本文照它们的写法，见[身份服务说明](../../../src/Kun.Identity.Server/README.md)「HTTP 接口」。
+- 已有：网关缺省路由表把 `/api/{**rest}` 转给平台，`/api/directory/**` 这类身份接口由网关换签内部令牌转来。
+- 规划：本文的全部接口。
+
+## 4 三组接口
+
+| 组 | 路径 | 调用方 | 怎么认人 | 由谁接 |
+|---|---|---|---|---|
+| 账号页用的 | `/api/identity/connections…`、`/api/identity/connection-flows/…`、`/connect/grant/callback/{connectorId}` | 身份服务域名下的账号页（页面由产品一侧做） | 账号 Cookie；写接口要防伪令牌 | 身份服务，路径归身份分支 |
+| 经网关的 | `/api/connections`、`/api/connections/admin/…` | 产品的管理端、产品服务、桌面端 | 网关的登录会话或这个人的访问令牌，网关换签内部令牌 | 身份服务，像 `/api/directory/**` 一样经网关转来 |
+| 代发 | `/api/connections/{connectorId}/mcp` | 产品服务、桌面端 | 只认这个人的访问令牌 | 身份服务，经网关转来 |
+
+拆分部署下，网关要把 `/api/connections/**` 转给身份服务的进程（ADR-025 §12.2 第 2 条）。
+
+## 5 账号页用的接口
+
+### 5.1 端点一览
+
+| 方法与路径 | 作用 |
+|---|---|
+| `GET /api/identity/connections` | 列出本租户打开了的连接器，和本人在每个上面的连接状态 |
+| `POST /api/identity/connections/{connectorId}/begin` | 发起连接，回浏览器要去的对方授权地址 |
+| `GET /connect/grant/callback/{connectorId}` | 对方授权以后的回调，处理完 302 到落点 |
+| `GET /api/identity/connection-flows/{flow}` | 落点读这次连接的结果 |
+| `POST /api/identity/connections/{connectorId}:disconnect` | 断开本人的连接 |
+
+### 5.2 共同的规矩
+
+照现有的账号接口：
+
+- 响应一律 `no-store`。
+- 写接口要 JSON 与防伪令牌，体积上限 16 KB，不认识的字段拒绝；没有请求体的写接口只要防伪令牌。防伪令牌缺失或不符回 400 `INPUT_INVALID`。
+- 没有登录、会话失效回 401 `UNAUTHENTICATED`。
+- 人、成员与租户都取自当前的账号会话，请求里不收这几样。平台身份（没有租户）看到的列表是空的，发起回 409 `CONNECTION_NOT_ENABLED`。
+
+### 5.3 列出本人的连接
+
+`GET /api/identity/connections`，响应 200：
+
+```json
+{
+  "items": [
+    {
+      "connector": { "id": "example-mcp", "display_name": "示例服务" },
+      "status": "connected",
+      "connected_at": "2026-12-02T08:00:00Z",
+      "scopes": ["read"],
+      "reauth_reason": null
+    }
+  ]
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `connector` | 编号与显示名 |
+| `status` | `not_connected` 没连接；`connected` 已连接；`reauth_required` 要重新连接；`unavailable` 登记暂时没核对过，现在连不了 |
+| `connected_at`、`scopes` | 有连接时才有；`scopes` 是对方给的授权范围 |
+| `reauth_reason` | `status` 是 `reauth_required` 时给：`refresh_rejected` 对方拒绝刷新；`upstream_unauthorized` 对方不认令牌；`registration_changed` 平台改了登记。其余时候是 `null` |
+
+只列本租户打开了的连接器，按登记的顺序。`unavailable` 取最近一次核对的结果，列表本身不去对方取元数据。
+
+### 5.4 发起连接
+
+`POST /api/identity/connections/{connectorId}/begin`
+
+```json
+{ "return_url": "/account" }
+```
+
+- `return_url` 可选，只收身份服务域名下的站内路径，连接完成以后落点用它带人回去。不合规回 400 `INPUT_INVALID`，`pointer` 是 `#/return_url`。
+
+响应 200：
+
+```json
+{
+  "flow": "f_3J8mQ2…",
+  "redirect_uri": "https://auth.example.com/authorize?response_type=code&client_id=…&state=…&code_challenge=…&code_challenge_method=S256&resource=…",
+  "expires_at": "2026-12-02T08:10:00Z"
+}
+```
+
+- `redirect_uri` 是浏览器接着要去的地址，即对方的授权地址连同全部参数，字段名照登录连接器的发起接口。授权请求带什么，见 ADR-025 §3.2。
+- 流程 10 分钟过期，只认发起它的浏览器（取舍二）。
+
+| 情形 | 回什么 |
+|---|---|
+| 连接器没登记 | 404 `NOT_FOUND` |
+| 本租户没打开，或是平台身份 | 409 `CONNECTION_NOT_ENABLED` |
+| 登记没核对过（取不到对方元数据、`resource` 或 `issuer` 不一致、没有 S256、端点不是 HTTPS） | 502 `BAD_GATEWAY`，原因只进服务端日志 |
+| 发起得太频繁（同一会话每分钟 10 次以上） | 429 `RATE_LIMITED` |
+
+已经连接的再发起，就是重连：成功以后换掉旧的连接，旧令牌先到对方吊销（ADR-025 §3.2）。
+
+### 5.5 回调
+
+`GET /connect/grant/callback/{connectorId}`，对方带来 `code`、`state`、`iss`；出错时带 `error`、`error_description`、`error_uri`、`state`、`iss`。这个地址要由部署方登记在对方那边，完整的形式是 `{身份服务的 issuer}/connect/grant/callback/{connectorId}`。它不在 `/api/identity` 下，与登录连接器的回调 `/connect/callback/{connectorId}` 分开（ADR-025 提议二）。
+
+| 情形 | 处理 |
+|---|---|
+| state 未知、过期、已用，属于别的连接器，或不是发起它的浏览器（同名参数重复出现也算） | 直接回 422 `CONNECTION_FLOW_STATE_INVALID`，不跳转，流程不受影响 |
+| state 对得上，`iss` 对不上；或对方声明支持 `iss` 而回调里没有 | 流程置失败，错误码同上；回调里的 `error` 一类参数一概不看；302 到落点 |
+| 带了 `error` | 流程置失败，错误码 `CONNECTION_DENIED`；对方的说明文字不用作文案；302 到落点 |
+| 会话已结束、本租户已关、成员已停用 | 流程置失败，错误码分别是 `UNAUTHENTICATED`、`CONNECTION_NOT_ENABLED`、`UNAUTHENTICATED`；不换令牌；302 到落点 |
+| 换令牌失败，或答复不合规（没有访问令牌、类型不是 Bearer） | 流程置失败，错误码 `BAD_GATEWAY`；302 到落点 |
+| 密钥库写不进去 | 流程置失败，错误码 `UNAVAILABLE`；刚拿到的令牌到对方吊销；302 到落点 |
+| 成功 | 写入令牌与授权记录，记审计「连接」；302 到落点 |
+
+- 只有处于等待中、没过期的流程会被条件更新抢下来处理。重放与并发的同一回调只回到落点，换令牌只做一次。
+- 落点是 `Identity:Connections:LandingPath` 配的站内路径，身份服务在后面加 `?flow=<流程编号>`。页面在产品一侧。
+
+### 5.6 读流程结果
+
+`GET /api/identity/connection-flows/{flow}`，只认发起它的浏览器，否则 404。响应 200：
+
+```json
+{
+  "status": "failed",
+  "connector": { "id": "example-mcp", "display_name": "示例服务" },
+  "error": {
+    "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_DENIED",
+    "title": "连接未完成",
+    "status": 422,
+    "code": "CONNECTION_DENIED",
+    "message": "对方拒绝或取消了这次授权，请返回重试。",
+    "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+  },
+  "return_url": "/account"
+}
+```
+
+- `status`：`pending` 还在对方那边；`completed` 成功；`failed` 失败，`error` 是 ErrorDetail。
+- `return_url` 是发起时给的；没给就是 `null`。
+- 错误码的标题与说明是示意，定稿随 S1-IDP-051。
+
+### 5.7 断开
+
+`POST /api/identity/connections/{connectorId}:disconnect`，没有请求体，要防伪令牌。响应 200：
+
+```json
+{ "upstream_revocation": "revoked" }
+```
+
+- `upstream_revocation`：`revoked` 对方已吊销；`failed` 吊销失败；`unsupported` 对方没有标准的吊销端点。后两种本地照样删了，页面要告诉成员去对方那边自己撤（ADR-025 §3.4）。
+- 本人在这个连接器上没有连接，回 404 `NOT_FOUND`。密钥库删不掉，回 503 `UNAVAILABLE`，连接停在断开中，代发一直拒绝，后台重试删除。
+- 记审计「断开」，带吊销的结果。
+
+## 6 经网关的接口
+
+### 6.1 端点一览
+
+| 方法与路径 | 作用 | 谁能调 | 权限点 |
+|---|---|---|---|
+| `GET /api/connections` | 本人的连接，形状同第 5.3 节 | 本人 | 不要 |
+| `GET /api/connections/admin/connectors` | 本租户可用的连接器与开关 | 本租户的管理员 | `qian.identity.server:connection:read` |
+| `PUT /api/connections/admin/connectors/{connectorId}` | 给本租户打开或关掉 | 本租户的管理员 | `qian.identity.server:connection:manage` |
+| `GET /api/connections/admin/grants` | 本租户成员的连接 | 本租户的管理员 | `qian.identity.server:connection:read` |
+| `POST /api/connections/admin/grants/{grantId}:revoke` | 收回一个成员的连接 | 本租户的管理员 | `qian.identity.server:connection:manage` |
+
+两个权限点在身份服务的清单里声明，授给 `tenant.owner` 与 `tenant.admin`（ADR-025 提议六；「管理员」的读法见 ADR-025 §2.3）。
+
+### 6.2 认人
+
+- 网关的登录会话或这个人的访问令牌都可以，网关照现行规矩换签内部令牌。经登录会话来的写请求，照网关现行的规矩带防伪令牌。
+- 只收用户主体，而且要有成员身份；服务主体、带 `act` 的委托主体回 403 `AUTHZ_DENIED`。平台身份调 `GET /api/connections` 得到空列表，调管理接口回 403 `AUTHZ_DENIED`。
+- 租户取自内部令牌。请求体与查询串里不收租户；管理员只能看、改本租户的。
+- 判定走 `Kun.Authorization`，权限不进令牌（ADR-006）。
+
+### 6.3 本人的连接
+
+`GET /api/connections`，响应与第 5.3 节相同。产品服务用它判断要不要提示成员去连接；去哪里连，产品自己知道。
+
+### 6.4 本租户的连接器与开关
+
+`GET /api/connections/admin/connectors`，响应 200：
+
+```json
+{
+  "items": [
+    {
+      "connector": { "id": "example-mcp", "display_name": "示例服务" },
+      "enabled": false,
+      "revision": 0,
+      "status": "available",
+      "connected_members": 0
+    }
+  ]
+}
+```
+
+- 列出平台登记的全部连接器。`enabled` 缺省是 `false`（D25.2）；`revision` 是开关的修订号，从没改过是 0。
+- `status`：`available` 或 `unavailable`，取最近一次核对的结果。
+- `connected_members` 是本租户里连着它的成员数，只有数。
+
+### 6.5 打开或关掉
+
+`PUT /api/connections/admin/connectors/{connectorId}`
+
+```json
+{ "enabled": true, "expected_revision": 0 }
+```
+
+响应 200：
+
+```json
+{ "enabled": true, "revision": 1 }
+```
+
+- 修订号对不上，回 409 `CONFLICT`，读最新的再改。连接器没登记，回 404 `NOT_FOUND`。
+- 关掉以后，发起连接与代发马上拒绝，刷新停止。成员已有的连接留着还是收回，没有定（ADR-025 §12.1 第 1 条）；定下来以前留着、不用。
+- 开与关都记审计（ADR-025 提议七）。
+
+### 6.6 本租户成员的连接
+
+`GET /api/connections/admin/grants?connector=&limit=&offset=`
+
+- `connector` 可选，按连接器筛；`limit` 1 至 200，缺省 50；`offset` 缺省 0。
+
+响应 200：
+
+```json
+{
+  "items": [
+    {
+      "id": "0193a4c2-5d1e-7b3a-9c41-2f6e8d0a7b55",
+      "member": { "membership_id": "0193a4c2-0000-7000-8000-000000000001", "display_name": "示例成员" },
+      "connector_id": "example-mcp",
+      "status": "connected",
+      "connected_at": "2026-12-02T08:00:00Z",
+      "last_used_at": "2026-12-02T09:30:00Z"
+    }
+  ],
+  "total": 1
+}
+```
+
+- `status`：`connected`、`reauth_required` 或 `disconnecting`。
+- 不带令牌、引用与授权范围以外的任何对方信息。计数要不要在这里给，等 ADR-025 §12.1 第 3 条定了再加。
+
+### 6.7 收回一个成员的连接
+
+`POST /api/connections/admin/grants/{grantId}:revoke`，没有请求体。响应与第 5.7 节相同。
+
+- 记录不在本租户，回 404 `NOT_FOUND`，与不存在答复相同。
+- 记审计「收回」，主体是管理员，带被收回的成员与吊销结果。
+
+## 7 代发接口
+
+### 7.1 路径与方法
+
+`/api/connections/{connectorId}/mcp`，对着登记里的 `Resource`，一个连接器一个地址。
+
+| 方法 | 什么时候用 | 处理 |
+|---|---|---|
+| `POST` | MCP 的每一条消息，各修订都有 | 转发 |
+| `GET` | 2025-03-26 至 2025-11-25 的修订里打开服务端的流 | 转发；说 2026-07-28 的服务会回 405，原样转回 |
+| `DELETE` | 2025-03-26 至 2025-11-25 的修订里结束会话 | 同上 |
+| 其他 | | 405 `METHOD_NOT_ALLOWED` |
+
+- 带查询串的请求回 400 `INPUT_INVALID`。调用方给的路径与查询串都不拼到登记的地址上（取舍六）。
+- 2024-11-05 那种 HTTP 加 SSE 的旧传输不支持。
+
+### 7.2 认人
+
+- 只认这个人的访问令牌：`Authorization: Bearer <访问令牌>`，受众要是网关，与经网关调平台别的接口一样。网关换签内部令牌转给身份服务。这条路由在网关上不收登录会话（S1-GW-006）。
+- 只收用户主体，而且要有成员身份；服务主体、委托主体回 403 `AUTHZ_DENIED`；平台身份回 409 `CONNECTION_NOT_ENABLED`。
+- 不另要调用方的机器身份。桌面端这类公开客户端没有机器身份；Kun 也不认运行时实例的任何凭据。
+- 每次代发都对着身份库核对成员与租户的状态、本租户的开关与授权记录（ADR-025 §3.3）。
+
+### 7.3 转发的规矩
+
+请求体原样转发，不解析，不记录；上限 4 MiB，在身份服务里留一份，供刷新以后重试一次用。
+
+转给对方的请求头只有这些（名字不分大小写）：
+
+| 头 | 哪个修订用 | 说明 |
+|---|---|---|
+| `Content-Type` | 各修订 | |
+| `Accept` | 各修订 | |
+| `MCP-Protocol-Version` | 2025-06-18 起 | |
+| `Mcp-Method`、`Mcp-Name` | 2026-07-28 | 请求体里字段的镜像 |
+| `Mcp-Param-*` | 2026-07-28 | 工具参数镜像出来的头；规范要求中间人认不得也要转 |
+| `Mcp-Session-Id` | 2025-03-26 至 2025-11-25 | |
+| `Last-Event-ID` | 2025-03-26 至 2025-11-25 | |
+
+身份服务自己加的：`Authorization: Bearer <第三方的访问令牌>`；`Host` 取登记的地址；固定的 `User-Agent`；分帧需要的长度类的头。
+
+其余一概不转，尤其是：来路上的 `Authorization`（Kun 的令牌）、`Cookie`、`Origin`、`Referer`、`Forwarded`、`X-Forwarded-*`、`traceparent` 与 `tracestate`、`Accept-Encoding`，以及网关与平台内部的头。
+
+转回调用方的响应头只有这些：
+
+| 头 | 说明 |
+|---|---|
+| `Content-Type` | `application/json` 或 `text/event-stream`，对方给什么转什么 |
+| `Mcp-Session-Id` | 2025-03-26 至 2025-11-25 的修订里对方发的会话编号 |
+| `Retry-After` | 对方回 429、503 时 |
+
+身份服务自己加的：`Cache-Control: no-store`；对方回 SSE 时加 `X-Accel-Buffering: no`。对方的 `Set-Cookie` 与 `WWW-Authenticate` 去掉（取舍六）；`Location` 与表外其余的头也不转。
+
+- 响应逐块转回，不缓冲。
+- 调用方断开时，中止发往对方的请求。MCP 2026-07-28 里，关掉响应流就是取消那一个请求。
+- 对方回 3xx 时不跟随，见第 7.5 节。
+
+### 7.4 刷新与重试
+
+- 访问令牌在一分钟以内到期，或已经过期，先刷新再转发。
+- 同一条授权记录同一时间只有一个刷新在做，其余的请求等它的结果，最多等 10 秒。
+- 对方轮换了刷新令牌，新的两枚整组写回密钥库成功以后才用。对方没回新的刷新令牌，留着旧的。
+- 对方回 401：有刷新令牌就刷新一次，再用留下的请求体重试一次；还是 401，授权记录置为要重新连接。
+- 刷新被对方拒绝（`invalid_grant` 一类），授权记录置为要重新连接，记审计「刷新失败」。刷新时对方连不上或回 5xx，记录不变，记审计「刷新失败」，这条记录 30 秒内不再刷新。
+
+### 7.5 错误与对方答复的映射
+
+Kun 自己回的错误是 ErrorDetail（`application/problem+json`）；对方的协议答复原样转回，媒体类型是对方给的。调用方靠媒体类型分得开这两种。
+
+| 情形 | 状态码 | 错误码 | 调用方该怎么办 |
+|---|---|---|---|
+| 访问令牌缺失、无效、过期 | 401 | `UNAUTHENTICATED`（网关回） | 换令牌 |
+| 成员已不在本租户、被停用，租户冻结或到期 | 401 | `UNAUTHENTICATED` | 当作已退出 |
+| 服务主体、委托主体 | 403 | `AUTHZ_DENIED` | 不重试 |
+| 连接器没登记 | 404 | `NOT_FOUND` | 不重试 |
+| 方法不对 | 405 | `METHOD_NOT_ALLOWED` | 不重试 |
+| 带查询串 | 400 | `INPUT_INVALID` | 改请求 |
+| 请求体超过上限 | 413 | `PAYLOAD_TOO_LARGE` | 改请求 |
+| 本租户没打开，或是平台身份 | 409 | `CONNECTION_NOT_ENABLED` | 找本租户的管理员 |
+| 本人还没连接 | 409 | `CONNECTION_REQUIRED` | 提示成员去账号页连接 |
+| 连接已失效（刷新被拒、对方刷新后仍回 401、登记变了） | 409 | `CONNECTION_REAUTH_REQUIRED` | 提示成员去账号页重新连接 |
+| 对方回 403，质询里是 `insufficient_scope` | 409 | `CONNECTION_SCOPE_INSUFFICIENT` | 平台改登记的授权范围以后，成员重新连接 |
+| 同一成员同时打开的代发连接太多 | 429 | `RATE_LIMITED` | 照 `Retry-After` 退避 |
+| 密钥库不可用 | 503 | `UNAVAILABLE` | 可重试 |
+| 刷新时对方连不上或回 5xx | 502 | `BAD_GATEWAY` | 可重试 |
+| 对方回 3xx（不跟随）、5xx，连不上，答复不合规 | 502 | `BAD_GATEWAY` | 可重试；不带对方的原文 |
+| 对方迟迟不回响应头 | 504 | `GATEWAY_TIMEOUT` | 可重试 |
+| 对方回 400、404、405、406、409、413、415、422、429 | 对方的 | 没有，原样转回状态码与体 | 照 MCP 处理：比如 405 说明对方是 2026-07-28 的服务，400 可能是头和体对不上 |
+| 成功 | 对方的 | 没有 | |
+
+### 7.6 超时、上限与计数
+
+数值是提议，实现任务定：
+
+- 建连 10 秒；等对方的响应头 60 秒；SSE 流 5 分钟没有任何字节就断开。保活由对方发（MCP 2026-07-28 建议对方定期发 SSE 注释行），身份服务不替它发。
+- 同一成员同时打开的代发连接有上限，超了回 429。
+- 网关上这条路由的活动超时不能短于 SSE 的空闲上限（S1-GW-006）。
+- 计数：每次代发按租户、成员、连接器、UTC 日累计请求数，Kun 拒绝的计入「被拒」，第 7.5 节里 502、504 的计入「对方出错」。不记内容（D25.3）；方法名、工具名与参数也不记（读法见 ADR-025 §2.3）。
+
+## 8 产品一侧怎么调
+
+本节只写接口，不写哪个产品怎么实现。
+
+- 产品服务代人调代发：`POST /api/connections/{connectorId}/mcp`，经网关，带这个人的访问令牌（第 7.2 节）。Kun 只认这把访问令牌，不认运行时实例的凭据，也不管调用方是哪个程序。
+- 运行时实例怎么调到这个接口，产品的插件怎么对应到连接器编号，由产品定。Kun 的建议是：这个人的 Kun 访问令牌也不要交给运行时实例，理由与第三方令牌一样，挡不住 Agent 的工具进程（提议）。
+- 回来的是 `application/problem+json`，就是 Kun 的错误：409 的几个码要提示成员去账号页（D25.5 的页面）连接或重新连接；其余的媒体类型是连接器自己的协议答复。
+- 要知道该不该提示成员去连接，调 `GET /api/connections`（第 6.3 节）。
+- 账号页与管理页在产品一侧，分别调第 5 节与第 6 节的接口。
+
+## 9 错误码
+
+新增六个，都是业务类，在 `Kun.Identity.Abstractions` 里定义，经 `Kun.Errors` 登记（S1-IDP-051）。业务类的状态码只能是 409 或 422，见 [ErrorDetail](../../../contracts/v0/error-detail.schema.json)。
+
+| 码 | 状态 | 什么时候 | 调用方该怎么办 |
+|---|---|---|---|
+| `CONNECTION_NOT_ENABLED` | 409 | 本租户没打开这个连接器，或调用方是平台身份 | 找本租户的管理员 |
+| `CONNECTION_REQUIRED` | 409 | 本人还没连接这个连接器 | 去账号页连接 |
+| `CONNECTION_REAUTH_REQUIRED` | 409 | 连接已失效：刷新被拒，对方刷新后仍回 401，或平台改了登记 | 去账号页重新连接 |
+| `CONNECTION_SCOPE_INSUFFICIENT` | 409 | 对方说授权范围不够 | 平台改登记的范围以后重新连接 |
+| `CONNECTION_FLOW_STATE_INVALID` | 422 | 回调的 state 对不上，或 `iss` 对不上 | 重新发起 |
+| `CONNECTION_DENIED` | 422 | 成员在对方取消，或对方拒绝 | 重新发起 |
+
+沿用的：`UNAUTHENTICATED` 401、`INPUT_INVALID` 400、`AUTHZ_DENIED` 403、`NOT_FOUND` 404、`METHOD_NOT_ALLOWED` 405、`CONFLICT` 409、`PAYLOAD_TOO_LARGE` 413、`RATE_LIMITED` 429、`BAD_GATEWAY` 502、`UNAVAILABLE` 503、`GATEWAY_TIMEOUT` 504。
+
+名字和登录连接器的 `AUTH_CONNECTOR_*` 分开，免得在审计与日志里把登录和连接混在一起。
+
+## 10 审计与计数
+
+连接、断开、收回、刷新失败记进审计（D25.3），经审计组件记进租户的审计；租户开关一项是 ADR-025 提议七。动作名与带的字段是提议，定稿时照身份服务现有审计的命名对齐：
+
+| 动作 | 什么时候 | 主体 | 带什么 |
+|---|---|---|---|
+| `identity.connection.connected` | 连接成功，包括重连 | 成员本人 | 连接器、授权记录、授权范围 |
+| `identity.connection.disconnected` | 本人断开 | 成员本人 | 连接器、授权记录、吊销结果 |
+| `identity.connection.revoked` | 管理员收回；成员从目录删除时的连带收回 | 管理员或系统 | 连接器、授权记录、被收回的成员、原因、吊销结果 |
+| `identity.connection.refresh_failed` | 一次刷新没成功 | 系统，代这个成员 | 连接器、授权记录、对方回的 OAuth 错误码或「对方不可达」 |
+| `identity.connection.tenant_enabled`、`identity.connection.tenant_disabled` | 管理员打开、关掉 | 管理员 | 连接器、前后修订号 |
+
+审计、日志与计数里都没有令牌、授权码、state、verifier、client secret、引用与 MCP 的内容，清单见 ADR-025 §5.2。计数见第 7.6 节；给谁看没有定（ADR-025 §12.1 第 3 条）。
+
+## 11 与现行决策的出入
+
+- `contracts/identity/v1/` 要新增文件（S1-IDP-051），已发布的契约不变。
+- 网关的缺省路由表要在 `/api/{**rest}` 以前加两条（S1-GW-006）。代发那一条要流式与长超时，网关宿主现在配不了（ADR-010 §9、ADR-024 §3.3）。
+- 代发只认本人的访问令牌，和 ADR-010 §10.1 给远程授权接口提的「调用方的机器身份加本人的令牌」不同，理由见第 7.2 节。
+- 需求文档 13 章「出网与 SSRF」要拦私网地址，内网的连接器能不能放行没有定（ADR-025 §12.1 第 2 条）。
+- ADR-016 D16.4 的目标版本是 MCP 2026-07-28；代发另外支持之前那一版的形状（ADR-025 提议三）。
+
+## 12 任务清单
+
+| 任务 | 做什么 | 依赖 |
+|---|---|---|
+| [S1-IDP-048](../../../pm/tasks/S1-IDP-048.md) | ADR-025 与本文 | 无 |
+| [S1-IDP-051](../../../pm/tasks/S1-IDP-051.md) | 本文定稿成 OpenAPI，六个错误码登记进 `Kun.Errors` | S1-IDP-048 |
+| [S1-IDP-049](../../../pm/tasks/S1-IDP-049.md) | 组件：登记与核对、授权流程、令牌存进密钥库、断开与收回、租户开关、审计；第 5、6 节的接口 | S1-CFG-010、S1-IDP-051 |
+| [S1-IDP-050](../../../pm/tasks/S1-IDP-050.md) | 代发：第 7 节 | S1-IDP-049 |
+| [S1-GW-006](../../../pm/tasks/S1-GW-006.md) | 网关：`/api/connections/**` 的两条路由 | S1-IDP-048 |
+| [S1-QA-035](../../../pm/tasks/S1-QA-035.md) | 测试：进程内的假授权服务器与假 MCP 服务，安全用例，跨租户 | S1-IDP-050、S1-GW-006 |
+
+令牌要存进可写的密钥库，所以 S1-IDP-049 依赖 [S1-CFG-010](../../../pm/tasks/S1-CFG-010.md)；国密随 [S1-CFG-011](../../../pm/tasks/S1-CFG-011.md)，要在上生产以前（D25.4）。
+
+## 13 没有定的
+
+要产品负责人定的三件，写在 ADR-025 §12.1：租户关掉连接器以后已有的连接怎么办；内网地址能不能当连接器；计数给谁看。本文受影响的地方：第 6.5 节的关掉，第 7.3 节的出网，第 6.6 节要不要给计数。
+
+本文自己没有定的（技术上的）：
+
+1. 经网关的管理写操作要不要只收登录会话、不收访问令牌，随 S1-GW-004 那一类区分定；这一步不限。
+2. `Identity:Connections:LandingPath` 有没有缺省值，以及 `return_url` 没给时落点带人去哪里。
+3. 第 7.6 节的各个数值，以及第 7.3 节请求体上限 4 MiB 够不够。
+4. MCP 以后的修订加了新的头，第 7.3 节的白名单跟着改；改的时候同时改 S1-QA-035 的用例。

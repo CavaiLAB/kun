@@ -26,6 +26,27 @@ public sealed record GatewayRoute(string Id, string Path, string Cluster)
 {
     /// <summary>必填：kun-default（可信客户端 IP）、tenant 或 user；缺失时拒绝构建网关配置。</summary>
     public required string RateLimiterPolicy { get; init; }
+
+    /// <summary>
+    /// 本路由收哪种入站凭据。省略时访问令牌与登录会话都收；<c>access-token</c> 只收 <c>Authorization</c> 头里的访问令牌，
+    /// 只带登录会话的请求回 401，会话 Cookie 不参与认证。其他取值拒绝构建网关配置。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Credential { get; init; }
+
+    /// <summary>
+    /// 长连接的流式路由（SSE 一类）：响应不缓冲，活动超时缺省 600 秒，cluster 上配得更长时取 cluster 的；
+    /// 不受转发组件缺省 100 秒的约束。缺省 <see langword="false"/>。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Streaming { get; init; }
+
+    /// <summary>
+    /// 本路由转发的活动超时（秒，1–3600）：请求与响应在这么长时间里没有任何读写就掐断。写了就只用它，不看 cluster 上的配置；
+    /// 省略时流式路由按 <see cref="Streaming"/> 的缺省，别的路由沿用 cluster 的。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ActivityTimeoutSeconds { get; init; }
 }
 
 /// <summary>代理路由的 Redis 固定窗口限额；同一逻辑网关的副本必须使用相同配置。</summary>

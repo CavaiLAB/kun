@@ -31,8 +31,7 @@ builder.WebHost.UseKestrelHttpsConfiguration();
 var gateway = new GatewayConfiguration(Required("Gateway:IdentityIssuer"), Required("Gateway:IdentityAudience"), Required("Gateway:Issuer"),
     Required("Gateway:SigningKeyPath"), Required("Gateway:PublicKeyPath"),
     builder.Configuration.GetSection("Gateway:TrustedProxyNetworks").GetChildren().Select(item => item.Value ?? "").ToArray(),
-    builder.Configuration.GetSection("Gateway:Routes").GetChildren().Select(item => new GatewayRoute(item["Id"] ?? "", item["Path"] ?? "", item["Cluster"] ?? "")
-    { RateLimiterPolicy = item["RateLimiterPolicy"] ?? "" }).ToArray(),
+    GatewayRouteTable.Read(builder.Configuration.GetSection("Gateway:Routes")),
     builder.Configuration.GetSection("Gateway:Clusters").GetChildren().Select(item => new GatewayCluster(item["Id"] ?? "", item["Address"] ?? "")).ToArray())
 {
     RateLimits = new GatewayRateLimits

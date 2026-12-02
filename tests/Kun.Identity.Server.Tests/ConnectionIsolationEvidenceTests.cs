@@ -108,7 +108,7 @@ public sealed class ConnectionIsolationEvidenceTests(PostgresFixture postgres) :
         await Rejected(client, Mcp, HttpStatusCode.BadGateway, "CONNECTION_ADDRESS_NOT_ALLOWED");
         Assert.Equal(0, forwarded);
         Assert.Equal(0, first.Upstream.RefreshCalls);
-        var failure = Assert.Single(first.Audit.Snapshot(), r => r.CapabilityId == ConnectionAudit.RefreshCapability);
+        var failure = Assert.Single(await first.ConnectionAuditsAsync(), r => r.CapabilityId == ConnectionAudit.RefreshCapability);
         Assert.Equal("address_not_allowed", failure.Payload.GetProperty("cause").GetString());
         Assert.Equal("2/2/0", await first.Host.Text("SELECT requests || '/' || refused || '/' || upstream_errors FROM plugin_qian_identity.connection_usage"));
         Assert.Contains(measurement, x => x.Name == "kun.connections.requests");
@@ -134,7 +134,7 @@ public sealed class ConnectionIsolationEvidenceTests(PostgresFixture postgres) :
         Assert.Single(h.Upstream.Revocations);
         Assert.Equal(0, h.Secrets.TenantReferenceCount);
         Assert.Equal("0", await h.Host.Text("SELECT count(*) FROM plugin_qian_identity.connection_grants"));
-        var audit = Assert.Single(h.Audit.Snapshot(), r => r.CapabilityId == ConnectionAudit.RevokeCapability);
+        var audit = Assert.Single(await h.ConnectionAuditsAsync(), r => r.CapabilityId == ConnectionAudit.RevokeCapability);
         Assert.Equal("failed", audit.Payload.GetProperty("upstreamRevocation").GetString());
         Assert.Equal("tenant_disabled", audit.Payload.GetProperty("reason").GetString());
     }
@@ -174,7 +174,7 @@ public sealed class ConnectionIsolationEvidenceTests(PostgresFixture postgres) :
         Assert.Equal(0, h.Upstream.RefreshCalls);
         Assert.Single(h.Upstream.TokenExchanges);
         Assert.True(denied.Requests.IsEmpty, "未登记端点收到了请求。");
-        var audit = Assert.Single(h.Audit.Snapshot(), r => r.CapabilityId == ConnectionAudit.RefreshCapability);
+        var audit = Assert.Single(await h.ConnectionAuditsAsync(), r => r.CapabilityId == ConnectionAudit.RefreshCapability);
         Assert.Equal("address_not_allowed", audit.Payload.GetProperty("cause").GetString());
     }
 
@@ -190,7 +190,7 @@ public sealed class ConnectionIsolationEvidenceTests(PostgresFixture postgres) :
         h.Host.Clock.Advance(TimeSpan.FromMinutes(1));
         await Rejected(client, Mcp, HttpStatusCode.Conflict, "CONNECTION_REAUTH_REQUIRED");
         Assert.Equal(1, h.Upstream.RefreshCalls);
-        Assert.Single(h.Audit.Snapshot(), r => r.CapabilityId == ConnectionAudit.RefreshCapability);
+        Assert.Single(await h.ConnectionAuditsAsync(), r => r.CapabilityId == ConnectionAudit.RefreshCapability);
     }
 
     [Fact]

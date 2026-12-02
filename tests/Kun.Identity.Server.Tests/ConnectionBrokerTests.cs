@@ -117,7 +117,7 @@ public sealed class ConnectionBrokerTests(PostgresFixture postgres) : IClassFixt
         Assert.Equal(2, h.Upstream.RefreshCalls);
         Assert.Equal(8, calls);
         Assert.Equal("reauth_required", await h.Host.Text("SELECT status FROM plugin_qian_identity.connection_grants"));
-        var audit = Assert.Single(h.Audit.Snapshot(), record => record.CapabilityId == ConnectionAudit.RefreshCapability);
+        var audit = Assert.Single(await h.ConnectionAuditsAsync(), record => record.CapabilityId == ConnectionAudit.RefreshCapability);
         Assert.Equal("invalid_token", audit.Payload.GetProperty("oauthError").GetString());
         Assert.Equal(h.Alice.Member.Id.ToString("D"), audit.OnBehalfOf);
         await Error(gateway, Mcp, HttpStatusCode.Conflict, "CONNECTION_REAUTH_REQUIRED");
@@ -137,7 +137,7 @@ public sealed class ConnectionBrokerTests(PostgresFixture postgres) : IClassFixt
         var client = h.GatewayMemberClient(h.Alice);
         await Error(client, Mcp, expected == "BAD_GATEWAY" ? HttpStatusCode.BadGateway : HttpStatusCode.Conflict, expected);
         Assert.Equal(1, h.Upstream.RefreshCalls);
-        var audit = Assert.Single(h.Audit.Snapshot(), record => record.CapabilityId == ConnectionAudit.RefreshCapability);
+        var audit = Assert.Single(await h.ConnectionAuditsAsync(), record => record.CapabilityId == ConnectionAudit.RefreshCapability);
         Assert.Equal(rejectWrite ? "token_write_failed" : upstreamStatus == 503 ? "upstream_unavailable" : "oauth_error", audit.Payload.GetProperty("cause").GetString());
         if (upstreamStatus == 503)
         {
@@ -168,7 +168,7 @@ public sealed class ConnectionBrokerTests(PostgresFixture postgres) : IClassFixt
         await Error(client, Mcp, HttpStatusCode.Conflict, "CONNECTION_REAUTH_REQUIRED");
         Assert.Equal(1, h.Upstream.RefreshCalls);
         Assert.Equal("reauth_required", await h.Host.Text("SELECT status FROM plugin_qian_identity.connection_grants"));
-        Assert.Single(h.Audit.Snapshot(), record => record.CapabilityId == ConnectionAudit.RefreshCapability);
+        Assert.Single(await h.ConnectionAuditsAsync(), record => record.CapabilityId == ConnectionAudit.RefreshCapability);
     }
 
     [Fact]

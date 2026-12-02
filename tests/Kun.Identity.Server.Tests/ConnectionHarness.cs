@@ -52,7 +52,7 @@ internal sealed class ConnectionHarness : IAsyncDisposable
     internal AccountsHost.ManualClock MetadataClock { get; }
     internal FakeOAuthMcpUpstream Upstream { get; }
     internal FakeSecretBackend Secrets { get; }
-    internal FakeAuditRecorder Audit { get; }
+    internal FakeAuditRecorder TenantAuditShadow { get; }
     internal TenantDescriptor Alpha { get; }
     internal TenantDescriptor Beta { get; }
     internal (Person Person, string Phone, Membership Member, Guid SessionId) Alice { get; }
@@ -71,7 +71,7 @@ internal sealed class ConnectionHarness : IAsyncDisposable
         MetadataClock = metadataClock;
         Upstream = upstream;
         Secrets = secrets;
-        Audit = audit;
+        TenantAuditShadow = audit;
         Alpha = alpha;
         Beta = beta;
         Alice = alice;
@@ -84,7 +84,7 @@ internal sealed class ConnectionHarness : IAsyncDisposable
         Action<FakeOAuthMcpUpstream>? configureUpstream = null,
         Action<Dictionary<string, string?>>? configureSettings = null,
         bool wireSecretAccess = true,
-        bool useSecondConnector = false, bool realAudit = false, ConnectionHarness? primary = null, TokenValidationParameters? gatewayValidation = null)
+        bool useSecondConnector = false, bool installTenantAuditShadow = false, ConnectionHarness? primary = null, TokenValidationParameters? gatewayValidation = null)
     {
         var scheme = gatewayValidation is null ? TestGatewayAuthHandler.SchemeName : "signed-test-gateway";
         var upstream = primary?.Upstream ?? await FakeOAuthMcpUpstream.StartAsync();
@@ -92,7 +92,7 @@ internal sealed class ConnectionHarness : IAsyncDisposable
 
         var secrets = primary?.Secrets ?? new FakeSecretBackend();
         if (primary is null) secrets.SetPlatformSecret(ClientSecretRef, upstream.ClientCredential);
-        var audit = primary?.Audit ?? new FakeAuditRecorder();
+        var audit = primary?.TenantAuditShadow ?? new FakeAuditRecorder();
 
         var settings = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
@@ -128,7 +128,7 @@ internal sealed class ConnectionHarness : IAsyncDisposable
             configure: builder =>
             {
                 builder.Configuration.AddInMemoryCollection(settings);
-                if (realAudit) builder.Services.AddKunData<AuditDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(AuditDbContext.Schema));
+                builder.Services.AddKunData<AuditDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(AuditDbContext.Schema));
                 builder.Services.AddSingleton<TimeProvider>(metadataClock);
                 builder.Services.AddHttpContextAccessor();
                 builder.Services.AddScoped<ICurrentUser, TestGatewayCurrentUser>();
@@ -174,18 +174,10 @@ internal sealed class ConnectionHarness : IAsyncDisposable
 
         var alpha = primary?.Alpha ?? host.Tenants.Add("alpha");
         var beta = primary?.Beta ?? host.Tenants.Add("beta");
-        if (realAudit)
-        {
-            await host.Loader.MountAsync([new(new PluginEntry("audit", "qian.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
-                new AuditComponent(), [AuditDefinition.Key, CommandPolicies.AuditKey])], ConnectionSupport.Ct);
-            Assert.Equal(PluginState.Ready, host.Loader.GetState("audit", ScopeKey.Global));
-        }
-        else
-        {
-            await host.Loader.MountAsync([new(new PluginEntry("audit", "test.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
-                new FakeAuditPlugin(audit), [AuditDefinition.Key])], ConnectionSupport.Ct);
-        }
-        if (realAudit)
+        await host.Loader.MountAsync([new(new PluginEntry("audit", "qian.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
+            new AuditComponent(), [AuditDefinition.Key, CommandPolicies.AuditKey])], ConnectionSupport.Ct);
+        Assert.Equal(PluginState.Ready, host.Loader.GetState("audit", ScopeKey.Global));
+        if (installTenantAuditShadow)
             await host.Loader.MountAsync([new(new PluginEntry("audit-view", "test.audit", "1.0.0", new ScopeKey("tenant", alpha.Id.ToString("D")), 0,
                 JsonSerializer.SerializeToElement(new { })), new FakeAuditPlugin(audit), [AuditDefinition.Key])], ConnectionSupport.Ct);
         await host.Loader.WhenIdleAsync(ConnectionSupport.Ct);
@@ -210,6 +202,20 @@ internal sealed class ConnectionHarness : IAsyncDisposable
             (bob, bobPhone, bobMember, bobSid),
             (betaPerson, betaPhone, betaMember, betaSid),
             (platformPerson, platformPhone, platformSid));
+    }
+
+    // 只读已提交的审计链；PostgreSQL 回滚或重新执行的可串行化事务不应产生可见记录。
+    internal async Task<AuditRecord[]> ConnectionAuditsAsync()
+    {
+        var audit = Host.Loader.GetContext("identity", ScopeKey.Global).Audit();
+        var records = new List<AuditRecord>();
+        foreach (var tenant in new[] { Alpha, Beta })
+        {
+            using var scope = Host.Tenant.BeginScope(tenant.Id);
+            var entries = await audit.ReadAsync(0, 1000, cancellationToken: ConnectionSupport.Ct);
+            records.AddRange(entries.Select(entry => entry.Record).Where(record => record.ContractVersion == ConnectionAudit.ContractVersion));
+        }
+        return records.ToArray();
     }
 
     private static async Task<Guid> CreateSessionAsync(AccountsHost.Running host, string phone, Guid? tenantId)

@@ -27,8 +27,12 @@ internal sealed class DirectoryAgentContract
 
     internal static DirectoryAgentContract Load(string relativePath = RelativePath) => new(JsonNode.Parse(File.ReadAllText(Path.Combine(Root, relativePath)))!);
 
+    // 路径项里除了各个方法，还可以有 summary、description、parameters 这些路径级的字段，只取方法。
+    private static readonly string[] Methods = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
+
     internal IEnumerable<(string Path, string Method, JsonObject Operation)> Operations() =>
-        Document["paths"]!.AsObject().SelectMany(path => path.Value!.AsObject().Select(operation => (path.Key, operation.Key, operation.Value!.AsObject())));
+        Document["paths"]!.AsObject().SelectMany(path => path.Value!.AsObject().Where(operation => Methods.Contains(operation.Key))
+            .Select(operation => (path.Key, operation.Key, operation.Value!.AsObject())));
 
     // 解析文档内的 $ref（#/components/...），一直跟到非引用节点。
     internal JsonNode Resolve(JsonNode node)

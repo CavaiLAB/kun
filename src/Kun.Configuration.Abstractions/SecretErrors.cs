@@ -13,6 +13,8 @@ public static class SecretErrors
     public static readonly ErrorCode NotFound = Code("SECRET_NOT_FOUND", 404, "密钥引用无法解析", "Secret reference not found");
     /// <summary>秘密读取或审计设施暂不可用。</summary>
     public static readonly ErrorCode Unavailable = Code("SECRET_UNAVAILABLE", 503, "密钥服务暂不可用", "Secret service unavailable");
+    /// <summary>密文、包裹的数据密钥或绑定的上下文没有通过认证校验：记录被改过，或者主密钥不对。两种情况有意不区分。</summary>
+    public static readonly ErrorCode IntegrityFailed = Code("SECRET_INTEGRITY_FAILED", 500, "密钥校验失败", "Secret integrity check failed");
     /// <summary>配置中出现非引用敏感数据。</summary>
     public static readonly ErrorCode Exposed = Code("CONFIG_SECRET_EXPOSED", 400, "配置含非引用敏感数据", "Configuration contains sensitive data");
     /// <summary>敏感字段规则无法安全解释。</summary>
@@ -24,7 +26,7 @@ public static class SecretErrors
         var handles = new List<IDisposable>();
         try
         {
-            foreach (var code in new[] { InvalidReference, AccessDenied, NotFound, Unavailable, Exposed, SchemaInvalid }) handles.Add(catalog.Register(code));
+            foreach (var code in new[] { InvalidReference, AccessDenied, NotFound, Unavailable, IntegrityFailed, Exposed, SchemaInvalid }) handles.Add(catalog.Register(code));
             return new Registration(handles);
         }
         catch { foreach (var handle in handles.AsEnumerable().Reverse()) handle.Dispose(); throw; }

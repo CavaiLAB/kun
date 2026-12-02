@@ -1,1 +1,63 @@
 #nullable enable
+Kun.Configuration.Secrets.EncryptedSecretStore
+Kun.Configuration.Secrets.EncryptedSecretStore.EncryptedSecretStore(System.Func<Kun.Runtime.IPluginContext!>! owner, Kun.Configuration.Secrets.EncryptedSecretStoreOptions! options, Kun.Configuration.Secrets.ISecretMasterKey! masterKey, Kun.Configuration.ISecretAccessObserver! observer) -> void
+Kun.Configuration.Secrets.EncryptedSecretStore.ForHost(string! caller, Kun.Core.MultiTenancy.ITenantContext? tenantContext = null) -> Kun.Configuration.ISecretStore!
+Kun.Configuration.Secrets.EncryptedSecretStore.RewrapAsync(string! caller, Kun.Core.MultiTenancy.ITenantContext? tenantContext = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Configuration.Secrets.SecretRewrapResult!>
+Kun.Configuration.Secrets.EncryptedSecretStoreOptions
+Kun.Configuration.Secrets.EncryptedSecretStoreOptions.AllowDevelopmentReferences.get -> bool
+Kun.Configuration.Secrets.EncryptedSecretStoreOptions.AllowDevelopmentReferences.init -> void
+Kun.Configuration.Secrets.EncryptedSecretStoreOptions.Cipher.get -> Kun.Configuration.Secrets.ISecretCipher!
+Kun.Configuration.Secrets.EncryptedSecretStoreOptions.Cipher.init -> void
+Kun.Configuration.Secrets.EncryptedSecretStoreOptions.EncryptedSecretStoreOptions() -> void
+Kun.Configuration.Secrets.EncryptedSecretStoreOptions.PlatformBinding.get -> string?
+Kun.Configuration.Secrets.EncryptedSecretStoreOptions.PlatformBinding.init -> void
+Kun.Configuration.Secrets.EncryptedSecretStoreOptions.TenantBinding.get -> string!
+Kun.Configuration.Secrets.EncryptedSecretStoreOptions.TenantBinding.init -> void
+Kun.Configuration.Secrets.FileSecretMasterKey
+Kun.Configuration.Secrets.FileSecretMasterKey.CurrentKeyId.get -> string!
+Kun.Configuration.Secrets.FileSecretMasterKey.FileSecretMasterKey(string! currentKeyId, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! keyFiles, Kun.Configuration.Secrets.ISecretCipher? cipher = null) -> void
+Kun.Configuration.Secrets.FileSecretMasterKey.UnwrapAsync(string! keyId, System.ReadOnlyMemory<byte> wrappedKey, System.ReadOnlyMemory<byte> context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<byte[]!>
+Kun.Configuration.Secrets.FileSecretMasterKey.WrapAsync(System.ReadOnlyMemory<byte> dataKey, System.ReadOnlyMemory<byte> context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Configuration.Secrets.WrappedSecretKey!>
+Kun.Configuration.Secrets.ISecretCipher
+Kun.Configuration.Secrets.ISecretCipher.Algorithm.get -> string!
+Kun.Configuration.Secrets.ISecretCipher.Decrypt(System.ReadOnlySpan<byte> key, System.ReadOnlySpan<byte> nonce, System.ReadOnlySpan<byte> ciphertext, System.ReadOnlySpan<byte> tag, System.Span<byte> plaintext, System.ReadOnlySpan<byte> associatedData) -> void
+Kun.Configuration.Secrets.ISecretCipher.Encrypt(System.ReadOnlySpan<byte> key, System.ReadOnlySpan<byte> nonce, System.ReadOnlySpan<byte> plaintext, System.Span<byte> ciphertext, System.Span<byte> tag, System.ReadOnlySpan<byte> associatedData) -> void
+Kun.Configuration.Secrets.ISecretCipher.KeySize.get -> int
+Kun.Configuration.Secrets.ISecretCipher.NonceSize.get -> int
+Kun.Configuration.Secrets.ISecretCipher.TagSize.get -> int
+Kun.Configuration.Secrets.ISecretMasterKey
+Kun.Configuration.Secrets.ISecretMasterKey.CurrentKeyId.get -> string!
+Kun.Configuration.Secrets.ISecretMasterKey.UnwrapAsync(string! keyId, System.ReadOnlyMemory<byte> wrappedKey, System.ReadOnlyMemory<byte> context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<byte[]!>
+Kun.Configuration.Secrets.ISecretMasterKey.WrapAsync(System.ReadOnlyMemory<byte> dataKey, System.ReadOnlyMemory<byte> context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Configuration.Secrets.WrappedSecretKey!>
+Kun.Configuration.Secrets.SecretCiphers
+Kun.Configuration.Secrets.SecretResolverOptions.Store.get -> Kun.Configuration.Secrets.EncryptedSecretStore?
+Kun.Configuration.Secrets.SecretResolverOptions.Store.init -> void
+Kun.Configuration.Secrets.SecretRewrapResult
+Kun.Configuration.Secrets.SecretRewrapResult.<Clone>$() -> Kun.Configuration.Secrets.SecretRewrapResult!
+Kun.Configuration.Secrets.SecretRewrapResult.Deconstruct(out int Rewrapped, out int Failed) -> void
+Kun.Configuration.Secrets.SecretRewrapResult.Equals(Kun.Configuration.Secrets.SecretRewrapResult? other) -> bool
+Kun.Configuration.Secrets.SecretRewrapResult.Failed.get -> int
+Kun.Configuration.Secrets.SecretRewrapResult.Failed.init -> void
+Kun.Configuration.Secrets.SecretRewrapResult.Rewrapped.get -> int
+Kun.Configuration.Secrets.SecretRewrapResult.Rewrapped.init -> void
+Kun.Configuration.Secrets.SecretRewrapResult.SecretRewrapResult(int Rewrapped, int Failed) -> void
+Kun.Configuration.Secrets.SecretStoreStorage
+Kun.Configuration.Secrets.WrappedSecretKey
+Kun.Configuration.Secrets.WrappedSecretKey.KeyId.get -> string!
+Kun.Configuration.Secrets.WrappedSecretKey.Value.get -> System.ReadOnlyMemory<byte>
+Kun.Configuration.Secrets.WrappedSecretKey.WrappedSecretKey(string! keyId, System.ReadOnlySpan<byte> value) -> void
+const Kun.Configuration.Secrets.EncryptedSecretStore.MaximumValueBytes = 65536 -> int
+const Kun.Configuration.Secrets.SecretStoreStorage.GuardPolicy = "secrets_guard" -> string!
+const Kun.Configuration.Secrets.SecretStoreStorage.Schema = "plugin_qian_config_secrets" -> string!
+const Kun.Configuration.Secrets.SecretStoreStorage.Table = "secret_versions" -> string!
+override Kun.Configuration.Secrets.FileSecretMasterKey.ToString() -> string!
+override Kun.Configuration.Secrets.SecretRewrapResult.Equals(object? obj) -> bool
+override Kun.Configuration.Secrets.SecretRewrapResult.GetHashCode() -> int
+override Kun.Configuration.Secrets.SecretRewrapResult.ToString() -> string!
+override Kun.Configuration.Secrets.WrappedSecretKey.ToString() -> string!
+static Kun.Configuration.Secrets.SecretCiphers.Aes256Gcm.get -> Kun.Configuration.Secrets.ISecretCipher!
+static Kun.Configuration.Secrets.SecretRewrapResult.operator !=(Kun.Configuration.Secrets.SecretRewrapResult? left, Kun.Configuration.Secrets.SecretRewrapResult? right) -> bool
+static Kun.Configuration.Secrets.SecretRewrapResult.operator ==(Kun.Configuration.Secrets.SecretRewrapResult? left, Kun.Configuration.Secrets.SecretRewrapResult? right) -> bool
+static Kun.Configuration.Secrets.SecretStoreStorage.CountRowsByKeyIdAsync(System.Data.Common.DbConnection! connection, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyDictionary<string!, long>!>!
+static Kun.Configuration.Secrets.SecretStoreStorage.ExpectedGuard(string! tenantRole, string! platformRole) -> string!
+static Kun.Configuration.Secrets.SecretStoreStorage.MigrateAsync(System.Data.Common.DbConnection! connection, string! tenantRole, string! platformRole, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!

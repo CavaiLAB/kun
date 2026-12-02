@@ -78,6 +78,12 @@ ApolloConfigurationPlugin 把每个 namespace 快照的接受与拒绝写进平�
 
 审计组件可以缺席：记录暂存在有界队列（256 条，满时丢弃最旧的），`qian.audit` 就绪后按序补写；审计组件卸载后等新的服务就绪再继续。写入失败（例如平台链未显式启用 `chain.platformRole`）首次记 Warning（EventId 2112），之后记 Debug，记录丢弃，不阻断配置生效。已知不覆盖：namespace 内容变了但合并结果不变的发布会立即确认；Apollo 的 releaseKey 在 Kun 客户端内部，记录里没有。
 
+## 密钥访问进审计链
+
+`SecretAuditChainObserver` 是 `ISecretAccessObserver` 的审计链实现（S1-CFG-010），给 [密钥 Provider](../Kun.Configuration.Secrets/README.md) 的解析器与可写密钥库用：带租户的记录进该租户的链（审计组件按环境租户追加，须与记录的租户一致），平台与开发引用的记录进平台链（构造时给的 global 组件上下文作生产方，平台链要显式启用 `chain.platformRole`）。能力 ID 按操作取 `qian.config:secret:resolve`、`write`、`rotate`、`delete`、`rewrap`，主体为 `service` + 调用方，通道 `api`，result 是结果（resolved、written、rotated、deleted、absent、rewrapped 或错误码）；`inputHash` 是规范引用的 SHA-256，补充数据只有引用、是否放行、操作与版本号，不含值。
+
+与上面的发布审计相反，这里写不进去就抛出：解析器据此不返回值，密钥库据此回滚写入，调用方拿到 `SECRET_UNAVAILABLE`。
+
 ## 配置 Schema 与配置值接口
 
 `Kun.Configuration.AspNetCore` 只依赖 Definition 与 Runtime：

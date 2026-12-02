@@ -8,6 +8,7 @@
       "tests/Kun.Capabilities.Tests/Kun.Capabilities.Tests.csproj",
       "tests/Kun.Common.Tests/Kun.Common.Tests.csproj",
       "tests/Kun.Configuration.Platform.Tests/Kun.Configuration.Platform.Tests.csproj",
+      "tests/Kun.Configuration.Secrets.IntegrationTests/Kun.Configuration.Secrets.IntegrationTests.csproj",
       "tests/Kun.Data.AspNetCore.Tests/Kun.Data.AspNetCore.Tests.csproj",
       "tests/Kun.Data.Native.Postgres.Tests/Kun.Data.Native.Postgres.Tests.csproj",
       "tests/Kun.Data.Tests/Kun.Data.Tests.csproj",

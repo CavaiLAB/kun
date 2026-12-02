@@ -19,12 +19,12 @@ using Kun.Runtime;
 using Kun.Security;
 using Kun.Tenancy;
 using Kun.Testing.Containers;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -155,13 +155,12 @@ internal sealed class ConnectionHarness : IAsyncDisposable
         }
         else
         {
-            await host.Loader.MountAsync([
-                new(new PluginEntry("audit-alpha", "test.audit", "1.0.0", new ScopeKey("tenant", alpha.Id.ToString("D")), 1, JsonSerializer.SerializeToElement(new { })),
-                    new FakeAuditPlugin(audit), [AuditDefinition.Key]),
-                new(new PluginEntry("audit-beta", "test.audit", "1.0.0", new ScopeKey("tenant", beta.Id.ToString("D")), 1, JsonSerializer.SerializeToElement(new { })),
-                    new FakeAuditPlugin(audit), [AuditDefinition.Key])
-            ], ConnectionSupport.Ct);
+            await host.Loader.MountAsync([new(new PluginEntry("audit", "test.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
+                new FakeAuditPlugin(audit), [AuditDefinition.Key])], ConnectionSupport.Ct);
         }
+        if (realAudit)
+            await host.Loader.MountAsync([new(new PluginEntry("audit-view", "test.audit", "1.0.0", new ScopeKey("tenant", alpha.Id.ToString("D")), 0,
+                JsonSerializer.SerializeToElement(new { })), new FakeAuditPlugin(audit), [AuditDefinition.Key])], ConnectionSupport.Ct);
         await host.Loader.WhenIdleAsync(ConnectionSupport.Ct);
 
         var (alice, alicePhone) = await CreatePerson(host, "爱丽丝");

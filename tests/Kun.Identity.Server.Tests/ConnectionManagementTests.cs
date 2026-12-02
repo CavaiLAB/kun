@@ -87,8 +87,8 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
         // 恢复密钥库并推进时钟，后台重试完成删除并记一条断开审计。
         harness.Secrets.FailDeletes = false;
         harness.Host.Clock.Advance(TimeSpan.FromSeconds(5));
-        var drained = await harness.Host.Service.Connections.ProcessPendingRevocationsAsync(10, Ct);
-        Assert.Equal(1, drained);
+        // 常驻处理器可能已经领到同一条；以存储、授权和唯一审计的最终状态验收。
+        await harness.Host.Service.Connections.ProcessPendingRevocationsAsync(10, Ct);
         Assert.Equal("0", await harness.Host.Text("SELECT COUNT(*) FROM plugin_qian_identity.connection_grants"));
         Assert.Empty(harness.Secrets.TenantReferences);
         Assert.Equal(auditCountBefore + 1, harness.Audit.Snapshot().Count(r => r.CapabilityId == ConnectionAudit.DisconnectCapability));

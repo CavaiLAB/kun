@@ -1,5 +1,5 @@
-using System.Net.Http.Json;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Kun.Configuration;
@@ -82,6 +82,7 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
         raw.Dispose();
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal("1", await Count(ConnectionAudit.DisconnectCapability));
+        Assert.Empty(harness.Audit.Snapshot()); // 租户视图中的同键实现从未接收身份事务。
         Task<string> Count(string capability) => harness.Host.Text("SELECT count(*) FROM plugin_qian_audit.audit_entries WHERE tenant_id=@tenant AND capability_id=@id",
             ("tenant", harness.Alpha.Id.ToString("D")), ("id", capability));
     }

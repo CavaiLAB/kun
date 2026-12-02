@@ -216,7 +216,7 @@ dotnet run --project hosts/Kun.Platform.Host -c Release -- --bootstrap-operator 
 | --- | --- |
 | `TenantRole`、`PlatformRole` | 专库两个受限在线登录的角色名。两套连接使用相同的主机、端口与数据库名称。 |
 | `TenantConnectionFile`、`PlatformConnectionFile` | 在线副本可见的连接串文件绝对路径。位置独立于公共 `ConnectionFiles`。 |
-| `MigrationConnectionFile` | 仅挂给 `--migrate-only` 作业的专库迁移登录文件。迁移建表、设置守卫、登记所有在用主密钥编号和挂载绑定，然后再启动在线副本。 |
+| `MigrationConnectionFile` | 仅挂给 `--migrate-only` 作业的专库迁移登录文件。首次迁移只认领空库，写入绑定数据库名及两种登录的用途标记，再建表、设置守卫、登记主密钥与挂载绑定。重复迁移和在线启动均核对标记。已有未标记的通用密钥库会被拒绝。 |
 | `CurrentKeyId`、`KeyFiles:<编号>` | 当前主密钥编号与各编号的绝对文件路径。文件内容按凭据库格式，生产投射卷使用 0400，本机 Development 接受 0400 或 0600。 |
 | `MountRoot` | 身份私有的只读投射目录绝对路径。 |
 | `Bindings:<序号>:Reference`、`Bindings:<序号>:Locator` | 平台配置的精确客户端密钥引用及底层 `secretRef://k8s/<namespace>/<secret>#<key>`。文件位于 `MountRoot/<namespace>/<secret>/<key>`。仅允许绑定已登记的客户端密钥。 |

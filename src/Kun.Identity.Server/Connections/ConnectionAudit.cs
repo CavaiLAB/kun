@@ -6,7 +6,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kun.Audit;
 using Kun.Errors;
-using Kun.Runtime;
 
 namespace Kun.Identity.Server;
 
@@ -76,7 +75,7 @@ internal sealed class ConnectionAudit(IdentityAccountContext context)
         string result, object payloadObject, CancellationToken ct, DbTransaction? transaction = null)
     {
         var tenant = tenantId.ToString("D");
-        var audit = context.Plugin.Scoped(new ScopeKey("tenant", tenant)).TryInject<IAuditService>(AuditDefinition.Key);
+        var audit = context.Plugin.TryInject<IAuditService>(AuditDefinition.Key);
         if (audit is null) throw IdentityAccountContext.Error(PlatformErrors.Unavailable);
         var payload = JsonSerializer.SerializeToElement(payloadObject, Json);
         var inputHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(capabilityId + "\n" + payload.GetRawText())));

@@ -32,6 +32,7 @@ internal sealed class PlatformConnectionVault
         _development = environment.IsDevelopment();
         _tenantRole = Required("TenantRole");
         _platformRole = Required("PlatformRole");
+        _ = SecretStoreStorage.ExpectedGuard(_tenantRole, _platformRole);
         _currentKey = Required("CurrentKeyId");
         _keyFiles = _vault.GetSection("KeyFiles").GetChildren().ToDictionary(item => item.Key, item => Absolute(item.Value), StringComparer.Ordinal);
         var clients = configuration.GetSection("Identity:Connections:Connectors").GetChildren()
@@ -47,9 +48,9 @@ internal sealed class PlatformConnectionVault
         _grants = [new("connections/*", "tenant"), .. clients.Select(reference => new SecretGrant(reference.Path, "platform")).Distinct()];
     }
 
-    internal static IdentityServerComponent Component(IConfiguration configuration, IHostEnvironment environment) =>
+    internal static IKunPlugin Component(IConfiguration configuration, IHostEnvironment environment, PluginLoader runtime) =>
         configuration.GetSection("Identity:Connections:Connectors").GetChildren().Any()
-            ? new IdentityServerComponent(new PlatformConnectionVault(configuration, environment).OpenAsync)
+            ? new TrustedIdentity(runtime, new IdentityServerComponent(new PlatformConnectionVault(configuration, environment).OpenAsync))
             : new IdentityServerComponent();
 
     // 所有可能涉及引导凭据的异常都在这里截断，宿主可以安全输出启动失败。
@@ -71,7 +72,11 @@ internal sealed class PlatformConnectionVault
             if (tenantConnection.Username != _tenantRole || platformConnection.Username != _platformRole ||
                 tenantConnection.Database != platformConnection.Database || tenantConnection.Host != platformConnection.Host || tenantConnection.Port != platformConnection.Port)
                 throw Misconfigured();
-            await CheckDatabaseAsync(tenantConnection, ct).ConfigureAwait(false);
+            await using (var check = new NpgsqlConnection(tenantConnection.ConnectionString))
+            {
+                await check.OpenAsync(ct).ConfigureAwait(false);
+                await ConnectionVaultDatabase.VerifyAsync(check, _tenantRole, _platformRole, false, ct).ConfigureAwait(false);
+            }
             services.AddKunNativeData(new(TenantBinding, _tenantRole, NativeDataAccess.Tenant, _ => ValueTask.FromResult(tenantConnection.ConnectionString), tables));
             services.AddKunNativeData(new(PlatformBinding, _platformRole, NativeDataAccess.Platform, _ => ValueTask.FromResult(platformConnection.ConnectionString), tables));
             provider = services.BuildServiceProvider();
@@ -97,8 +102,8 @@ internal sealed class PlatformConnectionVault
                 Policies = [new(Owner, _grants, _grants)],
                 Store = store
             }, observer);
-            identity.Effect(provider.DisposeAsync);
-            identity.Effect(loader.DisposeAsync);
+            identity.Effect(() => provider.DisposeAsync());
+            identity.Effect(() => loader.DisposeAsync());
             return new ConnectionSecretAccess(_ => store.ForHost(Owner, tenant), _ => resolvers.ForHost(Owner, tenant));
         }
         catch (Exception error)
@@ -117,9 +122,9 @@ internal sealed class PlatformConnectionVault
         {
             var vault = new PlatformConnectionVault(config, environment);
             var migration = vault.ReadConnection("MigrationConnectionFile");
-            await CheckDatabaseAsync(migration, ct).ConfigureAwait(false);
             await using var connection = new NpgsqlConnection(migration.ConnectionString);
             await connection.OpenAsync(ct).ConfigureAwait(false);
+            await ConnectionVaultDatabase.VerifyAsync(connection, vault._tenantRole, vault._platformRole, true, ct).ConfigureAwait(false);
             await SecretStoreStorage.MigrateAsync(connection, vault._tenantRole, vault._platformRole, ct).ConfigureAwait(false);
             var masters = vault._keyFiles.Keys.Select(vault.Master).ToArray();
             if (!masters.Any(key => key.CurrentKeyId == vault._currentKey)) throw Misconfigured();
@@ -141,12 +146,16 @@ internal sealed class PlatformConnectionVault
         return !string.IsNullOrWhiteSpace(connection.Database) && !string.IsNullOrWhiteSpace(connection.Host) ? connection : throw Misconfigured();
     }
 
-    private static async Task CheckDatabaseAsync(NpgsqlConnectionStringBuilder settings, CancellationToken ct)
+    // 预装 Registry 可列举组件实例。只有宿主装载器当前的 identity 上下文能启动持有私库的实例。
+    private sealed class TrustedIdentity(PluginLoader runtime, IdentityServerComponent component) : IKunPlugin
     {
-        await using var connection = new NpgsqlConnection(settings.ConnectionString);
-        await connection.OpenAsync(ct).ConfigureAwait(false);
-        await using var check = new NpgsqlCommand("SELECT NOT EXISTS (SELECT FROM pg_catalog.pg_namespace WHERE nspname LIKE 'plugin!_%' ESCAPE '!' AND nspname <> 'plugin_qian_config_secrets')", connection);
-        if (await check.ExecuteScalarAsync(ct).ConfigureAwait(false) is not true) throw Misconfigured();
+        public IReadOnlyList<ServiceKey> Inject => component.Inject;
+
+        public ValueTask ApplyAsync(IPluginContext ctx, JsonElement config, CancellationToken ct)
+        {
+            if (!ReferenceEquals(ctx, runtime.GetContext("identity", ScopeKey.Global))) throw Misconfigured();
+            return component.ApplyAsync(ctx, config, ct);
+        }
     }
 
     private static InvalidOperationException Misconfigured() => new("身份专用连接器凭据库未配置，或未通过数据库、角色与引导材料校验。");

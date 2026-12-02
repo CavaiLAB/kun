@@ -52,7 +52,8 @@ public sealed partial class IdentityAuthzTests
         using var actualRoles = JsonDocument.Parse(File.ReadAllText(Path.Combine(artifact, "metadata/roles.json")));
         var catalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata(metadata.ComponentId, "1.0.0", metadata.Permissions, actualRoles.RootElement);
         Assert.Equal(["tenant.admin", "tenant.owner"], catalog.Roles.Select(role => role.Role));
-        Assert.All(catalog.Roles, role => Assert.Equal(["qian.identity.server:member:create", "qian.identity.server:member:disable"], role.Grants.Order(StringComparer.Ordinal)));
+        Assert.All(catalog.Roles, role => Assert.Equal(["qian.identity.server:connection:manage", "qian.identity.server:connection:read",
+            "qian.identity.server:member:create", "qian.identity.server:member:disable"], role.Grants.Order(StringComparer.Ordinal)));
         Assert.Equal("Medium", Assert.Single(catalog.Permissions, item => item.Code == MemberCreate).Risk.ToString());
         using var registration = host.App.Services.GetRequiredService<IPermissionRegistry>().Register(catalog.Version, catalog.Permissions);
         await new PostgresPermissionCatalogStore(data).PutAsync(catalog, Ct);

@@ -11,10 +11,10 @@ public interface ISecretStore
     ValueTask<SecretVersion> WriteAsync(string reference, SecretValue value, CancellationToken cancellationToken = default);
     /// <summary>
     /// 以新值替换已有的密钥，版本加一；给了 <paramref name="expectedVersion"/> 时只在当前版本与它相同时替换，否则报 CONFLICT。
-    /// 上一个版本保留到下一次轮换或删除，解析只返回当前版本。
+    /// 旧版本不保留，替换以后只能解析到新值。
     /// </summary>
     ValueTask<SecretVersion> RotateAsync(string reference, SecretValue value, long? expectedVersion = null, CancellationToken cancellationToken = default);
-    /// <summary>删除密钥的全部版本；本来就没有时返回 false。</summary>
+    /// <summary>删除密钥；本来就没有时返回 false。</summary>
     ValueTask<bool> DeleteAsync(string reference, CancellationToken cancellationToken = default);
 }
 
@@ -30,7 +30,7 @@ public static class SecretOperations
     public const string Write = "write";
     /// <summary>以新值替换，版本加一。</summary>
     public const string Rotate = "rotate";
-    /// <summary>删除全部版本。</summary>
+    /// <summary>删除密钥。</summary>
     public const string Delete = "delete";
     /// <summary>换主密钥时用新主密钥重新包裹数据密钥，值不变。</summary>
     public const string Rewrap = "rewrap";

@@ -46,7 +46,8 @@ public sealed class SecretStoreAuditTests(PostgresFixture postgres) : IClassFixt
                 (ConfigEvents.SecretResolveCapabilityId, Consumer, "resolved", true, 2, tenantReference),
                 (ConfigEvents.SecretDeleteCapabilityId, "qian.host", "deleted", true, 2, tenantReference),
                 (ConfigEvents.SecretResolveCapabilityId, Consumer, "SECRET_NOT_FOUND", false, null, tenantReference),
-                (ConfigEvents.SecretWriteCapabilityId, "qian.host", "SECRET_ACCESS_DENIED", false, null, "[invalid-reference]"),
+                // 引用解析得了、只是指向别的租户：记规范引用，事后看得出想动哪一把。
+                (ConfigEvents.SecretWriteCapabilityId, "qian.host", "SECRET_ACCESS_DENIED", false, null, $"secretRef://tenant/{TenantB}/db/token"),
             };
             Assert.Equal(expected.Length, entries.Count);
             foreach (var (entry, want) in entries.Zip(expected))
@@ -115,5 +116,39 @@ public sealed class SecretStoreAuditTests(PostgresFixture postgres) : IClassFixt
         Assert.Equal(("db/token", 1L, "current"), ((string)row[0]!, (long)row[1]!, (string)row[2]!));
     }
 
+    [Fact]
+    public async Task 调用方在成功审计之后才取消时照样提交_审计与库一致_重新包裹也一样()
+    {
+        var database = await SecretStoreDatabase.Create(postgres, Ct);
+        var first = Key();
+        using (var cancel = new CancellationTokenSource())
+        await using (var host = await SecretStoreTestHost.Create(database, Keys(_keys, "k1", ("k1", first)), Ct, chain => new CancelAfterSuccess(chain, cancel)))
+        {
+            var receipt = await host.Platform.WriteAsync("secretRef://platform/models/key", Value("synthetic-cancel"), cancel.Token);
+            Assert.True(cancel.IsCancellationRequested);
+            Assert.Equal(1, receipt.Version);
+            Assert.Single(await host.AdminRowsAsync($"SELECT 1 FROM {Table} WHERE path = 'models/key'", Ct));
+        }
+        using (var cancel = new CancellationTokenSource())
+        await using (var host = await SecretStoreTestHost.Create(database, Keys(_keys, "k2", ("k1", first), ("k2", Key())), Ct, chain => new CancelAfterSuccess(chain, cancel)))
+        {
+            Assert.Equal(new SecretRewrapResult(1, 0), await host.Store.RewrapAsync("qian.host", cancellationToken: cancel.Token));
+            Assert.True(cancel.IsCancellationRequested);
+            var platform = await host.Audit.ReadPlatformAsync(host.Owner, 0, 100, cancellationToken: Ct);
+            Assert.Equal(["written", "rewrapped"], platform.Select(entry => entry.Record.Result).ToArray());
+        }
+        Assert.Equal("k2", (string)Assert.Single(await SecretStoreTestHost.AdminRowsAsync(database.Admin, $"SELECT key_id FROM {Table}", Ct))[0]!);
+    }
+
     public void Dispose() => Directory.Delete(_keys, true);
+
+    // 成功审计写下以后立刻取消调用方的令牌，模拟取消落在审计与提交之间。
+    private sealed class CancelAfterSuccess(ISecretAccessObserver inner, CancellationTokenSource cancel) : ISecretAccessObserver
+    {
+        public async ValueTask RecordAsync(SecretAccessEvent access, CancellationToken cancellationToken = default)
+        {
+            await inner.RecordAsync(access, cancellationToken);
+            if (access.Allowed) await cancel.CancelAsync();
+        }
+    }
 }

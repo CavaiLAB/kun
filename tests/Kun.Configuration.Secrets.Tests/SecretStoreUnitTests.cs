@@ -199,7 +199,7 @@ public sealed class SecretStoreUnitTests : IDisposable
         Assert.Equal("app/token", EncryptedSecretStore.Locate("secretRef://dev/app/token", null, true).Path);
         Assert.Equal("SECRET_REFERENCE_INVALID", Assert.Throws<ErrorException>(() => EncryptedSecretStore.Locate("secretRef://platform/" + new string('a', 513), null, false)).Error.Code.Code);
         Assert.Equal("SECRET_REFERENCE_INVALID", Assert.Throws<ErrorException>(() => EncryptedSecretStore.Locate("secretRef://platform/a/../b", null, false)).Error.Code.Code);
-        Assert.Equal("SECRET_REFERENCE_INVALID", Assert.Throws<ErrorException>(() => EncryptedSecretStore.Locate(null!, null, false)).Error.Code.Code);
+        Assert.Equal("SECRET_REFERENCE_INVALID", Assert.Throws<ErrorException>(() => EncryptedSecretStore.Locate((string)null!, null, false)).Error.Code.Code);
     }
 
     [Fact]
@@ -256,9 +256,11 @@ public sealed class SecretStoreUnitTests : IDisposable
         Assert.Equal(0, opened);
         Assert.Equal(9, observer.Events.Count);
         Assert.All(observer.Events, item => Assert.False(item.Allowed));
-        Assert.Contains(observer.Events, item => item is { Operation: SecretOperations.Write, Reference: "[invalid-reference]" });
+        // 只有解析不了的引用记占位符；解析得了、只是无权的记规范引用。
+        Assert.Equal(["[invalid-reference]", "secretRef://tenant/" + TenantB + "/db/token", "secretRef://platform/models/key", "secretRef://tenant/db/token",
+            "secretRef://dev/app/token"], observer.Events.Take(5).Select(item => item.Reference));
         Assert.Contains(observer.Events, item => item is { Operation: SecretOperations.Rotate, Reference: "secretRef://tenant/" + TenantA + "/db/token", Outcome: "INPUT_INVALID" });
-        Assert.Contains(observer.Events, item => item is { Operation: SecretOperations.Delete, TenantId: null });
+        Assert.Contains(observer.Events, item => item is { Operation: SecretOperations.Delete, TenantId: null, Reference: "secretRef://tenant/db/token" });
         Assert.DoesNotContain("synthetic", JsonSerializer.Serialize(observer.Events), StringComparison.Ordinal);
 
         // 组件已卸载等运行时故障换成不可用；审计接收端写不进去时同样报不可用，不吞掉。
@@ -300,8 +302,10 @@ public sealed class SecretStoreUnitTests : IDisposable
         Assert.Equal(1, opened);
         Assert.Equal(7, observer.Events.Count);
         Assert.All(observer.Events, item => Assert.Equal(SecretOperations.Resolve, item.Operation));
-        Assert.Contains(observer.Events, item => item is { Caller: "[unknown-caller]" });
-        Assert.Contains(observer.Events, item => item is { Reference: "secretRef://tenant/" + TenantA + "/other/token", Outcome: "SECRET_ACCESS_DENIED" });
+        Assert.Contains(observer.Events, item => item is { Caller: "[unknown-caller]", Reference: "secretRef://tenant/db/token" });
+        Assert.Equal(["secretRef://tenant/" + TenantA + "/db/token", "secretRef://tenant/db/token", "secretRef://tenant/" + TenantB + "/db/token",
+            "secretRef://tenant/" + TenantA + "/other/token", "secretRef://platform/models/key", "secretRef://dev/app/token", "secretRef://platform/models/key"],
+            observer.Events.Select(item => item.Reference));
     }
 
     public void Dispose() => Directory.Delete(_directory, true);

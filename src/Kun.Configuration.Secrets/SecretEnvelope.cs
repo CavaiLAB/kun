@@ -9,6 +9,17 @@ namespace Kun.Configuration.Secrets;
 internal readonly record struct SecretLocator(string? TenantId, string Scope, string Path)
 {
     internal const int MaximumPathLength = 512;
+    // 完整形式的租户引用在相对路径前多一段租户编号（36 个字符加一个分隔符）。
+    private const int MaximumReferencePathLength = MaximumPathLength + 37;
+
+    /// <summary>
+    /// 审计里记的引用：解析得了、长度在上限以内就记规范引用（被拒的也记，事后看得出想动哪一把），否则记占位符，
+    /// 不把任意长的输入写进审计。
+    /// </summary>
+    internal static string Audited(SecretReference reference) =>
+        reference.Path.Length <= MaximumReferencePathLength ? reference.ToString() : InvalidReference;
+
+    internal const string InvalidReference = "[invalid-reference]";
 
     /// <summary>审计与回执里用的规范引用；租户引用写成带租户编号的完整形式。</summary>
     internal string Reference => TenantId is null ? "secretRef://" + Scope + "/" + Path : "secretRef://tenant/" + TenantId + "/" + Path;

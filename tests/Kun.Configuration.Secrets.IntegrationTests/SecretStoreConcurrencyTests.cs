@@ -46,7 +46,7 @@ public sealed class SecretStoreConcurrencyTests(PostgresFixture postgres) : ICla
         using (first.In(TenantA)) Assert.Equal(versions[25], await Resolve(first.Resolver(), "secretRef://tenant/db/token"));
         using (second.In(TenantA)) Assert.Equal(versions[25], await Resolve(second.Resolver(), "secretRef://tenant/db/token"));
         var rows = await first.AdminRowsAsync($"SELECT version, state FROM {Table} WHERE path = 'db/token' ORDER BY version", Ct);
-        Assert.Equal(new[] { (24L, "previous"), (25L, "current") }, rows.Select(row => ((long)row[0]!, (string)row[1]!)));
+        Assert.Equal(new[] { (25L, "current") }, rows.Select(row => ((long)row[0]!, (string)row[1]!)));
 
         await Parallel.ForEachAsync(Enumerable.Range(0, 20), new ParallelOptions { MaxDegreeOfParallelism = 10, CancellationToken = Ct }, async (index, ct) =>
         {

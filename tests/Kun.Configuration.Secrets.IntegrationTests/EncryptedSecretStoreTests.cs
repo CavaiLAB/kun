@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Kun.Errors;
 using Kun.Testing.Containers;
+using Npgsql;
 using static Kun.Configuration.Secrets.IntegrationTests.SecretStoreTestHost;
 
 namespace Kun.Configuration.Secrets.IntegrationTests;
@@ -35,8 +36,9 @@ public sealed class EncryptedSecretStoreTests(PostgresFixture postgres) : IClass
             await Expect("SECRET_NOT_FOUND", async () => await store.RotateAsync("secretRef://tenant/db/missing", Value("synthetic-a-x"), cancellationToken: Ct));
             await Expect("SECRET_ACCESS_DENIED", async () => await host.Resolver().ResolveAsync("secretRef://tenant/other/token", Ct));
         }
+        // 轮换不留旧版本：每个引用只有当前一行。
         var rows = await host.AdminRowsAsync($"SELECT version, state FROM {Table} WHERE tenant_id = '{TenantA}' ORDER BY version", Ct);
-        Assert.Equal(new[] { (2L, "previous"), (3L, "current") }, rows.Select(row => ((long)row[0]!, (string)row[1]!)));
+        Assert.Equal(new[] { (3L, "current") }, rows.Select(row => ((long)row[0]!, (string)row[1]!)));
 
         using (host.In(TenantB))
         {
@@ -172,9 +174,9 @@ public sealed class EncryptedSecretStoreTests(PostgresFixture postgres) : IClass
         await using (var rotating = await SecretStoreTestHost.Create(database, Keys(_keys, "k2", ("k1", first), ("k2", second)), Ct))
         {
             Assert.Equal("synthetic-platform-2", await Resolve(rotating.Resolvers.ForHost(Consumer), "secretRef://platform/models/key"));
-            Assert.Equal(2, await rotating.Store.RewrapAsync("qian.host", cancellationToken: Ct));
-            Assert.Equal(0, await rotating.Store.RewrapAsync("qian.host", cancellationToken: Ct));
-            using (rotating.In(TenantA)) Assert.Equal(1, await rotating.Store.RewrapAsync("qian.host", rotating.Tenant, Ct));
+            Assert.Equal(new SecretRewrapResult(1, 0), await rotating.Store.RewrapAsync("qian.host", cancellationToken: Ct));
+            Assert.Equal(new SecretRewrapResult(0, 0), await rotating.Store.RewrapAsync("qian.host", cancellationToken: Ct));
+            using (rotating.In(TenantA)) Assert.Equal(new SecretRewrapResult(1, 0), await rotating.Store.RewrapAsync("qian.host", rotating.Tenant, Ct));
             using (rotating.In(TenantA))
             {
                 var entries = await rotating.Audit.ReadAsync(0, 100, cancellationToken: Ct);
@@ -208,6 +210,55 @@ public sealed class EncryptedSecretStoreTests(PostgresFixture postgres) : IClass
         Assert.Equal(("models/key", 1L, "k1"), ((string)row[0]!, (long)row[1]!, (string)row[2]!));
         WriteKey(file, key);
         Assert.Equal("synthetic-before", await Resolve(host.Resolvers.ForHost(Consumer), "secretRef://platform/models/key"));
+    }
+
+    [Fact]
+    public async Task 重新包裹遇到坏行记失败审计后跳过_其余换成新编号_核对口按编号数整张表且只认能绕过行级安全的连接()
+    {
+        var database = await SecretStoreDatabase.Create(postgres, Ct);
+        var first = Key(); var second = Key();
+        await using (var host = await SecretStoreTestHost.Create(database, Keys(_keys, "k1", ("k1", first)), Ct))
+        {
+            await host.Platform.WriteAsync("secretRef://platform/models/good", Value("synthetic-good"), Ct);
+            await host.Platform.WriteAsync("secretRef://platform/models/bad", Value("synthetic-bad"), Ct);
+            using (host.In(TenantA)) await host.ForTenant().WriteAsync("secretRef://tenant/db/token", Value("synthetic-tenant"), Ct);
+        }
+        // 改坏一条平台引用的包裹（密文那一段）。
+        Assert.Equal(1, await AdminAsync(database.Admin, $"UPDATE {Table} SET wrapped_key = set_byte(wrapped_key, 60, get_byte(wrapped_key, 60) # 1) WHERE path = 'models/bad'", Ct));
+        await using (var rotating = await SecretStoreTestHost.Create(database, Keys(_keys, "k2", ("k1", first), ("k2", second)), Ct))
+        {
+            Assert.Equal(new SecretRewrapResult(1, 1), await rotating.Store.RewrapAsync("qian.host", cancellationToken: Ct));
+            // 坏的那把还在旧编号上；重跑只失败它一把，不会卡住别的。
+            Assert.Equal(new SecretRewrapResult(0, 1), await rotating.Store.RewrapAsync("qian.host", cancellationToken: Ct));
+            var platform = await rotating.Audit.ReadPlatformAsync(rotating.Owner, 0, 100, cancellationToken: Ct);
+            var rewraps = platform.Where(entry => entry.Record.CapabilityId == ConfigEvents.SecretRewrapCapabilityId)
+                .Select(entry => (entry.Record.Payload.GetProperty("reference").GetString(), entry.Record.Result)).ToArray();
+            Assert.Equal(new (string?, string)[] { ("secretRef://platform/models/bad", "SECRET_INTEGRITY_FAILED"), ("secretRef://platform/models/good", "rewrapped"),
+                ("secretRef://platform/models/bad", "SECRET_INTEGRITY_FAILED") }, rewraps);
+            Assert.Equal("synthetic-good", await Resolve(rotating.Resolvers.ForHost(Consumer), "secretRef://platform/models/good"));
+        }
+        var keys = await SecretStoreTestHost.AdminRowsAsync(database.Admin, $"SELECT path, key_id FROM {Table} ORDER BY path", Ct);
+        Assert.Equal(new[] { ("db/token", "k1"), ("models/bad", "k1"), ("models/good", "k2") }, keys.Select(row => ((string)row[0]!, (string)row[1]!)));
+
+        // 核对口：迁移连接（这里是超级用户）跨租户按编号数整张表；受限登录与普通应用角色绕不过行级安全，直接报错，不返回 0。
+        await using (var admin = new NpgsqlConnection(database.Admin))
+        {
+            await admin.OpenAsync(Ct);
+            var counts = await SecretStoreStorage.CountRowsByKeyIdAsync(admin, Ct);
+            Assert.Equal(new Dictionary<string, long> { ["k1"] = 2, ["k2"] = 1 }, counts);
+        }
+        foreach (var restricted in new[] { database.TenantConnection, database.PlatformConnection, postgres.AppConnectionString })
+        {
+            await using var connection = new NpgsqlConnection(restricted);
+            await connection.OpenAsync(Ct);
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await SecretStoreStorage.CountRowsByKeyIdAsync(connection, Ct));
+        }
+        // 两个登录只能改 key_id 与 wrapped_key 两列（重新包裹用），state 与密文都不能改。
+        var privileges = await SecretStoreTestHost.AdminRowsAsync(database.Admin,
+            $"SELECT has_column_privilege('{database.TenantRole}', '{Table}', 'state', 'UPDATE'), has_column_privilege('{database.PlatformRole}', '{Table}', 'state', 'UPDATE'), " +
+            $"has_column_privilege('{database.TenantRole}', '{Table}', 'ciphertext', 'UPDATE'), has_column_privilege('{database.TenantRole}', '{Table}', 'key_id', 'UPDATE'), " +
+            $"has_column_privilege('{database.PlatformRole}', '{Table}', 'wrapped_key', 'UPDATE')", Ct);
+        Assert.Equal(new object?[] { false, false, false, true, true }, Assert.Single(privileges));
     }
 
     public void Dispose() => Directory.Delete(_keys, true);

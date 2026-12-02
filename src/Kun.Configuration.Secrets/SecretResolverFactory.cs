@@ -63,13 +63,15 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
     private async ValueTask<SecretValue> ResolveAsync(string input, string caller, string? tenantId, Action check,
         CancellationToken cancellationToken)
     {
-        var auditReference = "[invalid-reference]";
+        var auditReference = SecretLocator.InvalidReference;
         var auditCaller = _policies.ContainsKey(caller) ? caller : "[unknown-caller]";
         SecretValue? result = null;
         try
         {
             check();
             var reference = Parse(input);
+            // 引用解析得了就记规范引用，即使随后被拒；解析不了才记占位符。
+            auditReference = SecretLocator.Audited(reference);
             if (!_policies.TryGetValue(caller, out var policy)) throw Error(SecretErrors.AccessDenied);
             _bindings.TryGetValue(reference.ToString(), out var binding);
             if (binding is null && reference.Scope == "tenant" && tenantId is not null)
@@ -88,7 +90,7 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
                 // 未登记和无权访问的引用不对调用方暴露不同的存在性信息：没有可写库、定位不了或无权时都报拒绝，
                 // 有权的调用方才会看到库里有没有这把密钥。
                 if (_writable is null) throw Error(SecretErrors.AccessDenied);
-                var locator = EncryptedSecretStore.Locate(input, tenantId, _allowDev);
+                var locator = EncryptedSecretStore.Locate(reference, tenantId, _allowDev);
                 auditReference = locator.Reference;
                 if (!Allows(policy.Declared, locator.Scope, locator.Path) || !Allows(policy.Approved, locator.Scope, locator.Path))
                     throw Error(SecretErrors.AccessDenied);
@@ -112,7 +114,8 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
                 ObjectDisposedException or ServiceNotReadyException => Error(SecretErrors.AccessDenied),
                 _ => Error(SecretErrors.Unavailable)
             };
-            try { await _observer.RecordAsync(new(auditCaller, auditReference, tenantId, false, failure.Error.Code.Code), CancellationToken.None).ConfigureAwait(false); }
+            var reference = failure.Error.Code.Code == SecretErrors.InvalidReference.Code ? SecretLocator.InvalidReference : auditReference;
+            try { await _observer.RecordAsync(new(auditCaller, reference, tenantId, false, failure.Error.Code.Code), CancellationToken.None).ConfigureAwait(false); }
             catch { throw Error(SecretErrors.Unavailable); }
             throw failure;
         }

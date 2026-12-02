@@ -165,9 +165,11 @@ internal sealed class SecretStoreTestHost : IAsyncDisposable
     internal static void WriteKey(string path, byte[] key) => File.WriteAllText(path, Convert.ToBase64String(key) + "\n");
 
     /// <summary>以超级用户执行，模拟拿到整个库的人改写或读取数据。</summary>
-    internal async Task<int> AdminAsync(string sql, CancellationToken ct)
+    internal Task<int> AdminAsync(string sql, CancellationToken ct) => AdminAsync(Database.Admin, sql, ct);
+
+    internal static async Task<int> AdminAsync(string admin, string sql, CancellationToken ct)
     {
-        await using var connection = new NpgsqlConnection(Database.Admin); await connection.OpenAsync(ct);
+        await using var connection = new NpgsqlConnection(admin); await connection.OpenAsync(ct);
         await using var command = new NpgsqlCommand(sql, connection);
         return await command.ExecuteNonQueryAsync(ct);
     }

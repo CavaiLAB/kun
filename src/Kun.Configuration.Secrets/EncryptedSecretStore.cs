@@ -34,7 +34,6 @@ public sealed class EncryptedSecretStore
     /// <summary>单个值的上限：64 KiB。</summary>
     public const int MaximumValueBytes = 64 * 1024;
     private const string TableName = SecretStoreStorage.Schema + "." + SecretStoreStorage.Table;
-    private const string InvalidReference = "[invalid-reference]";
     private readonly Func<IPluginContext> _owner;
     private readonly string _tenantBinding;
     private readonly string? _platformBinding;
@@ -74,10 +73,11 @@ public sealed class EncryptedSecretStore
 
     /// <summary>
     /// 换主密钥以后，把当前上下文里（没有租户时是平台与开发引用，有租户时是该租户的引用）仍由旧主密钥包裹的数据密钥，
-    /// 改用 <see cref="ISecretMasterKey.CurrentKeyId"/> 重新包裹；密文不动、值不经手。每把密钥一个事务，每个版本记一笔审计，
-    /// 中途失败时已完成的不回退，重跑即可。返回重新包裹的版本数。
+    /// 改用 <see cref="ISecretMasterKey.CurrentKeyId"/> 重新包裹；密文不动、值不经手。每把密钥一个事务，成功与失败各记审计。
+    /// 某一把解不开或写不进时记一笔失败审计、跳过它接着处理后面的，已完成的不回退；返回重新包裹与失败的个数。
+    /// 只有调用方取消、或者失败审计也写不进去时才中途抛出。
     /// </summary>
-    public async ValueTask<int> RewrapAsync(string caller, ITenantContext? tenantContext = null, CancellationToken cancellationToken = default)
+    public async ValueTask<SecretRewrapResult> RewrapAsync(string caller, ITenantContext? tenantContext = null, CancellationToken cancellationToken = default)
     {
         CheckCaller(caller);
         cancellationToken.ThrowIfCancellationRequested();
@@ -97,9 +97,14 @@ public sealed class EncryptedSecretStore
             await session.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception error) when (!(error is OperationCanceledException && cancellationToken.IsCancellationRequested)) { throw Map(error); }
-        var count = 0;
-        foreach (var locator in pending) count += await RewrapAsync(caller, locator, current, cancellationToken).ConfigureAwait(false);
-        return count;
+        int rewrapped = 0, failed = 0;
+        foreach (var locator in pending)
+        {
+            var count = await RewrapAsync(caller, locator, current, cancellationToken).ConfigureAwait(false);
+            if (count < 0) failed++;
+            else rewrapped += count;
+        }
+        return new SecretRewrapResult(rewrapped, failed);
     }
 
     // 解析器在权限检查之后调用；不记审计，由解析器记。错误都换成密钥库的错误码。
@@ -126,25 +131,33 @@ public sealed class EncryptedSecretStore
         catch (Exception error) when (!(error is OperationCanceledException && cancellationToken.IsCancellationRequested)) { throw Map(error); }
     }
 
-    internal static SecretLocator Locate(string input, string? tenantId, bool allowDevelopment)
+    internal static SecretLocator Locate(string input, string? tenantId, bool allowDevelopment) => Locate(Parse(input), tenantId, allowDevelopment);
+
+    internal static SecretLocator Locate(SecretReference reference, string? tenantId, bool allowDevelopment)
     {
-        SecretReference reference;
-        try { reference = SecretReference.Parse(input); }
-        catch (Exception error) when (error is FormatException or ArgumentException) { throw Error(SecretErrors.InvalidReference); }
         if (reference.Scope == "dev" && !allowDevelopment) throw Error(SecretErrors.AccessDenied);
         var locator = SecretLocator.Create(reference, tenantId) ?? throw Error(SecretErrors.AccessDenied);
         return locator.Path.Length <= SecretLocator.MaximumPathLength ? locator : throw Error(SecretErrors.InvalidReference);
+    }
+
+    private static SecretReference Parse(string input)
+    {
+        try { return SecretReference.Parse(input); }
+        catch (Exception error) when (error is FormatException or ArgumentException) { throw Error(SecretErrors.InvalidReference); }
     }
 
     private async ValueTask<Receipt> MutateAsync(string operation, string caller, ITenantContext? tenantContext, string input, SecretValue? value,
         long? expectedVersion, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var auditReference = InvalidReference; string? tenantId = null; var recorded = false;
+        var auditReference = SecretLocator.InvalidReference; string? tenantId = null; var recorded = false;
         try
         {
+            // 引用解析得了就记规范引用，即使随后因为租户或开关被拒；解析不了才记占位符。
+            var reference = Parse(input);
+            auditReference = SecretLocator.Audited(reference);
             tenantId = Tenant(tenantContext);
-            var locator = Locate(input, tenantId, _allowDev);
+            var locator = Locate(reference, tenantId, _allowDev);
             auditReference = locator.Reference;
             var plaintext = value?.Bytes ?? default;
             if ((value is not null && plaintext.Length is 0 or > MaximumValueBytes) || expectedVersion is <= 0) throw Error(PlatformErrors.InputInvalid);
@@ -164,9 +177,8 @@ public sealed class EncryptedSecretStore
                 case SecretOperations.Rotate:
                     if (current is not { } version) throw Error(SecretErrors.NotFound);
                     if (expectedVersion is { } expected && expected != version) throw Error(PlatformErrors.Conflict);
-                    // 只留一个上一版本：先去掉更早的，再把当前版本降为上一版本，最后写入新版本。
-                    await ExecuteAsync(session, "DELETE FROM " + TableName + " WHERE " + KeyFilter(locator) + " AND state = 'previous'", KeyParameters(locator), cancellationToken).ConfigureAwait(false);
-                    await ExecuteAsync(session, "UPDATE " + TableName + " SET state = 'previous' WHERE " + KeyFilter(locator) + " AND state = 'current'", KeyParameters(locator), cancellationToken).ConfigureAwait(false);
+                    // 不留旧版本：删掉这个引用原来的行，再写入新版本，库里每个引用只有当前一行。
+                    await ExecuteAsync(session, "DELETE FROM " + TableName + " WHERE " + KeyFilter(locator), KeyParameters(locator), cancellationToken).ConfigureAwait(false);
                     await InsertAsync(session, locator, version + 1, plaintext, cancellationToken).ConfigureAwait(false);
                     receipt = new(new(locator.Reference, version + 1), true, "rotated");
                     break;
@@ -175,11 +187,12 @@ public sealed class EncryptedSecretStore
                     receipt = new(new(locator.Reference, current ?? 0), removed > 0, removed > 0 ? "deleted" : "absent");
                     break;
             }
-            // 审计先于提交：审计写不进去时整笔回滚，不留没有审计的写入。
+            // 审计先于提交：审计写不进去时整笔回滚，不留没有审计的写入。事务里的活做完以后，审计与提交不再受调用方取消影响，
+            // 免得审计已经写下、调用方一取消库里却回滚了。
             await _observer.RecordAsync(new(caller, auditReference, tenantId, true, receipt.Outcome)
-            { Operation = operation, Version = receipt.Changed ? receipt.Version.Version : null }, cancellationToken).ConfigureAwait(false);
+            { Operation = operation, Version = receipt.Changed ? receipt.Version.Version : null }, CancellationToken.None).ConfigureAwait(false);
             recorded = true;
-            await session.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await session.CommitAsync(CancellationToken.None).ConfigureAwait(false);
             return receipt;
         }
         catch (Exception error)
@@ -188,9 +201,10 @@ public sealed class EncryptedSecretStore
             // 调用方取消且还没记过成功审计时什么也没发生，与解析器一样不记；记过以后提交没完成，要补一笔失败。
             if (canceled && !recorded) throw;
             var failure = canceled ? Error(SecretErrors.Unavailable) : Map(error);
+            var reference = failure.Error.Code.Code == SecretErrors.InvalidReference.Code ? SecretLocator.InvalidReference : auditReference;
             try
             {
-                await _observer.RecordAsync(new(caller, auditReference, tenantId, false, failure.Error.Code.Code) { Operation = operation },
+                await _observer.RecordAsync(new(caller, reference, tenantId, false, failure.Error.Code.Code) { Operation = operation },
                     CancellationToken.None).ConfigureAwait(false);
             }
             catch { throw Error(SecretErrors.Unavailable); }
@@ -199,9 +213,10 @@ public sealed class EncryptedSecretStore
         }
     }
 
+    // 返回重新包裹的版本数；失败时记一笔失败审计并返回 -1，外层接着处理下一把。只有调用方取消、或者失败审计也写不进去时才抛出。
     private async ValueTask<int> RewrapAsync(string caller, SecretLocator locator, string current, CancellationToken cancellationToken)
     {
-        var count = 0;
+        var recorded = false;
         try
         {
             await using var session = await OpenAsync(locator.TenantId, cancellationToken).ConfigureAwait(false);
@@ -222,23 +237,30 @@ public sealed class EncryptedSecretStore
                 finally { CryptographicOperations.ZeroMemory(dataKey); }
                 await ExecuteAsync(session, "UPDATE " + TableName + " SET key_id = @key, wrapped_key = @wrapped WHERE id = @id",
                     [("key", wrapped.KeyId), ("wrapped", wrapped.Value.ToArray()), ("id", row.Id)], cancellationToken).ConfigureAwait(false);
-                await _observer.RecordAsync(new(caller, locator.Reference, locator.TenantId, true, "rewrapped") { Operation = SecretOperations.Rewrap, Version = row.Version },
-                    cancellationToken).ConfigureAwait(false);
-                count++;
             }
-            await session.CommitAsync(cancellationToken).ConfigureAwait(false);
-            return count;
+            // 事务里的活做完以后，审计与提交不再受调用方取消影响；审计先于提交，写不进去就整笔回滚。
+            foreach (var row in rows)
+            {
+                await _observer.RecordAsync(new(caller, locator.Reference, locator.TenantId, true, "rewrapped") { Operation = SecretOperations.Rewrap, Version = row.Version },
+                    CancellationToken.None).ConfigureAwait(false);
+                recorded = true;
+            }
+            await session.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+            return rows.Count;
         }
-        catch (Exception error) when (!(error is OperationCanceledException && cancellationToken.IsCancellationRequested))
+        catch (Exception error)
         {
-            var failure = Map(error);
+            var canceled = error is OperationCanceledException && cancellationToken.IsCancellationRequested;
+            if (canceled && !recorded) throw;
+            var failure = canceled ? Error(SecretErrors.Unavailable) : Map(error);
             try
             {
                 await _observer.RecordAsync(new(caller, locator.Reference, locator.TenantId, false, failure.Error.Code.Code) { Operation = SecretOperations.Rewrap },
                     CancellationToken.None).ConfigureAwait(false);
             }
             catch { throw Error(SecretErrors.Unavailable); }
-            throw failure;
+            if (canceled) throw;
+            return -1;
         }
     }
 
@@ -375,3 +397,6 @@ public sealed class EncryptedSecretStore
         public override string ToString() => "SecretStore(" + caller + ")";
     }
 }
+
+/// <summary>重新包裹的结果：重新包裹的版本数与失败的密钥数；失败的各有一笔失败审计，修好以后重跑即可。</summary>
+public sealed record SecretRewrapResult(int Rewrapped, int Failed);

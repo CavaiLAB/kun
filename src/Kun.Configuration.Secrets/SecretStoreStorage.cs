@@ -28,7 +28,8 @@ public static class SecretStoreStorage
 
     /// <summary>
     /// 用独立的迁移连接建 schema、表、索引与策略，并给两个受限登录授权；不建角色、不读不设口令，可以重复执行。
-    /// 两个登录只有 SELECT、INSERT、DELETE 与 state、key_id、wrapped_key 三列的 UPDATE，没有建表、TRUNCATE 与 TRIGGER。
+    /// 两个登录只有 SELECT、INSERT、DELETE 与 key_id、wrapped_key 两列的 UPDATE（重新包裹用），没有建表、TRUNCATE 与 TRIGGER；
+    /// 重跑时先收回两个登录原有的权限再授，旧版本授过的列权限不会留下。
     /// </summary>
     public static async Task MigrateAsync(DbConnection connection, string tenantRole, string platformRole, CancellationToken cancellationToken = default)
     {
@@ -69,12 +70,47 @@ public static class SecretStoreStorage
             CREATE POLICY secrets_access ON plugin_qian_config_secrets.secret_versions FOR ALL TO "{{tenantRole}}", "{{platformRole}}"
               USING (true) WITH CHECK (true);
             REVOKE ALL ON plugin_qian_config_secrets.secret_versions FROM PUBLIC;
+            REVOKE ALL ON plugin_qian_config_secrets.secret_versions FROM "{{tenantRole}}", "{{platformRole}}";
             GRANT USAGE ON SCHEMA plugin_qian_config_secrets TO "{{tenantRole}}", "{{platformRole}}";
             GRANT SELECT, INSERT, DELETE ON plugin_qian_config_secrets.secret_versions TO "{{tenantRole}}", "{{platformRole}}";
-            GRANT UPDATE (state, key_id, wrapped_key) ON plugin_qian_config_secrets.secret_versions TO "{{tenantRole}}", "{{platformRole}}";
+            GRANT UPDATE (key_id, wrapped_key) ON plugin_qian_config_secrets.secret_versions TO "{{tenantRole}}", "{{platformRole}}";
             """;
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 换主密钥时的核对口，给离线的迁移连接用：按主密钥编号统计整张表的行数，跨租户。表开了 FORCE RLS、守卫只认两个登录，
+    /// 所以先确认当前连接能绕过行级安全（超级用户或 BYPASSRLS），不能就抛 <see cref="InvalidOperationException"/>，不会返回 0；
+    /// 查询时还关掉 row_security，万一绕不过去由 PostgreSQL 报错，不会悄悄少算。撤下旧编号以前用它确认旧编号的行数为 0。
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<string, long>> CountRowsByKeyIdAsync(DbConnection connection, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await using (var bypass = connection.CreateCommand())
+        {
+            bypass.Transaction = transaction;
+            bypass.CommandText = "SELECT r.rolsuper OR r.rolbypassrls FROM pg_catalog.pg_roles r WHERE r.rolname = current_user";
+            if (await bypass.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not true)
+                throw new InvalidOperationException("核对主密钥编号要用能绕过行级安全的迁移连接（超级用户或 BYPASSRLS）；当前连接受行级安全限制，数不全整张表。");
+        }
+        await using (var off = connection.CreateCommand())
+        {
+            off.Transaction = transaction;
+            off.CommandText = "SET LOCAL row_security = off";
+            await off.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        var counts = new Dictionary<string, long>(StringComparer.Ordinal);
+        await using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = "SELECT key_id, count(*) FROM plugin_qian_config_secrets.secret_versions GROUP BY key_id ORDER BY key_id";
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) counts.Add(reader.GetString(0), reader.GetInt64(1));
+        }
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return counts;
     }
 
     private static void CheckRoles(string tenantRole, string platformRole)

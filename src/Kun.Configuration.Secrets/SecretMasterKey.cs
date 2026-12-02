@@ -144,7 +144,7 @@ public sealed partial class FileSecretMasterKey : ISecretMasterKey
         if (span.Length < 2 || span[0] != FormatVersion || span[1] is 0 or > 64 || span.Length < 2 + span[1]) throw Error(SecretErrors.IntegrityFailed);
         var header = 2 + span[1];
         var algorithm = Encoding.ASCII.GetString(span[2..header]);
-        if (span.Length <= header + SaltBytes || !SecretCiphers.ValidName(algorithm)) throw Error(SecretErrors.IntegrityFailed);
+        if (span.Length < header + SaltBytes + 8 + 12 + 1 || !SecretCiphers.ValidName(algorithm)) throw Error(SecretErrors.IntegrityFailed);
         if (!_ciphers.TryGetValue(algorithm, out var cipher)) throw Error(SecretErrors.Unavailable);
         var length = span.Length - header - SaltBytes - cipher.NonceSize - cipher.TagSize;
         if (length is <= 0 or > 64) throw Error(SecretErrors.IntegrityFailed);

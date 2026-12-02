@@ -85,9 +85,9 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
                 if (!Allows(policy.Declared, binding.Reference.Scope, binding.Path) || !Allows(policy.Approved, binding.Reference.Scope, binding.Path) ||
                     binding.Reference.Scope == "tenant" && (tenantId is null || binding.TenantId != tenantId) ||
                     binding.Reference.Scope == "dev" && !_allowDev) throw Error(SecretErrors.AccessDenied);
-                if (requestedVersion is not null) throw Error(SecretErrors.NotFound);
+                if (_writable is null && requestedVersion is not null) throw Error(SecretErrors.NotFound);
                 result = _writable is null ? await _mounted.ReadAsync(binding.Location, cancellationToken).ConfigureAwait(false) :
-                    await _writable.ReadMountAsync(_mounted, binding.Location, tenantId, cancellationToken).ConfigureAwait(false);
+                    await _writable.ReadMountAsync(_mounted, binding.Location, tenantId, requestedVersion, cancellationToken).ConfigureAwait(false);
             }
             else
             {

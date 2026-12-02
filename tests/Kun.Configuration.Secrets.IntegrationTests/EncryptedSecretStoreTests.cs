@@ -283,6 +283,15 @@ public sealed class EncryptedSecretStoreTests(PostgresFixture postgres) : IClass
         await using var stale = new NpgsqlCommand($"INSERT INTO {Table} SELECT * FROM saved", connection);
         Assert.Equal("23514", (await Assert.ThrowsAsync<PostgresException>(() => stale.ExecuteNonQueryAsync(Ct))).SqlState);
         Assert.Equal(2, (await host.Platform.WriteAsync(reference, value, Ct)).Version);
+        // 同一语句内插入两版，行后触发器不能把仍待提升的兄弟行删掉。此处只检查元数据推进。
+        const string columns = "id,tenant_id,scope,path,version,state,algorithm,key_id,wrapped_key,nonce,ciphertext,envelope_format";
+        await using var batch = new NpgsqlCommand($"INSERT INTO {Table} ({columns}) " +
+            "SELECT gen_random_uuid(),tenant_id,scope,path,v,'pending',algorithm,key_id,wrapped_key,nonce,ciphertext,2 " +
+            "FROM saved CROSS JOIN generate_series(3,4) v ORDER BY v", connection);
+        Assert.Equal(2, await batch.ExecuteNonQueryAsync(Ct));
+        var current = await host.AdminRowsAsync($"SELECT v.version FROM {Table} v JOIN {SecretVersionHistory.Heads} h " +
+            "ON h.current_id=v.id AND h.version=v.version WHERE v.state='current'", Ct);
+        Assert.Equal(4L, Assert.Single(current)[0]);
         foreach (var role in new[] { database.PlatformRole, database.TenantRole })
         {
             var permissions = await host.AdminRowsAsync($"SELECT has_table_privilege('{role}', '{SecretVersionHistory.Heads}', 'UPDATE'), " +
@@ -329,6 +338,27 @@ public sealed class EncryptedSecretStoreTests(PostgresFixture postgres) : IClass
         await SecretStoreStorage.ConfigureMountedReferencesAsync(admin, [], Ct);
         await Expect("SECRET_NOT_FOUND", async () => await first.Resolvers.ForHost(Consumer).ResolveAsync(reference, Ct));
         Assert.Equal(2, (await first.Platform.WriteAsync(reference, value, Ct)).Version);
+    }
+
+    [Fact]
+    public async Task 挂载与可写库装配后平台与租户错配都脱敏拒绝()
+    {
+        var database = await SecretStoreDatabase.Create(postgres, Ct);
+        var mount = new KubernetesSecretLocation("fixtures", "files", "data");
+        var bindings = new SecretBinding[] { new("secretRef://platform/models/mount", mount), new($"secretRef://tenant/{TenantA}/db/mount", mount, TenantA) };
+        await using var admin = new NpgsqlConnection(database.Admin);
+        await admin.OpenAsync(Ct);
+        await SecretStoreStorage.ConfigureMountedReferencesAsync(admin, bindings.Select(b => b.Reference), Ct);
+        await using var host = await SecretStoreTestHost.Create(database, Keys(_keys, "v1", ("v1", Key())), Ct, mounted: bindings);
+        using (host.In(TenantA))
+            await Expect("SECRET_ACCESS_DENIED", async () => await host.Resolvers.ForHost(Consumer).ResolveAsync(bindings[0].Reference, Ct));
+        var other = new Kun.MultiTenancy.AsyncLocalTenantContext();
+        using (other.BeginScope(Guid.Parse(TenantA)))
+        {
+            var resolver = host.Resolvers.ForHost(Consumer, other);
+            await Expect("SECRET_ACCESS_DENIED", async () => await resolver.ResolveAsync(bindings[1].Reference, Ct));
+            await Expect("SECRET_ACCESS_DENIED", async () => await resolver.ResolveVersionAsync(bindings[1].Reference, 1, Ct));
+        }
     }
 
     [Fact]

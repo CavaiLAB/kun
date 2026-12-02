@@ -41,12 +41,13 @@ internal static class SecretVersionHistory
             WHERE tenant_id IS NOT DISTINCT FROM NEW.tenant_id AND scope = NEW.scope AND path = NEW.path AND version = NEW.version - 1;
           IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'invalid secret version'; END IF;
           DELETE FROM plugin_qian_config_secrets.secret_versions WHERE tenant_id IS NOT DISTINCT FROM NEW.tenant_id
-            AND scope = NEW.scope AND path = NEW.path AND id <> NEW.id AND (state = 'previous' OR NEW.previous_until IS NULL);
+            AND scope = NEW.scope AND path = NEW.path AND (state = 'previous' OR state = 'current' AND NEW.previous_until IS NULL);
           IF NEW.previous_until IS NOT NULL THEN
             UPDATE plugin_qian_config_secrets.secret_versions SET state = 'previous', previous_until = NEW.previous_until
               WHERE tenant_id IS NOT DISTINCT FROM NEW.tenant_id AND scope = NEW.scope AND path = NEW.path AND state = 'current';
           END IF;
-          UPDATE plugin_qian_config_secrets.secret_versions SET state = 'current', previous_until = NULL WHERE id = NEW.id;
+          UPDATE plugin_qian_config_secrets.secret_versions SET state = 'current', previous_until = NULL WHERE id = NEW.id AND state = 'pending';
+          IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'missing pending secret version'; END IF;
           RETURN NEW;
         END
         $body$;

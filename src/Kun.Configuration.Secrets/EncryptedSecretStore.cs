@@ -179,18 +179,21 @@ public sealed class EncryptedSecretStore
         return locator.Path.Length <= SecretLocator.MaximumPathLength ? locator : throw Error(SecretErrors.InvalidReference);
     }
 
-    internal async ValueTask<SecretValue> ReadMountAsync(MountedSecretStore mounts, KubernetesSecretLocation location, string? tenantId, CancellationToken ct)
+    internal async ValueTask<SecretValue> ReadMountAsync(MountedSecretStore mounts, KubernetesSecretLocation location, string? tenantId, long? requestedVersion, CancellationToken ct)
     {
-        await using var session = await OpenAsync(tenantId, ct).ConfigureAwait(false);
-        await session.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct).ConfigureAwait(false);
-        await CheckMountConfigurationAsync(session, ct).ConfigureAwait(false);
-        var value = await mounts.ReadAsync(location, ct).ConfigureAwait(false);
+        SecretValue? value = null;
         try
         {
+            await using var session = await OpenAsync(tenantId, ct).ConfigureAwait(false);
+            await session.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct).ConfigureAwait(false);
+            await CheckMountConfigurationAsync(session, ct).ConfigureAwait(false);
+            if (requestedVersion is not null) throw Error(SecretErrors.NotFound);
+            value = await mounts.ReadAsync(location, ct).ConfigureAwait(false);
             await session.CommitAsync(ct).ConfigureAwait(false);
             return value;
         }
-        catch { value.Dispose(); throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { value?.Dispose(); throw; }
+        catch (Exception error) { value?.Dispose(); throw Map(error); }
     }
 
     private async ValueTask CheckMountConfigurationAsync(INativeDataSession session, CancellationToken ct)

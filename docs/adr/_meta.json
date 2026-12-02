@@ -24,6 +24,7 @@
   "ADR-022-rspress-unified-component-docs",
   "ADR-023-kun-qian-merge-blueprint",
   "ADR-024-model-entry-no-gateway",
+  "ADR-025-connector-delegated-authorization",
   {
     "type": "dir",
     "name": "kun",

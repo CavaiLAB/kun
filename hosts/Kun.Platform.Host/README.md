@@ -84,7 +84,7 @@ profile 的合成顺序是：platform profile 的组合包（base / shell / mode
 | `Identity:Channels:Wechat` | 配置 `Enabled`、`AppId` 和 `AppSecretFile`。小程序配置与发布说明见产品仓库，`EnvironmentVersion` 默认 `release`。 |
 | `Identity:PagesRoot`、`Identity:SignupPagesRoot` | 认证页族与开通申请公开页的构建产物目录（必须带 `index.html`；镜像里在 `/app/web` 下）。认证页族必填，公开页可省。 |
 | `Identity:SigningCertificate` / `Identity:SigningKey`、`Identity:EncryptionCertificate` / `Identity:EncryptionKey` | 身份服务签名与加密证书、私钥的 PEM Secret 文件（RSA，绝对路径）。 |
-| `Identity:Clients:N:{ClientId,ClientType,SecretFile,RedirectUri,Resource,DisplayName,DeviceType,Scopes}` | 官方客户端：授权码 + PKCE 与 refresh，不开客户端凭据，回调与 resource 精确登记。可选的 `DeviceType` 是端类型（会话列表与单端模式按它算；小写字母开头，最长 16 位，只含小写字母、数字、`_` 与 `-`）：不写时机密客户端是 `pc`，公开客户端是 `desktop`。`ClientType` 缺省为 `confidential`（网关 BFF）：密钥只从 Secret 文件读，可选的同级字段 `PostLogoutRedirectUri` 精确登记退出后的回跳地址。`ClientType` 为 `public` 时登记不带密钥的公开客户端，见下文「登记桌面端这样的公开客户端」。 |
+| `Identity:Clients:N:{ClientId,ClientType,SecretFile,RedirectUri,Resource,DisplayName,DeviceType,Scopes}` | 官方客户端：授权码 + PKCE 与 refresh，不开客户端凭据，回调与 resource 精确登记。可选的 `DeviceType` 是端类型（会话列表与单端模式按它算；小写字母开头，最长 16 位，只含小写字母、数字、`_` 与 `-`）：不写时机密客户端是 `pc`，公开客户端是 `desktop`。端类型是 `desktop` 的客户端发起的登录用登录方式里「客户端」那一列，其余用「网页」那一列（见[身份服务说明](../../src/Kun.Identity.Server/README.md)「登录方式的后台配置」）。`ClientType` 缺省为 `confidential`（网关 BFF）：密钥只从 Secret 文件读，可选的同级字段 `PostLogoutRedirectUri` 精确登记退出后的回跳地址。`ClientType` 为 `public` 时登记不带密钥的公开客户端，见下文「登记桌面端这样的公开客户端」。 |
 | `Identity:DataProtectionKeysDirectory` | 账号 Cookie 与防伪令牌的数据保护密钥目录。只读根文件系统下必须给出可写目录；多副本时须共享。 |
 | `Identity:TrustedProxyNetworks`、`Identity:ForwardLimit` | 身份分支信任的反向代理网段（CIDR 数组，前缀长度不能为 0）与从右往左回溯的跳数上限（1–5，缺省 1；每回溯一跳，上一跳都必须在这些网段里）。恢复出的 scheme 与客户端地址供 OIDC 的 HTTPS 要求、Secure Cookie、登录审计、会话与申请人限流使用。staging 的取值与理由见[运维手册](../../docs/ops/staging-first-deploy.md)。 |
 | `Identity:Overlay` | 替换内置扩展 overlay 的路径（缺省为程序目录下的 `identity.overlay.yml`）。 |
@@ -92,7 +92,7 @@ profile 的合成顺序是：platform profile 的组合包（base / shell / mode
 | `Bootstrap:Username`、`Bootstrap:DisplayName`、`Bootstrap:PasswordFile` | 只在 `--bootstrap-operator` 时读：首个平台运营账号的用户名、显示名与初始密码 Secret 文件。 |
 | `SystemRevisions:SignaturesFile` | 只在 `--install-system-revisions` 时读：系统组件修订的签名清单（ConfigMap 挂载）。 |
 
-上述渠道默认关闭。凭据项以 `File` 结尾时填写 Secret 文件的绝对路径。多副本须共用 Redis 与数据保护密钥目录。部署后可用 `GET /api/identity/login-methods` 检查渠道配置，实际投递和微信授权需分别联调。
+上述渠道默认关闭。凭据项以 `File` 结尾时填写 Secret 文件的绝对路径。多副本须共用 Redis 与数据保护密钥目录。部署后可用 `GET /api/identity/login-methods` 检查渠道配置，实际投递和微信授权需分别联调。登录页显示哪些方式、排什么顺序、企业 SSO 的默认企业域名与按企业名称搜索，由平台超管在集成中心的运营接口 `/api/integrations/login-methods` 里配，存在身份数据库里，不是部署配置；网关的 `/api/integrations/{**rest}` 路由已经覆盖它。
 
 连接串只从 Secret 文件读，每次建上下文时现读，便于轮换。角色名（authz 的 `platformRole`、audit 的 `chain.platformRole`）与 events 的 broker、Outbox 领取方式写在环境 overlay，例如：
 

@@ -18,6 +18,7 @@ internal sealed class IdentityAccountService : IIdentityService, IDisposable
         SignIn = new SignInPipelineService(Context, Sessions, credentials, Accounts, Registry);
         Directory = new DirectoryService(Context, credentials, Accounts);
         ConnectorFlows = new ConnectorFlowService(Context, Memberships, Accounts, Registry, SignIn);
+        LoginMethods = new LoginMethodService(Context, SignIn, Registry);
     }
 
     private IdentityAccountContext Context { get; }
@@ -28,6 +29,7 @@ internal sealed class IdentityAccountService : IIdentityService, IDisposable
     internal SignInPipelineService SignIn { get; }
     internal DirectoryService Directory { get; }
     internal ConnectorFlowService ConnectorFlows { get; }
+    internal LoginMethodService LoginMethods { get; }
 
     /// <summary>租户的名称（确认页显示当前所进的工作空间用）；目录里查不到时为 null。</summary>
     internal async Task<string?> TenantNameAsync(Guid tenantId, CancellationToken ct) => (await Context.Directory.GetByIdAsync(tenantId, ct).ConfigureAwait(false))?.Name;
@@ -45,5 +47,8 @@ internal sealed class IdentityAccountService : IIdentityService, IDisposable
     public Task RevokeSessionsAsync(SessionRevocation request, CancellationToken cancellationToken = default)
         => Sessions.RevokeSessionsAsync(request, cancellationToken);
     public void Dispose()
-        => Sessions.Dispose();
+    {
+        Sessions.Dispose();
+        LoginMethods.Dispose();
+    }
 }

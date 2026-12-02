@@ -29,6 +29,24 @@ internal sealed class PostgresTenantDirectory(IDataService data, ITenantContext 
             .Select(row => new { Row = row, Revision = EF.Property<uint>(row, KunDataConventions.RowVersionPropertyName) }).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         EnsureActive(); return result is null ? null : Describe(result.Row) with { Revision = result.Revision };
     }
+    // 按名称、租户号排序分页；名称片段按字面匹配（转义 LIKE 的通配符），不区分大小写。只在服务端汇总用，不映射成匿名 HTTP。
+    public async ValueTask<IReadOnlyList<TenantDescriptor>> ListAsync(string? nameContains, int offset, int limit, CancellationToken cancellationToken = default)
+    {
+        EnsureActive();
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, MaxListLimit);
+        if (nameContains is { Length: > 200 } || nameContains?.Any(char.IsControl) == true) throw Invalid(PlatformErrors.OutOfRange, "#/name");
+        await using var session = await data.OpenAsync<TenancyDbContext>(cancellationToken).ConfigureAwait(false);
+        var query = session.Context.Tenants.AsNoTracking();
+        if (!string.IsNullOrEmpty(nameContains)) query = query.Where(x => EF.Functions.ILike(x.Name, "%" + EscapeLike(nameContains) + "%", "\\"));
+        var rows = await query.OrderBy(x => x.Name).ThenBy(x => x.Code).Skip(offset).Take(limit)
+            .Select(row => new { Row = row, Revision = EF.Property<uint>(row, KunDataConventions.RowVersionPropertyName) }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        EnsureActive(); return [.. rows.Select(result => Describe(result.Row) with { Revision = result.Revision })];
+    }
+    internal const int MaxListLimit = 500;
+    private static string EscapeLike(string value) => value.Replace("\\", "\\\\", StringComparison.Ordinal)
+        .Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
     // 仅供已授权控制面/生命周期接线；不发布未经权限检查的 HTTP 写入入口。
     internal async Task<TenantDescriptor> CreateAsync(CreateTenant request, CancellationToken ct)
     {

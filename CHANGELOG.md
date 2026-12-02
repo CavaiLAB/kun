@@ -11,6 +11,12 @@
 - **网关宿主从程序所在目录读配置。** `hosts/Kun.Gateway.Host` 的内容根固定为程序所在目录，与平台宿主相同：不论从哪个目录启动，都读程序目录里的 `appsettings.json` 与 `appsettings.<环境名>.json`，交付的路由表就在里面。原来内容根是启动时的工作目录，从别的目录启动就读不到这份路由表。写成相对路径的 `Secrets:Directory`、`Apollo:CacheDir` 与 Kestrel 证书路径随之改按程序目录解析；命令行的 `--contentRoot` 与环境变量 `ASPNETCORE_CONTENTROOT`、`DOTNET_CONTENTROOT` 不再改变内容根。按仓库的镜像模板部署的，工作目录本来就是程序目录 `/app`，不受影响；原来靠 `--contentRoot` 或工作目录指定配置目录的，把配置放进程序目录，或者改用 `QIAN_` 环境变量、命令行与 `Secrets:Directory` 覆盖。见[网关宿主说明](https://github.com/CavaiLAB/kun/blob/main/hosts/Kun.Gateway.Host/README.md)。（S1-GW-005）
 - 公开指南新增面向 AI 编程助手的入口和 `design.md`。开发者可下载附带当前版本指南的只读命令行工具，离线查阅示例，或通过本地 MCP 服务在编辑器中检索同一份文档。（S1-DOCS-016）
 - 仓库根新增 [安全策略](https://github.com/CavaiLAB/kun/blob/main/SECURITY.md)：安全问题经 GitHub 的私下报告漏洞提交，不要写在公开的 Issue 里；其中写明报告里写什么、维护者怎么回应，以及哪些版本在范围内。README 与贡献指南指向它。（S1-DOCS-018）
+- **登录方式能在后台配置；登录页按登录入口拿到登录方式，企业单点登录能按企业名称搜索。** `Kun.Identity.Server` 新增一次迁移（登录方式设置的表 `login_method_config`），先跑迁移，再起新版。
+  - 平台超管在 `GET`/`PUT /api/integrations/login-methods` 配五种登录方式的顺序与在网页登录页、客户端上开不开，企业单点登录的默认企业域名、只用于显示的域名后缀与按企业名称搜索，以及用户协议、隐私政策两个链接。它挂在集成中心的运营接口下，权限点与审计与集成中心相同，网关路由不用加；带修订号整份替换，对不上回 409。从没配过时与原来的行为相同。
+  - `GET /api/identity/login-methods` 加可选的 `client_id`，按客户端登记的端类型分网页与客户端，多回 `surface`、`methods`（能用且打开的方式，按顺序；一个都没有时只有账号密码）、`sso` 与 `terms`。原来的四个字段照旧给出，其中邮箱、短信、微信三项改成「能用且在这个入口打开」。
+  - 新增 `GET /api/identity/sso/enterprises?q=`，按企业名称搜索开通了企业单点登录的企业：缺省关闭，关着时一律 404；打开时只回名称与企业域名，最多 10 个，按来源地址限流。
+  - `Kun.Tenancy.Abstractions` 的 `ITenantDirectory` 新增 `ListAsync`（按名称分页列出主档），带缺省实现（返回空列表），自己实现这个接口的不用改；它只供可信服务在服务端用。
+  - 契约 `login-channels.openapi.json` 升到 1.1.0，新增 `login-methods-admin.openapi.json`。（S1-IDP-052）
 
 ## [2026.12.2] - 2026-12-02
 

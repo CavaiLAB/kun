@@ -76,7 +76,8 @@ public sealed class SelfRegistrationTests(PostgresFixture postgres, RedisFixture
         await using var host = await AccountsHost.Start(postgres);
         var browser = host.NewBrowser();
         var methods = await browser.Json(HttpMethod.Get, "api/identity/login-methods");
-        Assert.All(methods.Body.EnumerateObject(), property => Assert.False(property.Value.GetBoolean()));
+        foreach (var channel in new[] { "registration", "email", "sms", "wechat" }) Assert.False(methods.Body.GetProperty(channel).GetBoolean(), channel);
+        Assert.Equal(["password"], methods.Body.GetProperty("methods").EnumerateArray().Select(item => item.GetString()));
         var result = await browser.Json(HttpMethod.Post, "api/identity/register/verify",
             new { client_id = "web", username = "sample", email = "sample@example.test", password = Password, challenge_id = "", code = "" });
         Assert.Equal(HttpStatusCode.ServiceUnavailable, result.Status);

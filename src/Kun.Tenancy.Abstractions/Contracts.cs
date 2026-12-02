@@ -22,6 +22,13 @@ public interface ITenantDirectory
     ValueTask<TenantDescriptor?> GetAsync(string code, CancellationToken cancellationToken = default);
     /// <summary>按已验证主体的租户 ID 读取主档；此内部服务端口不构成匿名 HTTP 查询。</summary>
     ValueTask<TenantDescriptor?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// 按名称、租户号排序分页列出主档；<paramref name="nameContains"/> 不为空时只列名称里含这段文字的（不区分大小写，通配符按字面）。
+    /// 供身份等可信服务在服务端汇总，比如找出可以用企业单点登录的租户；此内部服务端口不构成匿名 HTTP 查询，调用方对外只给经过筛选的最小投影。
+    /// <paramref name="limit"/> 取 1–500。缺省实现返回空列表，没有实现它的目录照旧可用。
+    /// </summary>
+    ValueTask<IReadOnlyList<TenantDescriptor>> ListAsync(string? nameContains, int offset, int limit, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult<IReadOnlyList<TenantDescriptor>>([]);
 }
 
 /// <summary>租户主档的非敏感投影。</summary>

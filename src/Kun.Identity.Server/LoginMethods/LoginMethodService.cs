@@ -1,0 +1,238 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading.RateLimiting;
+using Kun.Errors;
+using Kun.Tenancy;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using StackExchange.Redis;
+
+namespace Kun.Identity.Server;
+
+/// <summary>
+/// 登录方式（S1-IDP-052）：平台级设置的读写、各方式的可用状态、按登录入口给登录页的结果，以及企业单点登录的企业名称搜索。
+/// 开关只决定登录页显示什么，不拦各渠道的接口。每次挂载独立创建。
+/// </summary>
+internal sealed class LoginMethodService : IDisposable
+{
+    /// <summary>端类型为它的客户端（公开客户端缺省就是它）用「客户端」那一列，其余用「网页」那一列。</summary>
+    internal const string DesktopDeviceType = "desktop";
+    /// <summary>不可用的原因：微信扫码没在部署配置里打开或缺小程序凭据。</summary>
+    internal const string WechatNotConfigured = "wechat_not_configured";
+    /// <summary>不可用的原因：集成中心里这个场景没绑模板（或宿主没装投递）。</summary>
+    internal const string DeliveryNotBound = "delivery_not_bound";
+    /// <summary>不可用的原因：共享缓存（Redis）连不上。</summary>
+    internal const string CacheUnavailable = "cache_unavailable";
+    /// <summary>不可用的原因：没有可用的企业身份源（连接器）。</summary>
+    internal const string NoConnector = "no_connector";
+    /// <summary>默认企业域名的状态：没填、可用、查不到或不能登录、没有可用的身份源。</summary>
+    internal const string DomainNone = "none", DomainReady = "ready", DomainUnavailable = "unavailable", DomainNoConnector = "no_connector";
+    internal const int SearchResults = 10, KeywordMin = 2, KeywordMax = 64, SearchPerMinute = 30;
+
+    // 各企业自带的身份源挂在租户 scope 里，运行时没有跨 scope 列注册的口子：逐个租户查，结果缓存一分钟，最多看一万个租户。
+    private const int ScanPage = 500, ScanMaxTenants = 10_000, SearchPage = 50, SearchCandidates = 200;
+    private static readonly TimeSpan ScanLifetime = TimeSpan.FromMinutes(1);
+    private const string CounterScript = "local n = redis.call('INCR',KEYS[1]); if n == 1 then redis.call('EXPIRE',KEYS[1],60) end; return n";
+
+    private readonly IdentityAccountContext _context;
+    private readonly SignInPipelineService _signIn;
+    private readonly ScopedConnectorRegistry _registry;
+    private readonly SemaphoreSlim _scan = new(1, 1);
+    private readonly PartitionedRateLimiter<string> _searchLimiter;
+    private readonly string _limitPrefix;
+    private ScanResult? _scanned;
+
+    internal LoginMethodService(IdentityAccountContext context, SignInPipelineService signIn, ScopedConnectorRegistry registry)
+    {
+        _context = context;
+        _signIn = signIn;
+        _registry = registry;
+        _limitPrefix = "kun:identity:limit:" + Digest(context.Options.Issuer.AbsoluteUri) + ":sso-search:";
+        _searchLimiter = PartitionedRateLimiter.Create<string, string>(key => RateLimitPartition.GetFixedWindowLimiter(key, _ =>
+            new FixedWindowRateLimiterOptions { PermitLimit = SearchPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0, AutoReplenishment = true }));
+    }
+
+    private sealed record ScanResult(DateTimeOffset At, bool Found);
+    internal sealed record MethodState(bool Available, string? Reason);
+    internal sealed record SsoState(MethodState State, string DefaultDomainStatus);
+    /// <summary>登录页拿到的结果：入口、可用且打开的方式（顺序照设置，第一个是首选）、企业 SSO 的设置（方式里没有它时为 null）与协议链接（都没填时为 null）。</summary>
+    internal sealed record Resolution(string Surface, IReadOnlyList<string> Methods, SsoSetting? Sso, TermsSetting? Terms);
+    /// <summary>管理接口读到的一行：设置加可用状态与原因。</summary>
+    internal sealed record MethodView(string Id, bool Web, bool Desktop, bool Available, string? Reason);
+    internal sealed record SsoView(string? DefaultDomain, string? DomainSuffix, bool SearchEnabled, string DefaultDomainStatus);
+    internal sealed record SettingsView(long Revision, IReadOnlyList<MethodView> Methods, SsoView Sso, TermsSetting Terms);
+
+    // ---- 设置的读写 ----
+
+    internal async Task<(long Revision, LoginMethodDocument Document)> ReadAsync(CancellationToken ct)
+    {
+        using var platform = _context.TenantScope(null);
+        await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
+        var row = await session.Context.LoginMethodConfig.AsNoTracking().SingleAsync(x => x.Id == 1, ct).ConfigureAwait(false);
+        return (row.Revision, row.Revision == 0 ? LoginMethodDocument.Default : LoginMethodDocument.Parse(row.Document));
+    }
+
+    /// <summary>按读取时的修订号整份替换；修订号对不上（别人先改了）抛 CONFLICT，pointer 为 <c>#/revision</c>。</summary>
+    internal async Task EditAsync(LoginMethodsInput input, CancellationToken ct)
+    {
+        var document = LoginMethodDocument.Normalize(input);
+        var serialized = LoginMethodDocument.Serialize(document);
+        using var platform = _context.TenantScope(null);
+        await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
+        var changed = await session.Context.LoginMethodConfig.Where(x => x.Id == 1 && x.Revision == input.Revision)
+            .ExecuteUpdateAsync(update => update.SetProperty(x => x.Document, serialized).SetProperty(x => x.Revision, input.Revision + 1), ct).ConfigureAwait(false);
+        if (changed != 1) throw new ErrorException(new Error(PlatformErrors.Conflict) { Pointer = "#/revision" });
+    }
+
+    internal async Task<SettingsView> ViewAsync(CancellationToken ct)
+    {
+        var (revision, document) = await ReadAsync(ct).ConfigureAwait(false);
+        var sso = await SsoStateAsync(document.Sso, ct).ConfigureAwait(false);
+        var methods = new List<MethodView>();
+        foreach (var method in document.Methods)
+        {
+            var state = method.Id == LoginMethodIds.Sso ? sso.State : await StateAsync(method.Id, ct).ConfigureAwait(false);
+            methods.Add(new(method.Id, method.Web, method.Desktop, state.Available, state.Reason));
+        }
+        return new(revision, methods, new SsoView(document.Sso.DefaultDomain, document.Sso.DomainSuffix, document.Sso.SearchEnabled, sso.DefaultDomainStatus), document.Terms);
+    }
+
+    // ---- 登录页 ----
+
+    /// <summary>按客户端登记的端类型分入口；不认识、没给或不能发起授权的客户端都按网页。</summary>
+    internal string SurfaceOf(string? clientId) =>
+        _signIn.FindClient(clientId)?.DeviceType == DesktopDeviceType ? LoginSurfaces.Desktop : LoginSurfaces.Web;
+
+    /// <summary>
+    /// 这个入口下可用且打开的方式，顺序照设置；一个都没有时回落成账号密码，免得谁都登录不了。企业 SSO 在里面时带上它的设置：
+    /// 默认企业域名只在它对应的企业能用企业 SSO 时给出，免得登录页预填一个点了也登录不了的域名。
+    /// </summary>
+    internal async Task<Resolution> ResolveAsync(string surface, CancellationToken ct)
+    {
+        var (_, document) = await ReadAsync(ct).ConfigureAwait(false);
+        var methods = new List<string>();
+        SsoState? sso = null;
+        foreach (var method in document.Methods.Where(method => method.EnabledOn(surface)))
+        {
+            MethodState state;
+            if (method.Id == LoginMethodIds.Sso) state = (sso = await SsoStateAsync(document.Sso, ct).ConfigureAwait(false)).State;
+            else state = await StateAsync(method.Id, ct).ConfigureAwait(false);
+            if (state.Available) methods.Add(method.Id);
+        }
+        if (methods.Count == 0) methods.Add(LoginMethodIds.Password);
+        var ssoView = sso is { State.Available: true } && methods.Contains(LoginMethodIds.Sso)
+            ? document.Sso with { DefaultDomain = sso.DefaultDomainStatus == DomainReady ? document.Sso.DefaultDomain : null } : null;
+        var terms = document.Terms is { ServiceUrl: null, PrivacyUrl: null } ? null : document.Terms;
+        return new(surface, methods, ssoView, terms);
+    }
+
+    // ---- 可用状态 ----
+
+    private async Task<MethodState> StateAsync(string id, CancellationToken ct)
+    {
+        switch (id)
+        {
+            case LoginMethodIds.Password:
+                return new(true, null);
+            case LoginMethodIds.Wechat:
+                var services = _context.Plugin.Services;
+                if (WechatSignInHosting.Available(services)) return new(true, null);
+                return new(false, services.GetService<WechatChannelOptions>()?.IsConfigured == true ? CacheUnavailable : WechatNotConfigured);
+            case LoginMethodIds.Sms or LoginMethodIds.Email:
+                return await _signIn.CodeAvailabilityAsync(id, "login", ct).ConfigureAwait(false) switch
+                {
+                    SignInPipelineService.CodeAvailability.Available => new(true, null),
+                    SignInPipelineService.CodeAvailability.CacheUnavailable => new(false, CacheUnavailable),
+                    _ => new(false, DeliveryNotBound)
+                };
+            default:
+                return new(false, null);
+        }
+    }
+
+    // 企业 SSO 可用：有对全平台开放的连接器（各企业都看得见），或默认企业域名对应的企业能用，或有企业自带的连接器。
+    internal async Task<SsoState> SsoStateAsync(SsoSetting sso, CancellationToken ct)
+    {
+        var status = DomainNone;
+        if (sso.DefaultDomain is { } code)
+        {
+            var tenant = await _context.Directory.GetAsync(code, ct).ConfigureAwait(false);
+            status = tenant is null || !CanSignIn(tenant) ? DomainUnavailable : HasConnectors(tenant.Id) ? DomainReady : DomainNoConnector;
+        }
+        var available = HasConnectors(null) || status == DomainReady || await AnyTenantWithConnectorsAsync(ct).ConfigureAwait(false);
+        return new(new(available, available ? null : NoConnector), status);
+    }
+
+    private bool HasConnectors(Guid? tenantId) => _registry.ConnectorsIn(tenantId).List().Count > 0;
+
+    // 与登录流水线同一口径：正常与试用的租户才能登录。
+    private static bool CanSignIn(TenantDescriptor tenant) => tenant.Status is TenantStatus.Active or TenantStatus.Trial;
+
+    private async Task<bool> AnyTenantWithConnectorsAsync(CancellationToken ct)
+    {
+        if (Volatile.Read(ref _scanned) is { } cached && _context.Now - cached.At < ScanLifetime) return cached.Found;
+        await _scan.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (Volatile.Read(ref _scanned) is { } fresh && _context.Now - fresh.At < ScanLifetime) return fresh.Found;
+            var found = false;
+            for (var offset = 0; !found && offset < ScanMaxTenants; offset += ScanPage)
+            {
+                var page = await _context.Directory.ListAsync(null, offset, ScanPage, ct).ConfigureAwait(false);
+                found = page.Any(tenant => CanSignIn(tenant) && HasConnectors(tenant.Id));
+                if (page.Count < ScanPage) break;
+            }
+            Volatile.Write(ref _scanned, new ScanResult(_context.Now, found));
+            return found;
+        }
+        finally { _scan.Release(); }
+    }
+
+    // ---- 企业名称搜索 ----
+
+    /// <summary>设置里打开了搜索、企业 SSO 在网页或客户端开着时才响应；关着时接口一律 404。</summary>
+    internal static bool SearchOpen(LoginMethodDocument document) =>
+        document.Sso.SearchEnabled && document.Methods.Any(method => method.Id == LoginMethodIds.Sso && (method.Web || method.Desktop));
+
+    /// <summary>名称里含关键词、能登录、有可用连接器的企业，按名称排序，最多 10 个；只看名称匹配的前 200 个候选。</summary>
+    internal async Task<IReadOnlyList<TenantDescriptor>> SearchAsync(string keyword, CancellationToken ct)
+    {
+        var found = new List<TenantDescriptor>();
+        for (var offset = 0; offset < SearchCandidates && found.Count < SearchResults; offset += SearchPage)
+        {
+            var page = await _context.Directory.ListAsync(keyword, offset, SearchPage, ct).ConfigureAwait(false);
+            found.AddRange(page.Where(tenant => CanSignIn(tenant) && HasConnectors(tenant.Id)).Take(SearchResults - found.Count));
+            if (page.Count < SearchPage) break;
+        }
+        return found;
+    }
+
+    /// <summary>按来源地址限流（每分钟 30 次）：有 Redis 时各副本共用计数，与微信扫码的限流同一写法；Redis 连不上时退回本副本的计数。</summary>
+    internal async Task<bool> AllowSearchAsync(string address, CancellationToken ct)
+    {
+        var key = Digest(address);
+        if (_context.Plugin.Services.GetService<IConnectionMultiplexer>() is { } redis)
+        {
+            try
+            {
+                if (redis.IsConnected)
+                {
+                    var count = await redis.GetDatabase().ScriptEvaluateAsync(CounterScript, [_limitPrefix + key], []).WaitAsync(ct).ConfigureAwait(false);
+                    return (long)count <= SearchPerMinute;
+                }
+            }
+            catch (RedisException) { }
+            catch (TimeoutException) { }
+        }
+        using var lease = _searchLimiter.AttemptAcquire(key);
+        return lease.IsAcquired;
+    }
+
+    private static string Digest(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+
+    public void Dispose()
+    {
+        _searchLimiter.Dispose();
+        _scan.Dispose();
+    }
+}

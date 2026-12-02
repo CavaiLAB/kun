@@ -13,7 +13,6 @@ internal static class IdentityRegistrationEndpoints
 {
     internal static void Map(IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet(IdentityAccountEndpoints.Prefix + "/login-methods", (Delegate)Methods);
         endpoints.MapPost(IdentityAccountEndpoints.Prefix + "/register/verify", (Delegate)Register);
     }
 
@@ -22,19 +21,6 @@ internal static class IdentityRegistrationEndpoints
         [property: JsonPropertyName("challenge_id")] string? ChallengeId, string? Code)
     {
         public override string ToString() => "RegistrationBody(redacted)";
-    }
-
-    private static async Task<IResult> Methods(HttpContext http)
-    {
-        var accounts = IdentityAccountEndpoints.Service(http);
-        var email = await accounts.SignIn.CodesAvailableAsync("email", "login", http.RequestAborted).ConfigureAwait(false);
-        return Results.Json(new
-        {
-            registration = accounts.SignIn.SelfRegistrationEnabled && await accounts.SignIn.CodesAvailableAsync("email", "register", http.RequestAborted).ConfigureAwait(false),
-            email,
-            sms = await accounts.SignIn.CodesAvailableAsync("sms", "login", http.RequestAborted).ConfigureAwait(false),
-            wechat = WechatSignInHosting.Available(http.RequestServices)
-        });
     }
 
     private static async Task<IResult> Register(HttpContext http)

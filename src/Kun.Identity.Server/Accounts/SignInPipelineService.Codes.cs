@@ -18,12 +18,18 @@ internal sealed partial class SignInPipelineService
             _factors.Seed(new CodeFactor(this, channel));
     }
 
-    internal async Task<bool> CodesAvailableAsync(string channel, string purpose, CancellationToken ct)
+    internal async Task<bool> CodesAvailableAsync(string channel, string purpose, CancellationToken ct) =>
+        await CodeAvailabilityAsync(channel, purpose, ct).ConfigureAwait(false) == CodeAvailability.Available;
+
+    /// <summary>验证码渠道能不能用、不能用时缺的是哪一样：投递（集成中心的场景没绑模板，或宿主没装投递）还是共享缓存（Redis）。</summary>
+    internal enum CodeAvailability { Available, NotBound, CacheUnavailable }
+
+    internal async Task<CodeAvailability> CodeAvailabilityAsync(string channel, string purpose, CancellationToken ct)
     {
         if (channel is not ("email" or "sms") || _context.Plugin.Services.GetService<IIdentityCodeDelivery>() is not { } delivery ||
-            !await delivery.IsAvailableAsync(channel, purpose, ct).ConfigureAwait(false)) return false;
-        try { return _context.Plugin.Services.GetService<IConnectionMultiplexer>()?.IsConnected == true; }
-        catch (RedisException) { return false; }
+            !await delivery.IsAvailableAsync(channel, purpose, ct).ConfigureAwait(false)) return CodeAvailability.NotBound;
+        try { return _context.Plugin.Services.GetService<IConnectionMultiplexer>()?.IsConnected == true ? CodeAvailability.Available : CodeAvailability.CacheUnavailable; }
+        catch (RedisException) { return CodeAvailability.CacheUnavailable; }
     }
 
     private IdentityCodeStore CodeStore()

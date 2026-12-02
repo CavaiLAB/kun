@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Kun.Identity.Server;
 
-/// <summary>平台集成中心的投递服务与运营端口。</summary>
+/// <summary>平台集成中心的投递服务与运营端口；登录方式的平台级设置（S1-IDP-052）也挂在这组运营端口下，鉴权与审计相同。</summary>
 [Permission("integration", "read")]
 [Permission("integration", "write", Risk = PermissionRisk.High)]
 public static class DeliveryIntegrations
@@ -28,7 +28,10 @@ public static class DeliveryIntegrations
         services.TryAddSingleton<IIdentityCodeDelivery, ConfiguredDelivery>();
     }
 
-    /// <summary>映射到网关的运营受众路由组，读写均要求平台管理员身份。</summary>
+    /// <summary>
+    /// 映射到网关的运营受众路由组，读写均要求平台管理员身份：集成中心的连接、模板与场景绑定，以及登录方式的设置（<c>/api/integrations/login-methods</c>）。
+    /// 每次放行都经 Authz 的超管旁路写一条平台审计（权限点与请求路径）。
+    /// </summary>
     public static void MapDeliveryIntegrations(this IEndpointRouteBuilder endpoints, Func<IPluginContext> source)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
@@ -60,7 +63,17 @@ public static class DeliveryIntegrations
             Edit(store, input.Revision, d => store.Bind(d, scene, input.TemplateId), ct));
         group.MapDelete("/{kind}/{id:guid}", ([FromServices] IntegrationStore store, string kind, Guid id, [FromBody] RevisionInput input, CancellationToken ct) =>
             Edit(store, input.Revision, d => IntegrationStore.Remove(d, kind, id), ct));
+        group.MapGet("/login-methods", (HttpContext http, CancellationToken ct) => LoginMethods(http).ViewAsync(ct));
+        group.MapPut("/login-methods", async (HttpContext http, LoginMethodsInput input, CancellationToken ct) =>
+        {
+            await LoginMethods(http).EditAsync(input, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
     }
+
+    // 登录方式的设置归内置账号模型的那次挂载；宿主自带账号服务、组件已卸载时没有它，答 404。
+    private static LoginMethodService LoginMethods(HttpContext http) =>
+        http.RequestServices.GetRequiredService<IdentityAccountGate>().Service?.LoginMethods ?? throw new ErrorException(new Error(PlatformErrors.NotFound));
 
     private static async Task<IResult> Edit(IntegrationStore store, long revision, Action<DeliveryDocument> edit, CancellationToken ct)
     {

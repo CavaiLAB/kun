@@ -59,6 +59,8 @@ public sealed class ConnectorAddressPolicyTests
     [InlineData("2002:7f00:1::1")]
     [InlineData("2002:c000:20a::1")]
     [InlineData("2001:0:4136:e378:8000:63bf:3fff:fdd2")]
+    [InlineData("2001:db8:1:2:0:5efe:c000:201")]
+    [InlineData("2001:db8:1:2:200:5efe:c000:201")]
     public void 缺省拒绝的地址没有明写就不放行(string text)
     {
         Assert.Equal(AddressVerdict.Internal, Nothing.Judge(IPAddress.Parse(text)));

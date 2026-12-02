@@ -58,9 +58,10 @@ internal sealed partial class ConnectorRegistry
 
     private readonly Dictionary<string, ConnectorRegistration> _byId;
 
-    internal ConnectorRegistry(IReadOnlyList<ConnectorRegistration> connectors, bool allowLoopbackHttp)
+    internal ConnectorRegistry(IReadOnlyList<ConnectorRegistration> connectors, bool allowLoopbackHttp, Uri? egressProxy = null)
     {
         All = connectors;
+        EgressProxy = egressProxy;
         AllowLoopbackHttp = allowLoopbackHttp;
         _byId = connectors.ToDictionary(connector => connector.Id, StringComparer.Ordinal);
     }
@@ -73,6 +74,9 @@ internal sealed partial class ConnectorRegistry
     /// 它只放宽 scheme，不放宽地址：回环地址照 D25.13 也要明写在放行名单里才连。
     /// </summary>
     internal bool AllowLoopbackHttp { get; }
+
+    /// <summary>运维配置的独立出口。仅本机开发允许在未配置时直连已登记的回环地址。</summary>
+    internal Uri? EgressProxy { get; }
 
     /// <summary>按编号找登记；没登记的返回 null。</summary>
     internal ConnectorRegistration? Find(string? id) => id is not null && _byId.TryGetValue(id, out var connector) ? connector : null;
@@ -146,8 +150,9 @@ internal sealed partial class ConnectorRegistry
     /// </summary>
     internal static ConnectorRegistry Read(IConfiguration? configuration, bool allowLoopbackHttp)
     {
+        var proxy = ConnectorProxy.Read(configuration?.GetSection(ConnectorProxy.Section));
         var section = configuration?.GetSection(Section);
-        if (section is null || !section.Exists()) return new ConnectorRegistry([], allowLoopbackHttp);
+        if (section is null || !section.Exists()) return new ConnectorRegistry([], allowLoopbackHttp, proxy);
         if (!string.IsNullOrEmpty(section.Value)) throw Invalid(section.Path, "要写成数组，每一项登记一个连接器");
         var connectors = new List<ConnectorRegistration>();
         var paths = new List<string>();
@@ -160,7 +165,7 @@ internal sealed partial class ConnectorRegistry
             connectors.Add(connector);
             paths.Add(entry.GetSection("Id").Path);
         }
-        return new ConnectorRegistry(connectors, allowLoopbackHttp);
+        return new ConnectorRegistry(connectors, allowLoopbackHttp, proxy);
     }
 
     private static ConnectorRegistration ReadEntry(IConfigurationSection entry, bool allowLoopbackHttp)

@@ -12,6 +12,7 @@ internal static class EgressReasons
     internal const string InternalAddress = "internal_address";
     internal const string CloudMetadata = "cloud_metadata";
     internal const string EndpointNotAllowed = "endpoint_not_allowed";
+    internal const string ProxyRequired = "egress_proxy_required";
     internal const string UpstreamFailed = "upstream_failed";
     internal const string ConnectTimeout = "connect_timeout";
     internal const string ResponseTimeout = "response_timeout";
@@ -24,8 +25,8 @@ internal static class EgressReasons
 /// 出网失败的原因类别，挂在 <see cref="ErrorException"/> 的内部异常上。消息里没有地址，也没有对方答复的原文：
 /// HTTP 栈的异常不往下挂（它的消息可能带主机与端口，或者对方答复里的片段），只留它的类别名作 <paramref name="detail"/>。
 /// </summary>
-internal sealed class ConnectorEgressFailure(string reason, Exception? cause, string? detail = null)
-    : Exception("连接器出网失败：" + reason + (detail is null ? "" : "（" + detail + "）"), cause)
+internal sealed class ConnectorEgressFailure(string reason, string? detail = null)
+    : Exception("连接器出网失败：" + reason + (detail is null ? "" : "（" + detail + "）"))
 {
     internal string Reason { get; } = reason;
 }
@@ -38,8 +39,8 @@ internal sealed class ConnectorEgressFailure(string reason, Exception? cause, st
 /// <item>新建连接时在 <see cref="SocketsHttpHandler.ConnectCallback"/> 里自己解析主机、核这一次解析出的每个地址，再只连核过的地址；
 /// HTTP 栈不再解析一次，解析与连接之间没有空子可钻（防 DNS 重绑定）。解析出的地址只要有一个不放行，整个请求不连（多条记录或轮换都绕不过）。
 /// 复用的连接在建立时已经核过；连接最多用 5 分钟，之后重新解析、重新核。</item>
-/// <item>不经任何代理（<see cref="SocketsHttpHandler.UseProxy"/> 关掉，进程的 HTTP_PROXY 一类环境变量与系统代理都不起作用）：经代理时域名由代理解析，
-/// 核对就落空了。与需求文档「一律经出口代理」的关系照 ADR-025 §12.2 第 7 条，没有解决。</item>
+/// <item>每个连接器单独使用部署方配置的独立出口，通过 CONNECT 请求已经核过的 IP，隧道内按原主机名做 TLS。
+/// 只有开发环境显式放行的本机回环可以直连。</item>
 /// <item>不跟随重定向（取舍六），不带 Cookie，不发 <c>Accept-Encoding</c>、也不解压；不往外带追踪头；只说 HTTP/1.1，没有 HTTP/2 的连接合并。</item>
 /// <item>不放行时抛 <see cref="ErrorException"/>（<see cref="IdentityErrors.ConnectionAddressNotAllowed"/>，502），错误体与日志里都没有地址；
 /// 服务端日志只记连接器编号与原因类别。</item>
@@ -76,10 +77,11 @@ internal sealed partial class ConnectorEgress : IDisposable
         _channels = registry.All.ToDictionary(connector => connector.Id, Open, StringComparer.Ordinal);
     }
 
-    private sealed record Channel(ConnectorRegistration Connector, SocketsHttpHandler Handler, HttpMessageInvoker Invoker);
+    private sealed record Channel(ConnectorRegistration Connector, SocketsHttpHandler Handler, HttpMessageInvoker Invoker, ConnectorProxy? Proxy);
 
     private Channel Open(ConnectorRegistration connector)
     {
+        var proxy = _registry.EgressProxy is { } endpoint ? new ConnectorProxy(endpoint) : null;
         var handler = new SocketsHttpHandler
         {
             UseProxy = false,
@@ -90,11 +92,13 @@ internal sealed partial class ConnectorEgress : IDisposable
             PooledConnectionLifetime = ConnectionLifetime,
             PooledConnectionIdleTimeout = TimeSpan.FromMinutes(1),
             MaxResponseHeadersLength = 32,
+            MaxResponseDrainSize = 0,
+            SslOptions = ConnectorProxy.TlsOptions(),
             // 不往对方带 traceparent / tracestate：缺省的传播器会把进程里的追踪上下文写进出站请求。
             ActivityHeadersPropagator = null,
-            ConnectCallback = (context, ct) => ConnectAsync(connector, context.DnsEndPoint, ct)
+            ConnectCallback = (context, ct) => ConnectAsync(connector, proxy, context, ct)
         };
-        return new Channel(connector, handler, new HttpMessageInvoker(handler, disposeHandler: true));
+        return new Channel(connector, handler, new HttpMessageInvoker(handler, disposeHandler: true), proxy);
     }
 
     /// <summary>测试用：这个连接器的连接池。</summary>
@@ -113,7 +117,7 @@ internal sealed partial class ConnectorEgress : IDisposable
     {
         ArgumentNullException.ThrowIfNull(connector); ArgumentNullException.ThrowIfNull(request);
         if (!_channels.TryGetValue(connector.Id, out var channel) || !ReferenceEquals(channel.Connector, connector))
-            throw new InvalidOperationException("连接器 " + connector.Id + " 不在这份登记里。");
+            throw new InvalidOperationException("连接器不在这份登记里。");
         if (request.RequestUri is not { } uri || !_registry.IsAllowedEndpoint(uri)) throw Fail(PlatformErrors.BadGateway, EgressReasons.EndpointNotAllowed);
         request.Version = HttpVersion.Version11;
         request.VersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
@@ -127,7 +131,7 @@ internal sealed partial class ConnectorEgress : IDisposable
         }
         catch (HttpRequestException error) when (Refusal(error) is { } refused)
         {
-            throw Fail(IdentityErrors.ConnectionAddressNotAllowed, refused.Reason, refused);
+            throw Fail(refused.Reason == EgressReasons.ProxyRequired ? PlatformErrors.BadGateway : IdentityErrors.ConnectionAddressNotAllowed, refused.Reason);
         }
         catch (HttpRequestException error)
         {
@@ -138,6 +142,10 @@ internal sealed partial class ConnectorEgress : IDisposable
         {
             // SocketsHttpHandler 的建连时限到了：调用方的令牌没取消；同样不挂 HTTP 栈异常。
             throw Fail(PlatformErrors.GatewayTimeout, EgressReasons.ConnectTimeout);
+        }
+        catch (OperationCanceledException)
+        {
+            throw new OperationCanceledException(cancellationToken);
         }
     }
 
@@ -150,6 +158,8 @@ internal sealed partial class ConnectorEgress : IDisposable
     internal async Task<EgressReply> FetchAsync(ConnectorRegistration connector, HttpRequestMessage request, int maxBytes, TimeSpan timeout, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxBytes);
+        // 已完整缓冲的响应也可能直接归还连接。限量读取始终使用一次性连接。
+        request.Headers.ConnectionClose = true;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout);
         try
@@ -162,6 +172,10 @@ internal sealed partial class ConnectorEgress : IDisposable
         {
             throw Fail(PlatformErrors.GatewayTimeout, EgressReasons.ResponseTimeout);
         }
+        catch (OperationCanceledException)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
     }
 
     /// <summary>
@@ -172,15 +186,15 @@ internal sealed partial class ConnectorEgress : IDisposable
     {
         ArgumentNullException.ThrowIfNull(connector); ArgumentNullException.ThrowIfNull(uri);
         if (!_channels.TryGetValue(connector.Id, out var channel) || !ReferenceEquals(channel.Connector, connector))
-            throw new InvalidOperationException("连接器 " + connector.Id + " 不在这份登记里。");
-        if (!ConnectorRegistry.HasValidHost(uri)) throw Fail(PlatformErrors.BadGateway, EgressReasons.EndpointNotAllowed);
+            throw new InvalidOperationException("连接器不在这份登记里。");
+        if (!_registry.IsAllowedEndpoint(uri)) throw Fail(PlatformErrors.BadGateway, EgressReasons.EndpointNotAllowed);
         try
         {
-            await ResolveCheckedAsync(connector, uri.IdnHost, cancellationToken).ConfigureAwait(false);
+            await ResolveCheckedAsync(connector, uri.IdnHost, uri.Scheme == Uri.UriSchemeHttp, cancellationToken).ConfigureAwait(false);
         }
         catch (AddressRefusedException refused)
         {
-            throw Fail(IdentityErrors.ConnectionAddressNotAllowed, refused.Reason, refused);
+            throw Fail(IdentityErrors.ConnectionAddressNotAllowed, refused.Reason);
         }
         catch (SocketException error)
         {
@@ -231,15 +245,22 @@ internal sealed partial class ConnectorEgress : IDisposable
 
     // ConnectCallback：SocketsHttpHandler 要新建连接时调它（关掉了代理，所以 DnsEndPoint 就是请求的主机，不是代理）。
     // 这一次解析出的地址全部核过才连；连的就是核过的地址对象，HTTP 栈不再解析。TLS 由 HTTP 栈在这条连接上按请求的主机名做 SNI 与证书校验。
-    private async ValueTask<Stream> ConnectAsync(ConnectorRegistration connector, DnsEndPoint endpoint, CancellationToken ct)
+    private async ValueTask<Stream> ConnectAsync(ConnectorRegistration connector, ConnectorProxy? proxy, SocketsHttpConnectionContext context, CancellationToken ct)
     {
-        var addresses = await ResolveCheckedAsync(connector, endpoint.Host, ct).ConfigureAwait(false);
+        var endpoint = context.DnsEndPoint;
+        var plaintext = context.InitialRequestMessage.RequestUri!.Scheme == Uri.UriSchemeHttp;
+        var addresses = await ResolveCheckedAsync(connector, endpoint.Host, plaintext, ct).ConfigureAwait(false);
+        if (proxy is null && (!_registry.AllowLoopbackHttp || !addresses.All(IPAddress.IsLoopback)))
+            throw new AddressRefusedException(EgressReasons.ProxyRequired);
         SocketException? failure = null;
         foreach (var address in addresses)
         {
             try
             {
-                return await _connect(new IPEndPoint(address, endpoint.Port), ct).ConfigureAwait(false);
+                var target = new IPEndPoint(address, endpoint.Port);
+                return proxy is null
+                    ? await _connect(target, ct).ConfigureAwait(false)
+                    : await proxy.OpenTunnelAsync(target, ct).ConfigureAwait(false);
             }
             catch (SocketException error) { failure = error; }
         }
@@ -248,7 +269,7 @@ internal sealed partial class ConnectorEgress : IDisposable
 
     // 解析并核对：IP 字面量直接核（Uri 已经把十进制、八进制、十六进制与缩写的 IPv4 写法规范成点分四段），主机名经解析器。
     // 只要有一个地址不放行就整体拒绝；放行时按解析的顺序返回，IPv4 映射的 IPv6 换成 IPv4 去连（同一个目的地）。
-    private async Task<IPAddress[]> ResolveCheckedAsync(ConnectorRegistration connector, string host, CancellationToken ct)
+    private async Task<IPAddress[]> ResolveCheckedAsync(ConnectorRegistration connector, string host, bool plaintext, CancellationToken ct)
     {
         var literal = host.Length > 2 && host[0] == '[' && host[^1] == ']' ? host[1..^1] : host;
         IPAddress[] addresses = IPAddress.TryParse(literal, out var ip) ? [ip] : await _resolve(host, ct).ConfigureAwait(false);
@@ -256,7 +277,7 @@ internal sealed partial class ConnectorEgress : IDisposable
         foreach (var address in addresses)
         {
             var verdict = connector.Addresses.Judge(address);
-            if (verdict == AddressVerdict.Allowed) continue;
+            if (verdict == AddressVerdict.Allowed && (!plaintext || IPAddress.IsLoopback(address))) continue;
             var reason = verdict == AddressVerdict.CloudMetadata ? EgressReasons.CloudMetadata : EgressReasons.InternalAddress;
             AddressRefused(_logger, connector.Id, reason);
             throw new AddressRefusedException(reason);
@@ -286,8 +307,8 @@ internal sealed partial class ConnectorEgress : IDisposable
         return null;
     }
 
-    private static ErrorException Fail(ErrorCode code, string reason, Exception? cause = null, string? detail = null) =>
-        new(new Error(code), new ConnectorEgressFailure(reason, cause, detail));
+    private static ErrorException Fail(ErrorCode code, string reason, string? detail = null) =>
+        new(new Error(code), new ConnectorEgressFailure(reason, detail));
 
     // 地址不放行：ConnectCallback 里抛，HTTP 栈把它包进 HttpRequestException，SendAsync 再拆出来换成错误码。消息里没有地址。
     private sealed class AddressRefusedException(string reason) : Exception("连接器的地址不被允许。")
@@ -298,7 +319,11 @@ internal sealed partial class ConnectorEgress : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        foreach (var channel in _channels.Values) channel.Invoker.Dispose();
+        foreach (var channel in _channels.Values)
+        {
+            channel.Invoker.Dispose();
+            channel.Proxy?.Dispose();
+        }
     }
 
     [LoggerMessage(EventId = 2401, Level = LogLevel.Warning, Message = "连接器 {ConnectorId} 的出网被地址规则拒绝，没有连接；Reason={Reason}")]

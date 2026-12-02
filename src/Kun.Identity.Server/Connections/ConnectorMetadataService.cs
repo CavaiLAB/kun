@@ -131,7 +131,7 @@ internal sealed partial class ConnectorMetadataService : IDisposable
     {
         ArgumentNullException.ThrowIfNull(connector);
         if (!ReferenceEquals(_registry.Find(connector.Id), connector))
-            throw new InvalidOperationException("连接器 " + connector.Id + " 不在这份登记里。");
+            throw new InvalidOperationException("连接器不在这份登记里。");
         if (!_entries.TryGetValue(connector.Id, out var entry) || _clock.GetUtcNow() >= entry.Until)
             entry = await Refresh(connector).WaitAsync(cancellationToken).ConfigureAwait(false);
         return entry.Metadata ?? throw new ErrorException(new Error(entry.Failure!));
@@ -253,6 +253,7 @@ internal sealed partial class ConnectorMetadataService : IDisposable
     private async Task<Uri?> ChallengeAsync(ConnectorRegistration connector, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, connector.ResourceUri) { Content = new ByteArrayContent(ProbeBody) };
+        request.Headers.ConnectionClose = true;
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         request.Headers.Accept.ParseAdd("application/json");
         request.Headers.Accept.ParseAdd("text/event-stream");
@@ -306,11 +307,16 @@ internal sealed partial class ConnectorMetadataService : IDisposable
     {
         try
         {
+            // JsonDocument 按需解码。先在这个边界验证字符串，避免稍后读取字段时漏出解码异常。
+            var reader = new Utf8JsonReader(body, new JsonReaderOptions { MaxDepth = Json.MaxDepth });
+            while (reader.Read())
+                if (reader.TokenType is JsonTokenType.String or JsonTokenType.PropertyName) _ = reader.GetString();
             var document = JsonDocument.Parse(body, Json);
             if (document.RootElement.ValueKind == JsonValueKind.Object) return document;
             document.Dispose();
         }
         catch (JsonException) { }
+        catch (InvalidOperationException) { throw new MetadataRejected(MetadataReasons.MetadataInvalid); }
         return null;
     }
 

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -128,11 +129,11 @@ internal sealed class FakeUpstream : IAsyncDisposable
 {
     private WebApplication? _app;
 
-    internal sealed record Seen(string Method, string Path, string Host, IReadOnlyDictionary<string, string> Headers);
+    internal sealed record Seen(string Method, string Path, string Host, string ConnectionId, IReadOnlyDictionary<string, string> Headers);
 
     internal int Port { get; private set; }
 
-    internal string Origin => "http://127.0.0.1:" + Port.ToString(CultureInfo.InvariantCulture);
+    internal string Origin { get; private set; } = "";
 
     internal ConcurrentQueue<Seen> Requests { get; } = new();
 
@@ -144,27 +145,97 @@ internal sealed class FakeUpstream : IAsyncDisposable
 
     internal int Count(string path) => Requests.Count(seen => seen.Path == path);
 
-    internal static async Task<FakeUpstream> StartAsync()
+    internal static async Task<FakeUpstream> StartAsync(X509Certificate2? certificate = null, IPAddress? listenAddress = null)
     {
         var upstream = new FakeUpstream();
         var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.WebHost.ConfigureKestrel(options => options.Listen(listenAddress ?? IPAddress.Loopback, 0, listener =>
+        {
+            if (certificate is not null) listener.UseHttps(certificate);
+        }));
         builder.Logging.ClearProviders();
         var app = builder.Build();
         app.Run(async http =>
         {
-            upstream.Requests.Enqueue(new Seen(http.Request.Method, http.Request.Path + http.Request.QueryString, http.Request.Host.Value ?? "",
+            upstream.Requests.Enqueue(new Seen(http.Request.Method, http.Request.Path + http.Request.QueryString, http.Request.Host.Value ?? "", http.Connection.Id,
                 http.Request.Headers.ToDictionary(header => header.Key, header => header.Value.ToString(), StringComparer.OrdinalIgnoreCase)));
             await upstream.Handle(http);
         });
         await app.StartAsync(ConnectionSupport.Ct);
         upstream._app = app;
-        upstream.Port = new Uri(app.Urls.Single()).Port;
+        upstream.Origin = app.Urls.Single();
+        upstream.Port = new Uri(upstream.Origin).Port;
         return upstream;
     }
 
     public async ValueTask DisposeAsync()
     {
         if (_app is not null) await _app.DisposeAsync();
+    }
+}
+
+/// <summary>本机测试出口。只接到构造时给定的一个回环服务。</summary>
+internal sealed class TestConnectorProxy : IAsyncDisposable
+{
+    private readonly TcpListener _listener;
+    private readonly IPEndPoint _server;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Task _run;
+    internal ConcurrentQueue<IPEndPoint> Targets { get; } = new();
+    internal Uri Address => new("http://" + _listener.LocalEndpoint);
+
+    internal TestConnectorProxy(IPEndPoint server)
+    {
+        _server = server;
+        _listener = new TcpListener(server.Address, 0);
+        _listener.Start();
+        _run = RunAsync();
+    }
+
+    private async Task RunAsync()
+    {
+        var clients = new List<Task>();
+        try
+        {
+            while (!_stop.IsCancellationRequested)
+                clients.Add(ServeAsync(await _listener.AcceptTcpClientAsync(_stop.Token)));
+        }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+        await Task.WhenAll(clients);
+    }
+
+    private async Task ServeAsync(TcpClient client)
+    {
+        using var connection = client;
+        var ct = _stop.Token;
+        var stream = connection.GetStream();
+        try
+        {
+            using var reader = new StreamReader(stream, System.Text.Encoding.ASCII, false, 1024, leaveOpen: true);
+            var line = (await reader.ReadLineAsync(ct))?.Split(' ');
+            if (line is not ["CONNECT", var authority, "HTTP/1.1"] || !IPEndPoint.TryParse(authority, out var destination) ||
+                !IPAddress.IsLoopback(destination.Address) || destination.Port != _server.Port) return;
+            Targets.Enqueue(destination);
+            while (await reader.ReadLineAsync(ct) is { Length: > 0 }) { }
+            using var service = new TcpClient(_server.AddressFamily);
+            await service.ConnectAsync(_server, ct);
+            await stream.WriteAsync("HTTP/1.1 200 Connection established\r\n\r\n"u8.ToArray(), ct);
+            var peer = service.GetStream();
+            using var copy = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var outbound = stream.CopyToAsync(peer, copy.Token);
+            var inbound = peer.CopyToAsync(stream, copy.Token);
+            await Task.WhenAny(outbound, inbound);
+            await copy.CancelAsync();
+            try { await Task.WhenAll(outbound, inbound); } catch (OperationCanceledException) { }
+        }
+        catch (Exception e) when (e is IOException or SocketException or OperationCanceledException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _stop.CancelAsync();
+        _listener.Stop();
+        await _run;
+        _stop.Dispose();
     }
 }

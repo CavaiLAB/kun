@@ -117,7 +117,7 @@ internal sealed class ConnectorAddressPolicy
             AddressFamily.InterNetworkV6 => DeniedV6,
             _ => null
         };
-        if (ranges is null) return true;
+        if (ranges is null || IsIsatap(judged)) return true;
         foreach (var range in ranges)
             if (range.Contains(judged)) return true;
         return false;
@@ -150,13 +150,22 @@ internal sealed class ConnectorAddressPolicy
         const string transition = "是 IPv6 的过渡写法（IPv4 映射、IPv4 兼容、NAT64、6to4、Teredo 等），要放行就写它代表的 IPv4 地址";
         if (IsCloudMetadata(address)) return "是云元数据地址，写进放行名单也不放行（D25.13）";
         // IPNetwork.Contains 会先把 IPv4 映射的 IPv6 换成 IPv4 再比，所以映射写法要单独认，不能指望 ::ffff:0:0/96 这一段。
-        if (address.IsIPv4MappedToIPv6) return transition;
+        if (address.IsIPv4MappedToIPv6 || IsIsatap(address)) return transition;
         foreach (var range in Unroutable)
             if (range.Contains(address)) return "不能作为连接的目标（本网络段、组播、保留段与未指定地址）";
         if (address.AddressFamily == AddressFamily.InterNetworkV6 && !address.Equals(IPAddress.IPv6Loopback))
             foreach (var range in Transition)
                 if (range.Contains(address)) return transition;
         return null;
+    }
+
+    private static bool IsIsatap(IPAddress address)
+    {
+        if (address.AddressFamily != AddressFamily.InterNetworkV6) return false;
+        Span<byte> bytes = stackalloc byte[16];
+        address.TryWriteBytes(bytes, out _);
+        // RFC 5214 的接口标识可以出现在不同前缀下。
+        return bytes[8] is 0 or 2 && bytes[9] == 0 && bytes[10] == 0x5e && bytes[11] == 0xfe;
     }
 
     private static bool Same(IPAddress left, IPAddress right)

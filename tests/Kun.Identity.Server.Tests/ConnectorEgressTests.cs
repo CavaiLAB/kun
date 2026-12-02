@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using static Kun.Identity.Server.Tests.ConnectionSupport;
@@ -85,10 +87,83 @@ public sealed class ConnectorEgressTests
         Assert.Equal(BadGateway, plain); Assert.Equal(EgressReasons.EndpointNotAllowed, plainReason);
         Assert.Equal(0, trap.Accepted);
 
-        // 明写了 127.0.0.1（比如同一个 Pod 里的边车）就照 D25.13 放行：真的去连了，只是陷阱不会 TLS，握手失败按对方出错。
+        // 明写地址通过地址核对，生产未指定出口时仍不建连。
         var (sidecar, sidecarReason, _) = await Failure(() => egress.SendAsync(registry.Find("sidecar")!, Get($"https://127.0.0.1:{trap.Port}/"), Ct));
-        Assert.Equal(BadGateway, sidecar); Assert.Equal(EgressReasons.UpstreamFailed, sidecarReason);
-        Assert.Equal(1, trap.Accepted);
+        Assert.Equal(BadGateway, sidecar); Assert.Equal(EgressReasons.ProxyRequired, sidecarReason);
+        Assert.Equal(0, trap.Accepted);
+    }
+
+    [Fact]
+    public async Task 独立出口不可用时不回退到直连()
+    {
+        using var destination = new TcpTrap();
+        using var unavailable = new TcpTrap();
+        var entries = Open(0, "prod", "127.0.0.1");
+        entries[ConnectorProxy.Section] = $"http://127.0.0.1:{unavailable.Port}";
+        var registry = ConnectorRegistry.Read(Settings(entries), false);
+        using var egress = Egress(registry, new AccountsHost.CapturedLogs());
+        using var request = Get($"https://127.0.0.1:{destination.Port}/");
+        Assert.Equal(BadGateway, (await Failure(() => egress.SendAsync(registry.All[0], request, Ct))).Code);
+        Assert.True(unavailable.Accepted > 0);
+        Assert.Equal(0, destination.Accepted);
+    }
+
+    [Fact]
+    public async Task 开发HTTP的所有实际目标都必须是登记的回环地址()
+    {
+        var resolver = new FakeResolver();
+        resolver.Map("localhost", "127.0.0.1", "192.0.2.10");
+        var registry = Registry(true, Open(0, "local", "127.0.0.1"));
+        var seen = new ConcurrentQueue<IPEndPoint>();
+        using var egress = Egress(registry, new AccountsHost.CapturedLogs(), resolver, RedirectTo(1, seen));
+        var uri = new Uri("http://localhost/mcp");
+        Assert.Equal(NotAllowed, (await Failure(() => egress.CheckHostAsync(registry.All[0], uri, Ct))).Code);
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        Assert.Equal(NotAllowed, (await Failure(() => egress.SendAsync(registry.All[0], request, Ct))).Code);
+        Assert.Empty(seen);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 本机TLS使用系统解析和真实套接字_校验证书链与主机名(bool ipv6)
+    {
+        if (ipv6) Assert.SkipUnless(System.Net.Sockets.Socket.OSSupportsIPv6, "本机未启用 IPv6");
+        var loopback = ipv6 ? IPAddress.IPv6Loopback : IPAddress.Loopback;
+        using var caKey = RSA.Create(2048);
+        var ca = new CertificateRequest("CN=Kun connector test CA", caKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        ca.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        ca.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign, true));
+        var now = DateTimeOffset.UtcNow;
+        using var root = ca.CreateSelfSigned(now.AddHours(-1), now.AddDays(2));
+        using var key = RSA.Create(2048);
+        var leaf = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddDnsName("localhost");
+        leaf.CertificateExtensions.Add(names.Build());
+        leaf.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+        leaf.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new("1.3.6.1.5.5.7.3.1") }, true));
+        using var issued = leaf.Create(root, now.AddMinutes(-5), now.AddDays(1), RandomNumberGenerator.GetBytes(16));
+        using var certificate = issued.CopyWithPrivateKey(key);
+        await using var server = await FakeUpstream.StartAsync(certificate, loopback);
+        server.Handle = context => context.Response.WriteAsync("ok");
+
+        await using var proxy = new TestConnectorProxy(new IPEndPoint(loopback, server.Port));
+        var entries = Open(0, "trusted", "127.0.0.1", "::1").Concat(Open(1, "untrusted", "127.0.0.1", "::1"));
+        var registry = ConnectorRegistry.Read(Settings(entries.Append(new(ConnectorProxy.Section, proxy.Address.ToString()))), false);
+        using var egress = Egress(registry, new AccountsHost.CapturedLogs());
+        // 加信任只作用于测试连接池，保留真实 TLS 握手、主机名校验和生产链策略。
+        var policy = egress.HandlerOf("trusted").SslOptions.CertificateChainPolicy!;
+        Assert.True(policy.DisableCertificateDownloads);
+        policy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+        policy.CustomTrustStore.Add(root);
+        var uri = $"https://localhost:{server.Port}/";
+        Assert.Equal("ok", await Text(egress.SendAsync(registry.All[0], Get(uri), Ct)));
+        Assert.Equal(BadGateway, (await Failure(() => egress.SendAsync(registry.All[0], Get(server.Origin), Ct))).Code);
+        Assert.Equal(BadGateway, (await Failure(() => egress.SendAsync(registry.All[1], Get(uri), Ct))).Code);
+        Assert.Single(server.Requests);
+        Assert.Equal(3, proxy.Targets.Count);
+        Assert.Contains(new IPEndPoint(loopback, server.Port), proxy.Targets);
     }
 
     [Fact]
@@ -102,21 +177,21 @@ public sealed class ConnectorEgressTests
             return http.Response.WriteAsync("ok");
         };
         var resolver = new FakeResolver();
-        // 第一次解析成一个公网地址，第二次换成另一个，第三次起「重绑定」到内网。
-        resolver.Map("localhost", call => call switch { 1 => ["192.0.2.10"], 2 => ["198.51.100.7"], _ => ["10.0.0.9"] });
+        // 前两次解析成分别登记的回环地址，第三次解析到未登记的地址。
+        resolver.Map("localhost", call => call switch { 1 => ["127.0.0.1"], 2 => ["127.0.0.2"], _ => ["10.0.0.9"] });
         var seen = new ConcurrentQueue<IPEndPoint>();
         var logs = new AccountsHost.CapturedLogs();
-        var registry = Registry(true, Open(0, "a"));
+        var registry = Registry(true, Open(0, "a", "127.0.0.1", "127.0.0.2"));
         using var egress = Egress(registry, logs, resolver, RedirectTo(upstream.Port, seen));
         var url = $"http://localhost:{upstream.Port}/mcp";
 
         Assert.Equal("ok", await Text(egress.SendAsync(registry.All[0], Get(url), Ct)));
         Assert.Equal(1, resolver.Calls("localhost"));
-        Assert.Equal([new IPEndPoint(IPAddress.Parse("192.0.2.10"), upstream.Port)], seen);
+        Assert.Equal([new IPEndPoint(IPAddress.Parse("127.0.0.1"), upstream.Port)], seen);
 
         Assert.Equal("ok", await Text(egress.SendAsync(registry.All[0], Get(url), Ct)));
         Assert.Equal(2, resolver.Calls("localhost"));
-        Assert.Equal(new IPEndPoint(IPAddress.Parse("198.51.100.7"), upstream.Port), seen.Last());
+        Assert.Equal(new IPEndPoint(IPAddress.Parse("127.0.0.2"), upstream.Port), seen.Last());
 
         var (code, reason, error) = await Failure(() => egress.SendAsync(registry.All[0], Get(url), Ct));
         Assert.Equal(NotAllowed, code); Assert.Equal(EgressReasons.InternalAddress, reason);
@@ -185,13 +260,13 @@ public sealed class ConnectorEgressTests
         await using var upstream = await FakeUpstream.StartAsync();
         upstream.Handle = http => http.Response.WriteAsync("ok");
         var resolver = new FakeResolver();
-        resolver.Map("localhost", "192.0.2.10", "198.51.100.7");
+        resolver.Map("localhost", "127.0.0.1", "127.0.0.2");
         var seen = new ConcurrentQueue<IPEndPoint>();
-        var registry = Registry(true, Open(0, "a"));
+        var registry = Registry(true, Open(0, "a", "127.0.0.1", "127.0.0.2"));
         using var egress = Egress(registry, new AccountsHost.CapturedLogs(), resolver,
-            RedirectTo(upstream.Port, seen, fail: endpoint => endpoint.Address.Equals(IPAddress.Parse("192.0.2.10"))));
+            RedirectTo(upstream.Port, seen, fail: endpoint => endpoint.Address.Equals(IPAddress.Parse("127.0.0.1"))));
         Assert.Equal("ok", await Text(egress.SendAsync(registry.All[0], Get($"http://localhost:{upstream.Port}/"), Ct)));
-        Assert.Equal([new IPEndPoint(IPAddress.Parse("192.0.2.10"), upstream.Port), new IPEndPoint(IPAddress.Parse("198.51.100.7"), upstream.Port)], seen);
+        Assert.Equal([new IPEndPoint(IPAddress.Parse("127.0.0.1"), upstream.Port), new IPEndPoint(IPAddress.Parse("127.0.0.2"), upstream.Port)], seen);
         Assert.Equal(1, resolver.Calls("localhost"));
     }
 
@@ -363,6 +438,7 @@ public sealed class ConnectorEgressTests
             Assert.Equal(BadGateway, code); Assert.Equal(expected, reason);
         }
         Assert.All(upstream.Requests, request => Assert.False(request.Headers.ContainsKey("Accept-Encoding")));
+        Assert.Equal(upstream.Requests.Count, upstream.Requests.Select(request => request.ConnectionId).Distinct().Count());
 
         foreach (var path in new[] { "/slow-headers", "/slow-body" })
         {

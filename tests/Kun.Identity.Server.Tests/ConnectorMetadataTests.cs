@@ -410,6 +410,22 @@ public sealed class ConnectorMetadataTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task 元数据的无效字符串按固定原因缓存失败(bool invalidUtf8)
+    {
+        await using var s = await Scenario.StartAsync();
+        var body = invalidUtf8
+            ? new byte[] { (byte)'{', (byte)'"', (byte)'x', (byte)'"', (byte)':', (byte)'"', 0xff, (byte)'"', (byte)'}' }
+            : """{"x":"\uD800"}"""u8.ToArray();
+        s.Auth.Handle = http => http.Response.Body.WriteAsync(body, http.RequestAborted).AsTask();
+        await s.Rejected(BadGateway, MetadataReasons.MetadataInvalid);
+        var count = s.Fetches;
+        await s.Rejected(BadGateway, MetadataReasons.MetadataInvalid);
+        Assert.Equal(count, s.Fetches);
+    }
+
     [Fact]
     public async Task 对方出错与不是JSON对象的答复都不通过()
     {

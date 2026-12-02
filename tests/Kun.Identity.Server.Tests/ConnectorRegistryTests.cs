@@ -48,6 +48,26 @@ public sealed class ConnectorRegistryTests
     }
 
     [Theory]
+    [InlineData("https://egress.example.test:8443", true)]
+    [InlineData("http://127.0.0.1:3128", true)]
+    [InlineData("http://[::1]:3128", true)]
+    [InlineData("http://egress.example.test:3128", false)]
+    [InlineData("https://egress.example.test:8443/path", false)]
+    [InlineData("https://egress.example.test/?q=x", false)]
+    [InlineData("https://user@egress.example.test", false)]
+    [InlineData("https://169.254.169.254", false)]
+    public void 出口由部署配置_只收HTTPS或回环IP的HTTP(string input, bool allowed)
+    {
+        var config = Settings([new(ConnectorProxy.Section, input)]);
+        if (allowed) Assert.Equal(new Uri(input), ConnectorRegistry.Read(config, false).EgressProxy);
+        else
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => ConnectorRegistry.Read(config, false));
+            Assert.DoesNotContain(input, error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
     [InlineData("10.0.0.0/8")]
     [InlineData("fd00::/8")]
     [InlineData("internal.example.test")]

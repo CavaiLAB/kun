@@ -74,7 +74,8 @@ internal static class GatewayConfigurationReader
             value.Clusters.Select(cluster => cluster.Id).Distinct(StringComparer.Ordinal).Count() != value.Clusters.Count ||
             value.Routes.Any(route => route is null || !Text(route.Id) || route.Path is not { Length: > 0 } || route.Path[0] != '/' ||
                 route.Path.Contains('?', StringComparison.Ordinal) || route.Path.Any(char.IsControl) || !value.Clusters.Any(cluster => cluster.Id == route.Cluster) ||
-                route.RateLimiterPolicy is not ("kun-default" or "tenant" or "user")) ||
+                route.RateLimiterPolicy is not ("kun-default" or "tenant" or "user") ||
+                route.Credential is not (null or GatewayRouteBehavior.AccessToken) || route.ActivityTimeoutSeconds is < 1 or > 3600) ||
             value.Routes.Select(route => route.Id).Distinct(StringComparer.Ordinal).Count() != value.Routes.Count ||
             value.TrustedProxyNetworks.Any(network => !IPNetwork.TryParse(network, out var parsed) || parsed.PrefixLength == 0))
             throw Invalid();

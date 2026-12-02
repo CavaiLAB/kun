@@ -2,8 +2,10 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Json.Schema;
 using Kun.Gateway.DependencyInjection;
+using Kun.Gateway.Host;
 using Kun.Gateway.Shell;
 using Kun.Plugin.Sdk.Tests;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Yarp.ReverseProxy.Configuration;
 
@@ -97,6 +99,86 @@ public sealed class GatewayConfigurationTests
         var metadata = GeneratedMetadata.For<GatewayComponent>();
         Assert.False(JsonSchema.FromText(metadata.ConfigSchema!.Value.GetRawText()).Evaluate(value.RootElement).IsValid);
         Assert.Throws<ArgumentException>(() => GatewayHosting.ReadConfiguration(value.RootElement));
+    }
+
+    [Theory]
+    [InlineData("credential", "\"session\"")]
+    [InlineData("credential", "\"Access-Token\"")]
+    [InlineData("credential", "\"\"")]
+    [InlineData("activityTimeoutSeconds", "0")]
+    [InlineData("activityTimeoutSeconds", "3601")]
+    public void 路由的凭据与活动超时在Schema和宿主中均校验(string name, string raw)
+    {
+        var node = JsonNode.Parse(Valid)!; node["routes"]![0]![name] = JsonNode.Parse(raw);
+        using var value = JsonDocument.Parse(node.ToJsonString());
+        var metadata = GeneratedMetadata.For<GatewayComponent>();
+        Assert.False(JsonSchema.FromText(metadata.ConfigSchema!.Value.GetRawText()).Evaluate(value.RootElement).IsValid);
+        Assert.Throws<ArgumentException>(() => GatewayHosting.ReadConfiguration(value.RootElement));
+    }
+
+    [Theory]
+    [InlineData("Streaming", "yes")]
+    [InlineData("Streaming", "")]
+    [InlineData("ActivityTimeoutSeconds", "ten")]
+    [InlineData("ActivityTimeoutSeconds", "-1")]
+    [InlineData("ActivityTimeoutSeconds", "1.5")]
+    public void 宿主读路由表时流式与活动超时转不了类型就拒绝启动(string key, string raw)
+    {
+        var routes = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Routes:0:Id"] = "mcp",
+            ["Routes:0:Path"] = "/mcp",
+            ["Routes:0:Cluster"] = "c",
+            ["Routes:0:RateLimiterPolicy"] = "user",
+            ["Routes:0:" + key] = raw
+        }).Build().GetSection("Routes");
+        var error = Assert.Throws<InvalidOperationException>(() => GatewayRouteTable.Read(routes));
+        Assert.Contains("Routes:0:" + key, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void 流式路由的活动超时缺省十分钟_不受cluster与转发组件缺省的约束_写了就只用路由上的()
+    {
+        var stream = GatewayRouteBehavior.From(new GatewayRoute("mcp", "/mcp", "c") { RateLimiterPolicy = "user", Streaming = true });
+        // cluster 没配（转发组件缺省 100 秒）或配得更短：取 10 分钟；cluster 配得更长：沿用 cluster 的（返回 null）。
+        Assert.Equal(TimeSpan.FromMinutes(10), stream.ActivityTimeoutFor(null));
+        Assert.Equal(TimeSpan.FromMinutes(10), stream.ActivityTimeoutFor(TimeSpan.FromSeconds(100)));
+        Assert.Null(stream.ActivityTimeoutFor(TimeSpan.FromSeconds(610)));
+        var plain = GatewayRouteBehavior.From(new GatewayRoute("api", "/api", "c") { RateLimiterPolicy = "user" });
+        Assert.Null(plain.ActivityTimeoutFor(null));
+        Assert.Null(plain.ActivityTimeoutFor(TimeSpan.FromSeconds(1)));
+        foreach (var route in new[] { stream, plain })
+        {
+            var configured = route with { ActivityTimeout = TimeSpan.FromSeconds(42) };
+            Assert.Equal(TimeSpan.FromSeconds(42), configured.ActivityTimeoutFor(null));
+            Assert.Equal(TimeSpan.FromSeconds(42), configured.ActivityTimeoutFor(TimeSpan.FromSeconds(3600)));
+        }
+    }
+
+    [Fact]
+    public void 交付的路由表在兜底路由之前有连接器的两条_代发那条只收访问令牌且是流式_整张表过得了严格读取()
+    {
+        var routes = GatewayConnectionRouteTests.Delivered();
+        var ids = routes.Select(route => route.Id).ToList();
+        var platform = ids.IndexOf("platform");
+        Assert.InRange(ids.IndexOf("connections-mcp"), 0, platform - 1);
+        Assert.InRange(ids.IndexOf("connections"), 0, platform - 1);
+        Assert.Equal(new GatewayRoute("connections-mcp", "/api/connections/{connectorId}/mcp", "qian-platform")
+        { RateLimiterPolicy = "user", Credential = "access-token", Streaming = true }, routes.Single(route => route.Id == "connections-mcp"));
+        Assert.Equal(new GatewayRoute("connections", "/api/connections/{**rest}", "qian-platform") { RateLimiterPolicy = "user" },
+            routes.Single(route => route.Id == "connections"));
+        // 别的路由都没有用新属性：两种凭据都收，活动超时沿用 cluster 的。
+        Assert.All(routes.Where(route => route.Id != "connections-mcp"), route => Assert.True(route is { Credential: null, Streaming: false, ActivityTimeoutSeconds: null }, route.Id));
+        // 宿主把配置写成组件配置再严格读一遍（Program.cs 的做法），组件 Schema 也收这张表。
+        var configuration = new GatewayConfiguration("https://id.qian.test/", "https://api.qian.test", "https://gateway.qian.test/s2s", "/tmp/private.pem", "/tmp/public.pem",
+            [], routes, [new("qian-platform", "http://platform:8080/"), new("qian-operations", "http://platform:8080/")]);
+        using var json = JsonSerializer.SerializeToDocument(configuration, JsonSerializerOptions.Web);
+        Assert.Equal(routes, GatewayHosting.ReadConfiguration(json.RootElement).Routes);
+        Assert.True(JsonSchema.FromText(GeneratedMetadata.For<GatewayComponent>().ConfigSchema!.Value.GetRawText()).Evaluate(json.RootElement).IsValid);
+        // 没写新属性的路由，写成组件配置时与原来一样，不多出键。
+        var platformJson = json.RootElement.GetProperty("routes").EnumerateArray().Single(route => route.GetProperty("id").GetString() == "platform");
+        string[] keys = ["id", "path", "cluster", "rateLimiterPolicy"];
+        Assert.Equal(keys, platformJson.EnumerateObject().Select(property => property.Name));
     }
 
     [Fact]

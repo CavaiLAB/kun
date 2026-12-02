@@ -6,6 +6,7 @@ using Kun.Gateway.Endpoints;
 using Kun.Gateway.Identity;
 using Kun.Gateway.RateLimiting;
 using Kun.Gateway.RateLimiting.Resolvers;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -31,7 +32,8 @@ public static class GatewayHosting
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionAuthenticationScheme);
         if (services.Any(service => service.ServiceType == typeof(GatewayRuntime))) throw new InvalidOperationException("同一宿主只允许一个网关。");
         var snapshot = GatewayConfigurationReader.Copy(configuration);
-        services.AddSingleton(new GatewayRuntime(snapshot));
+        var runtime = new GatewayRuntime(snapshot);
+        services.AddSingleton(runtime);
         services.AddHealthChecks().AddCheck<GatewayMountHealthCheck>("qian.gateway", tags: ["ready"]);
         services.AddKunErrors();
         services.AddSingleton<IS2sPrincipalResolver, GatewayPrincipalResolver>();
@@ -51,9 +53,10 @@ public static class GatewayHosting
                 Destinations = new Dictionary<string, DestinationConfig> { ["primary"] = new() { Address = cluster.Address } }
             }).ToArray()));
         GatewayRateLimiting.Add(services, snapshot);
+        // 带 Authorization 的请求按访问令牌认；只收访问令牌的路由（S1-GW-006）不带也按访问令牌认，于是没有令牌就是匿名，质询回 401，会话 Cookie 不参与。
         services.AddAuthentication(options => { options.DefaultScheme = Scheme; options.DefaultChallengeScheme = Scheme; })
             .AddPolicyScheme(Scheme, Scheme, options => options.ForwardDefaultSelector = http =>
-                http.Request.Headers.ContainsKey("Authorization") ? ExternalScheme : sessionAuthenticationScheme)
+                http.Request.Headers.ContainsKey("Authorization") || runtime.RouteFor(http) is { AccessTokenOnly: true } ? ExternalScheme : sessionAuthenticationScheme)
             .AddJwtBearer(ExternalScheme, options =>
             {
                 options.MetadataAddress = snapshot.IdentityIssuer.TrimEnd('/') + "/.well-known/openid-configuration";
@@ -107,7 +110,9 @@ public static class GatewayHosting
             if (http.GetEndpoint()?.Metadata.GetMetadata<GatewayEndpoint>() is not null && !runtime.IsReady)
             { http.Response.StatusCode = StatusCodes.Status404NotFound; return; }
             // AuthenticationMiddleware 验签失败不会自动清掉已存在的 Cookie 主体；显式 Authorization 必须独立成功，不能降级回 Cookie。
-            if (http.Request.Headers.ContainsKey("Authorization")) http.User = new ClaimsPrincipal(new ClaimsIdentity());
+            // 只收访问令牌的路由同样清掉：Cookie 中间件认出的会话主体留不到授权那一步。
+            if (http.Request.Headers.ContainsKey("Authorization") || runtime.RouteFor(http) is { AccessTokenOnly: true })
+                http.User = new ClaimsPrincipal(new ClaimsIdentity());
             await next(http).ConfigureAwait(false);
         });
         app.UseAuthentication(); app.UseRateLimiter(); app.UseAuthorization();
@@ -127,9 +132,25 @@ public static class GatewayHosting
                 ? http.Response.WriteAsync("Healthy", http.RequestAborted)
                 : KunResults.Error(new Error(PlatformErrors.Unavailable)).ExecuteAsync(http)
         }).AllowAnonymous();
-        var proxy = endpoints.MapReverseProxy();
+        var runtime = endpoints.ServiceProvider.GetRequiredService<GatewayRuntime>();
+        // 与 MapReverseProxy() 的缺省管线相同，只在最前面加按路由的流式与活动超时（S1-GW-006）。
+        var proxy = endpoints.MapReverseProxy(pipeline =>
+        {
+            pipeline.Use((context, next) => GatewayRouteBehavior.ApplyAsync(context, next, runtime));
+            pipeline.UseSessionAffinity();
+            pipeline.UseLoadBalancing();
+            pipeline.UsePassiveHealthChecks();
+        });
         proxy.WithMetadata(new GatewayEndpoint());
         proxy.RequireRateLimiting(endpoints.ServiceProvider.GetRequiredService<GatewayRateLimitPolicy>());
+        // 只收访问令牌的路由不认会话 Cookie，Cookie 中间件对它的写请求不必再要防伪令牌：只带会话的请求一律到授权这一步回 401，
+        // 带着访问令牌、碰巧也带着会话 Cookie 的写请求不会因为缺防伪令牌被拦成 400。
+        // YARP 的约定构建器不支持 Finally，DisableAntiforgery() 用不了，直接加同样的元数据。
+        proxy.ConfigureEndpoints((builder, route) =>
+        {
+            if (runtime.RouteFor(route.RouteId) is { AccessTokenOnly: true })
+                builder.Add(endpoint => endpoint.Metadata.Add(new RequireAntiforgeryTokenAttribute(required: false)));
+        });
         return endpoints;
     }
 

@@ -18,6 +18,8 @@
 
 外部 Bearer 只接收配置中唯一身份发行方的 `at+jwt`，验证签名、issuer、audience、寿命，拒绝重复载荷字段和 S2S 类型。Cookie 由 Identity.Client 读取真实 Redis 会话并验证访问令牌；网关不自行解析会话 Cookie。带显式 Authorization 的请求必须独立通过 Bearer 验证，不能在失败时退回已登录 Cookie。
 
+写了 `credential: access-token` 的路由只收访问令牌（S1-GW-006，见下文「按路由的凭据与流式转发」）：这条路由上不论有没有 `Authorization` 头都走上面的 Bearer 验证，Cookie 中间件认出的会话主体在认证之前清掉。只带登录会话的请求在授权这一步回 401 `UNAUTHENTICATED`，不换签、不转发；`Authorization` 为空、不是 `Bearer`、带了两个 `Authorization` 头或一个头里放了两枚令牌、令牌无效，同样 401。判定看的是请求匹配上的 YARP 路由，不看请求头怎么写。
+
 统一主体经 Kun `S2sTokenIssuer` 签 RS256，固定 60 秒，每个 cluster 只有自己的 audience。用户的 OIDC `sid` 映射到 `session_id`，服务主体由签发器令 `session_id = jti`；不透明 Cookie 值不进入令牌。只保留冻结契约字段，任意附加声明不透传。转发前移除原 Authorization 与 Cookie，再写入新 S2S。
 
 YARP 选定 cluster 后，Kun.Gateway 的请求变换按其 id 调用一次 S2sTokenIssuer。签发成功才进入下游，主体无法签发时返回 401，网关组件卸载后返回 404。
@@ -51,6 +53,22 @@ YARP 选定 cluster 后，Kun.Gateway 的请求变换按其 id 调用一次 S2sT
 计数端口复用 Kun 的 `IRedisRateLimitStore`。默认适配器用单键 Lua 原子递增并设置 TTL，后续命中不续期，同时修复无 TTL 的遗留桶；每个请求只命中一次 Redis，不使用本机额度或本机排队。ASP.NET 的真实端点策略按 YARP 路由的声明执行，保留宿主对其它端点的限流装配。
 
 超限返回 429 / `RATE_LIMITED`，响应体为 ErrorDetail，`Retry-After` 按 Redis 剩余窗口向上取整且至少为 1 秒；被拒绝的请求不进入换签与下游。Redis 连接或超时故障返回 503 / `UNAVAILABLE`，不当作超限，也不放行。Redis 连接复用宿主登记的 `IConnectionMultiplexer`；完整 `/readyz` 依赖聚合仍由 GW-003 承接。
+
+## 按路由的凭据与流式转发（S1-GW-006）
+
+`routes[]` 的每一项有三个可选属性，公开 API 是 `GatewayRoute.Credential`、`Streaming` 与 `ActivityTimeoutSeconds`。组件 Schema 与宿主装配都校验，取值不对拒绝构建网关配置。
+
+| 属性 | 取值 | 作用 |
+|---|---|---|
+| `credential` | 省略，或 `access-token` | 省略时访问令牌与登录会话都收，与之前相同。`access-token`：只收 `Authorization` 头里的访问令牌，见上文「固定安全边界」；这条路由不认会话 Cookie，写请求也就不要防伪令牌。别的取值（包括大小写不同的写法）拒绝 |
+| `streaming` | 布尔，缺省 `false` | 流式路由（SSE 一类）：关掉响应缓冲，上游的响应头一到就发给调用方，不等第一块响应体；响应体逐块转回 |
+| `activityTimeoutSeconds` | 1–3600 的整数 | 本路由转发的活动超时，写了就只用它，不看 cluster 上的配置 |
+
+活动超时按路由算：写了 `activityTimeoutSeconds` 用它；没写时，流式路由取 600 秒与 cluster 上配置的值里大的那个；别的路由沿用 cluster 的，cluster 没配就是转发组件缺省的 100 秒。改的只是这一次请求用的转发参数：S2S 受众照旧按 cluster 签，同一 cluster 上的其他路由不受影响。活动超时是等上游下一批字节的上限，不是整条流的时长上限；网关不往流里插保活。
+
+网关对哪条路由都不按白名单过滤请求头：除了上文写的换掉 `Authorization`、去掉 `Cookie` 与 `Forwarded`、重写 `X-Forwarded-*`，别的请求头照转发组件的缺省转给下游。MCP 的 `MCP-Protocol-Version`、`Mcp-*` 与 `Last-Event-ID` 原样转，`Origin` 与自定义的头也会到下游。只把协议需要的头转给第三方，是代发服务自己的事（[契约草案](../../docs/prd/specs/connector-delegated-auth-interface.md)第 7.3 节）。
+
+缺省路由表里的代发路由 `/api/connections/{connectorId}/mcp` 写了 `credential: access-token` 与 `streaming: true`，配置与「自己维护路由表要加这两条」见[网关宿主说明](../../hosts/Kun.Gateway.Host/README.md)。代发端点本身归身份服务，还没有实现（S1-IDP-050）。
 
 ## 宿主调用顺序
 

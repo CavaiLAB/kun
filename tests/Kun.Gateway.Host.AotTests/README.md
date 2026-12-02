@@ -2,6 +2,8 @@
 
 driver 启动实际 `hosts/Kun.Gateway.Host` 进程，不创建替代网关，不在生产增加测试端点。默认必须提供 `QIAN_GATEWAY_HOST_EXECUTABLE` 指向严格发布的 Linux 原生二进制，缺失、非 ELF 文件头或仍含同名托管 DLL 均失败；生产启动日志另检查动态代码能力关闭。普通托管构建的 runtimeconfig 也可能关闭该能力，因此它不能单独证明 NativeAOT，必须与严格发布、产物形态及实际运行一起判定。
 
+网关的内容根是程序所在目录（S1-GW-005）。driver 把发布目录整份复制到临时目录，测试配置写成副本里的 `appsettings.json`，再从另一个工作目录启动副本，不传 `--contentRoot`，原来的发布目录不动；完整验收因此也核对了从别的目录启动照样读到程序目录里的配置。`GatewayContentRootTests` 不起容器：换掉当前目录以后构建宿主，核对内容根仍是程序目录、读到的是交付的路由表，命令行给了 `--contentRoot` 也一样。
+
 真实依赖由共享 fixture 编排：PostgreSQL 16、Redis 7、Apollo 2.5.2 ConfigService / AdminService 与 MySQL 8。数据库由离线 `NativeAuditStorage` 迁移，在线进程只有独立租户/平台受限登录；角色与凭据随机生成。身份侧复用真实 Qian Identity 内置账号、密码登录、防伪、PKCE、授权码与令牌流程，租户目录沿已有身份测试的可控 fixture。回调为测试证书保护的 HTTPS；生产程序只在明确 Development 环境接受回环 HTTP 身份发行方。
 
 验收顺序：真实 Apollo 发布网关 issuer → 生产宿主挂载全部组件并 ready → 匿名 401 → 真实 Cookie 和 Bearer 分别换为 60 秒 S2S → 独立下游按生产 JWKS 验签、核对租户/受众与冻结 Schema → 错误 Bearer 不降级 Cookie、伪造转发头不改变 IP → 读回密钥解析与 Apollo 发布产生的平台审计并验链 → SIGTERM 正常释放。下游是专门的验签端点；真实平台租户运营路由继续由 `Kun.Sample.Crm.Tests/GatewayAcceptanceTests.cs` 验收。

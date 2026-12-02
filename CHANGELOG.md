@@ -8,6 +8,7 @@
 
 ## [Unreleased]
 
+- **网关宿主从程序所在目录读配置。** `hosts/Kun.Gateway.Host` 的内容根固定为程序所在目录，与平台宿主相同：不论从哪个目录启动，都读程序目录里的 `appsettings.json` 与 `appsettings.<环境名>.json`，交付的路由表就在里面。原来内容根是启动时的工作目录，从别的目录启动就读不到这份路由表。写成相对路径的 `Secrets:Directory`、`Apollo:CacheDir` 与 Kestrel 证书路径随之改按程序目录解析；命令行的 `--contentRoot` 与环境变量 `ASPNETCORE_CONTENTROOT`、`DOTNET_CONTENTROOT` 不再改变内容根。按仓库的镜像模板部署的，工作目录本来就是程序目录 `/app`，不受影响；原来靠 `--contentRoot` 或工作目录指定配置目录的，把配置放进程序目录，或者改用 `QIAN_` 环境变量、命令行与 `Secrets:Directory` 覆盖。见[网关宿主说明](https://github.com/CavaiLAB/kun/blob/main/hosts/Kun.Gateway.Host/README.md)。（S1-GW-005）
 - 公开指南新增面向 AI 编程助手的入口和 `design.md`。开发者可下载附带当前版本指南的只读命令行工具，离线查阅示例，或通过本地 MCP 服务在编辑器中检索同一份文档。（S1-DOCS-016）
 
 ## [2026.12.2] - 2026-12-02

@@ -8,7 +8,6 @@ using System.Text.Json.Serialization;
 using Kun.Audit;
 using Kun.Audit.Postgres;
 using Kun.Configuration;
-using Kun.Configuration.Apollo;
 using Kun.Configuration.Platform;
 using Kun.Configuration.Secrets;
 using Kun.Data.Native;
@@ -26,11 +25,9 @@ using Microsoft.AspNetCore.DataProtection;
 using StackExchange.Redis;
 using Yarp.ReverseProxy.Configuration;
 
-var builder = WebApplication.CreateSlimBuilder(args);
+// 内容根固定为程序所在目录（与平台宿主相同），配置源按它读 appsettings.json，见 GatewayBootstrap.CreateBuilder。
+var (builder, configurationOptions) = GatewayBootstrap.CreateBuilder(args);
 builder.WebHost.UseKestrelHttpsConfiguration();
-var configurationOptions = GatewayBootstrap.CreateOptions(builder.Environment.ContentRootPath, builder.Environment.EnvironmentName, args);
-builder.Configuration.Sources.Clear();
-builder.Configuration.AddKunConfigurationSources(configurationOptions);
 var gateway = new GatewayConfiguration(Required("Gateway:IdentityIssuer"), Required("Gateway:IdentityAudience"), Required("Gateway:Issuer"),
     Required("Gateway:SigningKeyPath"), Required("Gateway:PublicKeyPath"),
     builder.Configuration.GetSection("Gateway:TrustedProxyNetworks").GetChildren().Select(item => item.Value ?? "").ToArray(),

@@ -2,7 +2,7 @@
 namespace Kun.Identity.Implementations.Session;
 
 /// <summary>Process-local session registry for tests/development; all index, renewal and revocation changes share a lock.</summary>
-public sealed class InMemorySessionStore : ISessionRegistry
+public sealed class InMemorySessionStore : ISessionRefreshRegistry
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, Entry> _store = new(StringComparer.Ordinal);
@@ -47,6 +47,23 @@ public sealed class InMemorySessionStore : ISessionRegistry
     public Task DeleteAsync(string sessionId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(sessionId); lock (_gate) Remove(sessionId); return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task<bool> TryFinishRefreshAsync(string sessionId, SessionData expected, SessionData? updated, TimeSpan ttl, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(sessionId); ArgumentNullException.ThrowIfNull(expected); ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(ttl, TimeSpan.Zero);
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            if (!_store.TryGetValue(sessionId, out var entry)) return Task.FromResult(false);
+            var now = _timeProvider.GetUtcNow();
+            if (entry.ExpiresAt <= now) { Remove(sessionId); return Task.FromResult(false); }
+            if (!entry.Data.MatchesRefresh(expected)) return Task.FromResult(false);
+            if (updated is null) Remove(sessionId);
+            else _store[sessionId] = new Entry(entry.Data.WithRefresh(updated), now + ttl);
+            return Task.FromResult(true);
+        }
     }
 
     /// <inheritdoc />

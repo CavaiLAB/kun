@@ -42,7 +42,36 @@ public sealed partial class IdentitySessionTokens
         if (string.IsNullOrEmpty(id)) return null;
         var store = context.RequestServices.GetRequiredService<ISessionStore>();
         var data = await store.GetAsync(id, cancellationToken).ConfigureAwait(false);
-        if (data is null) return null;
+        return data is null ? null : await CurrentAccessAsync(context, id, store, data, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>返回本次验签的访问令牌和该令牌的规范主体。必须已配置 Resource，且当前会话仍属于签发时的用户、租户和发行方会话。身份不匹配时返回 null，存储故障及取消向调用方传播。仅供宿主服务端使用。</summary>
+    public async ValueTask<ValidatedSessionAccess?> GetValidatedAccessAsync(HttpContext context, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!_runtime.Active || !_runtime.BrowserSessionsEnabled || string.IsNullOrEmpty(_runtime.Resource)) return null;
+        var id = context.Request.Cookies[CookieName];
+        if (string.IsNullOrEmpty(id)) return null;
+        var store = context.RequestServices.GetRequiredService<ISessionStore>();
+        var session = await store.GetAsync(id, cancellationToken).ConfigureAwait(false);
+        if (session?.Issuer is null || string.IsNullOrEmpty(session.ProviderSessionId)) return null;
+        var token = await CurrentAccessAsync(context, id, store, session, cancellationToken).ConfigureAwait(false);
+        if (token is null) return null;
+        var validator = context.RequestServices.GetRequiredService<IdentityAccessTokens>();
+        var identity = await validator.ValidateAsync(token, sessionOnly: true, cancellationToken).ConfigureAwait(false);
+        if (identity is null || !Matches(session, identity)) return null;
+        // 发现密钥与刷新本身都可能等待 I/O。只交出仍绑定在同一条活会话上的准确字节。
+        var current = await store.GetAsync(id, cancellationToken).ConfigureAwait(false);
+        if (current is null || current.AccessToken != token || !Matches(current, identity)) return null;
+        return new ValidatedSessionAccess(token, identity.Snapshot);
+
+        static bool Matches(SessionData data, CanonicalIdentity identity) =>
+            data.UserId == identity.Subject && data.TenantId == identity.TenantId &&
+            data.Issuer == identity.Snapshot.Issuer && data.ProviderSessionId == identity.SessionId;
+    }
+
+    private async ValueTask<string?> CurrentAccessAsync(HttpContext context, string id, ISessionStore store, SessionData data, CancellationToken cancellationToken)
+    {
         if (data.ExpiresAt - _clock.GetUtcNow() > _runtime.RefreshBeforeExpiry) return data.AccessToken;
         var key = Hash(id);
         // 同一会话只有一个进行中的刷新；已完成的残留项替换为新的，绝不把旧结果当成本次的刷新。
@@ -86,13 +115,13 @@ public sealed partial class IdentitySessionTokens
         await Task.Yield();
         using var timeout = new CancellationTokenSource(RefreshWait);
         var ct = timeout.Token;
-        var registry = store as ISessionRegistry ?? throw new InvalidOperationException("浏览器会话需要原子的 ISessionRegistry。");
+        if (store is not ISessionRefreshRegistry registry) return null;
         var lifetime = _runtime.SessionLifetime;
         try
         {
             if (data.RefreshToken is null)
             {
-                await store.DeleteAsync(id, ct).ConfigureAwait(false);
+                await registry.TryFinishRefreshAsync(id, data, null, lifetime, ct).ConfigureAwait(false);
                 var hash = Hash(id);
                 Log.RefreshUnavailable(_logger, hash);
                 return null;
@@ -110,14 +139,12 @@ public sealed partial class IdentitySessionTokens
             var client = await _runtime.ClientAsync(ct).ConfigureAwait(false);
             var tokens = await client.RefreshAsync(data.RefreshToken, data.UserId, ct).ConfigureAwait(false);
             var refreshed = data with { AccessToken = tokens.AccessToken, RefreshToken = tokens.RefreshToken ?? data.RefreshToken, ExpiresAt = _clock.GetUtcNow().AddSeconds(tokens.ExpiresIn) };
-            if (!await registry.RenewAsync(id, lifetime, ct).ConfigureAwait(false)) return null;
-            await store.SetAsync(id, refreshed, lifetime, ct).ConfigureAwait(false);
-            return refreshed;
+            return await registry.TryFinishRefreshAsync(id, data, refreshed, lifetime, ct).ConfigureAwait(false) ? refreshed : null;
         }
         catch (Exception error) when (error is HttpRequestException or SecurityTokenException or InvalidOperationException or OperationCanceledException or ArgumentException)
         {
             Failed(id, error);
-            try { await store.DeleteAsync(id, CancellationToken.None).ConfigureAwait(false); }
+            try { await registry.TryFinishRefreshAsync(id, data, null, lifetime, CancellationToken.None).ConfigureAwait(false); }
             catch (Exception cleanup) when (cleanup is not OutOfMemoryException) { Failed(id, cleanup); }
             return null;
         }

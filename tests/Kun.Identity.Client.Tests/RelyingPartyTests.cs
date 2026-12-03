@@ -24,6 +24,113 @@ public sealed class RelyingPartyTests(PostgresFixture postgres, RedisFixture red
     public void Dispose() => _tls.Dispose();
 
     [Fact]
+    public async Task 服务端取回的访问凭据与验签主体一致_刷新仍绑定原会话()
+    {
+        var address = RelyingParty.ReserveAddress();
+        await using var identity = await IdentityServerHost.Start(postgres, new Uri(address, "auth/callback"));
+        await using var rp = await RelyingParty.Start(identity, redis.ConnectionString, address, _tls);
+        var (browser, cookies) = RelyingParty.Browser(_tls);
+        using var client = browser;
+        var store = rp.Services.GetRequiredService<ISessionStore>();
+        var tokens = rp.Services.GetRequiredService<IdentitySessionTokens>();
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext { RequestServices = rp.Services };
+        Assert.Null(await tokens.GetValidatedAccessAsync(context, Ct));
+        await SignIn(identity, client, address);
+        var id = cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]!.Value;
+        context.Request.Headers.Cookie = IdentityClientDefaults.SessionCookieName + "=" + id;
+        var active = (await store.GetAsync(id, Ct))!;
+        var verified = await tokens.GetValidatedAccessAsync(context, Ct);
+        Assert.NotNull(verified);
+        Assert.True(verified.AccessToken == active.AccessToken, "返回的凭据与当前会话不同");
+        Assert.Equal(active.UserId, verified.Principal.Subject);
+        Assert.Equal(active.TenantId, verified.Principal.TenantId);
+        Assert.True(verified.Principal.SessionId == active.ProviderSessionId, "发行方会话不符");
+        Assert.NotNull(verified.Principal.MembershipId);
+        Assert.NotNull(verified.Principal.IdentityRevision);
+        Assert.Equal("{}", JsonSerializer.Serialize(verified));
+        Assert.Equal(nameof(ValidatedSessionAccess), verified.ToString());
+
+        await store.SetAsync(id, active with { ExpiresAt = DateTimeOffset.UtcNow }, TimeSpan.FromHours(1), Ct);
+        var refreshed = await tokens.GetValidatedAccessAsync(context, Ct);
+        Assert.NotNull(refreshed);
+        var current = (await store.GetAsync(id, Ct))!;
+        Assert.True(refreshed.AccessToken == current.AccessToken && refreshed.AccessToken != active.AccessToken, "没有返回本次轮换后验签的凭据");
+        Assert.True(verified.Principal.SessionId == refreshed.Principal.SessionId && verified.Principal.MembershipId == refreshed.Principal.MembershipId);
+        foreach (var wrong in new[] { current with { UserId = Guid.NewGuid().ToString() }, current with { TenantId = Guid.NewGuid().ToString() },
+            current with { ProviderSessionId = Guid.NewGuid().ToString() }, current with { Issuer = null }, current with { AccessToken = "not-a-test-jwt" } })
+        {
+            await store.SetAsync(id, wrong, TimeSpan.FromHours(1), Ct);
+            Assert.Null(await tokens.GetValidatedAccessAsync(context, Ct));
+        }
+        await store.DeleteAsync(id, Ct);
+        Assert.Null(await tokens.GetValidatedAccessAsync(context, Ct));
+    }
+
+    [Fact]
+    public async Task 发行方已签发刷新结果但会话已撤销_旧请求不能重建Redis记录或用户索引()
+    {
+        var issued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var address = RelyingParty.ReserveAddress();
+        await using var identity = await IdentityServerHost.Start(postgres, new Uri(address, "auth/callback"));
+        var counter = new RefreshCounter { AfterResponse = async ct => { issued.TrySetResult(); await release.Task.WaitAsync(ct); } };
+        await using var rp = await RelyingParty.Start(identity, redis.ConnectionString, address, _tls,
+            configure: services => services.AddHttpClient(IdentityClientDefaults.HttpClientName).AddHttpMessageHandler(() => counter));
+        var (browser, cookies) = RelyingParty.Browser(_tls);
+        using var client = browser;
+        await SignIn(identity, client, address);
+        var id = cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]!.Value;
+        var store = Assert.IsAssignableFrom<ISessionRefreshRegistry>(rp.Services.GetRequiredService<ISessionStore>());
+        var before = (await store.GetAsync(id, Ct))!;
+        var expired = before with { ExpiresAt = DateTimeOffset.UtcNow };
+        await store.SetAsync(id, expired, TimeSpan.FromHours(1), Ct);
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext { RequestServices = rp.Services };
+        context.Request.Headers.Cookie = IdentityClientDefaults.SessionCookieName + "=" + id;
+        var pending = rp.Services.GetRequiredService<IdentitySessionTokens>().GetValidatedAccessAsync(context, Ct).AsTask();
+        try
+        {
+            await issued.Task.WaitAsync(TimeSpan.FromSeconds(8), Ct);
+            Assert.Equal(1, await store.RevokeUserAsync(before.UserId, Ct));
+        }
+        finally { release.TrySetResult(); }
+        Assert.Null(await pending);
+        Assert.Null(await store.GetAsync(id, Ct));
+        Assert.Equal(0, await store.RevokeUserAsync(before.UserId, Ct));
+
+        // 新登录已绑定另一条发行方会话时，迟到的写回和失败清理也不能影响它。
+        var winner = before with { ProviderSessionId = Guid.NewGuid().ToString("D") };
+        await store.SetAsync(id, winner, TimeSpan.FromHours(1), Ct);
+        Assert.False(await store.TryFinishRefreshAsync(id, expired, before, TimeSpan.FromHours(1), Ct));
+        Assert.False(await store.TryFinishRefreshAsync(id, expired, null, TimeSpan.FromHours(1), Ct));
+        Assert.True((await store.GetAsync(id, Ct))?.ProviderSessionId == winner.ProviderSessionId);
+        Assert.Equal(1, await store.RevokeUserAsync(before.UserId, Ct));
+    }
+
+    [Fact]
+    public async Task 访问令牌验签后注销_末次读取拒绝交出已撤销的令牌()
+    {
+        var address = RelyingParty.ReserveAddress();
+        await using var identity = await IdentityServerHost.Start(postgres, new Uri(address, "auth/callback"));
+        await using var rp = await RelyingParty.Start(identity, redis.ConnectionString, address, _tls);
+        var (browser, cookies) = RelyingParty.Browser(_tls);
+        using var client = browser;
+        await SignIn(identity, client, address);
+        var id = cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]!.Value;
+        var store = rp.Services.GetRequiredService<ISessionStore>();
+        var gate = new FinalSessionRead(rp.Services, store);
+        var context = new Microsoft.AspNetCore.Http.DefaultHttpContext { RequestServices = gate };
+        context.Request.Headers.Cookie = IdentityClientDefaults.SessionCookieName + "=" + id;
+        var pending = rp.Services.GetRequiredService<IdentitySessionTokens>().GetValidatedAccessAsync(context, Ct).AsTask();
+        try
+        {
+            await gate.Entered.Task.WaitAsync(TimeSpan.FromSeconds(8), Ct);
+            await store.DeleteAsync(id, Ct);
+        }
+        finally { gate.Release.TrySetResult(); }
+        Assert.Null(await pending);
+    }
+
+    [Fact]
     public async Task 强制PKCE换码_建立qian_sid会话_主体取自访问令牌的规范身份_重放state被拒()
     {
         var address = RelyingParty.ReserveAddress();
@@ -646,16 +753,38 @@ public sealed class RelyingPartyTests(PostgresFixture postgres, RedisFixture red
     }
 
     // 统计 RP 发往令牌端点的 refresh_token 授权次数。
+    private sealed class FinalSessionRead(IServiceProvider services, ISessionStore store) : IServiceProvider, ISessionStore
+    {
+        private int _reads;
+        internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public object? GetService(Type type) => type == typeof(ISessionStore) ? this : services.GetService(type);
+        public async Task<SessionData?> GetAsync(string id, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _reads) == 2)
+            {
+                Entered.TrySetResult();
+                await Release.Task.WaitAsync(cancellationToken);
+            }
+            return await store.GetAsync(id, cancellationToken);
+        }
+        public Task SetAsync(string id, SessionData session, TimeSpan ttl, CancellationToken cancellationToken = default) => store.SetAsync(id, session, ttl, cancellationToken);
+        public Task DeleteAsync(string id, CancellationToken cancellationToken = default) => store.DeleteAsync(id, cancellationToken);
+    }
+
     private sealed class RefreshCounter : DelegatingHandler
     {
         private int _count;
         internal int Count => Volatile.Read(ref _count);
+        internal Func<CancellationToken, Task>? AfterResponse { get; init; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            if (request.Method == HttpMethod.Post && request.Content is not null &&
-                (await request.Content.ReadAsStringAsync(cancellationToken)).Contains("grant_type=refresh_token", StringComparison.Ordinal))
-                Interlocked.Increment(ref _count);
-            return await base.SendAsync(request, cancellationToken);
+            var refreshing = request.Method == HttpMethod.Post && request.Content is not null &&
+                (await request.Content.ReadAsStringAsync(cancellationToken)).Contains("grant_type=refresh_token", StringComparison.Ordinal);
+            if (refreshing) Interlocked.Increment(ref _count);
+            var response = await base.SendAsync(request, cancellationToken);
+            if (refreshing && AfterResponse is { } wait) await wait(cancellationToken);
+            return response;
         }
     }
 

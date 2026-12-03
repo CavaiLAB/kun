@@ -28,6 +28,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     internal DbSet<ConnectionRevocationRow> ConnectionRevocations => Set<ConnectionRevocationRow>();
     internal DbSet<TenantConnectorSettingRow> TenantConnectorSettings => Set<TenantConnectorSettingRow>();
     internal DbSet<DeliveryConfigRow> DeliveryConfig => Set<DeliveryConfigRow>();
+    internal DbSet<LoginMethodConfigRow> LoginMethodConfig => Set<LoginMethodConfigRow>();
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -42,6 +43,16 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             entity.Property(row => row.Document).HasColumnType("jsonb");
             entity.Property(row => row.Revision).IsConcurrencyToken();
             entity.HasData(new DeliveryConfigRow { Id = 1 });
+        });
+        // 登录方式的平台级设置：与集成中心同样是一行带修订号的文档，修订号 0 表示从没配过（按缺省值）。
+        modelBuilder.Entity<LoginMethodConfigRow>(entity =>
+        {
+            entity.ToTable("login_method_config");
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.Id).ValueGeneratedNever();
+            entity.Property(row => row.Document).HasColumnType("jsonb");
+            entity.Property(row => row.Revision).IsConcurrencyToken();
+            entity.HasData(new LoginMethodConfigRow { Id = 1 });
         });
         modelBuilder.Entity<LogoutDelivery>(entity =>
         {
@@ -309,6 +320,13 @@ internal sealed class LogoutDelivery
 }
 
 internal sealed class DeliveryConfigRow
+{
+    public int Id { get; set; }
+    public long Revision { get; set; }
+    public string Document { get; set; } = "{}";
+}
+
+internal sealed class LoginMethodConfigRow
 {
     public int Id { get; set; }
     public long Revision { get; set; }

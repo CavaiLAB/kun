@@ -6,12 +6,24 @@
 
 ## 个人注册和多渠道登录
 
-认证页先请求 `GET /api/identity/login-methods`，读取邮箱注册、邮箱验证码、短信验证码和微信扫码的可用状态。默认使用现有的账号密码登录。接口使用的字段与返回值见[登录渠道契约](../../contracts/identity/v1/login-channels.openapi.json)，SMTP、短信和小程序凭据配置见[平台宿主说明](../../hosts/Kun.Platform.Host/README.md)。
+认证页先请求 `GET /api/identity/login-methods`，读取邮箱注册、邮箱验证码、短信验证码和微信扫码的可用状态，以及按登录方式的后台配置给出的方式列表（见下一节）。从没配过时，网页登录页照旧以账号密码为主。接口使用的字段与返回值见[登录渠道契约](../../contracts/identity/v1/login-channels.openapi.json)，SMTP、短信和小程序凭据配置见[平台宿主说明](../../hosts/Kun.Platform.Host/README.md)。
 
 - **个人注册**。先向邮箱发出注册验证码，再提交用户名、密码、邮箱和验证码。成功后可返回登录。企业成员资格与平台访问权由管理员单独授予。
 - **邮件和短信**。验证码发到用户已验证的标识。每次发码绑定客户端、用途和目的地。有效期与重发间隔取响应中的秒数。多副本共享 Redis 和数据保护密钥。
 - **微信**。电脑取得小程序码后保留当前浏览器会话。小程序使用 `wx.login` 和用户授权取得的手机号凭证在服务端确认。随后只有发起浏览器能领取结果。微信手机号必须与已有账号的已验证手机号匹配。
 - **会话与授权**。各渠道共用账号状态、租户选择、强制改密与审计。桌面写请求均需带防伪令牌；小程序的确认接口独立核验两份微信凭证。浏览器仅在当前流程内存中保留验证码和登录票据。
+
+## 登录方式的后台配置
+
+S1-IDP-053。平台超管在集成中心的运营接口下配登录页显示哪些方式、排什么顺序；设置存在身份数据库的 `login_method_config`（一行带修订号的文档，修订号 0 表示从没配过）。
+
+- **设置**：五种方式（`password` 账号密码、`wechat` 微信扫码、`sms` 手机号验证码、`email` 邮箱验证码、`sso` 企业单点登录）的顺序，各自在网页登录页（`web`）与客户端打开的登录窗口（`desktop`）上开不开；企业 SSO 的默认企业域名（即租户号，登录页预填它）、域名后缀（只用于显示）、允不允许按企业名称搜索；用户服务协议与隐私政策的链接（只收以 `https://` 开头、带主机的地址，存规范化后的写法，比如协议与主机转成小写）。从没配过时的缺省值等于配置以前的行为：网页登录页账号密码在前，其余照可用状态显示；客户端不显示账号密码，微信扫码在前；不填默认企业域名、不开搜索、没有协议链接。
+- **两个入口**：`GET /api/identity/login-methods?client_id=` 按客户端登记的端类型分入口，端类型是 `desktop` 的客户端（平台宿主登记公开客户端时的缺省）用客户端那一列，其余的、不认识的与不给时用网页那一列。代码里不写客户端编号。
+- **可用**：账号密码总是可用；微信看部署配置与共享缓存（`WechatSignInHosting.Available`）；手机号、邮箱看集成中心的登录场景有没有绑模板与共享缓存（`CodeAvailabilityAsync(..., "login")`）；企业 SSO 看有没有可用的连接器：对全平台开放的（全局 scope），默认企业域名对应的企业能用的，或者某个能登录的企业自带的（租户 scope）。运行时没有跨 scope 列注册的口子，各企业自带的连接器经租户目录的 `ListAsync` 逐个租户查，结果缓存一分钟，最多看一万个租户。
+- **登录页拿到的**：这个入口下可用且打开的方式（`methods`，顺序照设置，第一个是首选），一个都没有时只有 `password`，免得谁都登录不了；`sso` 只在方式里有它时给出，默认企业域名只在它对应的企业能用企业 SSO 时给出；`terms` 只在至少填了一个链接时给出。原来的 `email`、`sms`、`wechat` 三个字段与 `methods` 里有没有对应的方式一致，从没配过时与原来相同；`registration` 不变。
+- **开关只管显示**：关掉某种方式只是登录页不显示它，各渠道的接口照旧收请求，不按入口拦。
+- **企业名称搜索**：`GET /api/identity/sso/enterprises?q=`。设置里打开了搜索、企业 SSO 在网页或客户端开着时才响应，关着时一律 404，先于限流与参数检查，不区分企业存不存在。关键词去掉首尾空白后 2 到 64 个字；只回名称里含关键词（不区分大小写）、能登录（正常或试用）、自己配了连接器的企业的名称与企业域名，最多 10 个，按名称排序。对全平台开放的连接器不算：登录时各企业照旧看得见它，搜索只认企业自带的，免得有它时打开搜索就能把所有企业的名称试出来。候选来自每分钟扫一遍租户目录记下的「能登录、自带连接器的企业」（最多看一万个企业，与企业 SSO 的可用状态共用这一份），再按名称匹配，名称匹配的企业再多也不漏；返回前按连接器的现状再核一次，企业的停用与改名最多一分钟后反映到搜索里。每个来源地址每分钟 30 次：有 Redis 时各副本共用计数（键里只有地址的摘要），与微信扫码的限流同一写法；Redis 连不上时退回本副本的计数。限流按身份分支看到的来源地址算：放在反向代理后面的部署要配 `Identity:TrustedProxyNetworks` 与 `Identity:ForwardLimit`（见[平台宿主说明](../../hosts/Kun.Platform.Host/README.md)），不然所有人看起来都是代理的地址、共用一份额度，谁都能让搜索对所有人回 429。打开以后，任何打开登录页的人都能搜到自己配了企业 SSO 连接器的企业名称，这是租户目录唯一对匿名调用方的出口。
+- **管理接口**：`GET`/`PUT /api/integrations/login-methods`，挂在集成中心的运营端点组里（`MapDeliveryIntegrations`），鉴权、权限点（`qian.identity.server:integration:read` / `write`）与审计都与集成中心相同：只收平台超管，每次放行经 Authz 的超管旁路写一条平台审计（权限点与请求路径，不记设置的内容）。读回设置、每种方式此刻能不能用与不能用的原因（`wechat_not_configured`、`delivery_not_bound`、`cache_unavailable`、`no_connector`），以及默认企业域名对应的企业的状态。写入整份替换，带读取时的 `revision`，对不上回 409 `CONFLICT`（`#/revision`）；不合规回 400 `INPUT_INVALID`，pointer 指到字段。契约是 [login-methods-admin.openapi.json](../../contracts/identity/v1/login-methods-admin.openapi.json)。
 
 ## 两种装配方式
 
@@ -295,6 +307,8 @@
 | `POST /sessions/{sid}:revoke` | 吊销一个会话，返回 `{revoked}`；无权限或不存在一律 404；吊销的是当前会话时同时清除 Cookie |
 | `POST /persons/{id}:revoke-all` | 吊销某人的全部会话（平台可加 `tenant_id` 缩小范围，租户管理员固定在本租户）；本人吊销连当前会话一并吊销并清除 Cookie |
 | `GET /online-users?tenant_id=&limit=&offset=` | 在线用户（平台视角可按租户过滤，租户管理员固定在本租户，普通成员 403）；`limit` 1–200，缺省 50 |
+| `GET /login-methods?client_id=` | 登录页显示哪些方式：原来的四个可用状态，加登录入口 `surface`、方式列表 `methods`、企业 SSO 的设置 `sso` 与协议链接 `terms`，见「登录方式的后台配置」 |
+| `GET /sso/enterprises?q=` | 按企业名称搜索自己配了企业 SSO 连接器的企业 `{items: [{name, domain}]}`；平台级的连接器不算；搜索没打开时 404，见「登录方式的后台配置」 |
 | `GET /connectors?tenant=` | 该租户可见的连接器 `{items: [{id, display_name, protocol, terminals}]}`；租户号未知或缺省时列全局项 |
 | `GET /connectors/{id}?tenant=` | 连接器详情即清单：`protocol`、`terminals`、`config_schema`、`callback_template` 与本环境的 `callback_uri`（供在上游登记）；不含任何配置值，密钥与 secretRef 都不回传 |
 | `POST /connectors/{id}/begin` | `client_id`、`tenant`、`return_url?`（只接受站内路径）→ `{flow, redirect_uri, expires_at}`，浏览器随后跳往 `redirect_uri` |
@@ -430,5 +444,7 @@ S1-IDP-047 的用例（`ClientSessionTests`）同样跑在真实环境里，验�
 平台宿主在身份分支中装配集成中心，管理端经网关的运营受众访问 `/api/integrations/`。读写均要求平台超级管理员，网关会话写入需附防伪令牌。连接、模板与场景绑定带修订号存入身份数据库。写冲突返回 409，读取最新修订后再提交。
 
 短信模板选择一个标为短信用途的云账号。阿里云填写签名、审核模板编号和变量名，腾讯云填写签名、应用 SDK AppID、地域、模板编号和参数顺序。邮件模板选择一个发件邮箱，可设置主题、HTML 正文与纯文本正文。验证码变量是 `{{ .Token }}`，收件人和有效分钟数分别为 `{{ .Email }}`、`{{ .ExpiryMinutes }}`。
+
+登录方式的设置也在这组运营接口下（`/api/integrations/login-methods`），见「登录方式的后台配置」。
 
 已有部署提供的短信和邮件连接在集成中心以只读来源显示，仍从部署挂载的文件读取凭据。管理端新增的凭据经 ASP.NET Core Data Protection 加密后保存。各副本应共享并持久化 `Identity:DataProtectionKeysDirectory`，备份和还原数据库时一并保留密钥环。升级先运行迁移，再启动新版本。登录和注册的模板分别配置；注册仍须开启部署的自助注册开关。

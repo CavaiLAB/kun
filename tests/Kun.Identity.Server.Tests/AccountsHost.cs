@@ -369,9 +369,9 @@ internal static class AccountsHost
         public ValueTask<T?> Get<T>(string pluginId, string key, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(tenant.TenantId is { } id && _settings.TryGetValue((id, pluginId, key), out var value) ? (T?)value : default);
 
-        internal TenantDescriptor Add(string code, TenantStatus status = TenantStatus.Active, int? limit = null)
+        internal TenantDescriptor Add(string code, TenantStatus status = TenantStatus.Active, int? limit = null, string? name = null)
         {
-            var descriptor = new TenantDescriptor(Guid.CreateVersion7(), code, code.ToUpperInvariant(), TenantIsolation.Row, status);
+            var descriptor = new TenantDescriptor(Guid.CreateVersion7(), code, name ?? code.ToUpperInvariant(), TenantIsolation.Row, status);
             _tenants[descriptor.Id] = (descriptor, limit);
             return descriptor;
         }
@@ -386,6 +386,20 @@ internal static class AccountsHost
 
         public ValueTask<TenantDescriptor?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(_tenants.TryGetValue(id, out var item) ? item.Descriptor : null);
+
+        /// <summary>真实目录调用 ListAsync 的次数（看企业 SSO 的逐个租户查有没有走缓存）。</summary>
+        internal int Listed => Volatile.Read(ref _listed);
+        private int _listed;
+
+        // 与真实目录同一口径：名称含这段文字（不区分大小写，按字面），按名称、租户号排序分页。
+        public ValueTask<IReadOnlyList<TenantDescriptor>> ListAsync(string? nameContains, int offset, int limit, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _listed);
+            IReadOnlyList<TenantDescriptor> page = [.. _tenants.Values.Select(item => item.Descriptor)
+                .Where(item => string.IsNullOrEmpty(nameContains) || item.Name.Contains(nameContains, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(item => item.Name, StringComparer.Ordinal).ThenBy(item => item.Code, StringComparer.Ordinal).Skip(offset).Take(limit)];
+            return ValueTask.FromResult(page);
+        }
 
         public ValueTask EnsureCanAddUserAsync(int currentUsers, TenantMemberKind kind, CancellationToken cancellationToken = default)
         {

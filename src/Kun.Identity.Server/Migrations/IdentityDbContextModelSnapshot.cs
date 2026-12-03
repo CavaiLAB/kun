@@ -996,6 +996,36 @@ namespace Kun.Identity.Server.Migrations
                     b.ToTable("login_audits", "plugin_qian_identity");
                 });
 
+            modelBuilder.Entity("Kun.Identity.Server.LoginMethodConfigRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Document")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("document");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.HasKey("Id")
+                        .HasName("pk_login_method_config");
+
+                    b.ToTable("login_method_config", "plugin_qian_identity");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Document = "{}",
+                            Revision = 0L
+                        });
+                });
+
             modelBuilder.Entity("Kun.Identity.Server.LoginTicketRow", b =>
                 {
                     b.Property<byte[]>("TokenHash")

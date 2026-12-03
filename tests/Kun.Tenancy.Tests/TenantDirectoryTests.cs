@@ -52,6 +52,34 @@ public sealed partial class TenantDirectoryTests(PostgresFixture postgres) : ICl
     }
 
     [Fact]
+    public async Task 按名称分页列出主档_按名称与租户号排序_名称片段不区分大小写且通配符按字面_参数越界被拒()
+    {
+        using var host = Host(); await Prepare(host); await host.StartAsync(Ct); var store = Store(host);
+        foreach (var (code, name) in new[] { ("b1", "示例智能装备"), ("a1", "示例精工"), ("c1", "别的企业"), ("d1", "Demo 100% 企业"), ("e1", "demo_x 企业"), ("f1", "Demo Works") })
+            await store.CreateAsync(new(code, name), Ct);
+        ITenantDirectory directory = store;
+        string[] Codes(IReadOnlyList<TenantDescriptor> page) => [.. page.Select(item => item.Code)];
+        // 不给名称片段时列出全部，按名称（再按租户号）排序；分页按 offset 与 limit。
+        var all = Codes(await directory.ListAsync(null, 0, 500, Ct));
+        Assert.Equal(6, all.Length);
+        Assert.Equal(all[2..4], Codes(await directory.ListAsync(null, 2, 2, Ct)));
+        Assert.Empty(await directory.ListAsync(null, 6, 10, Ct));
+        Assert.Equal(["a1", "b1"], Codes(await directory.ListAsync("示例", 0, 10, Ct)).Order(StringComparer.Ordinal));
+        // 不区分大小写；百分号与下划线按字面，不当通配符。
+        Assert.Equal(["d1", "e1", "f1"], Codes(await directory.ListAsync("DEMO", 0, 10, Ct)).Order(StringComparer.Ordinal));
+        Assert.Equal(["d1"], Codes(await directory.ListAsync("0%", 0, 10, Ct)));
+        Assert.Equal(["e1"], Codes(await directory.ListAsync("o_x", 0, 10, Ct)));
+        Assert.Empty(await directory.ListAsync("o_ ", 0, 10, Ct));
+        var described = Assert.Single(await directory.ListAsync("精工", 0, 10, Ct));
+        Assert.Equal(("a1", "示例精工", TenantStatus.Pending), (described.Code, described.Name, described.Status));
+        Assert.NotEqual(0u, described.Revision);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await directory.ListAsync(null, -1, 10, Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await directory.ListAsync(null, 0, 0, Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await directory.ListAsync(null, 0, PostgresTenantDirectory.MaxListLimit + 1, Ct));
+        Assert.Equal("INPUT_INVALID", (await Assert.ThrowsAsync<ErrorException>(async () => await directory.ListAsync(new string('a', 201), 0, 10, Ct))).Error.Code.Code);
+    }
+
+    [Fact]
     public async Task 主档编辑有并发令牌_过期版本失败_持久化后号与隔离不可变()
     {
         using var host = Host(); await Prepare(host); await host.StartAsync(Ct); var store = Store(host);

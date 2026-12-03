@@ -36,6 +36,7 @@ namespace Kun.Platform.Host.Tests;
 public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : PlatformTestFixture(postgres), IClassFixture<PostgresFixture>
 {
     private const string GatewayClientId = "qian-gateway", DesktopClientId = "desktop", DesktopDisplayName = "桌面端";
+    private static readonly string[] LoginMethodIds = ["password", "wechat", "sms", "email", "sso"];
     private const string Resource = "https://api.qian.test";
     private const string S2sIssuer = "https://gateway.qian.test/s2s";
     private const string Migrator = "qian_migrator", AuthzRole = "qian_platform_authz", AuditRole = "qian_platform_audit", AuditWriter = "qian_audit_writer";
@@ -214,6 +215,46 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
             var configured = await Text(operatorBrowser, shell, "api/integrations/");
             Assert.Contains(cloudId.ToString(), configured, StringComparison.Ordinal);
             Assert.DoesNotContain(credential, configured, StringComparison.Ordinal);
+            // 登录方式的设置（S1-IDP-053）挂在同一组运营接口下：写要防伪令牌，修订号对不上 409，字段不合规 400 并指到字段；每次放行经超管旁路记一条平台审计；
+            // 保存以后，公开的 login-methods 按客户端登记的端类型照设置给出（桌面端这个公开客户端用客户端入口）。
+            var loginMethods = JsonNode.Parse(await Text(operatorBrowser, shell, "api/integrations/login-methods"))!;
+            Assert.Equal(0, (long)loginMethods["revision"]!);
+            Assert.Equal(LoginMethodIds, loginMethods["methods"]!.AsArray().Select(item => (string)item!["id"]!));
+            Assert.Equal([true, false, false, false, false], loginMethods["methods"]!.AsArray().Select(item => (bool)item!["available"]!));
+            Assert.Equal("none", (string?)loginMethods["sso"]!["defaultDomainStatus"]);
+            object LoginSettings(long revision, string? serviceUrl) => new
+            {
+                revision,
+                methods = LoginMethodIds.Select(id => new { id, web = true, desktop = true }).ToArray(),
+                sso = new { defaultDomain = (string?)null, domainSuffix = ".example.test", searchEnabled = false },
+                terms = new { serviceUrl, privacyUrl = (string?)null }
+            };
+            async Task<HttpResponseMessage> PutLoginMethods(object body, bool csrf = true)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Put, new Uri(shell, "api/integrations/login-methods")) { Content = JsonContent.Create(body, body.GetType()) };
+                if (csrf) request.Headers.Add(operatorCsrf.Header, operatorCsrf.Token);
+                return await operatorBrowser.SendAsync(request, Ct);
+            }
+            using (var noCsrf = await PutLoginMethods(LoginSettings(0, null), csrf: false)) Assert.False(noCsrf.IsSuccessStatusCode);
+            using (var saved = await PutLoginMethods(LoginSettings(0, "https://terms.example.test/service"))) Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+            var staleLogin = await Json(await PutLoginMethods(LoginSettings(0, null)), HttpStatusCode.Conflict);
+            Assert.Equal(("CONFLICT", "#/revision"), (staleLogin.GetProperty("code").GetString(), staleLogin.GetProperty("pointer").GetString()));
+            var invalid = await Json(await PutLoginMethods(LoginSettings(1, "http://terms.example.test/service")), HttpStatusCode.BadRequest);
+            Assert.Equal(("INPUT_INVALID", "#/terms/serviceUrl"), (invalid.GetProperty("code").GetString(), invalid.GetProperty("pointer").GetString()));
+            loginMethods = JsonNode.Parse(await Text(operatorBrowser, shell, "api/integrations/login-methods"))!;
+            Assert.Equal((1L, ".example.test", "https://terms.example.test/service"),
+                ((long)loginMethods["revision"]!, (string?)loginMethods["sso"]!["domainSuffix"], (string?)loginMethods["terms"]!["serviceUrl"]));
+            using (var anonymous = new HttpClient())
+            {
+                using var desktopMethods = JsonDocument.Parse(await anonymous.GetStringAsync(new Uri(issuer, "api/identity/login-methods?client_id=" + DesktopClientId), Ct));
+                Assert.Equal("desktop", desktopMethods.RootElement.GetProperty("surface").GetString());
+                Assert.Equal(["password"], desktopMethods.RootElement.GetProperty("methods").EnumerateArray().Select(item => item.GetString()));
+                Assert.Equal("https://terms.example.test/service", desktopMethods.RootElement.GetProperty("terms").GetProperty("service_url").GetString());
+                using var webMethods = JsonDocument.Parse(await anonymous.GetStringAsync(new Uri(issuer, "api/identity/login-methods?client_id=" + GatewayClientId), Ct));
+                Assert.Equal("web", webMethods.RootElement.GetProperty("surface").GetString());
+            }
+            Assert.Contains(await PlatformChain(runtime), record => record.CapabilityId == "qian.authz/superadmin.bypass" && record.Resource == "/api/integrations/login-methods" &&
+                record.Payload.GetProperty("permission").GetString() == "qian.identity.server:integration:write" && record.ActorType == "user" && record.TenantId is null);
             var adminA = await NewAdmin(operatorBrowser, shell, operatorCsrf, "甲方管理员", "acmeadmin");
             var adminB = await NewAdmin(operatorBrowser, shell, operatorCsrf, "乙方管理员", "betaadmin");
             var tenantA = await OpenTenant(operatorBrowser, shell, operatorCsrf, runtime, "acme", "甲方科技", adminA);
@@ -225,6 +266,8 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
             Assert.Equal("password_change_required", await SignIn(adminBrowser, issuer, "acmeadmin", AdminInitial, tenantA, AdminPassword));
             await gateway.CompleteLogin(adminBrowser);
             using (var restricted = await adminBrowser.GetAsync(new Uri(shell, "api/integrations/"), Ct))
+                Assert.Equal(HttpStatusCode.Forbidden, restricted.StatusCode);
+            using (var restricted = await adminBrowser.GetAsync(new Uri(shell, "api/integrations/login-methods"), Ct))
                 Assert.Equal(HttpStatusCode.Forbidden, restricted.StatusCode);
             var workbench = await Bootstrap(adminBrowser, shell);
             Assert.False((bool)workbench["managed"]!);

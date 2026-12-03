@@ -4,6 +4,21 @@
 
 [注册与登录渠道 OpenAPI](login-channels.openapi.json) 描述登录方式发现、邮件与短信验证码、邮箱注册，以及微信桌面扫码和小程序确认。登录接口复用既有工作空间选择、强制改密和会话结果。
 
+1.1.0（S1-IDP-053）加了登录方式的后台配置用到的两处，都是匿名 GET：
+
+- `GET /api/identity/login-methods` 收可选的 `client_id`，按客户端登记的端类型分网页与客户端两个登录入口，多回登录入口 `surface`、这个入口下可用且打开的方式 `methods`（顺序就是登录页上的顺序，第一个是首选；一个都没有时只有 `password`）、企业 SSO 的设置 `sso`（只在方式里有它时给出）与协议链接 `terms`（至少填了一个时给出）。原来的四个字段照旧；`email`、`sms`、`wechat` 与 `methods` 里有没有对应的方式一致。
+- `GET /api/identity/sso/enterprises?q=` 按企业名称搜索自己配了企业单点登录连接器的企业（平台级的连接器不算），回名称与企业域名（即租户号），最多 10 个；后台配置里没打开搜索时一律 404。
+
+## 登录方式的平台级设置（运营接口）
+
+[login-methods-admin.openapi.json](login-methods-admin.openapi.json) 是 `GET`/`PUT /api/integrations/login-methods` 的契约（S1-IDP-053）：五种登录方式的顺序与在网页登录页、客户端上开不开，企业单点登录的默认企业域名、域名后缀与按企业名称搜索，协议链接。挂在集成中心的运营接口下，经网关进来（运营受众 `qian-operations`），只收平台超管，权限点与审计与集成中心相同；字段 camelCase，与集成中心其余的运营接口一致。
+
+- **读**：设置加每种方式此刻能不能用、不能用的原因，以及默认企业域名对应的企业的状态；从没配过时 `revision` 为 0、内容是缺省值。
+- **写**：整份替换，带读取时的 `revision`，对不上回 409 `CONFLICT`（`#/revision`）；字段不合规回 400 `INPUT_INVALID`，pointer 指到字段。
+- **错误**：一律是 ErrorDetail；没登录 401，不是平台超管 403，身份组件没用内置账号模型挂载 404。
+
+`Kun.Identity.Server.Tests` 的 `LoginMethodContractTests` 核对两份契约登记的路径与方法同实际端点一致、取值（方式、入口、原因、默认企业域名的状态）与代码里的常量一致、管理接口的响应按平台宿主的 JSON 选项序列化后符合 Schema 且字段逐个对得上、写入示例读得进来，以及各示例符合 Schema；`LoginMethodTests` 里公开接口的真实响应按契约 Schema 校验，管理接口经网关的整条路在 `PlatformIdentityHostTests` 里验。
+
 ## 带密钥的客户端结束账号会话
 
 [session-end.openapi.json](session-end.openapi.json) 是 `POST /connect/session/end` 的 OpenAPI 3.1 契约（S1-IDP-046）：依赖方的服务端（比如网关）在人点「退出登录」时不靠浏览器结束身份服务里的那次登录。这是 Kun 私有的端点，不是 OIDC 标准的一部分；标准的结束会话端点 `/connect/logout`（浏览器里的确认表单）照旧保留，不在本契约里。

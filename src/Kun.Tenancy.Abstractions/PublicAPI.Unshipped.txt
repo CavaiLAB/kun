@@ -1,1 +1,2 @@
 #nullable enable
+Kun.Tenancy.ITenantDirectory.ListAsync(string? nameContains, int offset, int limit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Kun.Tenancy.TenantDescriptor!>!>

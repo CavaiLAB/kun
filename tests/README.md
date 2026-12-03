@@ -63,7 +63,23 @@ dotnet test --solution /tmp/kun-tests-a.slnf -c Release --no-build
 - 单跑一个测试项目用 `dotnet run --project tests/<X>.Tests -c Release`；`dotnet test <项目路径>` 或 `dotnet test --project …` 在部分机器上会报「运行了零个测试、退出码 5」，以 `--solution` 或 `dotnet run` 的结果为准。
 - 已发布组件的 CLI 安装测试单独执行 `pnpm --filter qian test:feed`。设置环境变量 `KUN_PLATFORM_FEED_USER`（GitHub 用户名）与 `KUN_PLATFORM_FEED_TOKEN`（有 `read:packages` 权限的令牌）。测试从 nuget.org 还原稳定版内核、从 GitHub Packages 还原平台包，并检查每个包的实际来源。网络较慢时可另设 `QIAN_PACKAGE_TIMEOUT`（整数秒，缺省 600）。
 - 集成测试需要 Docker。本机没有 Docker 时集成测试**跳过**；在 CI（`CI=true`）或设置了 `QIAN_REQUIRE_DOCKER=1` 时**直接失败**，不会悄悄跳过（C10：集成测试必须跑）。
-- 首次运行要拉镜像，之后整套测试十秒左右。
+- 首次运行要拉镜像。连接器长流用例实等 105 秒，运行身份服务整组时要留出这段时间。
+
+### 连接器代持与网关流式验收
+
+在仓库根运行 `QIAN_REQUIRE_DOCKER=1 dotnet test --project tests/Kun.Identity.Server.Tests`。如开发机设有 HTTP 代理，将 `127.0.0.1,localhost,::1` 加入 `NO_PROXY` 与 `no_proxy`。测试项目在分片 c，`python3 scripts/dotnet_ci.py images c` 包含所需的 PostgreSQL 16 与 Redis 7。假 OAuth 和 MCP 仅监听本机随机端口。
+
+| 验收范围 | 可执行用例 |
+| --- | --- |
+| 登记、元数据、独立生产出口和目的地址 | `ConnectorRegistryTests`、`ConnectorMetadataTests`、`ConnectorEgressTests`、`ConnectorAddressPolicyTests`。分别覆盖元数据、资源与授权端点，出口 CONNECT 的数字地址、原主机 TLS，以及连接前的逐地址核验。 |
+| PKCE、state、浏览器、会话变更、写入失败与撤销 | `ConnectionAuthorizationTests`、`ConnectionManagementTests`、`ConnectionIsolationEvidenceTests`。跨登记回调保留原流程，使令牌端点单独变为未登记回环时，换码和刷新均无法向其发出请求。 |
+| 两种 MCP 协议形状、错误、刷新、取消与双副本缓存 | `ConnectionBrokerTests`、`ConnectionIsolationEvidenceTests`。包含远端刷新无答复、写回版本冲突、租户关掉后吊销超时、第一副本撤权后第二副本拒绝旧连接，以及同租户其他登记和另一租户继续工作。 |
+| 真实网关长流 | `ConnectionGatewayStreamTests` 用成员经 PKCE 获得的访问令牌经过真实网关换签。下游验证签名和受众，假 MCP 发送首帧后等待客户端读到，再静默 105 秒发送第二帧。客户端关流后，上游请求收到取消。 |
+| 权限、计数保留与日志 | `ConnectionManagementTests`、`ConnectionBrokerTests`、`ConnectionIsolationEvidenceTests`。同时检查租户和个人查询、五字段管理员列表、180 个 UTC 日的可见与清理边界、拒绝计数和指标标签。 |
+
+正式密钥库的冷热审计可以在本机独占联调库复测。用新授权依次代发两次，在第一次请求前、第一次后和第二次后各运行一遍 [只读审计查询](Kun.Identity.Server.Tests/connection-vault-cache-audit.sql)。以 `psql -XAtq` 读脚本，三个变量 `tenant`、`member`、`connector` 取自测试登录的租户、成员与登记编号。仅让测试进程连接这套独占数据库，使用能读取其中全部测试租户授权与审计的审阅账号。普通租户角色受 RLS 约束，只能核对自己的记录。输出依次是有效授权数、该成员的解析数、主体与版本等字段全部匹配的解析数、全库租户解析数。第一列始终为 1，其余三列各自相对起点增加 0、1、1。已有的客户端配置密钥解析属于平台域。浏览器、模型和实例均不需要数据库权限。
+
+2026-12-03 在 Kun #211 与匠心 #157 的实际宿主、独立加密库、两个仓内 mock 上测得该成员的三次读数为 0、1、1。唯一新增的审计以身份服务为主体、以本成员为代办对象，载荷仅含操作、授权结果和版本。
 
 ## 3 写一个集成测试
 

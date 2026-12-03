@@ -49,16 +49,16 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
         var (flow, _) = await callback;
         Assert.Equal(revokeSession ? "UNAUTHENTICATED" : "CONNECTION_NOT_ENABLED",
             await harness.Host.Text("SELECT error_code FROM plugin_qian_identity.connector_flows WHERE id = @id AND status = 'failed'", ("id", flow)));
-        Assert.Empty(harness.Secrets.TenantReferences);
+        Assert.Equal(0, harness.Secrets.TenantReferenceCount);
         Assert.Equal("0", await harness.Host.Text("SELECT count(*) FROM plugin_qian_identity.connection_grants"));
         Assert.Equal(2, harness.Upstream.Revocations.Count);
-        Assert.DoesNotContain(harness.Audit.Snapshot(), record => record.CapabilityId == ConnectionAudit.ConnectCapability);
+        Assert.DoesNotContain(await harness.ConnectionAuditsAsync(), record => record.CapabilityId == ConnectionAudit.ConnectCapability);
     }
 
     [Fact]
     public async Task 受限角色的真实审计随授权事务回滚且成功撤权留一笔()
     {
-        await using var harness = await ConnectionHarness.StartAsync(postgres, realAudit: true);
+        await using var harness = await ConnectionHarness.StartAsync(postgres, installTenantAuditShadow: true);
         await harness.EnableConnectorAsync(harness.Alice);
         var browser = await harness.SignedInBrowserAsync(harness.Alice.Phone, harness.Alpha.Id);
         // 迁移测试库中的延迟约束在审计已写、业务即将提交时触发，核验回滚包含真实审计链。
@@ -72,7 +72,7 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
         var (failed, _) = await harness.BeginAndApproveCallbackAsync(browser);
         Assert.Equal("failed", await harness.Host.Text("SELECT status FROM plugin_qian_identity.connector_flows WHERE id=@id", ("id", failed)));
         Assert.Equal("0", await harness.Host.Text("SELECT count(*) FROM plugin_qian_identity.connection_grants"));
-        Assert.Empty(harness.Secrets.TenantReferences);
+        Assert.Equal(0, harness.Secrets.TenantReferenceCount);
         Assert.Equal("0", await Count(ConnectionAudit.ConnectCapability));
         await harness.Host.Exec("DROP TRIGGER test_abort_publish ON plugin_qian_identity.connection_grants");
         await harness.BeginAndApproveCallbackAsync(browser);
@@ -82,7 +82,7 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
         raw.Dispose();
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal("1", await Count(ConnectionAudit.DisconnectCapability));
-        Assert.Empty(harness.Audit.Snapshot()); // 租户视图中的同键实现从未接收身份事务。
+        Assert.Empty(harness.TenantAuditShadow.Snapshot()); // 租户视图中的同键实现从未接收身份事务。
         Task<string> Count(string capability) => harness.Host.Text("SELECT count(*) FROM plugin_qian_audit.audit_entries WHERE tenant_id=@tenant AND capability_id=@id",
             ("tenant", harness.Alpha.Id.ToString("D")), ("id", capability));
     }
@@ -277,7 +277,7 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
         Assert.Equal("connected", gwDoc.RootElement.GetProperty("items")[0].GetProperty("status").GetString());
 
         // 核对密钥库与数据库：引用路径严格取自核验过的租户、连接器、成员与授权记录编号；数据库只存引用、不存令牌明文。
-        var storedRef = Assert.Single(harness.Secrets.TenantReferences);
+        var storedRef = harness.Secrets.SingleTenantReference;
         var grantId = Guid.Parse(await harness.Host.Text("SELECT id::text FROM plugin_qian_identity.connection_grants"));
         var dbTokenRef = await harness.Host.Text("SELECT token_ref FROM plugin_qian_identity.connection_grants");
         var expectedRef = $"secretRef://tenant/{harness.Alpha.Id:D}/connections/example-mcp/{harness.Alice.Member.Id:D}/{grantId:D}";
@@ -288,7 +288,7 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
         Assert.True(storedJson.Contains(harness.Upstream.RefreshFor(1), StringComparison.Ordinal), "密钥库缺少预期的令牌。");
 
         // 核对审计：connection.connect，带 on_behalf_of = membershipId，不含敏感信息。
-        var connectAudit = Assert.Single(harness.Audit.Snapshot(), r => r.CapabilityId == ConnectionAudit.ConnectCapability);
+        var connectAudit = Assert.Single(await harness.ConnectionAuditsAsync(), r => r.CapabilityId == ConnectionAudit.ConnectCapability);
         Assert.Equal(harness.Alpha.Id.ToString("D"), connectAudit.TenantId);
         Assert.Equal("user", connectAudit.ActorType);
         Assert.Equal(harness.Alice.Person.Id.ToString("D"), connectAudit.ActorId);
@@ -304,7 +304,7 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
             authQuery["state"].ToString(), exchange.Verifier, harness.ClientSecretValue, storedRef
         };
         var logDump = string.Join("\n", harness.Host.Logs.Entries.Select(e => e.Message));
-        var auditDump = string.Join("\n", harness.Audit.Snapshot().Select(a => a.Payload.GetRawText() + " " + a.Resource));
+        var auditDump = string.Join("\n", (await harness.ConnectionAuditsAsync()).Select(a => a.Payload.GetRawText() + " " + a.Resource));
         var httpDump = listBody2.GetRawText() + "\n" + gwDoc.RootElement.GetRawText() + "\n" + flowBody.GetRawText();
         foreach (var secret in forbidden)
         {
@@ -478,7 +478,7 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
         var (_, firstBody, r1) = await browser.Json(HttpMethod.Get, $"api/identity/connection-flows/{firstFlow:D}");
         r1.Dispose();
         Assert.Equal("completed", firstBody.GetProperty("status").GetString());
-        var firstRef = Assert.Single(harness.Secrets.TenantReferences);
+        var firstRef = harness.Secrets.SingleTenantReference;
 
         // 重连：旧令牌（先 refresh 再 access）被吊销、旧密钥被删除、只留一条新的授权记录。
         var (secondFlow, _) = await harness.BeginAndApproveCallbackAsync(browser, "example-mcp");
@@ -491,10 +491,10 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
         Assert.True(harness.Upstream.RefreshFor(1) == revokes[0].Token && revokes[0].TokenTypeHint == "refresh_token", "吊销次序或凭据不匹配。");
         Assert.True(harness.Upstream.AccessFor(1) == revokes[1].Token && revokes[1].TokenTypeHint == "access_token", "吊销次序或凭据不匹配。");
         Assert.False(harness.Secrets.Contains(firstRef));
-        var secondRef = Assert.Single(harness.Secrets.TenantReferences);
+        var secondRef = harness.Secrets.SingleTenantReference;
         Assert.True(firstRef != secondRef, "重连应使用独立引用。");
         Assert.Equal("1", await harness.Host.Text("SELECT COUNT(*) FROM plugin_qian_identity.connection_grants"));
-        Assert.Equal(2, harness.Audit.Snapshot().Count(r => r.CapabilityId == ConnectionAudit.ConnectCapability));
+        Assert.Equal(2, (await harness.ConnectionAuditsAsync()).Count(r => r.CapabilityId == ConnectionAudit.ConnectCapability));
 
         // 密钥库写入失败：刚拿到的令牌到对方吊销、流程失败 UNAVAILABLE、旧连接不受影响。
         harness.Secrets.FailWrites = true;
@@ -505,12 +505,12 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
         Assert.Equal("UNAVAILABLE", failBody.GetProperty("error").GetProperty("code").GetString());
         Assert.Contains(harness.Upstream.Revocations, call => call.Token == harness.Upstream.RefreshFor(3) && call.TokenTypeHint == "refresh_token");
         Assert.Contains(harness.Upstream.Revocations, call => call.Token == harness.Upstream.AccessFor(3) && call.TokenTypeHint == "access_token");
-        Assert.True(secondRef == Assert.Single(harness.Secrets.TenantReferences), "旧授权的引用已改变。");
+        Assert.True(secondRef == harness.Secrets.SingleTenantReference, "旧授权的引用已改变。");
         Assert.Equal("1", await harness.Host.Text("SELECT COUNT(*) FROM plugin_qian_identity.connection_grants"));
     }
 
     [Fact]
-    public async Task 令牌端点地址不放行时发起与回调均不连对方_返回CONNECTION_ADDRESS_NOT_ALLOWED()
+    public async Task 令牌端点地址不放行时发起连接不连对方_返回CONNECTION_ADDRESS_NOT_ALLOWED()
     {
         using var trap = new TcpTrap();
         await using var harness = await ConnectionHarness.StartAsync(postgres,

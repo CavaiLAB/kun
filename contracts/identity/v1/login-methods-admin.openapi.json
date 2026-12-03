@@ -3,7 +3,7 @@
   "info": {
     "title": "登录方式的平台级设置：运营接口",
     "version": "1.0.0",
-    "description": "身份组件 Identity Server 的登录方式设置（S1-IDP-052）：五种登录方式的顺序与在两个登录入口（网页登录页、客户端打开的登录窗口）上开不开，企业单点登录的默认企业域名、域名后缀与按企业名称搜索，登录页上的协议链接。挂在集成中心的运营接口下：经网关进来（/api/integrations/**，运营受众 qian-operations），由网关核验登录会话、换签内部令牌转给平台宿主的运营端点组。只收平台超级管理员（平台身份的用户主体，不带租户），判定经 Authz 的超管旁路，每次放行写一条平台审计（权限点与请求路径），权限点与集成中心相同，写在 x-qian-permission。经网关登录会话来的写请求带网关的防伪请求头。字段 camelCase，与集成中心的其余运营接口相同；响应 no-store，错误一律是 ErrorDetail。登录页读的公开接口（GET /api/identity/login-methods 与企业名称搜索）见 login-channels.openapi.json。"
+    "description": "身份组件 Identity Server 的登录方式设置（S1-IDP-053）：五种登录方式的顺序与在两个登录入口（网页登录页、客户端打开的登录窗口）上开不开，企业单点登录的默认企业域名、域名后缀与按企业名称搜索，登录页上的协议链接。挂在集成中心的运营接口下：经网关进来（/api/integrations/**，运营受众 qian-operations），由网关核验登录会话、换签内部令牌转给平台宿主的运营端点组。只收平台超级管理员（平台身份的用户主体，不带租户），判定经 Authz 的超管旁路，每次放行写一条平台审计（权限点与请求路径），权限点与集成中心相同，写在 x-qian-permission。经网关登录会话来的写请求带网关的防伪请求头。字段 camelCase，与集成中心的其余运营接口相同；响应 no-store，错误一律是 ErrorDetail。登录页读的公开接口（GET /api/identity/login-methods 与企业名称搜索）见 login-channels.openapi.json。"
   },
   "paths": {
     "/api/integrations/login-methods": {

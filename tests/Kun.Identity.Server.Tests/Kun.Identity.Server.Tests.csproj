@@ -3,6 +3,11 @@
   <ItemGroup><Using Include="Xunit" /></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Kun.Identity.Server/Kun.Identity.Server.csproj" />
+    <ProjectReference Include="../../src/Kun.Gateway.Shell/Kun.Gateway.Shell.csproj" />
+    <ProjectReference Include="../../src/Kun.Identity.Client/Kun.Identity.Client.csproj" />
+    <ProjectReference Include="../../src/Kun.Configuration.Platform/Kun.Configuration.Platform.csproj" />
+    <ProjectReference Include="../../src/Kun.Configuration.Secrets/Kun.Configuration.Secrets.csproj" />
+    <ProjectReference Include="../../src/Kun.Audit.EntityFrameworkCore/Kun.Audit.EntityFrameworkCore.csproj" />
     <ProjectReference Include="../../src/Kun.Identity.Connector.Oidc/Kun.Identity.Connector.Oidc.csproj" />
     <ProjectReference Include="../../src/Kun.Data/Kun.Data.csproj" />
     <ProjectReference Include="../../src/Kun.MultiTenancy/Kun.MultiTenancy.csproj" />
@@ -14,5 +19,9 @@
     <ProjectReference Include="../../src/Kun.Mediator/Kun.Mediator.csproj" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
   </ItemGroup>
-  <ItemGroup><Compile Include="../Shared/IdentityProtocolHost.cs" Link="IdentityProtocolHost.cs" /><Compile Include="../Shared/LoopbackPort.cs" Link="LoopbackPort.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/IdentityProtocolHost.cs" Link="IdentityProtocolHost.cs" />
+    <Compile Include="../Shared/LoopbackPort.cs" Link="LoopbackPort.cs" />
+    <Compile Include="../Shared/GatewayTestHost.cs" Link="GatewayTestHost.cs" />
+  </ItemGroup>
 </Project>

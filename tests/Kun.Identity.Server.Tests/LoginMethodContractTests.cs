@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Kun.Identity.Server.Tests;
 
-// 登录方式的两份契约（S1-IDP-052）同实际端点与序列化一致：公开的 login-channels.openapi.json 里 login-methods 与企业名称搜索两个 GET，
+// 登录方式的两份契约（S1-IDP-053）同实际端点与序列化一致：公开的 login-channels.openapi.json 里 login-methods 与企业名称搜索两个 GET，
 // 运营的 login-methods-admin.openapi.json 里挂在集成中心运营组下的读写。取值（方式、入口、原因、默认企业域名的状态）与代码里的常量逐项对得上，
 // 管理接口的响应按平台宿主的 JSON 选项序列化后符合 Schema、字段逐个对得上，写入示例按同一套选项读得进来并通过校验；各示例符合 Schema。
 // 真实响应在 LoginMethodTests（公开接口）与 PlatformIdentityHostTests（管理接口）里按契约校验。

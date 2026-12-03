@@ -3,6 +3,7 @@
   <PropertyGroup><IsPackable>true</IsPackable><IsAotCompatible>true</IsAotCompatible><Description>依赖方（RP）接入：服务端授权码 + PKCE 换取、qian.sid Cookie 会话、刷新与 discovery 定期刷新，以及下游 S2S 令牌校验；可对接任意 OIDC 发行方。</Description></PropertyGroup>
   <PropertyGroup Label="档位"><KunTier>platform</KunTier><KunRole>provider</KunRole></PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Common/ConnectionBrowserBinding.cs" Link="Common/ConnectionBrowserBinding.cs" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../Kun.Errors.AspNetCore/Kun.Errors.AspNetCore.csproj" />
     <ProjectReference Include="../Kun.Identity.Abstractions/Kun.Identity.Abstractions.csproj" />

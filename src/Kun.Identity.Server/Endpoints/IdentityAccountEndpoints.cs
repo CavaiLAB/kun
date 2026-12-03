@@ -3,12 +3,14 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Kun.Common;
 using Kun.Errors;
 using Kun.Errors.AspNetCore;
 using Kun.Identity.Abstractions;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
@@ -42,6 +44,7 @@ public static class IdentityAccountEndpoints
         IdentitySessionEndpoints.Map(endpoints);
         IdentityDirectoryEndpoints.Map(endpoints);
         IdentityConnectorEndpoints.Map(endpoints);
+        IdentityConnectionEndpoints.Map(endpoints);
         IdentityFirstRun.Map(endpoints);
         IdentityRegistrationEndpoints.Map(endpoints);
         LoginMethodEndpoints.Map(endpoints);
@@ -86,10 +89,36 @@ public static class IdentityAccountEndpoints
 
     internal static IdentityAccountService Service(HttpContext http) => http.RequestServices.GetRequiredService<IdentityAccountGate>().Service!;
 
-    private static IResult Csrf(HttpContext http)
+    private static async Task<IResult> Csrf(HttpContext http)
     {
         var tokens = http.RequestServices.GetRequiredService<IAntiforgery>().GetAndStoreTokens(http);
-        return Results.Json(new { header = tokens.HeaderName, token = tokens.RequestToken });
+        var binding = await ConnectionBinding(http, await CurrentSession(http).ConfigureAwait(false)).ConfigureAwait(false);
+        var proof = binding?.Issue(tokens.RequestToken!, ConnectionProtector(http).Protect);
+        return Results.Json(new { header = tokens.HeaderName, token = tokens.RequestToken, connection_context = proof });
+    }
+
+    private static IDataProtector ConnectionProtector(HttpContext http) =>
+        http.RequestServices.GetRequiredService<IDataProtectionProvider>().CreateProtector("kun.connections.account-view.v1");
+
+    private static async Task<ConnectionBrowserBinding?> ConnectionBinding(HttpContext http, AccountSession? session)
+    {
+        if (session is not { TenantId: { } tenant, MembershipId: { } member }) return null;
+        var validation = await Service(http).Sessions.ValidateAsync(session.SessionId, session.PersonId, member, http.RequestAborted).ConfigureAwait(false);
+        return validation?.TenantId == tenant && validation.MembershipId == member
+            ? new(session.PersonId, session.SessionId, tenant, member, validation.IdentityRevision) : null;
+    }
+
+    private static async Task<bool> ValidConnectionView(HttpContext http)
+    {
+        if (!http.Request.Path.StartsWithSegments(Prefix + "/connections")) return true;
+        // 匿名请求沿用端点本身的未登录答复；有效成员的写请求必须来自仍显示同一身份的页面。
+        if (await CurrentSession(http).ConfigureAwait(false) is not { } account) return true;
+        if (account.TenantId is null || account.MembershipId is null) return true;
+        var header = http.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<AntiforgeryOptions>>().Value.HeaderName;
+        if (header is null || http.Request.Headers[header] is not { Count: 1 } csrf ||
+            http.Request.Headers[ConnectionBrowserBinding.Header] is not { Count: 1 } proof) return false;
+        var live = await ConnectionBinding(http, account).ConfigureAwait(false);
+        return live?.Matches(csrf[0], proof[0], ConnectionProtector(http).Unprotect) == true;
     }
 
     private static async Task<IResult> Captcha(HttpContext http)
@@ -187,14 +216,16 @@ public static class IdentityAccountEndpoints
             http.Response.Headers.Connection = "close";
             return KunResults.Error(new Error(PlatformErrors.PayloadTooLarge));
         }
-        if (!await http.RequestServices.GetRequiredService<IAntiforgery>().IsRequestValidAsync(http).ConfigureAwait(false)) return KunResults.Error(new Error(PlatformErrors.InputInvalid));
+        if (!await http.RequestServices.GetRequiredService<IAntiforgery>().IsRequestValidAsync(http).ConfigureAwait(false) ||
+            !await ValidConnectionView(http).ConfigureAwait(false)) return KunResults.Error(new Error(PlatformErrors.InputInvalid));
         return null;
     }
 
     // 无请求体的写接口（如吊销会话）：只要求防伪令牌，不要求 JSON 请求体。
     internal static async Task<IResult?> GuardAction(HttpContext http)
     {
-        if (!await http.RequestServices.GetRequiredService<IAntiforgery>().IsRequestValidAsync(http).ConfigureAwait(false)) return KunResults.Error(new Error(PlatformErrors.InputInvalid));
+        if (!await http.RequestServices.GetRequiredService<IAntiforgery>().IsRequestValidAsync(http).ConfigureAwait(false) ||
+            !await ValidConnectionView(http).ConfigureAwait(false)) return KunResults.Error(new Error(PlatformErrors.InputInvalid));
         return null;
     }
 

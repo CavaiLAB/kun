@@ -3,14 +3,18 @@
     "role": "tenant.owner",
     "grant": [
       "qian.identity.server:member:create",
-      "qian.identity.server:member:disable"
+      "qian.identity.server:member:disable",
+      "qian.identity.server:connection:read",
+      "qian.identity.server:connection:manage"
     ]
   },
   {
     "role": "tenant.admin",
     "grant": [
       "qian.identity.server:member:create",
-      "qian.identity.server:member:disable"
+      "qian.identity.server:member:disable",
+      "qian.identity.server:connection:read",
+      "qian.identity.server:connection:manage"
     ]
   }
 ]

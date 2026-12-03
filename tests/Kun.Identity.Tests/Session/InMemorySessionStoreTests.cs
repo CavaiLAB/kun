@@ -21,6 +21,25 @@ public sealed class InMemorySessionStoreTests
         ExpiresAt: DateTimeOffset.UtcNow.AddMinutes(30));
 
     [Fact]
+    public async Task OldRefreshCannotOverwriteDeleteOrRecreateTheSession()
+    {
+        var store = new InMemorySessionStore();
+        var ct = TestContext.Current.CancellationToken;
+        var ttl = TimeSpan.FromMinutes(5);
+        var initial = Sample();
+        var rotated = initial with { AccessToken = Guid.NewGuid().ToString(), RefreshToken = Guid.NewGuid().ToString() };
+        await store.SetAsync("id", initial, ttl, ct);
+        Assert.True(await store.TryFinishRefreshAsync("id", initial, rotated, ttl, ct));
+        Assert.False(await store.TryFinishRefreshAsync("id", initial, null, ttl, ct));
+        Assert.False(await store.TryFinishRefreshAsync("id", initial, initial, ttl, ct));
+        Assert.True((await store.GetAsync("id", ct))?.AccessToken == rotated.AccessToken);
+        Assert.True(await store.TryFinishRefreshAsync("id", rotated, null, ttl, ct));
+        Assert.False(await store.TryFinishRefreshAsync("id", rotated, initial, ttl, ct));
+        Assert.Null(await store.GetAsync("id", ct));
+        Assert.Equal(0, await store.RevokeUserAsync(initial.UserId, ct));
+    }
+
+    [Fact]
     public async Task SetThenGet_RoundTripsSessionData()
     {
         var clock = new FakeTimeProvider();

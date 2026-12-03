@@ -10,7 +10,7 @@ using StackExchange.Redis;
 namespace Kun.Identity.Server;
 
 /// <summary>
-/// 登录方式（S1-IDP-052）：平台级设置的读写、各方式的可用状态、按登录入口给登录页的结果，以及企业单点登录的企业名称搜索。
+/// 登录方式（S1-IDP-053）：平台级设置的读写、各方式的可用状态、按登录入口给登录页的结果，以及企业单点登录的企业名称搜索。
 /// 开关只决定登录页显示什么，不拦各渠道的接口。每次挂载独立创建。
 /// </summary>
 internal sealed class LoginMethodService : IDisposable

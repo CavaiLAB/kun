@@ -1,1 +1,6 @@
 #nullable enable
+Kun.Identity.Client.IdentitySessionTokens.GetValidatedAccessAsync(Microsoft.AspNetCore.Http.HttpContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Identity.Client.ValidatedSessionAccess?> (forwarded, contained in Kun.Identity.AspNetCore)
+Kun.Identity.Client.ValidatedSessionAccess (forwarded, contained in Kun.Identity.AspNetCore)
+Kun.Identity.Client.ValidatedSessionAccess.AccessToken.get -> string! (forwarded, contained in Kun.Identity.AspNetCore)
+Kun.Identity.Client.ValidatedSessionAccess.Principal.get -> Kun.Security.Principal! (forwarded, contained in Kun.Identity.AspNetCore)
+override Kun.Identity.Client.ValidatedSessionAccess.ToString() -> string! (forwarded, contained in Kun.Identity.AspNetCore)

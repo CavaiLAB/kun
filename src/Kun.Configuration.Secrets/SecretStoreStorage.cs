@@ -36,12 +36,24 @@ public static class SecretStoreStorage
         ArgumentNullException.ThrowIfNull(connection);
         var guard = ExpectedGuard(tenantRole, platformRole);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await RequireUnrestrictedAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = $$"""
             SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('qian.config.secrets:migration', 0));
             CREATE SCHEMA IF NOT EXISTS plugin_qian_config_secrets;
             REVOKE ALL ON SCHEMA plugin_qian_config_secrets FROM PUBLIC;
+            CREATE TABLE IF NOT EXISTS plugin_qian_config_secrets.mount_configuration
+              (singleton boolean PRIMARY KEY CHECK (singleton), digest bytea NOT NULL);
+            INSERT INTO plugin_qian_config_secrets.mount_configuration VALUES (true, pg_catalog.sha256(''::bytea)) ON CONFLICT DO NOTHING;
+            CREATE TABLE IF NOT EXISTS plugin_qian_config_secrets.mounted_references (digest bytea PRIMARY KEY);
+            REVOKE ALL ON plugin_qian_config_secrets.mount_configuration, plugin_qian_config_secrets.mounted_references
+              FROM PUBLIC, "{{tenantRole}}", "{{platformRole}}";
+            GRANT SELECT ON plugin_qian_config_secrets.mount_configuration TO "{{tenantRole}}", "{{platformRole}}";
+            CREATE TABLE IF NOT EXISTS plugin_qian_config_secrets.master_key_checks (
+              key_id text PRIMARY KEY, wrapped_check bytea NOT NULL);
+            REVOKE ALL ON plugin_qian_config_secrets.master_key_checks FROM PUBLIC, "{{tenantRole}}", "{{platformRole}}";
+            GRANT SELECT ON plugin_qian_config_secrets.master_key_checks TO "{{tenantRole}}", "{{platformRole}}";
             CREATE TABLE IF NOT EXISTS plugin_qian_config_secrets.secret_versions (
               id uuid PRIMARY KEY,
               tenant_id text CHECK (tenant_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'),
@@ -71,6 +83,9 @@ public static class SecretStoreStorage
               USING (true) WITH CHECK (true);
             REVOKE ALL ON plugin_qian_config_secrets.secret_versions FROM PUBLIC;
             REVOKE ALL ON plugin_qian_config_secrets.secret_versions FROM "{{tenantRole}}", "{{platformRole}}";
+            REVOKE ALL (id, tenant_id, scope, path, version, state, algorithm, key_id, wrapped_key, nonce, ciphertext, created_at)
+              ON plugin_qian_config_secrets.secret_versions FROM PUBLIC, "{{tenantRole}}", "{{platformRole}}";
+            {{SecretVersionHistory.Migration(guard, tenantRole, platformRole)}}
             GRANT USAGE ON SCHEMA plugin_qian_config_secrets TO "{{tenantRole}}", "{{platformRole}}";
             GRANT SELECT, INSERT, DELETE ON plugin_qian_config_secrets.secret_versions TO "{{tenantRole}}", "{{platformRole}}";
             GRANT UPDATE (key_id, wrapped_key) ON plugin_qian_config_secrets.secret_versions TO "{{tenantRole}}", "{{platformRole}}";
@@ -88,6 +103,41 @@ public static class SecretStoreStorage
     {
         ArgumentNullException.ThrowIfNull(connection);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await RequireUnrestrictedAsync(connection, transaction, cancellationToken).ConfigureAwait(false);
+        var counts = new Dictionary<string, long>(StringComparer.Ordinal);
+        await using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = "SELECT key_id, count(*) FROM plugin_qian_config_secrets.secret_versions GROUP BY key_id ORDER BY key_id";
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) counts.Add(reader.GetString(0), reader.GetInt64(1));
+        }
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return counts;
+    }
+
+    /// <summary>用离线迁移连接原子登记本部署的整份挂载引用；与现有密文冲突时全部回滚。</summary>
+    public static Task ConfigureMountedReferencesAsync(DbConnection connection, IEnumerable<string> references, CancellationToken cancellationToken = default) =>
+        SecretMountRegistry.ConfigureAsync(connection, references, cancellationToken);
+
+    /// <summary>从旧库切换时，先确认所有现存行的编号均由部署方提供，再逐一登记或验证。可安全重跑，须在恢复流量以前完成。</summary>
+    public static async Task RegisterMasterKeysAsync(DbConnection connection, IReadOnlyCollection<ISecretMasterKey> keys, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        var byId = keys.ToDictionary(key => key.CurrentKeyId, StringComparer.Ordinal);
+        var counts = await CountRowsByKeyIdAsync(connection, cancellationToken).ConfigureAwait(false);
+        if (byId.Count == 0 || counts.Keys.Any(id => !byId.ContainsKey(id)))
+            throw new InvalidOperationException("须提供目前仍有密文的全部主密钥编号。");
+        foreach (var key in byId.Values)
+            await RegisterMasterKeyAsync(connection, key, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>由离线迁移连接登记或复核当前主密钥编号。每个编号只登记一次，后续启动使用原有检查值。</summary>
+    public static Task RegisterMasterKeyAsync(DbConnection connection, ISecretMasterKey masterKey, CancellationToken cancellationToken = default) =>
+        SecretMasterKeyRegistration.RegisterAsync(connection, masterKey, cancellationToken);
+
+    internal static async Task RequireUnrestrictedAsync(DbConnection connection, DbTransaction transaction, CancellationToken cancellationToken)
+    {
         await using (var bypass = connection.CreateCommand())
         {
             bypass.Transaction = transaction;
@@ -101,16 +151,6 @@ public static class SecretStoreStorage
             off.CommandText = "SET LOCAL row_security = off";
             await off.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
-        var counts = new Dictionary<string, long>(StringComparer.Ordinal);
-        await using (var command = connection.CreateCommand())
-        {
-            command.Transaction = transaction;
-            command.CommandText = "SELECT key_id, count(*) FROM plugin_qian_config_secrets.secret_versions GROUP BY key_id ORDER BY key_id";
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) counts.Add(reader.GetString(0), reader.GetInt64(1));
-        }
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return counts;
     }
 
     private static void CheckRoles(string tenantRole, string platformRole)

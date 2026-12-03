@@ -19,7 +19,7 @@ public sealed class SecretResolverOptions
     public bool AllowDevelopmentReferences { get; init; }
     /// <summary>
     /// 可选的可写密钥库。没有挂载绑定的引用改到这里取，权限检查（声明与审批取交集、租户、开发引用开关）与审计照旧；
-    /// 同一引用既有挂载绑定又在库里时，挂载绑定优先。不配时没有绑定的引用一律拒绝。
+    /// 挂载集合与可写库和离线登记一致，挂载引用拒绝写库。不配时没有绑定的引用一律拒绝。
     /// </summary>
     public EncryptedSecretStore? Store { get; init; }
 }

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using Kun.Audit;
 using Kun.Core.MultiTenancy;
 using Kun.Data;
 using Kun.EntityFrameworkCore;
@@ -48,17 +49,17 @@ internal static class AccountsHost
     // identityEvents: false 模拟宿主漏装 AddKunIdentityEvents（没有把身份与目录事件写进 Outbox 的处理器）。
     // clients：在 web、mobile、machine 三个缺省客户端之后再登记的客户端（回调不依赖发行方端口的，比如本机回环回调的公开客户端）。
     internal static Task<Running> Start(PostgresFixture postgres, IdentityAccountOptions? accounts = null, string flavor = "default", string? redis = null, LogLevel logLevel = LogLevel.Warning,
-        bool identityEvents = true, Action<WebApplicationBuilder>? configure = null, IReadOnlyList<IdentityClientRegistration>? clients = null) =>
-        LoopbackPort.StartAsync(port => StartOn(port, postgres, accounts, redis, logLevel, identityEvents, configure, clients ?? []));
+        bool identityEvents = true, Action<WebApplicationBuilder>? configure = null, IReadOnlyList<IdentityClientRegistration>? clients = null, Action<WebApplication>? mapEndpoints = null, IdentityServerPlugin? identity = null, Running? primary = null) =>
+        LoopbackPort.StartAsync(port => StartOn(port, postgres, accounts, redis, logLevel, identityEvents, configure, clients ?? [], mapEndpoints, identity, primary));
 
     private static async Task<Running> StartOn(int port, PostgresFixture postgres, IdentityAccountOptions? accounts, string? redis, LogLevel logLevel, bool identityEvents,
-        Action<WebApplicationBuilder>? configure, IReadOnlyList<IdentityClientRegistration> clients)
+        Action<WebApplicationBuilder>? configure, IReadOnlyList<IdentityClientRegistration> clients, Action<WebApplication>? mapEndpoints, IdentityServerPlugin? identity, Running? primary)
     {
         var issuer = $"http://127.0.0.1:{port}/";
         using var rsa = RSA.Create(2048);
         var cert = new CertificateRequest("CN=Qian accounts", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
             .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
-        var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        var secret = primary?.Secret ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         builder.WebHost.UseUrls(issuer); builder.Logging.ClearProviders(); builder.Logging.SetMinimumLevel(logLevel);
         var logs = new CapturedLogs(); builder.Logging.AddProvider(logs);
@@ -93,8 +94,12 @@ internal static class AccountsHost
             Clients = [new() { Application = web, Resources = [Resource], BackchannelLogoutUri = new Uri(issuer + "_test/backchannel") }, new() { Application = mobile, Resources = [Resource], DeviceType = "mobile" }, new() { Application = machine, Resources = [Resource] },
                 .. clients]
         }, builder.Environment);
+        if (mapEndpoints is not null) builder.Services.AddAuthorization();
         configure?.Invoke(builder);
-        var app = builder.Build(); app.UseKunIdentityServer(); app.UseAuthentication(); app.MapKunIdentityServer(); app.MapKunIdentityAccounts();
+        var app = builder.Build(); app.UseKunIdentityServer(); app.UseAuthentication();
+        if (mapEndpoints is not null) app.UseAuthorization();
+        app.MapKunIdentityServer(); app.MapKunIdentityAccounts();
+        mapEndpoints?.Invoke(app);
         // 依赖方（RP）的后通道登出接收端：只收集身份服务发来的 logout_token。
         var logoutTokens = new System.Collections.Concurrent.ConcurrentQueue<string>();
         app.MapPost("/_test/backchannel", async (HttpContext http) =>
@@ -102,20 +107,31 @@ internal static class AccountsHost
             var form = await http.Request.ReadFormAsync(http.RequestAborted); logoutTokens.Enqueue(form["logout_token"].ToString());
             return Results.Ok();
         });
-        await using (var scope = app.Services.CreateAsyncScope())
+        if (primary is null)
         {
+            await using var scope = app.Services.CreateAsyncScope();
             var sql = scope.ServiceProvider.GetRequiredService<IdentityDbContext>().GetService<IMigrator>().GenerateScript();
             await using var db = new NpgsqlConnection(postgres.ConnectionString); await db.OpenAsync(Ct);
             await using var command = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_qian_identity CASCADE;" + sql +
                 "GRANT USAGE ON SCHEMA plugin_qian_identity TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_identity TO qian_app;", db);
             await command.ExecuteNonQueryAsync(Ct);
+            if (scope.ServiceProvider.GetService<AuditDbContext>() is { } audit)
+            {
+                var auditSql = audit.GetService<IMigrator>().GenerateScript();
+                command.CommandText = "DROP SCHEMA IF EXISTS plugin_qian_audit CASCADE;" + auditSql +
+                    "GRANT USAGE ON SCHEMA plugin_qian_audit TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_audit TO qian_app;" +
+                    "DO $block$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='connector_test_audit_writer') THEN CREATE ROLE connector_test_audit_writer NOLOGIN NOINHERIT; END IF; END $block$;";
+                await command.ExecuteNonQueryAsync(Ct);
+                command.CommandText = "BEGIN;" + AuditTransactionAccess.CreateMigrationSql("connector_test_audit_writer", PostgresFixture.AppRoleName) + "COMMIT;";
+                await command.ExecuteNonQueryAsync(Ct);
+            }
         }
-        var tenancy = new FakeTenancy(app.Services.GetRequiredService<ITenantContext>());
+        var tenancy = new FakeTenancy(app.Services.GetRequiredService<ITenantContext>(), primary?.Tenants);
         var loader = new PluginLoader(app.Services);
         await loader.MountAsync([
             new(new PluginEntry("data", "qian.data", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new DataPlugin(), [DataDefinition.Key]),
             new(new PluginEntry("tenancy", "qian.tenancy", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), tenancy, [TenancyDefinition.Key]),
-            new(new PluginEntry("identity", "qian.identity.server", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { issuer })), new IdentityServerPlugin(),
+            new(new PluginEntry("identity", "qian.identity.server", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { issuer })), identity ?? new IdentityServerPlugin(),
                 [IdentityDefinition.Key, IdentityDefinition.AccountsKey, IdentityDefinition.SignInKey, IdentityDefinition.FactorsKey])], Ct);
         Assert.True(loader.GetState("identity", ScopeKey.Global) == PluginState.Ready, loader.GetFailure("identity", ScopeKey.Global)?.ToString());
         // 启动失败（含端口被占）先释放这次建的宿主，LoopbackPort 才能换端口重来。
@@ -205,15 +221,31 @@ internal static class AccountsHost
         // 防伪令牌绑定当前登录身份：登录、切换、改密之后原来的令牌即告失效，所以每次写请求前都取一枚新的，和前端在登录后重新获取一致。
         internal async Task<(string Header, string Token)> Csrf()
         {
-            using var response = await http.GetAsync("api/identity/csrf", Ct); response.EnsureSuccessStatusCode();
+            var set = await ConnectionCsrf();
+            return (set.Header, set.Token);
+        }
+
+        internal async Task<(string Header, string Token, string? Context)> ConnectionCsrf()
+        {
+            using var response = await http.GetAsync("api/identity/csrf", Ct);
+            response.EnsureSuccessStatusCode();
             var json = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
-            return (json.GetProperty("header").GetString()!, json.GetProperty("token").GetString()!);
+            return (json.GetProperty("header").GetString()!, json.GetProperty("token").GetString()!,
+                json.TryGetProperty("connection_context", out var proof) ? proof.GetString() : null);
+        }
+
+        private async Task AddCsrf(HttpRequestMessage request, string path)
+        {
+            var set = await ConnectionCsrf();
+            request.Headers.Add(set.Header, set.Token);
+            if (path.StartsWith("api/identity/connections/", StringComparison.Ordinal) && set.Context is not null)
+                request.Headers.Add("X-Connection-Context", set.Context);
         }
 
         internal async Task<HttpResponseMessage> Post(string path, object body, bool csrf = true)
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body) };
-            if (csrf) { var (header, token) = await Csrf(); request.Headers.Add(header, token); }
+            if (csrf) await AddCsrf(request, path);
             return await http.SendAsync(request, Ct);
         }
 
@@ -221,7 +253,7 @@ internal static class AccountsHost
         {
             using var request = new HttpRequestMessage(method, path);
             if (body is not null) request.Content = JsonContent.Create(body);
-            if (csrf && method != HttpMethod.Get) { var (header, token) = await Csrf(); request.Headers.Add(header, token); }
+            if (csrf && method != HttpMethod.Get) await AddCsrf(request, path);
             var response = await http.SendAsync(request, Ct);
             var text = await response.Content.ReadAsStringAsync(Ct);
             return (response.StatusCode, text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone(), response);
@@ -311,10 +343,10 @@ internal static class AccountsHost
     }
 
     /// <summary>可控的租户目录、配额与租户设置：状态、人数上限与设置项由测试设定；配额判定与生产同一规则（达到上限即拒绝，平台超管不计）。</summary>
-    internal sealed class FakeTenancy(ITenantContext tenant) : IKunPlugin, ITenantDirectory, ITenantQuota, ITenantSettings
+    internal sealed class FakeTenancy(ITenantContext tenant, FakeTenancy? primary = null) : IKunPlugin, ITenantDirectory, ITenantQuota, ITenantSettings
     {
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, (TenantDescriptor Descriptor, int? Limit)> _tenants = new();
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid Tenant, string Plugin, string Key), object> _settings = new();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, (TenantDescriptor Descriptor, int? Limit)> _tenants = primary?._tenants ?? new();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid Tenant, string Plugin, string Key), object> _settings = primary?._settings ?? new();
         public IReadOnlyList<ServiceKey> Inject => [];
 
         public ValueTask ApplyAsync(IPluginContext ctx, JsonElement config, CancellationToken ct)

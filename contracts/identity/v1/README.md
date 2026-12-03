@@ -4,14 +4,14 @@
 
 [注册与登录渠道 OpenAPI](login-channels.openapi.json) 描述登录方式发现、邮件与短信验证码、邮箱注册，以及微信桌面扫码和小程序确认。登录接口复用既有工作空间选择、强制改密和会话结果。
 
-1.1.0（S1-IDP-052）加了登录方式的后台配置用到的两处，都是匿名 GET：
+1.1.0（S1-IDP-053）加了登录方式的后台配置用到的两处，都是匿名 GET：
 
 - `GET /api/identity/login-methods` 收可选的 `client_id`，按客户端登记的端类型分网页与客户端两个登录入口，多回登录入口 `surface`、这个入口下可用且打开的方式 `methods`（顺序就是登录页上的顺序，第一个是首选；一个都没有时只有 `password`）、企业 SSO 的设置 `sso`（只在方式里有它时给出）与协议链接 `terms`（至少填了一个时给出）。原来的四个字段照旧；`email`、`sms`、`wechat` 与 `methods` 里有没有对应的方式一致。
 - `GET /api/identity/sso/enterprises?q=` 按企业名称搜索自己配了企业单点登录连接器的企业（平台级的连接器不算），回名称与企业域名（即租户号），最多 10 个；后台配置里没打开搜索时一律 404。
 
 ## 登录方式的平台级设置（运营接口）
 
-[login-methods-admin.openapi.json](login-methods-admin.openapi.json) 是 `GET`/`PUT /api/integrations/login-methods` 的契约（S1-IDP-052）：五种登录方式的顺序与在网页登录页、客户端上开不开，企业单点登录的默认企业域名、域名后缀与按企业名称搜索，协议链接。挂在集成中心的运营接口下，经网关进来（运营受众 `qian-operations`），只收平台超管，权限点与审计与集成中心相同；字段 camelCase，与集成中心其余的运营接口一致。
+[login-methods-admin.openapi.json](login-methods-admin.openapi.json) 是 `GET`/`PUT /api/integrations/login-methods` 的契约（S1-IDP-053）：五种登录方式的顺序与在网页登录页、客户端上开不开，企业单点登录的默认企业域名、域名后缀与按企业名称搜索，协议链接。挂在集成中心的运营接口下，经网关进来（运营受众 `qian-operations`），只收平台超管，权限点与审计与集成中心相同；字段 camelCase，与集成中心其余的运营接口一致。
 
 - **读**：设置加每种方式此刻能不能用、不能用的原因，以及默认企业域名对应的企业的状态；从没配过时 `revision` 为 0、内容是缺省值。
 - **写**：整份替换，带读取时的 `revision`，对不上回 409 `CONFLICT`（`#/revision`）；字段不合规回 400 `INPUT_INVALID`，pointer 指到字段。

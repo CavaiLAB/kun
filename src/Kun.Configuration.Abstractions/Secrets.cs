@@ -13,6 +13,9 @@ public interface ISecretResolver
 {
     /// <summary>在调用时读取引用，不返回空值，不在错误中携带原始内容。</summary>
     ValueTask<SecretValue> ResolveAsync(string reference, CancellationToken cancellationToken = default);
+    /// <summary>在相同权限与审计下解析指定版本，只能读取当前值或仍在轮换窗口内的上一版。</summary>
+    ValueTask<SecretValue> ResolveVersionAsync(string reference, long version, CancellationToken cancellationToken = default) =>
+        ValueTask.FromException<SecretValue>(new Kun.Errors.ErrorException(new Kun.Errors.Error(SecretErrors.Unavailable)));
 }
 
 /// <summary>宿主根据已审批策略创建解析器；平台调用方身份取自真实插件上下文。</summary>

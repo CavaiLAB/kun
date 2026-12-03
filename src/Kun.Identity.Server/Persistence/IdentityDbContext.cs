@@ -22,6 +22,11 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     internal DbSet<CaptchaRow> Captchas => Set<CaptchaRow>();
     internal DbSet<ConsentRequestRow> ConsentRequests => Set<ConsentRequestRow>();
     internal DbSet<ConnectorFlowRow> ConnectorFlows => Set<ConnectorFlowRow>();
+    internal DbSet<ConnectionUsageRow> ConnectionUsage => Set<ConnectionUsageRow>();
+    internal DbSet<ConnectionUsageDay> ConnectionUsageDays => Set<ConnectionUsageDay>();
+    internal DbSet<ConnectionGrantRow> ConnectionGrants => Set<ConnectionGrantRow>();
+    internal DbSet<ConnectionRevocationRow> ConnectionRevocations => Set<ConnectionRevocationRow>();
+    internal DbSet<TenantConnectorSettingRow> TenantConnectorSettings => Set<TenantConnectorSettingRow>();
     internal DbSet<DeliveryConfigRow> DeliveryConfig => Set<DeliveryConfigRow>();
     internal DbSet<LoginMethodConfigRow> LoginMethodConfig => Set<LoginMethodConfigRow>();
     /// <inheritdoc />
@@ -201,16 +206,25 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
         });
         modelBuilder.Entity<ConnectorFlowRow>(entity =>
         {
-            entity.ToTable("connector_flows", table => table.HasCheckConstraint("ck_connector_flows_status",
-                "status IN ('pending', 'processing', 'bind', 'completed', 'failed', 'cancelled')"));
+            entity.ToTable("connector_flows", table =>
+            {
+                table.HasCheckConstraint("ck_connector_flows_status",
+                    "status IN ('pending', 'processing', 'bind', 'completed', 'failed', 'cancelled')");
+                table.HasCheckConstraint("ck_connector_flows_purpose",
+                    "purpose IN ('login', 'connection')");
+            });
             entity.HasKey(row => row.Id);
             entity.Property(row => row.Id).ValueGeneratedNever();
+            entity.Property(row => row.Purpose).HasMaxLength(16).HasDefaultValue(ConnectorFlowRow.LoginPurpose).IsRequired();
             entity.Property(row => row.ConnectorId).HasMaxLength(64).IsRequired();
             entity.Property(row => row.TenantId).HasMaxLength(36);
-            entity.Property(row => row.ClientId).HasMaxLength(100).IsRequired();
+            entity.Property(row => row.ClientId).HasMaxLength(256).IsRequired();
             entity.Property(row => row.DeviceType).HasMaxLength(16).IsRequired();
             entity.Property(row => row.ReturnUrl).HasMaxLength(2048);
             entity.Property(row => row.Nonce).HasMaxLength(64).IsRequired();
+            entity.Property(row => row.ExpectedIssuer).HasMaxLength(2048);
+            entity.Property(row => row.IssuerParameterSupported).HasDefaultValue(false);
+            entity.Property(row => row.RequestedScopes).HasColumnType("text[]");
             entity.Property(row => row.Status).HasMaxLength(16).IsRequired();
             entity.Property(row => row.ErrorCode).HasMaxLength(64); entity.Property(row => row.ErrorDetail).HasMaxLength(200);
             entity.Property(row => row.ExternalIssuer).HasMaxLength(512); entity.Property(row => row.ExternalSubject).HasMaxLength(256);
@@ -218,6 +232,77 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             entity.Property(row => row.RemoteAddress).HasMaxLength(64); entity.Property(row => row.UserAgent).HasMaxLength(256);
             entity.HasIndex(row => row.StateHash).IsUnique();
             entity.HasIndex(row => row.ExpiresAt);
+        });
+        modelBuilder.Entity<ConnectionGrantRow>(entity =>
+        {
+            entity.ToTable("connection_grants", table =>
+            {
+                table.HasCheckConstraint("ck_connection_grants_status", "status IN ('active', 'reauth_required', 'disconnecting')");
+                table.HasCheckConstraint("ck_connection_grants_reauth_reason",
+                    "reauth_reason IS NULL OR reauth_reason IN ('refresh_rejected', 'upstream_unauthorized', 'registration_changed', 'token_write_failed')");
+            });
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.Id).ValueGeneratedNever();
+            entity.Property(row => row.TenantId).HasMaxLength(36).IsRequired();
+            entity.Property(row => row.ConnectorId).HasMaxLength(40).IsRequired();
+            entity.Property(row => row.Issuer).HasMaxLength(2048).IsRequired();
+            entity.Property(row => row.Resource).HasMaxLength(2048).IsRequired();
+            entity.Property(row => row.ClientId).HasMaxLength(256).IsRequired();
+            entity.Property(row => row.Scopes).HasColumnType("text[]").IsRequired();
+            entity.Property(row => row.TokenRef).HasMaxLength(512).IsRequired();
+            entity.Property(row => row.Status).HasMaxLength(24).IsRequired();
+            entity.Property(row => row.ReauthReason).HasMaxLength(32);
+            entity.Property(row => row.RevokeReason).HasMaxLength(32);
+            entity.Property(row => row.RevokedBy).HasMaxLength(200);
+            entity.Property(row => row.UpstreamRevocation).HasMaxLength(16);
+            entity.HasIndex(row => new { row.TenantId, row.MembershipId, row.ConnectorId })
+                .IsUnique()
+                .HasFilter("status <> 'disconnecting'")
+                .HasDatabaseName("ix_connection_grants_active_member_connector");
+            entity.HasIndex(row => new { row.TenantId, row.ConnectorId, row.Status });
+            entity.HasIndex(row => new { row.TenantId, row.ConnectedAt, row.Id });
+            entity.HasOne<MembershipRow>().WithMany().HasForeignKey(row => new { row.TenantId, row.MembershipId })
+                .HasPrincipalKey(member => new { member.TenantId, member.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<PersonRow>().WithMany().HasForeignKey(row => row.PersonId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<ConnectionUsageRow>(entity =>
+        {
+            entity.ToTable("connection_usage", table => table.HasCheckConstraint("ck_connection_usage_counts",
+                "requests >= refused + upstream_errors AND refused >= 0 AND upstream_errors >= 0"));
+            entity.HasKey(row => new { row.TenantId, row.MembershipId, row.ConnectorId, row.Date });
+            entity.Property(row => row.TenantId).HasMaxLength(36);
+            entity.Property(row => row.ConnectorId).HasMaxLength(40);
+            entity.HasIndex(row => new { row.TenantId, row.Date, row.ConnectorId });
+        });
+        modelBuilder.Entity<ConnectionStreamSlot>(entity =>
+        {
+            entity.ToTable("connection_stream_slots");
+            entity.HasKey(row => new { row.TenantId, row.MembershipId, row.Slot });
+            entity.Property(row => row.TenantId).HasMaxLength(36);
+        });
+        modelBuilder.Entity<ConnectionUsageDay>(entity =>
+        {
+            entity.ToTable("connection_usage_days");
+            entity.HasKey(row => new { row.Date, row.OwnerTenantId });
+        });
+        modelBuilder.Entity<ConnectionRevocationRow>(entity =>
+        {
+            entity.ToTable("connection_revocations");
+            entity.HasKey(row => row.GrantId);
+            entity.Property(row => row.GrantId).ValueGeneratedNever();
+            entity.Property(row => row.UpstreamResult).HasMaxLength(16);
+            entity.HasIndex(row => new { row.NextAttemptAt, row.CreatedAt });
+        });
+        modelBuilder.Entity<TenantConnectorSettingRow>(entity =>
+        {
+            entity.ToTable("tenant_connector_settings");
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.Id).ValueGeneratedNever();
+            entity.Property(row => row.TenantId).HasMaxLength(36).IsRequired();
+            entity.Property(row => row.ConnectorId).HasMaxLength(40).IsRequired();
+            entity.Property(row => row.Revision).IsConcurrencyToken();
+            entity.Property(row => row.UpdatedBy).HasMaxLength(200);
+            entity.HasIndex(row => new { row.TenantId, row.ConnectorId }).IsUnique();
         });
     }
 }

@@ -413,17 +413,55 @@ public sealed class ClientSessionTests(PostgresFixture postgres) : IClassFixture
             await host.Service.Sessions.ReconcileTenantsAsync(Ct);
             Assert.Equal("0", await host.Text($"""
                 SELECT count(*) FROM {Sessions} s WHERE s.person_id = @p::uuid AND s.origin_session_id IS NOT NULL AND s.revoked_at IS NULL
-                  AND NOT EXISTS (SELECT 1 FROM plugin_qian_identity.open_iddict_tokens t WHERE t.authorization_id = s.authorization_id AND t.status = 'valid')
-                """, ("p", Id(person))));
+                  AND NOT EXISTS (SELECT 1 FROM plugin_qian_identity.open_iddict_tokens t WHERE t.authorization_id = s.authorization_id
+                    AND t.type IN (@access, @refresh) AND t.status = 'valid' AND (t.expiration_date IS NULL OR t.expiration_date > @now))
+                """, ("p", Id(person)), ("access", TokenTypeIdentifiers.AccessToken), ("refresh", TokenTypeIdentifiers.RefreshToken), ("now", host.Clock.GetUtcNow())));
             if (winners.Length == 1)
             {
                 var signed = Signed.From(winners[0]);
-                var live = await host.Text($"SELECT count(*) FROM {Sessions} WHERE id = @s::uuid AND revoked_at IS NULL", ("s", Id(signed.Sid)));
-                Assert.Equal(live == "1" ? HttpStatusCode.OK : HttpStatusCode.BadRequest, await Refresh(browser, Desktop, signed.Refresh));
+                // 这一轮至多签发一枚刷新令牌。会话可能因有效的访问令牌而保留，刷新另核它自己的状态。
+                var canRefresh = await host.Text($"""
+                    SELECT count(*) FROM {Sessions} s JOIN plugin_qian_identity.open_iddict_tokens t ON t.authorization_id = s.authorization_id
+                    JOIN plugin_qian_identity.open_iddict_authorizations a ON a.id = s.authorization_id
+                    WHERE s.id = @s::uuid AND s.revoked_at IS NULL AND a.status = 'valid' AND t.type = @type AND t.status = 'valid'
+                      AND (t.expiration_date IS NULL OR t.expiration_date > @now)
+                    """, ("s", Id(signed.Sid)), ("type", TokenTypeIdentifiers.RefreshToken), ("now", host.Clock.GetUtcNow()));
+                Assert.Equal(canRefresh == "1" ? HttpStatusCode.OK : HttpStatusCode.BadRequest, await Refresh(browser, Desktop, signed.Refresh));
             }
             // 收拾这一轮：下一轮从只有浏览器会话开始。
             await host.Exec($"UPDATE {Sessions} SET revoked_at = now(), revoke_reason = 'test', revocation_processed_at = now() WHERE person_id = @p::uuid AND origin_session_id IS NOT NULL AND revoked_at IS NULL", ("p", Id(person)));
         }
+    }
+
+    [Fact]
+    public async Task 对账回收只有身份令牌的会话并保留还有访问令牌的会话()
+    {
+        await using var host = await AccountsHost.Start(postgres, clients: [DesktopClient()]);
+        var (browser, _, _, _, _) = await SignedIn(host);
+        await StopProcessor(host);
+        var first = await DesktopSignIn(browser);
+        var second = await DesktopSignIn(browser);
+        await host.Exec($"""
+            UPDATE plugin_qian_identity.open_iddict_tokens t SET status = 'revoked' FROM {Sessions} s
+            WHERE s.authorization_id = t.authorization_id AND
+              ((s.id = @first::uuid AND t.type <> @identity) OR (s.id = @second::uuid AND t.type <> @access))
+            """, ("first", Id(first.Sid)), ("second", Id(second.Sid)), ("identity", TokenTypeIdentifiers.IdentityToken), ("access", TokenTypeIdentifiers.AccessToken));
+        host.Clock.Advance(TimeSpan.FromMinutes(2));
+        await host.Service.Sessions.ReconcileTenantsAsync(Ct);
+        Assert.Equal("grant_revoked", await host.Text($"SELECT revoke_reason FROM {Sessions} WHERE id = @s::uuid", ("s", Id(first.Sid))));
+        Assert.Equal("1", await host.Text($"SELECT count(*) FROM {Sessions} WHERE id = @s::uuid AND revoked_at IS NULL", ("s", Id(second.Sid))));
+        var now = host.Clock.GetUtcNow();
+        await host.Exec($"""
+            UPDATE plugin_qian_identity.open_iddict_tokens t SET expiration_date = @now
+              FROM {Sessions} s WHERE s.id = @s::uuid AND t.authorization_id = s.authorization_id AND t.type = @access;
+            UPDATE plugin_qian_identity.open_iddict_tokens t SET status = 'redeemed', redemption_date = @now
+              FROM {Sessions} s WHERE s.id = @s::uuid AND t.authorization_id = s.authorization_id AND t.type = @refresh
+            """, ("s", Id(second.Sid)), ("now", now), ("access", TokenTypeIdentifiers.AccessToken), ("refresh", TokenTypeIdentifiers.RefreshToken));
+        await host.Service.Sessions.ReconcileTenantsAsync(Ct);
+        Assert.Equal("1", await host.Text($"SELECT count(*) FROM {Sessions} WHERE id = @s::uuid AND revoked_at IS NULL", ("s", Id(second.Sid))));
+        host.Clock.Advance(TimeSpan.FromMinutes(2));
+        await host.Service.Sessions.ReconcileTenantsAsync(Ct);
+        Assert.Equal("grant_revoked", await host.Text($"SELECT revoke_reason FROM {Sessions} WHERE id = @s::uuid", ("s", Id(second.Sid))));
     }
 
     [Fact]

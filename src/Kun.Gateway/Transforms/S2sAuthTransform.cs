@@ -1,11 +1,12 @@
 using Kun.Errors;
 using Kun.Errors.AspNetCore;
+using Kun.Security;
 using Yarp.ReverseProxy.Transforms;
 
 namespace Kun.Gateway.Transforms;
 
 /// <summary>Replaces the external authorization header with one token for the selected downstream.</summary>
-internal sealed class S2sAuthTransform(S2sTokenIssuer issuer, GatewayRuntime? runtime = null, string? audience = null) : RequestTransform
+internal sealed class S2sAuthTransform(S2sTokenIssuer issuer, GatewayRuntime? runtime = null, string? audience = null, bool connectionRoute = false) : RequestTransform
 {
     public override async ValueTask ApplyAsync(RequestTransformContext context)
     {
@@ -13,6 +14,8 @@ internal sealed class S2sAuthTransform(S2sTokenIssuer issuer, GatewayRuntime? ru
         var http = context.HttpContext;
         var headers = context.ProxyRequest.Headers;
         headers.Remove("Authorization");
+        headers.Remove("X-CSRF-TOKEN");
+        headers.Remove("X-Connection-Context");
         if (runtime is not null)
         {
             headers.Remove("Cookie");
@@ -33,6 +36,11 @@ internal sealed class S2sAuthTransform(S2sTokenIssuer issuer, GatewayRuntime? ru
         if (http.User.Identity?.IsAuthenticated != true)
         {
             if (runtime is not null) await Unauthorized(http).ConfigureAwait(false);
+            return;
+        }
+        if (connectionRoute && http.User.HasClaim(claim => claim.Type == IdentityClaimNames.Actor))
+        {
+            await KunResults.Error(new Error(PlatformErrors.AuthzDenied)).ExecuteAsync(http).ConfigureAwait(false);
             return;
         }
         try

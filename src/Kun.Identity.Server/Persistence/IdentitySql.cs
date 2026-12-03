@@ -17,6 +17,12 @@ internal static class IdentitySql
     internal const string Captchas = $"{IdentityDbContext.Schema}.login_captchas";
     internal const string ConsentRequests = $"{IdentityDbContext.Schema}.consent_requests";
     internal const string ConnectorFlows = $"{IdentityDbContext.Schema}.connector_flows";
+    internal const string ConnectionGrants = $"{IdentityDbContext.Schema}.connection_grants";
+    internal const string ConnectionRevocations = $"{IdentityDbContext.Schema}.connection_revocations";
+    internal const string ConnectionUsage = $"{IdentityDbContext.Schema}.connection_usage";
+    internal const string ConnectionSlots = $"{IdentityDbContext.Schema}.connection_stream_slots";
+    internal const string ConnectionUsageDays = $"{IdentityDbContext.Schema}.connection_usage_days";
+    internal const string TenantConnectorSettings = $"{IdentityDbContext.Schema}.tenant_connector_settings";
     internal const string DirectoryRevisions = $"{IdentityDbContext.Schema}.directory_revisions";
     // 协议库的授权记录表与令牌表（表名是协议库的 EF 映射按本模型的命名约定得到的）。
     internal const string Authorizations = $"{IdentityDbContext.Schema}.open_iddict_authorizations";

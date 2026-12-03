@@ -10,7 +10,7 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Kun.Identity.Server.Tests;
 
-// 登录方式的后台配置（S1-IDP-052），在真实 PostgreSQL 与 Redis 上：从没配过时的缺省值、按客户端登记的端类型分网页与客户端两个入口、
+// 登录方式的后台配置（S1-IDP-053），在真实 PostgreSQL 与 Redis 上：从没配过时的缺省值、按客户端登记的端类型分网页与客户端两个入口、
 // 设置的顺序与开关、回落成账号密码、可用状态与原因、企业 SSO 的连接器（全局的、默认企业域名的、各企业自带的）与企业名称搜索、限流。
 // 管理接口经网关、超管旁路与平台审计的整条路在 Kun.Platform.Host.Tests 的 PlatformIdentityHostTests 里验。响应都按契约 Schema 严格校验。
 public sealed class LoginMethodTests(PostgresFixture postgres, RedisFixture redis) : IClassFixture<PostgresFixture>, IClassFixture<RedisFixture>

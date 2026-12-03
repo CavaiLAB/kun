@@ -355,6 +355,7 @@ internal sealed class AccountService : IIdentityAccounts
         if (string.IsNullOrWhiteSpace(reason) || reason.Length > 32) throw IdentifierRules.Invalid("#/reason");
         var tenantId = _context.RequireTenant(); var now = _context.Now;
         Membership result;
+        var revokingConnections = 0;
         using (var scope = _context.TenantScope(tenantId))
         using (var origin = IdentityAccountContext.OpenOrigin())
         {
@@ -369,7 +370,12 @@ internal sealed class AccountService : IIdentityAccounts
             if (directoryRules && status != AccountStatuses.Active && row.IsTenantAdministrator) throw IdentityAccountContext.Error(IdentityErrors.DirectoryAdministratorProtected);
             if (directoryRules && !DirectoryRules.CanTransition(row.Status, status)) throw IdentityAccountContext.Error(IdentityErrors.DirectoryTransitionInvalid);
             var (previousStatus, wasDeleted) = (row.Status, row.DirectoryDeleted);
-            if (deleted) row.DirectoryDeleted = true;
+            if (deleted)
+            {
+                row.DirectoryDeleted = true;
+                // 成员从目录删除时连带收回其连接器授权（ADR-025 取舍十一）；停用与锁定不动授权记录，只拒绝代发。
+                revokingConnections = await ConnectionService.MarkMemberGrantsDisconnectingAsync(db, tenantId, row.Id, now, cancellationToken).ConfigureAwait(false);
+            }
             if (row.Status != status)
             {
                 row.Status = status; row.IdentityRevision++;
@@ -385,6 +391,8 @@ internal sealed class AccountService : IIdentityAccounts
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             result = IdentityAccountStore.ToMembership(row);
         }
+        if (deleted) _context.ConnectionTokens.Forget(tenantId, member: membershipId);
+        if (revokingConnections > 0) _context.ConnectionRevocationSignal.Notify();
         if (status != AccountStatuses.Active)
             await _context.Plugin.DispatchAsync(IdentityRuntimeEvents.MemberDisabled, new MembershipChanged(result.Id, result.TenantId, result.IdentityRevision), cancellationToken).ConfigureAwait(false);
         return result;

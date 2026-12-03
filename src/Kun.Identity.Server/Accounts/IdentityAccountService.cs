@@ -1,13 +1,14 @@
 using Kun.Identity.Abstractions;
 using Kun.Runtime;
 using Kun.Security;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Kun.Identity.Server;
 
 // 每次挂载拥有独立的运行期服务。公共身份端口委托给账号、连接器与会话组件。
 internal sealed class IdentityAccountService : IIdentityService, IDisposable
 {
-    internal IdentityAccountService(IPluginContext plugin, IdentityServerOptions options)
+    internal IdentityAccountService(IPluginContext plugin, IdentityServerOptions options, ConnectionSecretAccess? connectionSecrets = null)
     {
         Context = new IdentityAccountContext(plugin, options);
         Sessions = new SessionCenterService(Context);
@@ -19,6 +20,9 @@ internal sealed class IdentityAccountService : IIdentityService, IDisposable
         Directory = new DirectoryService(Context, credentials, Accounts);
         ConnectorFlows = new ConnectorFlowService(Context, Memberships, Accounts, Registry, SignIn);
         LoginMethods = new LoginMethodService(Context, SignIn, Registry);
+        Connections = new ConnectionService(Context, Sessions, plugin.Services.GetRequiredService<ConnectorRegistry>(),
+            plugin.Services.GetRequiredService<ConnectorMetadataService>(), connectionSecrets,
+            Context.ConnectionRevocationSignal);
     }
 
     private IdentityAccountContext Context { get; }
@@ -30,6 +34,7 @@ internal sealed class IdentityAccountService : IIdentityService, IDisposable
     internal DirectoryService Directory { get; }
     internal ConnectorFlowService ConnectorFlows { get; }
     internal LoginMethodService LoginMethods { get; }
+    internal ConnectionService Connections { get; }
 
     /// <summary>租户的名称（确认页显示当前所进的工作空间用）；目录里查不到时为 null。</summary>
     internal async Task<string?> TenantNameAsync(Guid tenantId, CancellationToken ct) => (await Context.Directory.GetByIdAsync(tenantId, ct).ConfigureAwait(false))?.Name;
@@ -48,6 +53,7 @@ internal sealed class IdentityAccountService : IIdentityService, IDisposable
         => Sessions.RevokeSessionsAsync(request, cancellationToken);
     public void Dispose()
     {
+        Connections.Dispose();
         Sessions.Dispose();
         LoginMethods.Dispose();
     }

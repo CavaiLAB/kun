@@ -153,7 +153,7 @@ SDK 阶段完成不代表真实身份服务已实现、上游新包已发布或 
 
 ## 13 登录方式的后台配置与企业单点登录的企业名称搜索（2026-12-03）
 
-本文的各条没有被改动，下面是加上的内容。任务是 [S1-IDP-052](../../pm/tasks/S1-IDP-052.md)。
+本文的各条没有被改动，下面是加上的内容。任务是 [S1-IDP-053](../../pm/tasks/S1-IDP-053.md)。
 
 产品负责人 2026-12-03 提出（转述）：客户端要有单独的登录窗口，登录方式要能在后台配置；企业单点登录预填配置好的企业域名，也能按企业搜索。登录窗口本身在产品前端里做，不在本文范围。下面是身份服务这一侧的做法，除了写明经他确认的一条，都是整理者的提议或技术选择，没有逐条经他确认；细节写在[身份服务说明](../../src/Kun.Identity.Server/README.md)「登录方式的后台配置」，契约是 [login-channels](../../contracts/identity/v1/login-channels.openapi.json) 1.1.0 与 [login-methods-admin](../../contracts/identity/v1/login-methods-admin.openapi.json)。
 

@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Routing;
 namespace Kun.Identity.Server;
 
 /// <summary>
-/// 登录页的公开接口（S1-IDP-052）：按登录入口给出登录方式，以及企业单点登录的企业名称搜索。都是匿名 GET，响应 no-store。
+/// 登录页的公开接口（S1-IDP-053）：按登录入口给出登录方式，以及企业单点登录的企业名称搜索。都是匿名 GET，响应 no-store。
 /// </summary>
 internal static class LoginMethodEndpoints
 {

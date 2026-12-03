@@ -23,8 +23,10 @@ internal sealed class IdentityAccountContext
         Clock = plugin.Services.GetService<TimeProvider>() ?? TimeProvider.System;
         SessionIndex = plugin.Services.GetRequiredService<ISessionIndex>();
         SessionSignal = plugin.Services.GetRequiredService<SessionSignal>();
+        ConnectionRevocationSignal = plugin.Services.GetRequiredService<ConnectionRevocationSignal>();
     }
 
+    internal ConnectionAccessCache ConnectionTokens { get; } = new();
     internal IPluginContext Plugin { get; }
     internal IdentityServerOptions Options { get; }
     internal IdentityAccountOptions AccountOptions => Options.Accounts;
@@ -33,6 +35,7 @@ internal sealed class IdentityAccountContext
     internal ILogger Logger => Plugin.Logger;
     internal ISessionIndex SessionIndex { get; }
     internal SessionSignal SessionSignal { get; }
+    internal ConnectionRevocationSignal ConnectionRevocationSignal { get; }
 
     /// <summary>测试注入点：强制产生 Person 主键冲突以验证重试，不影响生产。</summary>
     internal Func<Guid> PersonIds { get; set; } = Guid.CreateVersion7;

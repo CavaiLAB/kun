@@ -21,6 +21,17 @@ internal readonly record struct SecretLocator(string? TenantId, string Scope, st
 
     internal const string InvalidReference = "[invalid-reference]";
 
+    internal bool IsCanonical
+    {
+        get
+        {
+            if (Path.Length is 0 or > MaximumPathLength || (Scope == "tenant") != (TenantId is not null) ||
+                TenantId is not null && (!Guid.TryParseExact(TenantId, "D", out var id) || id.ToString("D") != TenantId)) return false;
+            try { return Create(SecretReference.Parse(Reference), TenantId) == this; }
+            catch (FormatException) { return false; }
+        }
+    }
+
     /// <summary>审计与回执里用的规范引用；租户引用写成带租户编号的完整形式。</summary>
     internal string Reference => TenantId is null ? "secretRef://" + Scope + "/" + Path : "secretRef://tenant/" + TenantId + "/" + Path;
 
@@ -50,17 +61,18 @@ internal readonly record struct SecretLocator(string? TenantId, string Scope, st
 /// <summary>信封加密：每个版本一把随机数据密钥加密值，数据密钥再由主密钥包裹；两层都绑定同一个上下文。</summary>
 internal static class SecretEnvelope
 {
-    private static readonly byte[] Format = Encoding.ASCII.GetBytes("kun.secret.v1");
+    private static readonly byte[] LegacyFormat = "kun.secret.v1"u8.ToArray();
+    private static readonly byte[] VersionedFormat = "kun.secret.v2"u8.ToArray();
 
     /// <summary>
     /// 密文绑定的上下文：格式版本、租户、scope、路径、版本号与算法名，逐段带长度前缀，任一段不同都解不开。
     /// 主密钥编号不在其中，换主密钥只重新包裹数据密钥，密文不动。
     /// </summary>
-    internal static byte[] Context(SecretLocator locator, long version, string algorithm)
+    internal static byte[] Context(SecretLocator locator, long version, string algorithm, short envelopeFormat = 1)
     {
         var parts = new[] { locator.TenantId ?? "", locator.Scope, locator.Path, version.ToString(CultureInfo.InvariantCulture), algorithm };
         var buffer = new MemoryStream();
-        Write(buffer, Format);
+        Write(buffer, envelopeFormat switch { 1 => LegacyFormat, 2 => VersionedFormat, _ => throw new CryptographicException() });
         foreach (var part in parts) Write(buffer, Encoding.UTF8.GetBytes(part));
         return buffer.ToArray();
     }

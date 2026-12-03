@@ -215,7 +215,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
             var configured = await Text(operatorBrowser, shell, "api/integrations/");
             Assert.Contains(cloudId.ToString(), configured, StringComparison.Ordinal);
             Assert.DoesNotContain(credential, configured, StringComparison.Ordinal);
-            // 登录方式的设置（S1-IDP-052）挂在同一组运营接口下：写要防伪令牌，修订号对不上 409，字段不合规 400 并指到字段；每次放行经超管旁路记一条平台审计；
+            // 登录方式的设置（S1-IDP-053）挂在同一组运营接口下：写要防伪令牌，修订号对不上 409，字段不合规 400 并指到字段；每次放行经超管旁路记一条平台审计；
             // 保存以后，公开的 login-methods 按客户端登记的端类型照设置给出（桌面端这个公开客户端用客户端入口）。
             var loginMethods = JsonNode.Parse(await Text(operatorBrowser, shell, "api/integrations/login-methods"))!;
             Assert.Equal(0, (long)loginMethods["revision"]!);

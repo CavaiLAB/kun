@@ -45,6 +45,13 @@ public sealed record SessionData(
     string? RefreshToken,
     DateTimeOffset ExpiresAt)
 {
+    internal bool MatchesRefresh(SessionData expected) =>
+        UserId == expected.UserId && TenantId == expected.TenantId && Issuer == expected.Issuer && ProviderSessionId == expected.ProviderSessionId &&
+        AccessToken == expected.AccessToken && RefreshToken == expected.RefreshToken && ExpiresAt == expected.ExpiresAt;
+
+    internal SessionData WithRefresh(SessionData updated) =>
+        this with { AccessToken = updated.AccessToken, RefreshToken = updated.RefreshToken, ExpiresAt = updated.ExpiresAt };
+
     /// <summary>Verified identity-provider issuer, used to scope back-channel logout.</summary>
     public string? Issuer { get; init; }
 

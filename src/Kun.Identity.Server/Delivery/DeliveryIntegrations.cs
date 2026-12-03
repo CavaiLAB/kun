@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Kun.Identity.Server;
 
-/// <summary>平台集成中心的投递服务与运营端口；登录方式的平台级设置（S1-IDP-052）也挂在这组运营端口下，鉴权与审计相同。</summary>
+/// <summary>平台集成中心的投递服务与运营端口；登录方式的平台级设置（S1-IDP-053）也挂在这组运营端口下，鉴权与审计相同。</summary>
 [Permission("integration", "read")]
 [Permission("integration", "write", Risk = PermissionRisk.High)]
 public static class DeliveryIntegrations

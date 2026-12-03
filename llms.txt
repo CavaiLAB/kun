@@ -1,0 +1,21 @@
+# Kun 使用指南
+
+> 在 .NET 应用中安装 Kun，处理业务错误、编写请求处理器并接入 ASP.NET Core。
+
+## 供 AI 编程助手使用
+
+- [给 AI 编程助手使用 Kun](https://kun.zcclaw.cn/for-agents.md) — 为 AI 编程助手选择 Kun 教程、查找公开接口契约，并用一个真实请求验证生成的代码。
+- [用命令行离线查 Kun 文档](https://kun.zcclaw.cn/cli.md) — 下载带有公开指南的单文件 Python CLI，查看版本、按关键词搜索并读取 Markdown 正文。
+- [Kun 指南的设计约定](https://kun.zcclaw.cn/design.md) — 给编写 Kun 示例和文档界面的助手提供框架用法、明暗配色、排版和交互依据。
+- [通过 LLMs.txt 读取 Kun 指南](https://kun.zcclaw.cn/llms.md) — 从目录选择单篇 Markdown，用 JSON 索引确认 Kun 版本，并按 SHA-256 增量更新本地缓存。
+- [在 IDE 中连接 Kun 文档 MCP Server](https://kun.zcclaw.cn/mcp.md) — 用本地标准输入输出连接文档 MCP，让编程助手搜索 Kun 指南、读取指定页面并引用来源。
+
+## 使用指南
+
+- [框架概览](https://kun.zcclaw.cn/index.md)
+- [第一次使用 Kun](https://kun.zcclaw.cn/getting-started.md) — 在 .NET 10 控制台中安装 Kun.Core，用一份质检数据验证成功和失败两条路径。
+- [选择模块与包](https://kun.zcclaw.cn/modules.md) — 按应用需要选择 Kun 的内核包与平台包，了解安装来源、依赖关系与升级方法。
+- [接入已有 ASP.NET Core 项目](https://kun.zcclaw.cn/aspnet-core.md) — 在现有服务中装配 Kun 错误处理中间件，通过批次查询验证成功响应、错误码和追踪标识。
+- [编写运行时组件](https://kun.zcclaw.cn/components.md) — 用 Kun.Runtime 挂载一个批次标签组件，按服务键读取能力，再卸载并确认资源已释放。
+- [编写请求处理程序](https://kun.zcclaw.cn/requests.md) — 用一个批次查询说明如何声明请求类型、注册处理程序以及通过 ISender 调用。
+- [排查常见问题](https://kun.zcclaw.cn/troubleshooting.md) — 从还原、解包业务结果、调度请求、HTTP 响应和组件装载五个环节定位问题。

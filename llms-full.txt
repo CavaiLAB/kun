@@ -1,0 +1,620 @@
+---
+url: https://kun.zcclaw.cn/getting-started.md
+---
+
+> For AI agents: the complete documentation index is available at https://kun.zcclaw.cn/llms.txt, the full documentation bundle is available at https://kun.zcclaw.cn/llms-full.txt.
+
+# 第一次使用 Kun
+
+给质检批次计算合格率时，`45 / 50` 是有效输入，`51 / 50` 则应由调用者处理。这里用 `Result<decimal>` 同时表达这两种结果。你只需要 .NET 10 SDK 和 nuget.org 的网络访问权限。
+
+## 创建控制台项目
+
+运行 `dotnet --list-sdks`，确认输出中有 `10.0` 开头的 SDK。然后在一个空的工作目录中创建项目并安装依赖。
+
+```bash
+dotnet new console -n InspectionDemo --framework net10.0
+cd InspectionDemo
+dotnet add package Kun.Core --version 2026.12.2
+```
+
+`Kun.Core` 会一并还原 `Kun.Errors`。前者提供结果类型，后者提供能在不同调用层之间传递的错误。
+
+## 返回一次计算的结果
+
+将项目里的 `Program.cs` 替换为以下代码。
+
+```csharp
+using Kun.Core.Results;
+using Kun.Errors;
+
+PrintRate(CalculateRate(accepted: 45, inspected: 50));
+PrintRate(CalculateRate(accepted: 51, inspected: 50));
+
+static Result<decimal> CalculateRate(int accepted, int inspected)
+{
+    if (inspected <= 0 || accepted < 0 || accepted > inspected)
+    {
+        return Result<decimal>.Fail(new Error(PlatformErrors.BusinessRuleViolated));
+    }
+
+    return Result<decimal>.Ok(accepted * 100m / inspected);
+}
+
+static void PrintRate(Result<decimal> result)
+{
+    if (result.IsSuccess)
+    {
+        Console.WriteLine($"合格率 {result.Value:0.##}%");
+    }
+    else
+    {
+        Console.WriteLine($"无法计算 {result.Error.Code.Code}");
+    }
+}
+```
+
+## 验证输出
+
+```bash
+dotnet run
+```
+
+```text
+合格率 90%
+无法计算 BUSINESS_RULE_VIOLATED
+```
+
+`Result<T>.Ok(value)` 保存计算值，`Result<T>.Fail(error)` 保存失败原因。先判断 `IsSuccess`，再读取对应分支的 `Value` 或 `Error`。你可以把第二次调用改成 `CalculateRate(0, 50)` 并再次运行，此时输出应为 `合格率 0%`。这样就能区分合格率为零和输入无效。
+
+如果调用者是一个 HTTP 客户端，下一步可以让 ASP.NET Core 把失败原因写成带状态码的 JSON 响应。[接入 ASP.NET Core](https://kun.zcclaw.cn/aspnet-core.md)
+
+
+
+---
+url: https://kun.zcclaw.cn/modules.md
+---
+
+> For AI agents: the complete documentation index is available at https://kun.zcclaw.cn/llms.txt, the full documentation bundle is available at https://kun.zcclaw.cn/llms-full.txt.
+
+# 选择模块与包
+
+从你准备修改的那一层选包。业务函数要返回可判断的错误，就引用 `Kun.Core`。HTTP 入口要把错误写成响应，就在 Web 宿主引用 `Kun.Errors.AspNetCore`。NuGet 会还原这些包声明的依赖。
+
+## 常用内核包
+
+稳定版的下列包可以直接从 nuget.org 安装。
+
+| 你正在做的事        | 直接使用的包                      | 使用时机                                                                                                |
+| ------------- | --------------------------- | --------------------------------------------------------------------------------------------------- |
+| 给业务操作返回成功值或错误 | `Kun.Core`                  | 用 `Result<T>` 表达一次操作的结果。见[第一次使用 Kun](https://kun.zcclaw.cn/getting-started.md)                      |
+| 为应用定义错误码      | `Kun.Errors`                | 用 `ErrorCode.Business` 定义业务错误，在宿主的错误码目录登记                                                           |
+| 输出一致的 HTTP 错误 | `Kun.Errors.AspNetCore`     | 在 Web 宿主注册目录和中间件，用 `KunResults.Error` 返回错误。见[接入 ASP.NET Core](https://kun.zcclaw.cn/aspnet-core.md) |
+| 把命令或查询交给处理程序  | `Kun.Mediator`              | 显式注册处理程序，通过 `ISender` 调用。见[请求处理程序](https://kun.zcclaw.cn/requests.md)                               |
+| 在执行请求前校验输入    | `Kun.Validation`            | 为请求实现验证器，在 Mediator 管道中登记校验行为                                                                       |
+| 挂载和卸载一组能力     | `Kun.Runtime`               | 用插件上下文注册服务、声明依赖和登记释放动作。见[运行时组件](https://kun.zcclaw.cn/components.md)                                |
+| 在应用中描述权限要求    | `Kun.Authorization`         | 用 `IPermissionChecker` 作为权限判定接口，由宿主接入判定实现                                                           |
+| 映射业务实体并提交更新   | `Kun.EntityFrameworkCore`   | 与 EF Core 配合使用，按实际数据库选用对应的提供程序                                                                      |
+| 定义跨服务事件       | `Kun.EventBus.Abstractions` | 共享事件契约。生产者和消费者再分别装配事件写入、转发和接收                                                                       |
+| 验证业务结果或领域事件   | `Kun.Testing`               | 在测试项目中添加断言，验证成功结果、错误码或聚合产生的事件                                                                       |
+
+## 接入平台能力
+
+平台包适用于需要身份、角色权限、业务数据或文件管理的项目。先决定谁提供能力，再把调用方依赖的接口和宿主需要加载的实现放在相应项目中。
+
+| 目标                    | 可以从这些包开始                                                                                |
+| --------------------- | --------------------------------------------------------------------------------------- |
+| 让应用作为 OIDC 客户端登录      | `Kun.Identity.Client` 提供依赖方接入能力，配合应用已经登记的客户端和回调地址                                       |
+| 给 ASP.NET Core 端点绑定权限 | `Kun.Authorization.AspNetCore` 提供执行点，`Kun.Authorization.Rbac` 提供基于角色的权限判定实现。认证和权限授权分别配置 |
+| 接入业务数据与文件             | `Kun.Data.Abstractions`、`Kun.Files.Abstractions` 定义相应契约，具体提供者由应用宿主装配                    |
+
+平台包发布在 CavaiLAB 的 GitHub Packages。对应版本的发布附件中，`release-packages.json` 列出包名和档位，`NuGet.config` 给出准确的包源映射。将所需映射合并到项目的 NuGet 配置，在本机的凭据管理工具或 CI 的机密中配置 GitHub Packages 的读取凭据，然后还原项目。发行附件见 [Kun 2026.12.2](https://github.com/CavaiLAB/kun/releases/tag/v2026.12.2 "当前验证版本")。
+
+## 升级一个项目
+
+1. 对照目标版本的发布说明和包清单，更新项目直接引用的 Kun 包到同一版本。使用中央包管理时，在 `Directory.Packages.props` 更新。
+2. 在解决方案或项目目录运行 `dotnet restore` 和 `dotnet build`。需要查看传递依赖时运行 `dotnet list package --include-transitive`。
+3. 运行应用的测试，验证调用方依赖的返回值、错误码和 HTTP 状态。若客户端按完整的 `type` URI 匹配错误，升级到 `2026.12.2` 时更新匹配值。新旧服务并行期间可按 `code` 匹配。使用外部存储或身份服务的项目，再验证涉及这些依赖的集成测试。
+
+
+
+---
+url: https://kun.zcclaw.cn/for-agents.md
+---
+
+> For AI agents: the complete documentation index is available at https://kun.zcclaw.cn/llms.txt, the full documentation bundle is available at https://kun.zcclaw.cn/llms-full.txt.
+
+# 给 AI 编程助手使用 Kun
+
+要让助手把 Kun 接入已有项目，先告诉它目标、项目引用的 Kun 版本和一个能验收的结果。比如“接入统一错误响应”可以用一次找不到批次的请求验收。
+
+## 可以直接复制的提示词
+
+```text
+请帮我给 .NET 10 的批次查询接口接入 Kun 的错误响应。先检查项目实际引用的 Kun 包和版本，再从 https://kun.zcclaw.cn/llms.txt 找到 ASP.NET Core 教程，读取它的 Markdown。
+对照当前版本确认注册方法和中间件的顺序。保留已有的成功响应，给出最小改动，测试一个存在的批次和一个不存在的批次。报告实际 HTTP 状态、内容类型、错误码，并附上所依据的教程链接。
+```
+
+换成自己的任务时，保留项目版本和验收条件。四篇教程都可以在空项目运行：[处理业务结果](https://kun.zcclaw.cn/getting-started.md)、[接入 Web API](https://kun.zcclaw.cn/aspnet-core.md)、[编写请求处理程序](https://kun.zcclaw.cn/requests.md)和[编写运行时组件](https://kun.zcclaw.cn/components.md)。
+
+## 按助手的读法选入口
+
+| 我想让助手做什么           | 从哪里开始                                                                                                                                   |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 通过网址查一项用法          | 打开 <a href="./llms.txt">LLMs.txt 文档目录</a>，跟随其中的链接只读所需页面。增量抓取见[按 SHA-256 更新缓存](https://kun.zcclaw.cn/llms.md)                            |
+| 一次读取全套指南           | 取 <a href="./llms-full.txt">Markdown 全文</a>。需要识别版本或缓存更新时，<a href="./kb-index.json">JSON 索引</a> 给出 `kunVersion`、每页的 Markdown 地址和 SHA-256 |
+| 编写 Kun 示例或设计文档界面   | 阅读[设计约定](https://kun.zcclaw.cn/design.md)，也可直接获取 <a href="./design.md">design.md 原文</a>                                                 |
+| 从终端离线检索并读取一篇教程     | [使用文档 CLI](https://kun.zcclaw.cn/cli.md)，按主题搜索，然后用返回的路由读正文                                                                              |
+| 让 IDE 中的助手按需调用文档工具 | [配置本地 MCP Server](https://kun.zcclaw.cn/mcp.md)，用同一份指南列目录、检索、读取                                                                         |
+
+## 按接口查契约
+
+公开仓库的[契约目录](https://github.com/CavaiLAB/kun/tree/main/contracts)按领域组织。下表链接到主干；修改已有项目时，在 GitHub 的版本选择器切换到项目所用的发行标签。包名和包源见[选择模块与包](https://kun.zcclaw.cn/modules.md)。
+
+| 需要确认的内容                      | 契约                                                                                                                                                                                                              |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 业务错误有哪些字段，错误码如何登记            | [错误响应 Schema](https://github.com/CavaiLAB/kun/blob/main/contracts/v0/error-detail.schema.json)、[内置错误码目录](https://github.com/CavaiLAB/kun/blob/main/contracts/v0/error-codes.json)                               |
+| 集成事件有哪些信封字段                  | [事件信封 Schema](https://github.com/CavaiLAB/kun/blob/main/contracts/v0/event-envelope.schema.json)                                                                                                                |
+| 个人注册与登录渠道、结束会话、组织与成员的接口      | [身份服务 OpenAPI 目录](https://github.com/CavaiLAB/kun/tree/main/contracts/identity/v1)                                                                                                                              |
+| 权限的数据范围、数据过滤和用户目录同步          | [数据范围](https://github.com/CavaiLAB/kun/tree/main/contracts/authz/v1)、[数据契约](https://github.com/CavaiLAB/kun/tree/main/contracts/data/v1)、[SCIM 契约](https://github.com/CavaiLAB/kun/tree/main/contracts/scim/v2) |
+| 租户管理、租户注册与组件注册表各自提供的 HTTP 接口 | 在[组件源码目录](https://github.com/CavaiLAB/kun/tree/main/plugins)中查看对应组件的 `contracts/http-v1.openapi.json`                                                                                                           |
+| 能力目录如何表示已安装组件的能力             | [能力目录 Schema](https://github.com/CavaiLAB/kun/blob/main/contracts/v0/capability-catalog.schema.json)                                                                                                            |
+
+要看自己的应用实际提供哪些能力，宿主须已装配能力目录组件并映射 `MapKunCapabilities`。用已认证的调用方访问该宿主的 `GET /api/capabilities` 可查看当前范围内可见的能力，`GET /api/capabilities/openapi.json` 可取得相应的 OpenAPI 描述。两者的结果取决于已安装的组件及调用方权限。
+
+在匠心中开发业务组件时，先参照[匠心组件模型](https://jiangxin.zcclaw.cn/05-plugin-model.html)核对组件的组成和装配方式，再按[匠心开发指南](https://jiangxin.zcclaw.cn/11-development.html)接入产品。
+
+
+
+---
+url: https://kun.zcclaw.cn/aspnet-core.md
+---
+
+> For AI agents: the complete documentation index is available at https://kun.zcclaw.cn/llms.txt, the full documentation bundle is available at https://kun.zcclaw.cn/llms-full.txt.
+
+# 接入已有 ASP.NET Core 项目
+
+假设手上已经有一个 Web API，客户端通过批次编号查询质检结果。批次存在时，端点继续返回自己的业务对象。找不到批次时，通过 Kun 返回 HTTP 404 和机器可读的 `NOT_FOUND`。
+
+## 安装和装配
+
+如果已有 .NET 10 Web 项目，进入项目目录，直接执行下面的装包命令。如果想单独试跑，从空目录开始执行这三行。
+
+```bash
+dotnet new web -n InspectionApi --framework net10.0
+cd InspectionApi
+dotnet add package Kun.Errors.AspNetCore --version 2026.12.2
+```
+
+在宿主调用 `builder.Build()` 前加入 `builder.Services.AddKunErrors()`。把 `app.UseKunErrors()` 放在需要它覆盖的中间件和端点之前。如果宿主已经设置了异常处理或状态码页，核对它们的顺序，让预期的处理程序先接住错误。
+
+下面是新项目可以直接运行的完整 `Program.cs`。接入已有应用时，保留项目现有的启动代码和路由，把这两处装配和需要的端点加进去。
+
+```csharp
+using Kun.Errors;
+using Kun.Errors.AspNetCore;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddKunErrors();
+
+var app = builder.Build();
+app.UseKunErrors();
+app.MapGet("/batches/{id}", FindBatch);
+app.Run();
+
+static IResult FindBatch(string id)
+{
+    if (id == "B-17")
+    {
+        return Results.Ok(new { id, inspected = 50, accepted = 45 });
+    }
+
+    return KunResults.Error(new Error(PlatformErrors.NotFound));
+}
+```
+
+## 检查成功和失败
+
+在项目目录启动服务。该地址只供本机示例使用。
+
+```bash
+dotnet run --no-launch-profile -- --urls http://localhost:5078
+```
+
+另开一个终端，在项目目录用 curl 请求两个编号。第二条命令显示 HTTP 状态和内容类型，把完整响应保存到 `batch-error.json`。第三条用 jq 读取这次错误的类型、状态和错误码。
+
+```bash
+curl -i http://localhost:5078/batches/B-17
+curl -sS -o batch-error.json -w '%{http_code} %{content_type}\n' http://localhost:5078/batches/B-99
+jq '{type, status, code}' batch-error.json
+```
+
+第一个请求返回 `200` 和 `{"id":"B-17","inspected":50,"accepted":45}`。第二个请求返回 `404`，内容类型是 `application/problem+json`。jq 的输出如下。
+
+```json
+{
+  "type": "https://kun.zcclaw.cn/problems/protocol/NOT_FOUND",
+  "status": 404,
+  "code": "NOT_FOUND"
+}
+```
+
+完整响应保存在 `batch-error.json`。
+
+| 字段         | 客户端怎么用                       |
+| ---------- | ---------------------------- |
+| `type`     | 标识问题类型的 URI。同一种错误的不同请求使用相同的值 |
+| `status`   | 与 HTTP 状态码对应，本例为 `404`       |
+| `code`     | 用于程序分支判断，本例为 `NOT_FOUND`     |
+| `message`  | 向使用者展示的文案，可以随语言而变化           |
+| `trace_id` | 报告问题时附上这个值，便于关联本次请求          |
+
+在服务终端按 `Ctrl+C` 停止程序。查询需要访问数据库、调用其他服务或单独做单元测试时，可以把它移到一个处理程序，通过构造函数传入依赖。[编写请求处理程序](https://kun.zcclaw.cn/requests.md)
+
+
+
+---
+url: https://kun.zcclaw.cn/cli.md
+---
+
+> For AI agents: the complete documentation index is available at https://kun.zcclaw.cn/llms.txt, the full documentation bundle is available at https://kun.zcclaw.cn/llms-full.txt.
+
+# 用命令行离线查 Kun 文档
+
+文档 CLI 是一个自带指南内容的 Python 文件。可以先在有网络的机器下载，再复制到开发环境中离线查询。准备 Python 3.10 或更高版本。
+
+## 下载并核对版本
+
+<a href="./kun-docs.py" download="kun-docs.py">下载 kun-docs.py</a>，或在准备保存工具的目录运行以下命令。
+
+```bash
+curl -fL https://kun.zcclaw.cn/kun-docs.py -o kun-docs.py
+python3 kun-docs.py --version
+```
+
+输出是这份快照对应的 Kun 版本。需要跟随新版教程时，重新下载文件，再对照项目所引用的包版本。
+
+## 查找一个 HTTP 错误示例
+
+```bash
+python3 kun-docs.py list
+python3 kun-docs.py search NOT_FOUND
+python3 kun-docs.py read /aspnet-core
+```
+
+前两条命令输出 JSON。`version` 表示文档快照的版本，`pages` 中每条结果都给出 `route`、`title`、`description`、`url`。在搜索结果中找到路由 `/aspnet-core`，将它传给 `read`，便会得到整篇 Markdown，其中包括批次查询的示例和预期的 `404` 响应。需要其他主题时，同样从 `list` 或 `search` 的结果取路由。
+
+让 IDE 里的助手直接调用这些操作，见[配置本地 MCP Server](https://kun.zcclaw.cn/mcp.md)。
+
+
+
+---
+url: https://kun.zcclaw.cn/components.md
+---
+
+> For AI agents: the complete documentation index is available at https://kun.zcclaw.cn/llms.txt, the full documentation bundle is available at https://kun.zcclaw.cn/llms-full.txt.
+
+# 编写运行时组件
+
+当一项能力需要由宿主决定何时启用、何时撤销时，可以把它实现成 `IKunPlugin`。这个例子将生成批次标签的服务注册到运行时，读出一次结果，然后主动卸载组件。
+
+## 创建项目
+
+```bash
+dotnet new console -n InspectionComponents --framework net10.0
+cd InspectionComponents
+dotnet add package Kun.Runtime --version 2026.12.2
+```
+
+## 注册服务，再卸载组件
+
+将 `Program.cs` 替换为以下代码。`PluginEntry` 标识本次挂载的条目，`PluginDefinition` 把条目与实现及其提供的服务键关联起来。示例直接在代码里组装这三个部分。
+
+```csharp
+using System.Text.Json;
+using Kun.Runtime;
+using Microsoft.Extensions.DependencyInjection;
+using ServiceKey = Kun.Runtime.ServiceKey;
+
+using var services = new ServiceCollection().BuildServiceProvider();
+await using var loader = new PluginLoader(services);
+
+var entry = new PluginEntry("batch-label", "batch-label", "1.0.0",
+    ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { }));
+var plugin = new PluginDefinition(entry, new BatchLabelPlugin(), [BatchLabelPlugin.Key]);
+await loader.MountAsync([plugin]);
+
+var context = loader.GetContext(entry.Id, entry.Scope);
+var labels = context.Inject<BatchLabel>(BatchLabelPlugin.Key);
+Console.WriteLine(labels.Format("B-17"));
+
+await loader.UnmountAsync(entry.Id, entry.Scope);
+
+public sealed class BatchLabel
+{
+    public string Format(string id) => $"质检批次 {id}";
+}
+
+public sealed class BatchLabelPlugin : IKunPlugin
+{
+    public static readonly ServiceKey Key = new("inspection.batch-label");
+    public IReadOnlyList<ServiceKey> Inject => [];
+
+    public ValueTask ApplyAsync(IPluginContext context, JsonElement config, CancellationToken ct)
+    {
+        context.Provide(Key, new BatchLabel());
+        context.Effect(() => Console.WriteLine("批次标签组件已卸载"));
+        return ValueTask.CompletedTask;
+    }
+}
+```
+
+```bash
+dotnet run
+```
+
+```text
+质检批次 B-17
+批次标签组件已卸载
+```
+
+## 把示例换成业务组件
+
+- **声明依赖。** `Inject` 列表放本组件需要的服务键。提供方在 `PluginDefinition.Provides` 声明键，在 `ApplyAsync` 调用 `Provide` 注册实例。需要配套的提供方和使用方时，可把它们作为同一批定义交给 `MountAsync`。
+- **配对资源的获取与释放。** 通过 `Provide` 注册的服务会在卸载时撤销。组件自己打开的订阅、文件等资源，应在获取时通过 `Effect` 登记释放动作。多个动作按登记的逆序执行。
+- **检查挂载结果。** 宿主可用 `loader.GetState(entry.Id, entry.Scope)` 查看状态。若为 `PluginState.Failed`，用 `loader.GetFailure(entry.Id, entry.Scope)` 检查组件启动时抛出的异常。只在组件就绪时使用它提供的服务。
+
+
+
+---
+url: https://kun.zcclaw.cn/design.md
+---
+
+> For AI agents: the complete documentation index is available at https://kun.zcclaw.cn/llms.txt, the full documentation bundle is available at https://kun.zcclaw.cn/llms-full.txt.
+
+# Kun 指南的设计约定
+
+这份 `design.md` 供需要生成 Kun 示例或延伸文档站界面的助手使用。若任务是设计匠心的工作区、表单或管理界面，请使用[匠心产品设计规范](https://jiangxin.zcclaw.cn/16-design.html)。
+
+## 编写框架示例
+
+- 先写出读者想完成的操作和预期结果。比如查到批次 `B-17` 时展示质检结果，查不到时验证 HTTP 状态和错误码。用[可运行的 Web API 示例](https://kun.zcclaw.cn/aspnet-core.md)核对实际响应。
+- 按代码所在层选包。业务逻辑用 `Result<T>` 表达业务成败，HTTP 宿主用 `Kun.Errors.AspNetCore` 写出错误，把查询组织在[请求处理程序](https://kun.zcclaw.cn/requests.md)中。只引入例子用到的包。
+- 安装命令、源代码、执行命令和观察到的输出分开写。使用虚构的业务数据和本机示例地址。标明示例使用的包版本，让读者能够复现。
+
+## 为指南设计界面
+
+正文和代码是页面的主要内容。顶部导航选择阅读入口，侧栏查找主题，页内标题说明当前步骤。复用站点已有 CSS 变量可以让同一个组件跟随明暗主题切换。
+
+| 变量                  | 浅色主题      | 深色主题      | 指南中的用途           |
+| ------------------- | --------- | --------- | ---------------- |
+| `--rp-c-brand`      | `#1b6758` | `#80d7b2` | 品牌色及键盘焦点轮廓       |
+| `--rp-c-brand-tint` | `#e8f3ee` | `#19382f` | 需要浅强调的表面         |
+| `--rp-c-bg-soft`    | `#f3f6f4` | `#1e2522` | 柔和背景，例如工具按钮的悬停状态 |
+
+正文使用系统无衬线字体，中文依次回退到 PingFang SC、Microsoft YaHei。代码使用系统等宽字体，随后回退到 SFMono-Regular、Consolas。正文行高为 `1.82`，一级标题行高为 `1.22`。用代码块承载多行命令，包名、路由和短标识符在正文里使用行内代码。
+
+仅有图标的按钮需要可读名称。比如主题切换按钮的可访问名称是“切换主题”，其点击区域为 36 × 36 像素。使用键盘聚焦时，按钮显示 2 像素宽、向外偏移 2 像素的品牌色轮廓。生成界面后，用 Tab 定位按钮，用 Enter 或空格切换，并分别检查两种主题下的可读性。
+
+
+
+---
+url: https://kun.zcclaw.cn/index.md
+---
+
+> For AI agents: the complete documentation index is available at https://kun.zcclaw.cn/llms.txt, the full documentation bundle is available at https://kun.zcclaw.cn/llms-full.txt.
+
+# Kun 框架使用指南
+
+Kun 是一组面向 .NET 应用的库。以质检应用为例，计算批次合格率时可以用 `Kun.Core` 返回结果，开放查询接口时用 `Kun.Errors.AspNetCore` 统一错误响应。查询逻辑变多后，再用 `Kun.Mediator` 把它们拆成独立的处理程序。每一步都可以在自己的项目里单独采用。
+
+**第一次使用 Kun，可以从一个控制台项目开始。** 准备 .NET 10 SDK，用一组有效数据和一组无效数据调用同一个函数，确认两种返回值都处理正确。[运行第一个示例](https://kun.zcclaw.cn/getting-started.md)
+
+## 按手头的任务阅读
+
+| 我想做什么                 | 从哪里开始                                                   |
+| --------------------- | ------------------------------------------------------- |
+| 给已有 Web API 加上统一的错误响应 | [接入 ASP.NET Core](https://kun.zcclaw.cn/aspnet-core.md) |
+| 让查询逻辑独立于 HTTP 端点，便于测试 | [编写请求处理程序](https://kun.zcclaw.cn/requests.md)           |
+| 将一项可装卸的能力交给宿主管理       | [编写运行时组件](https://kun.zcclaw.cn/components.md)          |
+| 选择身份、权限、数据或事件相关的包     | [选择模块与包](https://kun.zcclaw.cn/modules.md)              |
+| 让 AI 编程助手查契约、找示例并验证结果 | [给 AI 编程助手](https://kun.zcclaw.cn/for-agents.md)        |
+| 排查装包失败、错误响应或组件启动问题    | [排查常见问题](https://kun.zcclaw.cn/troubleshooting.md)      |
+
+文中的可运行示例使用 [Kun 2026.12.2](https://github.com/CavaiLAB/kun/releases/tag/v2026.12.2 "当前验证版本")，从 nuget.org 安装，示例数据都在进程内。其他版本的包清单和依赖关系见相应的发布记录。[Kun 发布记录](https://github.com/CavaiLAB/kun/releases)
+
+
+
+---
+url: https://kun.zcclaw.cn/llms.md
+---
+
+> For AI agents: the complete documentation index is available at https://kun.zcclaw.cn/llms.txt, the full documentation bundle is available at https://kun.zcclaw.cn/llms-full.txt.
+
+# 通过 LLMs.txt 读取 Kun 指南
+
+查一个 API 时，先读 <a href="./llms.txt">llms.txt</a>，按标题和摘要选择一篇，再读取它列出的 Markdown 地址。要把全套指南导入知识库时，可以直接取 <a href="./llms-full.txt">llms-full.txt</a>；其中每篇正文前的 `url` 是其来源地址。
+
+## 按版本和内容更新缓存
+
+<a href="./kb-index.json">kb-index.json</a> 的 `kunVersion` 对应教程所验证的 Kun 发行版。一次发行之后，文章仍可能修订。按 `pages[].route` 找到同一篇文章，再比较 `sha256`，即可决定是否需要重新下载。散列计算的对象是 `md` 地址返回的原始字节。
+
+将以下脚本保存为 `fetch-guide.py`。它在读取 Web API 教程后核对散列，只打印通过验证的版本、文章路由和 SHA-256。
+
+```python
+import hashlib
+import json
+import sys
+from urllib.parse import urljoin
+from urllib.request import Request, urlopen
+
+def fetch(url):
+    request = Request(url, headers={"User-Agent": "KunGuideReader/1.0"})
+    with urlopen(request, timeout=15) as response:
+        return response.read()
+
+index_url = sys.argv[1]
+index = json.loads(fetch(index_url))
+page = next(item for item in index["pages"] if item["route"] == "/aspnet-core")
+markdown = fetch(urljoin(index_url, page["md"]))
+digest = hashlib.sha256(markdown).hexdigest()
+if digest != page["sha256"]:
+    raise SystemExit("文章在抓取期间已更新，请重新读取索引后重试")
+print(index["kunVersion"], page["route"], digest)
+```
+
+```bash
+python3 fetch-guide.py https://kun.zcclaw.cn/kb-index.json
+```
+
+缓存正文时，同时保存来源地址、版本和散列。下次读取索引时，只需取回新增页面与散列有变化的页面，并移除索引中已经消失的路由。需要在离线开发机上按关键词检索时，可以直接使用[文档 CLI](https://kun.zcclaw.cn/cli.md)。
+
+
+
+---
+url: https://kun.zcclaw.cn/mcp.md
+---
+
+> For AI agents: the complete documentation index is available at https://kun.zcclaw.cn/llms.txt, the full documentation bundle is available at https://kun.zcclaw.cn/llms-full.txt.
+
+# 在 IDE 中连接 Kun 文档 MCP Server
+
+支持 MCP 标准输入输出（stdio）的客户端可以启动本地文档进程，供助手在写代码时按需查询。工具读取你下载的那份公开指南快照。
+
+## 配置客户端
+
+先按[文档 CLI 指南](https://kun.zcclaw.cn/cli.md)下载 `kun-docs.py` 并核对版本，再准备 Python 3.10 或更高版本及 [uv](https://docs.astral.sh/uv/)。在使用 `mcpServers` 格式的客户端中加入下面这项。把示例路径换成脚本在你电脑上的绝对路径，并确认客户端能找到 `uv` 命令。
+
+```json
+{
+  "mcpServers": {
+    "kun-docs": {
+      "command": "uv",
+      "args": ["run", "--script", "/path/to/kun-docs.py", "mcp"]
+    }
+  }
+}
+```
+
+若客户端分别填写“命令”和“参数”，将 `uv` 填作命令，按示例顺序填写四个参数。第一次运行时 uv 需要联网准备脚本声明的 MCP 依赖。准备好依赖及所需 Python 后，可在 `run` 后加入 `--offline`，使用缓存启动。更新指南时重新下载脚本并重启这个 MCP 服务。
+
+## 验证助手能读到正文
+
+| 工具              | 用途                       |
+| --------------- | ------------------------ |
+| `list_guides`   | 查看当前版本收录的页面和路由           |
+| `search_guides` | 搜索关键词，找到页面及其来源地址         |
+| `read_guide`    | 按路由读取同一份快照中的 Markdown 正文 |
+
+配置保存后，打开客户端的 MCP 工具列表，确认出现这三个工具。可以用下面的话验证一次检索和读取。
+
+```text
+请使用 Kun 文档工具搜索 NOT_FOUND，读取搜索结果中 /aspnet-core 的完整示例。
+告诉我找不到批次时的 HTTP 状态、内容类型和业务错误码，并给出教程链接。
+```
+
+依据教程应得到 HTTP `404`、`application/problem+json` 和 `NOT_FOUND`。这三项工具都是只读文档查询。若要查看某个应用已装配的能力，请参考[宿主提供的能力目录](https://kun.zcclaw.cn/for-agents.md#%E6%8C%89%E6%8E%A5%E5%8F%A3%E6%9F%A5%E5%A5%91%E7%BA%A6)。
+
+
+
+---
+url: https://kun.zcclaw.cn/requests.md
+---
+
+> For AI agents: the complete documentation index is available at https://kun.zcclaw.cn/llms.txt, the full documentation bundle is available at https://kun.zcclaw.cn/llms-full.txt.
+
+# 编写请求处理程序
+
+同一个批次查询可以来自 HTTP 端点，也可以来自后台任务。把输入、返回值和处理逻辑封装成一个请求处理程序，两处调用方就可以共用同一实现。下面用控制台作为调用方，查询一份内存里的示例数据。
+
+## 安装调度器和依赖注入容器
+
+```bash
+dotnet new console -n InspectionQueries --framework net10.0
+cd InspectionQueries
+dotnet add package Kun.Mediator --version 2026.12.2
+dotnet add package Microsoft.Extensions.DependencyInjection --version 10.0.12
+```
+
+单独的控制台项目需要能构建服务容器的实现。ASP.NET Core 项目可以直接使用宿主的 `builder.Services`。
+
+## 定义查询并注册处理程序
+
+将 `Program.cs` 替换为下面的代码。`IQuery<T>` 声明返回类型，`IRequestHandler<TRequest, TResponse>` 实现查询。`AddRequestHandler` 在启动时将请求类型和处理程序关联起来。
+
+```csharp
+using Kun.Core.Cqrs;
+using Kun.Mediator;
+using Kun.Mediator.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
+
+var services = new ServiceCollection();
+services.AddKunMediator(mediator =>
+    mediator.AddRequestHandler<FindBatch, BatchSummary?, FindBatchHandler>());
+
+await using var provider = services.BuildServiceProvider();
+var sender = provider.GetRequiredService<ISender>();
+var batch = await sender.Send(new FindBatch("B-17"));
+Console.WriteLine(batch is null ? "未找到批次" : $"{batch.Id} 已检 {batch.Inspected} 件");
+
+public sealed record FindBatch(string Id) : IQuery<BatchSummary?>;
+public sealed record BatchSummary(string Id, int Inspected);
+
+public sealed class FindBatchHandler : IRequestHandler<FindBatch, BatchSummary?>
+{
+    public ValueTask<BatchSummary?> Handle(FindBatch query, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        BatchSummary? summary = query.Id == "B-17" ? new(query.Id, 50) : null;
+        return ValueTask.FromResult(summary);
+    }
+}
+```
+
+```bash
+dotnet run
+```
+
+```text
+B-17 已检 50 件
+```
+
+把调用方的编号改成 `B-99`，再次运行会得到 `未找到批次`。
+
+## 放回应用
+
+- 将 `services.AddKunMediator(...)` 放到现有宿主的服务注册位置，在端点或后台服务里注入 `ISender`。Web 项目交给宿主构建容器。
+- 将存储接口通过构造函数传给处理程序，在 `Handle` 里把 `cancellationToken` 传给异步读写。这样调用者取消请求时，数据库或其他依赖也有机会及时结束工作。
+- 只读操作可以使用 `IQuery<T>`，改变业务状态的操作使用 `ICommand<T>`。注册时，处理程序的返回类型要与请求声明一致。需要区分多种业务失败时，可把返回类型改为 [`Result<T>`](https://kun.zcclaw.cn/getting-started.md)。
+
+
+
+---
+url: https://kun.zcclaw.cn/troubleshooting.md
+---
+
+> For AI agents: the complete documentation index is available at https://kun.zcclaw.cn/llms.txt, the full documentation bundle is available at https://kun.zcclaw.cn/llms-full.txt.
+
+# 排查常见问题
+
+## 还原时提示找不到包
+
+先看错误里缺少的**包名和版本**，然后在项目目录运行 `dotnet nuget list source`。基础示例中的 Kun 包使用正式版 [Kun 2026.12.2](https://github.com/CavaiLAB/kun/releases/tag/v2026.12.2 "当前验证版本")，可以在 nuget.org 的版本列表中找到。项目已有 `NuGet.config` 时，还要检查 `packageSourceMapping` 是否允许该包从目标源还原。平台包的名称和映射见[选择模块与包](https://kun.zcclaw.cn/modules.md)。
+
+## 读取结果时出现 InvalidOperationException
+
+`Result<T>` 成功时可读取 `Value`，失败时可读取 `Error`。在调试器里检查 `IsSuccess` 或 `IsFailure`，确认访问的是对应分支。业务函数应明确调用 `Ok` 或 `Fail` 创建结果，避免从 `default(Result<T>)` 读取错误信息。[成功和失败的完整示例](https://kun.zcclaw.cn/getting-started.md)
+
+## 发送查询时提示没有处理程序
+
+找到传给 `ISender.Send` 的请求类型，检查宿主启动时有没有为它调用 `AddRequestHandler`。请求泛型参数、处理程序声明的返回类型和注册时填写的返回类型需要一致。若处理程序还依赖自己的存储接口，也要把其实现注册到同一宿主的服务容器。[查询的注册与调用](https://kun.zcclaw.cn/requests.md)
+
+## HTTP 客户端收到空的错误响应
+
+先用 `curl -i` 看 HTTP 状态码和 `Content-Type`。如果是应用返回的错误，核对 `AddKunErrors()` 是否在构建宿主前执行，以及 `UseKunErrors()` 是否位于产生响应的中间件之前。业务端点可以显式返回 `KunResults.Error(error)`。收到 `application/problem+json` 后，以 `code` 判断错误类型，用 `trace_id` 关联服务端的日志。[Web 接入示例](https://kun.zcclaw.cn/aspnet-core.md)
+
+## 组件装载失败或等不到服务
+
+先比较提供方声明的键、`Provide` 注册的键和使用方 `Inject` 需要的键，并确认这些组件在同一个可见作用域工作。缺少依赖或依赖成环时，先修正整批定义。某个组件在执行 `ApplyAsync` 时失败，则查看该条目的 `GetFailure`。卸载再启用组件时应重新读取服务，避免使用上一次挂载留下的对象引用。[装配和释放示例](https://kun.zcclaw.cn/components.md)
+
+

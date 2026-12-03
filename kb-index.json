@@ -1,0 +1,280 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-03T11:55:41.130Z",
+  "base": "/",
+  "siteUrl": "https://kun.zcclaw.cn",
+  "kunVersion": "2026.12.2",
+  "pages": [
+    {
+      "route": "/",
+      "url": "/index.html",
+      "md": "/index.md",
+      "sourceFile": "index.md",
+      "title": "Kun 框架使用指南",
+      "description": "为 .NET 应用选用 Kun 包，运行第一个示例，并接入已有的 ASP.NET Core 项目。",
+      "project": "kun",
+      "part": "guide",
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "updated": "2026-12-02",
+      "sha256": "5e57e3df6846e1313bbd66d47c386d6de11b2ea2fcf1e5f6b30be36b2c54c301",
+      "bytes": 2087,
+      "frontmatter": {
+        "title": "Kun 框架使用指南",
+        "description": "为 .NET 应用选用 Kun 包，运行第一个示例，并接入已有的 ASP.NET Core 项目。",
+        "updated": "2026-12-02"
+      }
+    },
+    {
+      "route": "/aspnet-core",
+      "url": "/aspnet-core.html",
+      "md": "/aspnet-core.md",
+      "sourceFile": "aspnet-core.md",
+      "title": "接入已有 ASP.NET Core 项目",
+      "description": "在现有服务中装配 Kun 错误处理中间件，通过批次查询验证成功响应、错误码和追踪标识。",
+      "project": "kun",
+      "part": "guide",
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "updated": "2026-12-02",
+      "sha256": "dec286b6376a1487673a1578e58669bacdb84940c6d3f25b4d68851b609f9d71",
+      "bytes": 3382,
+      "frontmatter": {
+        "title": "接入已有 ASP.NET Core 项目",
+        "description": "在现有服务中装配 Kun 错误处理中间件，通过批次查询验证成功响应、错误码和追踪标识。",
+        "updated": "2026-12-02"
+      }
+    },
+    {
+      "route": "/cli",
+      "url": "/cli.html",
+      "md": "/cli.md",
+      "sourceFile": "cli.md",
+      "title": "用命令行离线查 Kun 文档",
+      "description": "下载带有公开指南的单文件 Python CLI，查看版本、按关键词搜索并读取 Markdown 正文。",
+      "project": "kun",
+      "part": "guide",
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "updated": "2026-12-02",
+      "sha256": "47b55185dc993afff5e0cbae0bc8bbdb4d33f87011fcfe7762ae87f907dad55d",
+      "bytes": 1428,
+      "frontmatter": {
+        "title": "用命令行离线查 Kun 文档",
+        "description": "下载带有公开指南的单文件 Python CLI，查看版本、按关键词搜索并读取 Markdown 正文。",
+        "updated": "2026-12-02",
+        "section": "agents"
+      }
+    },
+    {
+      "route": "/components",
+      "url": "/components.html",
+      "md": "/components.md",
+      "sourceFile": "components.md",
+      "title": "编写运行时组件",
+      "description": "用 Kun.Runtime 挂载一个批次标签组件，按服务键读取能力，再卸载并确认资源已释放。",
+      "project": "kun",
+      "part": "guide",
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "updated": "2026-12-02",
+      "sha256": "91e16c3ecdbb94d8afed20e046af690620204182aaf44e982b56ae6d5e356cd2",
+      "bytes": 3027,
+      "frontmatter": {
+        "title": "编写运行时组件",
+        "description": "用 Kun.Runtime 挂载一个批次标签组件，按服务键读取能力，再卸载并确认资源已释放。",
+        "updated": "2026-12-02"
+      }
+    },
+    {
+      "route": "/design",
+      "url": "/design.html",
+      "md": "/design.md",
+      "sourceFile": "design.md",
+      "title": "Kun 指南的设计约定",
+      "description": "给编写 Kun 示例和文档界面的助手提供框架用法、明暗配色、排版和交互依据。",
+      "project": "kun",
+      "part": "guide",
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "updated": "2026-12-02",
+      "sha256": "3e66120d7683ef68e1227cb23191ded2beef06b75d2fe4b204f306afe4901a30",
+      "bytes": 2480,
+      "frontmatter": {
+        "title": "Kun 指南的设计约定",
+        "description": "给编写 Kun 示例和文档界面的助手提供框架用法、明暗配色、排版和交互依据。",
+        "updated": "2026-12-02",
+        "section": "agents"
+      }
+    },
+    {
+      "route": "/for-agents",
+      "url": "/for-agents.html",
+      "md": "/for-agents.md",
+      "sourceFile": "for-agents.md",
+      "title": "给 AI 编程助手使用 Kun",
+      "description": "为 AI 编程助手选择 Kun 教程、查找公开接口契约，并用一个真实请求验证生成的代码。",
+      "project": "kun",
+      "part": "guide",
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "updated": "2026-12-02",
+      "sha256": "b680167a43d63931dd6c84b8c8a6b0b13ad866851db734197651cb9d60dc8944",
+      "bytes": 6031,
+      "frontmatter": {
+        "title": "给 AI 编程助手使用 Kun",
+        "description": "为 AI 编程助手选择 Kun 教程、查找公开接口契约，并用一个真实请求验证生成的代码。",
+        "updated": "2026-12-02",
+        "section": "agents"
+      }
+    },
+    {
+      "route": "/getting-started",
+      "url": "/getting-started.html",
+      "md": "/getting-started.md",
+      "sourceFile": "getting-started.md",
+      "title": "第一次使用 Kun",
+      "description": "在 .NET 10 控制台中安装 Kun.Core，用一份质检数据验证成功和失败两条路径。",
+      "project": "kun",
+      "part": "guide",
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "updated": "2026-12-02",
+      "sha256": "9b3a6d11313df6e11676ad5fc4a9722b2fb5353758f0b1416fc80aa9daef541d",
+      "bytes": 2257,
+      "frontmatter": {
+        "title": "第一次使用 Kun",
+        "description": "在 .NET 10 控制台中安装 Kun.Core，用一份质检数据验证成功和失败两条路径。",
+        "updated": "2026-12-02",
+        "version": "2026.12.2"
+      },
+      "version": "2026.12.2"
+    },
+    {
+      "route": "/llms",
+      "url": "/llms.html",
+      "md": "/llms.md",
+      "sourceFile": "llms.md",
+      "title": "通过 LLMs.txt 读取 Kun 指南",
+      "description": "从目录选择单篇 Markdown，用 JSON 索引确认 Kun 版本，并按 SHA-256 增量更新本地缓存。",
+      "project": "kun",
+      "part": "guide",
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "updated": "2026-12-02",
+      "sha256": "6e2ad9ba423c0d210e0b726fb0890522a70e0b497296994c6ae7f88ed17381cd",
+      "bytes": 2084,
+      "frontmatter": {
+        "title": "通过 LLMs.txt 读取 Kun 指南",
+        "description": "从目录选择单篇 Markdown，用 JSON 索引确认 Kun 版本，并按 SHA-256 增量更新本地缓存。",
+        "updated": "2026-12-02",
+        "section": "agents"
+      }
+    },
+    {
+      "route": "/mcp",
+      "url": "/mcp.html",
+      "md": "/mcp.md",
+      "sourceFile": "mcp.md",
+      "title": "在 IDE 中连接 Kun 文档 MCP Server",
+      "description": "用本地标准输入输出连接文档 MCP，让编程助手搜索 Kun 指南、读取指定页面并引用来源。",
+      "project": "kun",
+      "part": "guide",
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "updated": "2026-12-02",
+      "sha256": "5263f77ada98e03c573926dc45be01c28da0591e6e40e2dab35dc57d6f5491d4",
+      "bytes": 2274,
+      "frontmatter": {
+        "title": "在 IDE 中连接 Kun 文档 MCP Server",
+        "description": "用本地标准输入输出连接文档 MCP，让编程助手搜索 Kun 指南、读取指定页面并引用来源。",
+        "updated": "2026-12-02",
+        "section": "agents"
+      }
+    },
+    {
+      "route": "/modules",
+      "url": "/modules.html",
+      "md": "/modules.md",
+      "sourceFile": "modules.md",
+      "title": "选择模块与包",
+      "description": "按应用需要选择 Kun 的内核包与平台包，了解安装来源、依赖关系与升级方法。",
+      "project": "kun",
+      "part": "guide",
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "updated": "2026-12-02",
+      "sha256": "b0afb50cf293adf6a17d7e9c3039061aebfd31fbc2d9c6f9f192458e3bac240b",
+      "bytes": 5152,
+      "frontmatter": {
+        "title": "选择模块与包",
+        "description": "按应用需要选择 Kun 的内核包与平台包，了解安装来源、依赖关系与升级方法。",
+        "updated": "2026-12-02"
+      }
+    },
+    {
+      "route": "/requests",
+      "url": "/requests.html",
+      "md": "/requests.md",
+      "sourceFile": "requests.md",
+      "title": "编写请求处理程序",
+      "description": "用一个批次查询说明如何声明请求类型、注册处理程序以及通过 ISender 调用。",
+      "project": "kun",
+      "part": "guide",
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "updated": "2026-12-02",
+      "sha256": "f9a66332f0c3573c52e1fee1d0a785ffcf0987d659e542a31b4898b6fc75fe66",
+      "bytes": 3004,
+      "frontmatter": {
+        "title": "编写请求处理程序",
+        "description": "用一个批次查询说明如何声明请求类型、注册处理程序以及通过 ISender 调用。",
+        "updated": "2026-12-02"
+      }
+    },
+    {
+      "route": "/troubleshooting",
+      "url": "/troubleshooting.html",
+      "md": "/troubleshooting.md",
+      "sourceFile": "troubleshooting.md",
+      "title": "排查常见问题",
+      "description": "从还原、解包业务结果、调度请求、HTTP 响应和组件装载五个环节定位问题。",
+      "project": "kun",
+      "part": "guide",
+      "audience": [
+        "developer",
+        "agent"
+      ],
+      "updated": "2026-12-02",
+      "sha256": "e4a8f2dbac4abf55aeeaa855157a1b46078146074ccf87e3d9a478b1cc20c93d",
+      "bytes": 2521,
+      "frontmatter": {
+        "title": "排查常见问题",
+        "description": "从还原、解包业务结果、调度请求、HTTP 响应和组件装载五个环节定位问题。",
+        "updated": "2026-12-02"
+      }
+    }
+  ]
+}

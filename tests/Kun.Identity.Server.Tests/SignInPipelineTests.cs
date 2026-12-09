@@ -513,11 +513,11 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         var tenant = host.Tenants.Add("acme");
         var (person, phone) = await CreatePerson(host);
         await Join(host, tenant, person.Id);
-        Assert.Equal("password", string.Join(',', host.Factors.List().Select(f => f.Id)));
+        Assert.Equal("password,wechat", string.Join(',', host.Factors.List().Select(f => f.Id)));
         var conflict = Assert.Throws<ErrorException>(() => host.Factors.Register(new CodeFactor("password", "x")));
         Assert.Equal("REGISTRATION_CONFLICT", conflict.Error.Code.Code);
         var registration = host.Factors.Register(new CodeFactor("otp", "123456"));
-        Assert.Equal("otp,password", string.Join(',', host.Factors.List().Select(f => f.Id)));
+        Assert.Equal("otp,password,wechat", string.Join(',', host.Factors.List().Select(f => f.Id)));
         Assert.Throws<ErrorException>(() => host.Factors.Register(new CodeFactor("otp", "other")));
 
         LoginInput Otp(string code) => new("web", null, null, "otp", Proof(code)) { Identifier = phone };
@@ -532,11 +532,11 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal("ACCOUNT_LOCKED", Code(await host.SignIn.SignInAsync(Otp("000000"), Net, Ct)));
         Assert.Equal("ACCOUNT_LOCKED", Code(await Right(host, phone)));
         Assert.Equal("ACCOUNT_LOCKED", Code(await host.SignIn.SignInAsync(Otp("123456"), Net, Ct)));
-        // 撤销注册后该方式不存在（重复撤销无副作用）；内置的 password 不受影响。
+        // 撤销注册后该方式不存在（重复撤销无副作用）；内置的 password/wechat 不受影响。
         registration.Dispose(); registration.Dispose();
         var gone = await host.SignIn.SignInAsync(Otp("123456"), Net, Ct);
         Assert.Equal("#/factor_id", gone.Error!.Errors.Single().Pointer);
-        Assert.Equal("password", string.Join(',', host.Factors.List().Select(f => f.Id)));
+        Assert.Equal("password,wechat", string.Join(',', host.Factors.List().Select(f => f.Id)));
     }
 
     [Fact]

@@ -22,7 +22,9 @@ public sealed class ClientSessionEndContractTests
         await using (var app = builder.Build())
         {
             IdentityClientSessionEnd.Map(app);
-            var endpoint = Assert.Single(((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>());
+            var endpoint = Assert.Single(
+                ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>(),
+                e => e.RoutePattern.RawText == IdentityClientSessionEnd.Path);
             Assert.Equal(IdentityClientSessionEnd.Path, endpoint.RoutePattern.RawText);
             Assert.Equal(["POST"], endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods);
         }

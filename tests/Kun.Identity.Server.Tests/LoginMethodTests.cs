@@ -318,4 +318,86 @@ public sealed class LoginMethodTests(PostgresFixture postgres, RedisFixture redi
         Assert.True(view.Sso.SearchEnabled);
         Assert.Equal(new TermsSetting(), view.Terms);
     }
+
+    [Fact]
+    public async Task 企业信息设置与公开品牌摘要脱敏_位图魔数校验_邮箱后缀白名单拦截与SSO关联域名下发()
+    {
+        await using var host = await AccountsHost.Start(postgres, redis: redis.ConnectionString, clients: [DesktopClient()],
+            configure: builder => builder.Services.AddSingleton<IIdentityCodeDelivery>(new Delivery()));
+        var browser = host.NewBrowser();
+        var enterprise = host.Service.Enterprise;
+        var loginMethods = host.Service.LoginMethods;
+
+        // 1. 初始未配置企业信息：管理视图 configured 为 false，公开 login-methods 不带 enterprise。
+        var initialEnterprise = await enterprise.ViewAsync(Ct);
+        Assert.Equal((0L, false), (initialEnterprise.Revision, initialEnterprise.Configured));
+        Assert.False((await Methods(browser)).TryGetProperty("enterprise", out _));
+
+        // 2. 拒绝 SVG Logo 与非法邮箱/编码，接受真实 PNG 位图；保存后公开接口只回品牌摘要，不泄漏联系人电话与邮箱。
+        var svgDataUrl = "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("<svg onload='alert(1)'/>"));
+        var badLogo = await Assert.ThrowsAsync<ErrorException>(() => enterprise.EditAsync(
+            new EnterpriseProfileInput(0, "华辰精密制造", "华辰智造", "huachen", "装备制造", svgDataUrl, "李工", "13800138000", "admin@huachen.com", "华辰智造工作区"), Ct));
+        Assert.Equal(("INPUT_INVALID", "#/logoDataUrl"), (badLogo.Error.Code.Code, badLogo.Error.Pointer));
+
+        var validPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5x8AAAAASUVORK5CYII=";
+        await enterprise.EditAsync(new EnterpriseProfileInput(
+            0,
+            " 华辰精密制造股份有限公司 ",
+            " 华辰智造 ",
+            " HuaChen-01 ",
+            "高端装备制造",
+            validPng,
+            "李工",
+            "+86 13800138000",
+            "Admin@HuaChen.com",
+            "华辰智造 · 匠心工作区",
+            "请使用公司账号登录智能体工作区。"), Ct);
+
+        var conflict = await Assert.ThrowsAsync<ErrorException>(() => enterprise.EditAsync(
+            new EnterpriseProfileInput(0, "华辰精密制造", "华辰智造", null, null, null, "李工", "13800138000", "admin@huachen.com", "华辰工作区"), Ct));
+        Assert.Equal(("CONFLICT", "#/revision"), (conflict.Error.Code.Code, conflict.Error.Pointer));
+
+        var savedEnterprise = await enterprise.ViewAsync(Ct);
+        Assert.Equal((1L, true, "huachen-01", "admin@huachen.com"), (savedEnterprise.Revision, savedEnterprise.Configured, savedEnterprise.Code, savedEnterprise.ContactEmail));
+
+        var publicWeb = await Methods(browser);
+        var brand = publicWeb.GetProperty("enterprise");
+        Assert.Equal("华辰精密制造股份有限公司", brand.GetProperty("name").GetString());
+        Assert.Equal("华辰智造", brand.GetProperty("short_name").GetString());
+        Assert.Equal("huachen-01", brand.GetProperty("code").GetString());
+        Assert.Equal("华辰智造 · 匠心工作区", brand.GetProperty("portal_title").GetString());
+        Assert.False(brand.TryGetProperty("contact_phone", out _));
+        Assert.False(brand.TryGetProperty("contact_email", out _));
+
+        // 3. 邮箱后缀白名单与 SSO 关联域名：开启 enterpriseOnly 但域名为空时拒绝；配置白名单后非白名单邮箱无法发码。
+        var emptyAllowList = await Assert.ThrowsAsync<ErrorException>(() => loginMethods.EditAsync(
+            new LoginMethodsInput(0, [.. LoginMethodDocument.Default.Methods], new SsoSetting(), new TermsSetting(), new EmailLoginSetting(true, [])), Ct));
+        Assert.Equal(("INPUT_INVALID", "#/email/allowedDomains"), (emptyAllowList.Error.Code.Code, emptyAllowList.Error.Pointer));
+
+        await host.MountAsync(ConnectorsPlugin.Define("global-idp", Kun.Runtime.ScopeKey.Global, new FakeConnector()));
+        await loginMethods.EditAsync(new LoginMethodsInput(
+            0,
+            [.. LoginMethodDocument.Default.Methods],
+            new SsoSetting("huachen", null, false, ["@HuaChen.com", "sub.huachen.com"]),
+            new TermsSetting(),
+            new EmailLoginSetting(true, ["@HuaChen.com", "huachen.cn"])), Ct);
+
+        var desktopMethods = await Methods(browser, Desktop);
+        Assert.Equal(["huachen.com", "huachen.cn"],
+            desktopMethods.GetProperty("email_policy").GetProperty("allowed_domains").EnumerateArray().Select(x => x.GetString()!));
+        Assert.Equal(["huachen.com", "sub.huachen.com"],
+            desktopMethods.GetProperty("sso").GetProperty("email_domains").EnumerateArray().Select(x => x.GetString()!));
+
+        // 非白名单邮箱请求发码返回 400 INPUT_INVALID (#/identifier)，企业白名单邮箱正常发码。
+        var blockedCode = await browser.Json(HttpMethod.Post, "api/identity/codes",
+            new { client_id = Desktop, purpose = "login", channel = "email", identifier = "outsider@example.org" }, csrf: true);
+        blockedCode.Raw.Dispose();
+        Assert.Equal((HttpStatusCode.BadRequest, "INPUT_INVALID", "#/identifier"),
+            (blockedCode.Status, blockedCode.Body.GetProperty("code").GetString(), blockedCode.Body.GetProperty("pointer").GetString()));
+
+        var allowedCode = await browser.Json(HttpMethod.Post, "api/identity/codes",
+            new { client_id = Desktop, purpose = "login", channel = "email", identifier = "engineer@huachen.com" }, csrf: true);
+        allowedCode.Raw.Dispose();
+        Assert.Equal(HttpStatusCode.OK, allowedCode.Status);
+    }
 }

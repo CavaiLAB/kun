@@ -67,10 +67,11 @@ internal sealed class IdentityServerHost : IAsyncDisposable
     // backchannel 给出时登记 RP 的后通道登出地址（与回调同源的 /auth/backchannel-logout），身份服务的投递客户端只信这张 RP 证书。
     // 发行方带端口，构建宿主前就要确定：端口在建表、挂载期间被占时换端口从头启动（S1-QA-016，同 S1-QA-014）。
     // singleResource：客户端只登记一个资源，不带 resource 的授权请求按它缺省（任意发行方模式的 RP 不带 resource）。
-    internal static Task<IdentityServerHost> Start(PostgresFixture postgres, Uri callback, X509Certificate2? backchannel = null, bool platform = false, bool singleResource = false) =>
-        LoopbackPort.StartAsync(port => StartOn(port, postgres, callback, backchannel, platform, singleResource));
+    // uninitialized：挂载首次初始化协调器且不预置账号，用来验证同源首次超管创建流程。
+    internal static Task<IdentityServerHost> Start(PostgresFixture postgres, Uri callback, X509Certificate2? backchannel = null, bool platform = false, bool singleResource = false, bool uninitialized = false) =>
+        LoopbackPort.StartAsync(port => StartOn(port, postgres, callback, backchannel, platform, singleResource, uninitialized));
 
-    private static async Task<IdentityServerHost> StartOn(int port, PostgresFixture postgres, Uri callback, X509Certificate2? backchannel, bool platform, bool singleResource)
+    private static async Task<IdentityServerHost> StartOn(int port, PostgresFixture postgres, Uri callback, X509Certificate2? backchannel, bool platform, bool singleResource, bool uninitialized)
     {
         var issuer = $"http://127.0.0.1:{port}/";
         using var rsa = RSA.Create(2048);
@@ -87,6 +88,7 @@ internal sealed class IdentityServerHost : IAsyncDisposable
         builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
         builder.Services.AddAuthentication("qian.identity.signin").AddCookie("qian.identity.signin");
         builder.Services.AddHttpClient();
+        if (uninitialized) builder.Services.AddSingleton<IIdentityFirstRun>(new TestFirstRun());
         var web = new OpenIddictApplicationDescriptor { ClientId = ClientId, ClientSecret = secret, ClientType = ClientTypes.Confidential, ConsentType = ConsentTypes.Implicit };
         web.RedirectUris.Add(callback);
         web.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.Endpoints.EndSession, Permissions.Endpoints.Revocation,
@@ -128,14 +130,17 @@ internal sealed class IdentityServerHost : IAsyncDisposable
         try { await app.StartAsync(Ct); }
         catch { await loader.DisposeAsync(); await app.DisposeAsync(); certificate.Dispose(); throw; }
         var host = new IdentityServerHost(app, loader, issuer, secret, certificate) { Platform = platform };
-        // 一个租户、一个带已验证手机号与初始密码的 Person、它在该租户的成员身份：登录走生产的账号接口与统一登录流水线。
         var accounts = loader.GetContext("identity", ScopeKey.Global).IdentityAccounts();
         host.Tenant = tenancy.Add("acme");
-        using (var proof = new AuthenticationProof(Encoding.UTF8.GetBytes(Password)))
-            host.Person = (await accounts.CreatePersonAsync(new CreatePerson("张三", [new(IdentifierKind.Phone, Phone, true)]) { InitialPassword = proof, RequirePasswordChange = false, PlatformAccess = platform }, Ct)).Id;
-        if (!platform)
-            using (app.Services.GetRequiredService<ITenantContext>().BeginScope(host.Tenant))
-                host.Membership = (await accounts.CreateMembershipAsync(new CreateMembership(host.Person, "张三"), Ct)).Id;
+        if (!uninitialized)
+        {
+            // 一个租户、一个带已验证手机号与初始密码的 Person、它在该租户的成员身份：登录走生产的账号接口与统一登录流水线。
+            using (var proof = new AuthenticationProof(Encoding.UTF8.GetBytes(Password)))
+                host.Person = (await accounts.CreatePersonAsync(new CreatePerson("张三", [new(IdentifierKind.Phone, Phone, true)]) { InitialPassword = proof, RequirePasswordChange = false, PlatformAccess = platform }, Ct)).Id;
+            if (!platform)
+                using (app.Services.GetRequiredService<ITenantContext>().BeginScope(host.Tenant))
+                    host.Membership = (await accounts.CreateMembershipAsync(new CreateMembership(host.Person, "张三"), Ct)).Id;
+        }
         return host;
     }
 
@@ -157,6 +162,14 @@ internal sealed class IdentityServerHost : IAsyncDisposable
     /// <summary>运营停用该 Person：身份服务吊销其全部会话，并向持有授权的 RP 投递后通道 logout_token。</summary>
     internal async Task DisablePersonAsync() =>
         await _loader.GetContext("identity", ScopeKey.Global).IdentityAccounts().SetPersonStatusAsync(Person, AccountStatuses.Disabled, "test", Ct);
+
+    /// <summary>为当前测试自然人追加一个指定租户下的成员身份，用于验证多身份选择与无退出切换。</summary>
+    internal async Task<Guid> AddMembershipInExistingTenantAsync(string displayName = "张三（企业）")
+    {
+        var accounts = _loader.GetContext("identity", ScopeKey.Global).IdentityAccounts();
+        using (_app.Services.GetRequiredService<ITenantContext>().BeginScope(Tenant))
+            return (await accounts.CreateMembershipAsync(new CreateMembership(Person, displayName), Ct)).Id;
+    }
 
     public async ValueTask DisposeAsync()
     {
@@ -190,5 +203,20 @@ internal sealed class IdentityServerHost : IAsyncDisposable
             ValueTask.FromResult(_tenants.TryGetValue(id, out var item) ? item : null);
 
         public ValueTask EnsureCanAddUserAsync(int currentUsers, TenantMemberKind kind, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+    }
+
+    private sealed class TestFirstRun : IIdentityFirstRun
+    {
+        private int _initialized;
+
+        public Task<bool> IsInitializedAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(Volatile.Read(ref _initialized) == 1);
+
+        public async Task<bool> InitializeAsync(Func<CancellationToken, Task<Guid>> prepareAccount, CancellationToken cancellationToken)
+        {
+            if (Interlocked.CompareExchange(ref _initialized, 1, 0) != 0) return false;
+            await prepareAccount(cancellationToken);
+            return true;
+        }
     }
 }

@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "登录方式的平台级设置：运营接口",
-    "version": "1.0.0",
-    "description": "身份组件 Identity Server 的登录方式设置（S1-IDP-053）：五种登录方式的顺序与在两个登录入口（网页登录页、客户端打开的登录窗口）上开不开，企业单点登录的默认企业域名、域名后缀与按企业名称搜索，登录页上的协议链接。挂在集成中心的运营接口下：经网关进来（/api/integrations/**，运营受众 qian-operations），由网关核验登录会话、换签内部令牌转给平台宿主的运营端点组。只收平台超级管理员（平台身份的用户主体，不带租户），判定经 Authz 的超管旁路，每次放行写一条平台审计（权限点与请求路径），权限点与集成中心相同，写在 x-qian-permission。经网关登录会话来的写请求带网关的防伪请求头。字段 camelCase，与集成中心的其余运营接口相同；响应 no-store，错误一律是 ErrorDetail。登录页读的公开接口（GET /api/identity/login-methods 与企业名称搜索）见 login-channels.openapi.json。"
+    "title": "企业信息与登录方式的平台级设置：运营接口",
+    "version": "1.1.0",
+    "description": "身份组件 Identity Server 的当前企业信息档案与登录方式设置（S1-IDP-053 / S1-IDP-055）：当前公司的企业基础资料、联系人与门户品牌展示（/api/integrations/enterprise），以及五种登录方式在管理端（网页控制台）与客户端（员工工作区）上的顺序与开关、邮箱后缀限制策略、微信小程序凭据与快速登录开关、企业单点登录关联邮箱域名及协议链接（/api/integrations/login-methods）。挂在集成中心的运营接口下：经网关进来（/api/integrations/**，运营受众 qian-operations），只收平台超级管理员，判定经 Authz 的超管旁路，每次放行写一条平台审计。"
   },
   "paths": {
     "/api/integrations/login-methods": {
@@ -13,7 +13,6 @@
         ],
         "operationId": "integrations.loginMethods.read",
         "summary": "读登录方式的设置与各方式的可用状态",
-        "description": "设置加上每种方式此刻能不能用、不能用时缺的是哪一样，以及默认企业域名对应的企业现在的状态。从没配过时 revision 为 0，内容是缺省值：网页登录页账号密码在前、其余照可用状态显示，客户端不显示账号密码；企业 SSO 不填默认企业域名、不开搜索；没有协议链接。",
         "x-qian-side-effect": "read",
         "x-qian-permission": "qian.identity.server:integration:read",
         "security": [
@@ -75,16 +74,29 @@
                         "defaultDomain": null,
                         "domainSuffix": null,
                         "searchEnabled": false,
-                        "defaultDomainStatus": "none"
+                        "defaultDomainStatus": "none",
+                        "emailDomains": []
                       },
                       "terms": {
                         "serviceUrl": null,
                         "privacyUrl": null
+                      },
+                      "email": {
+                        "enterpriseOnly": false,
+                        "allowedDomains": []
+                      },
+                      "wechat": {
+                        "enabled": false,
+                        "appId": null,
+                        "hasAppSecret": false,
+                        "environmentVersion": "release",
+                        "quickLoginEnabled": true,
+                        "fromDeployment": false
                       }
                     }
                   },
                   "configured": {
-                    "summary": "配过三次：微信扫码在前，邮箱在网页上关掉，默认企业域名能用",
+                    "summary": "配过三次：微信扫码在前，限制企业邮箱并绑定 SSO 域名",
                     "value": {
                       "revision": 3,
                       "methods": [
@@ -128,11 +140,28 @@
                         "defaultDomain": "demo",
                         "domainSuffix": ".example.com",
                         "searchEnabled": false,
-                        "defaultDomainStatus": "ready"
+                        "defaultDomainStatus": "ready",
+                        "emailDomains": [
+                          "example.com"
+                        ]
                       },
                       "terms": {
                         "serviceUrl": "https://www.example.com/terms",
                         "privacyUrl": "https://www.example.com/privacy"
+                      },
+                      "email": {
+                        "enterpriseOnly": true,
+                        "allowedDomains": [
+                          "example.com"
+                        ]
+                      },
+                      "wechat": {
+                        "enabled": true,
+                        "appId": "wx0000000000000000",
+                        "hasAppSecret": true,
+                        "environmentVersion": "release",
+                        "quickLoginEnabled": true,
+                        "fromDeployment": false
                       }
                     }
                   }
@@ -157,7 +186,6 @@
         ],
         "operationId": "integrations.loginMethods.write",
         "summary": "整份替换登录方式的设置",
-        "description": "带读取时的 revision 整份替换，保存后 revision 加一；对不上（别人先改了）回 409 CONFLICT，pointer 为 #/revision，重新读取再改。methods 里五种方式各出现一次，顺序就是登录页上的顺序；某个入口一个可用的方式都没有时，登录页回落成账号密码。字符串去掉首尾空白，空的当作没填；defaultDomain 与 domainSuffix 转成小写。不合规回 400 INPUT_INVALID，pointer 指到字段：#/methods、#/sso、#/sso/defaultDomain（租户号的规则：小写字母与数字，最长 64）、#/sso/domainSuffix（可带开头的点，按点分段，每段 1–63 个小写字母、数字或连字符，不以连字符开头或结尾，总长不超过 253）、#/terms、#/terms/serviceUrl、#/terms/privacyUrl（带主机的 https 绝对地址，不带用户信息，最长 2048）。开关只决定登录页显示什么，不拦各渠道的接口。",
         "x-qian-side-effect": "write",
         "x-qian-permission": "qian.identity.server:integration:write",
         "security": [
@@ -174,7 +202,7 @@
               },
               "examples": {
                 "write": {
-                  "summary": "在读到的 revision 3 上打开按企业名称搜索",
+                  "summary": "在读到的 revision 3 上打开搜索、限制企业邮箱后缀并配置微信快登",
                   "value": {
                     "revision": 3,
                     "methods": [
@@ -207,11 +235,28 @@
                     "sso": {
                       "defaultDomain": "demo",
                       "domainSuffix": ".example.com",
-                      "searchEnabled": true
+                      "searchEnabled": true,
+                      "emailDomains": [
+                        "example.com"
+                      ]
                     },
                     "terms": {
                       "serviceUrl": "https://www.example.com/terms",
                       "privacyUrl": "https://www.example.com/privacy"
+                    },
+                    "email": {
+                      "enterpriseOnly": true,
+                      "allowedDomains": [
+                        "example.com"
+                      ]
+                    },
+                    "wechat": {
+                      "enabled": true,
+                      "appId": "wx0000000000000000",
+                      "appSecret": "sample-wechat-secret",
+                      "clearAppSecret": false,
+                      "environmentVersion": "release",
+                      "quickLoginEnabled": true
                     }
                   }
                 }
@@ -254,6 +299,157 @@
           }
         }
       }
+    },
+    "/api/integrations/enterprise": {
+      "get": {
+        "tags": [
+          "enterprise"
+        ],
+        "operationId": "integrations.enterprise.read",
+        "summary": "读取当前公司的企业信息档案",
+        "x-qian-side-effect": "read",
+        "x-qian-permission": "qian.identity.server:integration:read",
+        "security": [
+          {
+            "gatewaySession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "当前企业信息视图",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnterpriseProfile"
+                },
+                "examples": {
+                  "unconfigured": {
+                    "summary": "首次安装尚未填写企业信息",
+                    "value": {
+                      "revision": 0,
+                      "configured": false,
+                      "name": "",
+                      "shortName": "",
+                      "code": null,
+                      "industry": null,
+                      "logoDataUrl": null,
+                      "contactName": "",
+                      "contactPhone": "",
+                      "contactEmail": "",
+                      "portalTitle": "",
+                      "welcomeMessage": null,
+                      "updatedAt": null
+                    }
+                  },
+                  "configured": {
+                    "summary": "已配置企业信息",
+                    "value": {
+                      "revision": 1,
+                      "configured": true,
+                      "name": "示例精密制造股份有限公司",
+                      "shortName": "示例智造",
+                      "code": "demo-mfg",
+                      "industry": "高端装备制造",
+                      "logoDataUrl": null,
+                      "contactName": "张工",
+                      "contactPhone": "+86 13800138000",
+                      "contactEmail": "admin@example.com",
+                      "portalTitle": "示例智造 · 匠心工作区",
+                      "welcomeMessage": "请使用企业认证账号登录智能体工作空间。",
+                      "updatedAt": "2026-12-08T06:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Denied"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotMounted"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "enterprise"
+        ],
+        "operationId": "integrations.enterprise.write",
+        "summary": "保存当前公司的企业信息档案",
+        "x-qian-side-effect": "write",
+        "x-qian-permission": "qian.identity.server:integration:write",
+        "security": [
+          {
+            "gatewaySession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnterpriseProfileInput"
+              },
+              "examples": {
+                "write": {
+                  "summary": "保存企业信息",
+                  "value": {
+                    "revision": 0,
+                    "name": "示例精密制造股份有限公司",
+                    "shortName": "示例智造",
+                    "code": "demo-mfg",
+                    "industry": "高端装备制造",
+                    "logoDataUrl": null,
+                    "contactName": "张工",
+                    "contactPhone": "+86 13800138000",
+                    "contactEmail": "admin@example.com",
+                    "portalTitle": "示例智造 · 匠心工作区",
+                    "welcomeMessage": "请使用企业认证账号登录智能体工作空间。"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "已保存"
+          },
+          "400": {
+            "description": "字段不合规（INPUT_INVALID，pointer 指到字段）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Denied"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotMounted"
+          },
+          "409": {
+            "description": "revision 对不上（CONFLICT，pointer 为 #/revision）",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -262,7 +458,7 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "qian.sid",
-        "description": "网关的登录会话（浏览器经网关登录以后的会话 Cookie）。经它来的写请求还要带网关的防伪请求头，令牌从网关的防伪令牌端点取（缺省 GET /auth/csrf）。"
+        "description": "网关的登录会话 Cookie；写请求需附带防伪头。"
       }
     },
     "responses": {
@@ -277,7 +473,7 @@
         }
       },
       "Denied": {
-        "description": "不是平台超级管理员：带租户的身份、服务主体、带 act 的委托主体，或没有平台超管角色（AUTHZ_DENIED）",
+        "description": "不是平台超级管理员（AUTHZ_DENIED）",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -317,11 +513,11 @@
           },
           "web": {
             "type": "boolean",
-            "description": "在网页登录页上显示"
+            "description": "在管理端（网页登录页）显示"
           },
           "desktop": {
             "type": "boolean",
-            "description": "在客户端打开的登录窗口里显示（客户端登记的端类型是 desktop）"
+            "description": "在客户端登录窗口显示"
           }
         },
         "required": [
@@ -333,7 +529,6 @@
       },
       "MethodState": {
         "type": "object",
-        "description": "一种方式的设置加此刻的可用状态",
         "properties": {
           "id": {
             "$ref": "#/components/schemas/LoginMethodId"
@@ -345,8 +540,7 @@
             "type": "boolean"
           },
           "available": {
-            "type": "boolean",
-            "description": "此刻能用：微信看部署配置与共享缓存，手机号、邮箱看集成中心的登录场景与共享缓存，企业 SSO 看有没有可用的连接器，账号密码总是能用"
+            "type": "boolean"
           },
           "reason": {
             "type": [
@@ -359,8 +553,7 @@
               "cache_unavailable",
               "no_connector",
               null
-            ],
-            "description": "不能用时缺的是哪一样：wechat_not_configured 部署配置里没打开微信扫码或缺小程序凭据；delivery_not_bound 集成中心里这个登录场景没绑模板；cache_unavailable 共享缓存（Redis）连不上；no_connector 没有可用的企业身份源。能用时为 null"
+            ]
           }
         },
         "required": [
@@ -380,20 +573,28 @@
               "string",
               "null"
             ],
-            "maxLength": 128,
-            "description": "默认企业域名（即租户号），登录页的企业 SSO 预填它"
+            "maxLength": 128
           },
           "domainSuffix": {
             "type": [
               "string",
               "null"
             ],
-            "maxLength": 300,
-            "description": "企业域名后面显示的后缀，只用于显示"
+            "maxLength": 300
           },
           "searchEnabled": {
-            "type": "boolean",
-            "description": "允许按企业名称搜索；打开以后，任何打开登录页的人都能搜到开通了企业 SSO 的企业名称"
+            "type": "boolean"
+          },
+          "emailDomains": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "maxLength": 254
+            }
           }
         },
         "required": [
@@ -431,15 +632,156 @@
               "ready",
               "unavailable",
               "no_connector"
-            ],
-            "description": "默认企业域名对应的企业现在的状态：none 没填；ready 能用企业 SSO；unavailable 查不到或不能登录（不是正常或试用）；no_connector 没有可用的连接器。不是 ready 时登录页不预填"
+            ]
+          },
+          "emailDomains": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 253
+            }
           }
         },
         "required": [
           "defaultDomain",
           "domainSuffix",
           "searchEnabled",
-          "defaultDomainStatus"
+          "defaultDomainStatus",
+          "emailDomains"
+        ],
+        "additionalProperties": false
+      },
+      "EmailPolicySetting": {
+        "type": "object",
+        "properties": {
+          "enterpriseOnly": {
+            "type": "boolean"
+          },
+          "allowedDomains": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "maxLength": 254
+            }
+          }
+        },
+        "required": [
+          "enterpriseOnly"
+        ],
+        "additionalProperties": false
+      },
+      "EmailPolicyState": {
+        "type": "object",
+        "properties": {
+          "enterpriseOnly": {
+            "type": "boolean"
+          },
+          "allowedDomains": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 253
+            }
+          }
+        },
+        "required": [
+          "enterpriseOnly",
+          "allowedDomains"
+        ],
+        "additionalProperties": false
+      },
+      "WechatSettingInput": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "appId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
+          },
+          "appSecret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512,
+            "writeOnly": true
+          },
+          "clearAppSecret": {
+            "type": "boolean"
+          },
+          "environmentVersion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "release",
+              "trial",
+              "develop",
+              null
+            ]
+          },
+          "quickLoginEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "quickLoginEnabled"
+        ],
+        "additionalProperties": false
+      },
+      "WechatState": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "appId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
+          },
+          "hasAppSecret": {
+            "type": "boolean"
+          },
+          "environmentVersion": {
+            "type": "string",
+            "enum": [
+              "release",
+              "trial",
+              "develop"
+            ]
+          },
+          "quickLoginEnabled": {
+            "type": "boolean"
+          },
+          "fromDeployment": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "appId",
+          "hasAppSecret",
+          "environmentVersion",
+          "quickLoginEnabled",
+          "fromDeployment"
         ],
         "additionalProperties": false
       },
@@ -452,7 +794,6 @@
               "null"
             ],
             "maxLength": 2048,
-            "description": "用户服务协议的链接：以 https:// 开头、带主机；存规范化后的写法",
             "pattern": "^https://"
           },
           "privacyUrl": {
@@ -461,7 +802,6 @@
               "null"
             ],
             "maxLength": 2048,
-            "description": "隐私政策的链接：以 https:// 开头、带主机；存规范化后的写法",
             "pattern": "^https://"
           }
         },
@@ -476,8 +816,7 @@
         "properties": {
           "revision": {
             "type": "integer",
-            "minimum": 0,
-            "description": "修订号；写的时候带回来"
+            "minimum": 0
           },
           "methods": {
             "type": "array",
@@ -485,14 +824,71 @@
             "maxItems": 5,
             "items": {
               "$ref": "#/components/schemas/MethodState"
-            },
-            "description": "五种方式，顺序就是登录页上的顺序"
+            }
           },
           "sso": {
             "$ref": "#/components/schemas/SsoState"
           },
           "terms": {
             "$ref": "#/components/schemas/TermsSetting"
+          },
+          "email": {
+            "$ref": "#/components/schemas/EmailPolicyState"
+          },
+          "wechat": {
+            "$ref": "#/components/schemas/WechatState"
+          }
+        },
+        "required": [
+          "revision",
+          "methods",
+          "sso",
+          "terms",
+          "email",
+          "wechat"
+        ],
+        "additionalProperties": false
+      },
+      "LoginMethodSettingsInput": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "methods": {
+            "type": "array",
+            "minItems": 5,
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/components/schemas/MethodSetting"
+            }
+          },
+          "sso": {
+            "$ref": "#/components/schemas/SsoSetting"
+          },
+          "terms": {
+            "$ref": "#/components/schemas/TermsSetting"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmailPolicySetting"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wechat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WechatSettingInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -503,35 +899,167 @@
         ],
         "additionalProperties": false
       },
-      "LoginMethodSettingsInput": {
+      "EnterpriseProfile": {
         "type": "object",
         "properties": {
           "revision": {
             "type": "integer",
-            "minimum": 0,
-            "description": "读取时的修订号"
+            "minimum": 0
           },
-          "methods": {
-            "type": "array",
-            "minItems": 5,
-            "maxItems": 5,
-            "items": {
-              "$ref": "#/components/schemas/MethodSetting"
-            },
-            "description": "五种方式各一次，顺序就是登录页上的顺序"
+          "configured": {
+            "type": "boolean"
           },
-          "sso": {
-            "$ref": "#/components/schemas/SsoSetting"
+          "name": {
+            "type": "string",
+            "maxLength": 120
           },
-          "terms": {
-            "$ref": "#/components/schemas/TermsSetting"
+          "shortName": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
+          },
+          "industry": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
+          },
+          "logoDataUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 400000
+          },
+          "contactName": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "contactPhone": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "contactEmail": {
+            "type": "string",
+            "maxLength": 320
+          },
+          "portalTitle": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "welcomeMessage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           }
         },
         "required": [
           "revision",
-          "methods",
-          "sso",
-          "terms"
+          "configured",
+          "name",
+          "shortName",
+          "code",
+          "industry",
+          "logoDataUrl",
+          "contactName",
+          "contactPhone",
+          "contactEmail",
+          "portalTitle",
+          "welcomeMessage",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "EnterpriseProfileInput": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "shortName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
+          },
+          "industry": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
+          },
+          "logoDataUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 400000
+          },
+          "contactName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "contactPhone": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 32
+          },
+          "contactEmail": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 320
+          },
+          "portalTitle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "welcomeMessage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "revision",
+          "name",
+          "shortName",
+          "contactName",
+          "contactPhone",
+          "contactEmail",
+          "portalTitle"
         ],
         "additionalProperties": false
       }

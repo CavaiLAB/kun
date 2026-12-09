@@ -20,6 +20,7 @@ internal sealed class IdentityAccountService : IIdentityService, IDisposable
         Directory = new DirectoryService(Context, credentials, Accounts);
         ConnectorFlows = new ConnectorFlowService(Context, Memberships, Accounts, Registry, SignIn);
         LoginMethods = new LoginMethodService(Context, SignIn, Registry);
+        Enterprise = new EnterpriseProfileService(Context);
         Connections = new ConnectionService(Context, Sessions, plugin.Services.GetRequiredService<ConnectorRegistry>(),
             plugin.Services.GetRequiredService<ConnectorMetadataService>(), connectionSecrets,
             Context.ConnectionRevocationSignal);
@@ -34,6 +35,7 @@ internal sealed class IdentityAccountService : IIdentityService, IDisposable
     internal DirectoryService Directory { get; }
     internal ConnectorFlowService ConnectorFlows { get; }
     internal LoginMethodService LoginMethods { get; }
+    internal EnterpriseProfileService Enterprise { get; }
     internal ConnectionService Connections { get; }
 
     /// <summary>租户的名称（确认页显示当前所进的工作空间用）；目录里查不到时为 null。</summary>

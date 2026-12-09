@@ -94,6 +94,7 @@ app.UseKunErrors(); app.UseAuthentication(); app.UseAuthorization();
 | `GET {PathPrefix}/csrf` | 已认证时返回 `{ headerName, token }`。 |
 | `GET {PathPrefix}/session` | 当前会话的规范身份快照 `{ subject, kind, tenantId, membershipId, identityRevision, displayName }`（displayName 取 id_token 的 `name`）；不含令牌、会话标识或 Cookie 值；没有会话或令牌校验失败即 401 `UNAUTHENTICATED`。外壳据此渲染用户菜单并决定是否发起登录。 |
 | `POST {PathPrefix}/session/refresh` | 强制单飞刷新服务端访问令牌（与到期前刷新共用同一队列），成功回新快照；刷新失败即会话结束：401 且 Cookie 删除。必须带防伪请求头。供外壳在 API 401 后探测一次、权限变更后换新修订（S1-YUE-002：浏览器侧并发 401 由 `@cavailab/qian-sdk` 的 `sessionProvider` 合并成一次调用）。 |
+| `{PathPrefix}/identity/*` | 规范模式下的管理端同源首次初始化与登录 BFF 端点（`/csrf`、`/setup`、`/login-methods`、`/captcha`、`/connectors`、`/sso/enterprises`、`/codes`、`/codes/login`、`/register/verify`、`/wechat/start`、`/wechat/status`、`/login`、`/login/select`、`/login/password`）。所有写操作先校验本源防伪令牌、限制 16 KiB 请求体并强制改写为本客户端标识；当上游认证返回 `authenticated` 时，在当次请求内以瞬时 Cookie 走完标准 OIDC 授权码 + PKCE（S256）换取与令牌投影，直接写入 `qian.sid` 会话，不发生跨源顶层跳转，浏览器保持零令牌。 |
 | `POST {PathPrefix}/backchannel-logout` | OIDC 后通道登出：验签 `logout_token` 后按 issuer + sid 吊销本地会话（发行方须登记该地址）。 |
 
 浏览器在首次设置或账号登录页停留超过五分钟后，原授权码会被丢弃。发起登录时，依赖方用受保护的 HttpOnly Cookie 暂存原页面和选账号意图八小时；同一浏览器携带匹配记录返回时，网关只重新发起一次完整授权。新事务有独立的 state、nonce 和 PKCE，验证通过后回到原页面。没有匹配记录或再次过期时，浏览器显示「继续登录」入口。

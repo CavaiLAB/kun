@@ -311,6 +311,29 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
         new(s.Id, s.PersonId, s.MembershipId, Guid.TryParseExact(s.TenantId, "D", out var tenant) ? tenant : null, s.ClientId, s.DeviceType, s.RemoteAddress, s.UserAgent,
             s.CreatedAt, s.LastSeenAt, s.AbsoluteExpiresAt, s.OwnedByClient ? "client" : "browser");
 
+    /// <summary>按会话与自然人标识读取当前仍然有效的账号会话快照，供带密钥的网关发起无退出租户切换时使用。</summary>
+    internal async Task<AccountSession?> FindActiveAccountSessionAsync(Guid sessionId, Guid personId, CancellationToken ct)
+    {
+        var now = _context.Now;
+        SessionRow? row;
+        using (_context.TenantScope(null))
+        {
+            await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
+            row = await session.Context.Sessions.AsNoTracking()
+                .SingleOrDefaultAsync(s => s.Id == sessionId && s.PersonId == personId && s.RevokedAt == null && s.AbsoluteExpiresAt > now, ct)
+                .ConfigureAwait(false);
+        }
+        if (row is null) return null;
+        Guid? tenantId = null;
+        if (row.TenantId is not null)
+        {
+            if (!Guid.TryParseExact(row.TenantId, "D", out var parsed)) return null;
+            tenantId = parsed;
+        }
+        return new AccountSession(row.PersonId, tenantId, row.MembershipId, row.Id, row.IdentityRevision, row.Amr, row.Acr,
+            row.AuthenticatedAt, row.AbsoluteExpiresAt, row.ClientId, row.DeviceType);
+    }
+
     /// <summary>把账号 Cookie 里的会话解析成调用者；会话已失效、账号 / 成员 / 租户不可用时返回 null。</summary>
     internal async Task<SessionCaller?> ResolveCallerAsync(AccountSession current, CancellationToken ct)
     {

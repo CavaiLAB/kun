@@ -29,6 +29,8 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     internal DbSet<TenantConnectorSettingRow> TenantConnectorSettings => Set<TenantConnectorSettingRow>();
     internal DbSet<DeliveryConfigRow> DeliveryConfig => Set<DeliveryConfigRow>();
     internal DbSet<LoginMethodConfigRow> LoginMethodConfig => Set<LoginMethodConfigRow>();
+    internal DbSet<EnterpriseProfileConfigRow> EnterpriseProfileConfig => Set<EnterpriseProfileConfigRow>();
+    internal DbSet<WechatBindingRow> WechatBindings => Set<WechatBindingRow>();
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -53,6 +55,29 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
             entity.Property(row => row.Document).HasColumnType("jsonb");
             entity.Property(row => row.Revision).IsConcurrencyToken();
             entity.HasData(new LoginMethodConfigRow { Id = 1 });
+        });
+        // 当前公司的企业信息档案（S1-IDP-055）：单行带修订号的全局文档，修订号 0 表示尚未设置。
+        modelBuilder.Entity<EnterpriseProfileConfigRow>(entity =>
+        {
+            entity.ToTable("enterprise_profile_config");
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.Id).ValueGeneratedNever();
+            entity.Property(row => row.Document).HasColumnType("jsonb");
+            entity.Property(row => row.Revision).IsConcurrencyToken();
+            entity.HasData(new EnterpriseProfileConfigRow { Id = 1 });
+        });
+        // 微信小程序快速登录绑定（S1-IDP-055）：只存 AppId 与 openid 的单向 SHA-256 摘要，不存原始 openid；关联已核验手机号标识。
+        modelBuilder.Entity<WechatBindingRow>(entity =>
+        {
+            entity.ToTable("wechat_bindings");
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.Id).ValueGeneratedNever();
+            entity.Property(row => row.AppId).HasMaxLength(64).IsRequired();
+            entity.Property(row => row.OpenIdHash).HasMaxLength(64).IsRequired();
+            entity.HasIndex(row => new { row.AppId, row.OpenIdHash }).IsUnique();
+            entity.HasIndex(row => row.PersonId);
+            entity.HasOne<PersonRow>().WithMany().HasForeignKey(row => row.PersonId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<PersonIdentifierRow>().WithMany().HasForeignKey(row => row.PhoneIdentifierId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<LogoutDelivery>(entity =>
         {
@@ -331,4 +356,22 @@ internal sealed class LoginMethodConfigRow
     public int Id { get; set; }
     public long Revision { get; set; }
     public string Document { get; set; } = "{}";
+}
+
+internal sealed class EnterpriseProfileConfigRow
+{
+    public int Id { get; set; }
+    public long Revision { get; set; }
+    public string Document { get; set; } = "{}";
+}
+
+internal sealed class WechatBindingRow
+{
+    public Guid Id { get; set; }
+    public string AppId { get; set; } = "";
+    public string OpenIdHash { get; set; } = "";
+    public Guid PersonId { get; set; }
+    public Guid PhoneIdentifierId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset LastUsedAt { get; set; }
 }

@@ -8,6 +8,10 @@
 
 ## [Unreleased]
 
+- `Kun.Identity.Server` 新增当前企业信息档案（`GET`/`PUT /api/integrations/enterprise`）与登录方式扩展策略：支持企业品牌摘要脱敏下发、邮箱验证码登录的企业邮箱域名白名单服务端拦截、企业 SSO 关联邮箱域名智能分流元数据，以及微信小程序凭据后台加密配置与已绑定微信一键快速登录（`wechat_bindings` 仅保存 `openid` 单向哈希）。升级前先运行身份库迁移。[身份服务说明](src/Kun.Identity.Server/README.md)（S1-IDP-055）
+
+- `Kun.Identity.Client` 在规范模式下新增 `{PathPrefix}/identity/*` 同源首次初始化与登录 BFF 端点。管理端无需跨源顶层跳转到身份服务即可完成首次超级管理员创建与登录渠道提交；认证通过后由网关在当次请求内走完 OIDC 授权码 + PKCE 换取并写入 `qian.sid` 会话，同时严格保留直连回环免安装密钥与非回环代理防绕过语义。[身份客户端说明](src/Kun.Identity.Client/README.md)（S1-IDP-054）
+
 - 宿主可通过 `IdentitySessionTokens.GetValidatedAccessAsync` 取得与已验签主体绑定的成员访问令牌。Redis 与内存会话库现在以原子操作发布刷新结果，注销后进行中的刷新不能恢复旧会话。自定义会话库需要实现 `ISessionRefreshRegistry` 才能刷新。[身份客户端说明](src/Kun.Identity.Client/README.md)（S1-IDP-052）
 
 - 连接器成员代发支持 MCP 流式请求、按成员授权跨副本刷新与即时撤权。账号页可查本人用量，租户管理员可查按连接器和 UTC 日汇总的最近 180 天用量。升级时先运行身份库迁移。见[成员代发与用量](https://github.com/CavaiLAB/kun/blob/main/src/Kun.Identity.Server/README.md#成员代发与用量)。（S1-IDP-050）

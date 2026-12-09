@@ -5,10 +5,7 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Kun.Identity.Server.Tests;
 
-// 登录方式的两份契约（S1-IDP-053）同实际端点与序列化一致：公开的 login-channels.openapi.json 里 login-methods 与企业名称搜索两个 GET，
-// 运营的 login-methods-admin.openapi.json 里挂在集成中心运营组下的读写。取值（方式、入口、原因、默认企业域名的状态）与代码里的常量逐项对得上，
-// 管理接口的响应按平台宿主的 JSON 选项序列化后符合 Schema、字段逐个对得上，写入示例按同一套选项读得进来并通过校验；各示例符合 Schema。
-// 真实响应在 LoginMethodTests（公开接口）与 PlatformIdentityHostTests（管理接口）里按契约校验。
+// 登录方式与企业信息的契约（S1-IDP-053 / S1-IDP-055）同实际端点与序列化一致。
 public sealed class LoginMethodContractTests
 {
     internal const string PublicContract = "contracts/identity/v1/login-channels.openapi.json";
@@ -78,9 +75,9 @@ public sealed class LoginMethodContractTests
         Assert.Equal([LoginSurfaces.Web, LoginSurfaces.Desktop], Strings(schemas["LoginMethods"]!["properties"]!["surface"]!["enum"]));
         Assert.Equal(LoginMethodIds.All.Length, schemas["LoginMethods"]!["properties"]!["methods"]!["maxItems"]!.GetValue<int>());
         Assert.Equal(LoginMethodService.SearchResults, schemas["EnterpriseList"]!["properties"]!["items"]!["maxItems"]!.GetValue<int>());
-        // 原来的四个字段照旧必填，新加的入口与方式也总是给出；企业 SSO 的设置与协议链接按情况省略。
+        // 原来的四个字段照旧必填，新加的入口与方式也总是给出；企业 SSO、协议链接、邮箱策略与企业品牌摘要按配置情况省略。
         Assert.Equal(["email", "methods", "registration", "sms", "surface", "wechat"], Strings(schemas["LoginMethods"]!["required"]).Order(StringComparer.Ordinal));
-        Assert.Equal(["email", "methods", "registration", "sms", "sso", "surface", "terms", "wechat"], Names(schemas["LoginMethods"]));
+        Assert.Equal(["email", "email_policy", "enterprise", "methods", "registration", "sms", "sso", "surface", "terms", "wechat"], Names(schemas["LoginMethods"]));
         Assert.True(ValidateExamples(contract) >= 4);
     }
 
@@ -91,11 +88,18 @@ public sealed class LoginMethodContractTests
         await using (var app = WebApplication.CreateSlimBuilder().Build())
         {
             app.MapDeliveryIntegrations(() => throw new InvalidOperationException("契约测试不调端点。"));
-            Assert.Equal([.. contract.Operations().Select(operation => (operation.Path, operation.Method)).Order()], Routes(app, "/api/integrations/login-methods"));
+            var mapped = Routes(app, "/api/integrations/")
+                .Where(route => route.Path is "/api/integrations/login-methods" or "/api/integrations/enterprise")
+                .Order()
+                .ToArray();
+            Assert.Equal([.. contract.Operations().Select(operation => (operation.Path, operation.Method)).Order()], mapped);
         }
-        var path = contract.Document["paths"]!["/api/integrations/login-methods"]!;
-        Assert.Equal(("qian.identity.server:integration:read", "read"), (path["get"]!["x-qian-permission"]!.GetValue<string>(), path["get"]!["x-qian-side-effect"]!.GetValue<string>()));
-        Assert.Equal(("qian.identity.server:integration:write", "write"), (path["put"]!["x-qian-permission"]!.GetValue<string>(), path["put"]!["x-qian-side-effect"]!.GetValue<string>()));
+        foreach (var route in new[] { "/api/integrations/login-methods", "/api/integrations/enterprise" })
+        {
+            var path = contract.Document["paths"]![route]!;
+            Assert.Equal(("qian.identity.server:integration:read", "read"), (path["get"]!["x-qian-permission"]!.GetValue<string>(), path["get"]!["x-qian-side-effect"]!.GetValue<string>()));
+            Assert.Equal(("qian.identity.server:integration:write", "write"), (path["put"]!["x-qian-permission"]!.GetValue<string>(), path["put"]!["x-qian-side-effect"]!.GetValue<string>()));
+        }
         var schemas = contract.Document["components"]!["schemas"]!;
         Assert.Equal(LoginMethodIds.All, Strings(schemas["LoginMethodId"]!["enum"]));
         Assert.Equal([LoginMethodService.WechatNotConfigured, LoginMethodService.DeliveryNotBound, LoginMethodService.CacheUnavailable, LoginMethodService.NoConnector, "null"],
@@ -103,14 +107,24 @@ public sealed class LoginMethodContractTests
         Assert.Equal([LoginMethodService.DomainNone, LoginMethodService.DomainReady, LoginMethodService.DomainUnavailable, LoginMethodService.DomainNoConnector],
             Strings(schemas["SsoState"]!["properties"]!["defaultDomainStatus"]!["enum"]));
 
-        // 读：实际的视图按平台宿主的选项序列化，符合 Schema，各层字段与 Schema 逐个对得上（缺省值与填满的两种）。
+        // 读：实际的登录方式视图按平台宿主的选项序列化，符合 Schema，各层字段与 Schema 逐个对得上。
         foreach (var view in new[]
         {
-            new LoginMethodService.SettingsView(0, [.. LoginMethodDocument.Default.Methods.Select(item =>
+            new LoginMethodService.SettingsView(
+                0,
+                [.. LoginMethodDocument.Default.Methods.Select(item =>
                     new LoginMethodService.MethodView(item.Id, item.Web, item.Desktop, item.Id == LoginMethodIds.Password, item.Id == LoginMethodIds.Password ? null : LoginMethodService.NoConnector))],
-                new LoginMethodService.SsoView(null, null, false, LoginMethodService.DomainNone), new TermsSetting()),
-            new LoginMethodService.SettingsView(3, [.. LoginMethodDocument.Default.Methods.Select(item => new LoginMethodService.MethodView(item.Id, true, true, true, null))],
-                new LoginMethodService.SsoView("demo", ".example.com", true, LoginMethodService.DomainReady), new TermsSetting("https://www.example.com/terms", "https://www.example.com/privacy"))
+                new LoginMethodService.SsoView(null, null, false, LoginMethodService.DomainNone, []),
+                new TermsSetting(),
+                new LoginMethodService.EmailPolicyView(false, []),
+                new LoginMethodService.WechatView(false, null, false, "release", true, false)),
+            new LoginMethodService.SettingsView(
+                3,
+                [.. LoginMethodDocument.Default.Methods.Select(item => new LoginMethodService.MethodView(item.Id, true, true, true, null))],
+                new LoginMethodService.SsoView("demo", ".example.com", true, LoginMethodService.DomainReady, ["example.com"]),
+                new TermsSetting("https://www.example.com/terms", "https://www.example.com/privacy"),
+                new LoginMethodService.EmailPolicyView(true, ["example.com"]),
+                new LoginMethodService.WechatView(true, "wx0000000000000000", true, "release", true, false))
         })
         {
             var json = JsonSerializer.SerializeToElement(view, Host);
@@ -119,20 +133,43 @@ public sealed class LoginMethodContractTests
             Assert.Equal(Names(schemas["MethodState"]), Names(json.GetProperty("methods")[0]));
             Assert.Equal(Names(schemas["SsoState"]), Names(json.GetProperty("sso")));
             Assert.Equal(Names(schemas["TermsSetting"]), Names(json.GetProperty("terms")));
+            Assert.Equal(Names(schemas["EmailPolicyState"]), Names(json.GetProperty("email")));
+            Assert.Equal(Names(schemas["WechatState"]), Names(json.GetProperty("wechat")));
         }
 
-        // 写：示例按平台宿主的选项读进请求体，通过服务端的校验；请求体的字段与 Schema 逐个对得上。
-        var example = path["put"]!["requestBody"]!["content"]!["application/json"]!["examples"]!["write"]!["value"]!;
+        // 写：登录方式示例按平台宿主选项读进请求体并通过校验；旧调用方不传 email/wechat 仍能正常读入。
+        var loginPath = contract.Document["paths"]!["/api/integrations/login-methods"]!;
+        var example = loginPath["put"]!["requestBody"]!["content"]!["application/json"]!["examples"]!["write"]!["value"]!;
         var input = example.Deserialize<LoginMethodsInput>(Host)!;
         var document = LoginMethodDocument.Normalize(input);
         Assert.Equal(3, input.Revision);
         Assert.True(document.Sso.SearchEnabled);
+        Assert.True(document.Email.EnterpriseOnly);
         Assert.Equal(Names(schemas["LoginMethodSettingsInput"]), Names(JsonSerializer.SerializeToElement(input, Host)));
         Assert.Equal(Names(schemas["MethodSetting"]), Names(JsonSerializer.SerializeToElement(input.Methods![0], Host)));
         Assert.Equal(Names(schemas["SsoSetting"]), Names(JsonSerializer.SerializeToElement(input.Sso, Host)));
+
+        // 企业信息读写契约与序列化一致性。
+        foreach (var enterpriseView in new[]
+        {
+            new EnterpriseProfileView(0, false, "", "", null, null, null, "", "", "", "", null, null),
+            new EnterpriseProfileView(1, true, "示例精密制造股份有限公司", "示例智造", "demo-mfg", "高端装备制造", null,
+                "张工", "+86 13800138000", "admin@example.com", "示例智造 · 匠心工作区", "欢迎使用企业智能体工作区。", DateTimeOffset.UtcNow)
+        })
+        {
+            var json = JsonSerializer.SerializeToElement(enterpriseView, Host);
+            Assert.Empty(contract.ValidateComponent("EnterpriseProfile", json));
+            Assert.Equal(Names(schemas["EnterpriseProfile"]), Names(json));
+        }
+        var enterpriseExample = contract.Document["paths"]!["/api/integrations/enterprise"]!["put"]!["requestBody"]!["content"]!["application/json"]!["examples"]!["write"]!["value"]!;
+        var enterpriseInput = enterpriseExample.Deserialize<EnterpriseProfileInput>(Host)!;
+        var normalizedEnterprise = EnterpriseProfileDocument.Normalize(enterpriseInput, "86", DateTimeOffset.UtcNow);
+        Assert.Equal("demo-mfg", normalizedEnterprise.Code);
+        Assert.Equal(Names(schemas["EnterpriseProfileInput"]), Names(JsonSerializer.SerializeToElement(enterpriseInput, Host)));
+
         // 少了必填的字段、字段名大小写不对，都读不进来（平台宿主回 400）。
         Assert.Throws<JsonException>(() => JsonNode.Parse("""{"revision":0,"sso":{},"terms":{}}""").Deserialize<LoginMethodsInput>(Host));
         Assert.Throws<JsonException>(() => JsonNode.Parse("""{"Revision":0,"methods":[],"sso":{},"terms":{}}""").Deserialize<LoginMethodsInput>(Host));
-        Assert.True(ValidateExamples(contract) >= 3);
+        Assert.True(ValidateExamples(contract) >= 6);
     }
 }

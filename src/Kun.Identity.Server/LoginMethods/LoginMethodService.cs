@@ -3,6 +3,7 @@ using System.Text;
 using System.Threading.RateLimiting;
 using Kun.Errors;
 using Kun.Tenancy;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
@@ -10,14 +11,13 @@ using StackExchange.Redis;
 namespace Kun.Identity.Server;
 
 /// <summary>
-/// 登录方式（S1-IDP-053）：平台级设置的读写、各方式的可用状态、按登录入口给登录页的结果，以及企业单点登录的企业名称搜索。
-/// 开关只决定登录页显示什么，不拦各渠道的接口。每次挂载独立创建。
+/// 登录方式（S1-IDP-053 / S1-IDP-055）：平台级设置的读写、各方式的可用状态、按登录入口给登录页的结果、邮箱域名策略、微信小程序后台凭据，以及企业单点登录的企业名称搜索。
 /// </summary>
 internal sealed class LoginMethodService : IDisposable
 {
-    /// <summary>端类型为它的客户端（公开客户端缺省就是它）用「客户端」那一列，其余用「网页」那一列。</summary>
+    /// <summary>端类型为它的客户端（公开客户端缺省就是它）用「客户端」那一列，其余用「管理端（网页）」那一列。</summary>
     internal const string DesktopDeviceType = "desktop";
-    /// <summary>不可用的原因：微信扫码没在部署配置里打开或缺小程序凭据。</summary>
+    /// <summary>不可用的原因：微信扫码没在后台或部署配置里打开，或缺小程序凭据。</summary>
     internal const string WechatNotConfigured = "wechat_not_configured";
     /// <summary>不可用的原因：集成中心里这个场景没绑模板（或宿主没装投递）。</summary>
     internal const string DeliveryNotBound = "delivery_not_bound";
@@ -28,6 +28,7 @@ internal sealed class LoginMethodService : IDisposable
     /// <summary>默认企业域名的状态：没填、可用、查不到或不能登录、没有可用的身份源。</summary>
     internal const string DomainNone = "none", DomainReady = "ready", DomainUnavailable = "unavailable", DomainNoConnector = "no_connector";
     internal const int SearchResults = 10, KeywordMin = 2, KeywordMax = 64, SearchPerMinute = 30;
+    private const string WechatSecretPurpose = "Kun.Identity.Wechat.AppSecret.v1";
 
     // 各企业自带的身份源挂在租户 scope 里，运行时没有跨 scope 列注册的口子：逐页扫租户目录，记下能登录、自带连接器的企业，
     // 结果缓存一分钟，最多看一万个租户。企业 SSO 的可用状态与企业名称搜索共用这一份。
@@ -56,12 +57,31 @@ internal sealed class LoginMethodService : IDisposable
     private sealed record ScanResult(DateTimeOffset At, IReadOnlyList<TenantDescriptor> Tenants);
     internal sealed record MethodState(bool Available, string? Reason);
     internal sealed record SsoState(MethodState State, string DefaultDomainStatus);
-    /// <summary>登录页拿到的结果：入口、可用且打开的方式（顺序照设置，第一个是首选）、企业 SSO 的设置（方式里没有它时为 null）与协议链接（都没填时为 null）。</summary>
-    internal sealed record Resolution(string Surface, IReadOnlyList<string> Methods, SsoSetting? Sso, TermsSetting? Terms);
+    /// <summary>登录页拿到的结果：入口、可用且打开的方式（顺序照设置，第一个是首选）、企业 SSO 设置、协议链接与邮箱后缀策略。</summary>
+    internal sealed record Resolution(
+        string Surface,
+        IReadOnlyList<string> Methods,
+        SsoSetting? Sso,
+        TermsSetting? Terms,
+        EmailLoginSetting? EmailPolicy = null);
     /// <summary>管理接口读到的一行：设置加可用状态与原因。</summary>
     internal sealed record MethodView(string Id, bool Web, bool Desktop, bool Available, string? Reason);
-    internal sealed record SsoView(string? DefaultDomain, string? DomainSuffix, bool SearchEnabled, string DefaultDomainStatus);
-    internal sealed record SettingsView(long Revision, IReadOnlyList<MethodView> Methods, SsoView Sso, TermsSetting Terms);
+    internal sealed record SsoView(string? DefaultDomain, string? DomainSuffix, bool SearchEnabled, string DefaultDomainStatus, IReadOnlyList<string> EmailDomains);
+    internal sealed record EmailPolicyView(bool EnterpriseOnly, IReadOnlyList<string> AllowedDomains);
+    internal sealed record WechatView(bool Enabled, string? AppId, bool HasAppSecret, string EnvironmentVersion, bool QuickLoginEnabled, bool FromDeployment);
+    internal sealed record SettingsView(
+        long Revision,
+        IReadOnlyList<MethodView> Methods,
+        SsoView Sso,
+        TermsSetting Terms,
+        EmailPolicyView Email,
+        WechatView Wechat);
+
+    private IDataProtector? WechatProtector =>
+        _context.Plugin.Services.GetService<IDataProtectionProvider>()?.CreateProtector(WechatSecretPurpose);
+
+    private WechatChannelOptions? DeploymentWechat =>
+        _context.Plugin.Services.GetService<WechatChannelOptions>();
 
     // ---- 设置的读写 ----
 
@@ -76,7 +96,15 @@ internal sealed class LoginMethodService : IDisposable
     /// <summary>按读取时的修订号整份替换；修订号对不上（别人先改了）抛 CONFLICT，pointer 为 <c>#/revision</c>。</summary>
     internal async Task EditAsync(LoginMethodsInput input, CancellationToken ct)
     {
-        var document = LoginMethodDocument.Normalize(input);
+        var (currentRevision, currentDoc) = await ReadAsync(ct).ConfigureAwait(false);
+        var protector = WechatProtector;
+        var document = LoginMethodDocument.Normalize(
+            input,
+            currentDoc.Wechat,
+            protector is null ? null : protector.Protect,
+            DeploymentWechat);
+        if (currentRevision != input.Revision)
+            throw new ErrorException(new Error(PlatformErrors.Conflict) { Pointer = "#/revision" });
         var serialized = LoginMethodDocument.Serialize(document);
         using var platform = _context.TenantScope(null);
         await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
@@ -92,15 +120,82 @@ internal sealed class LoginMethodService : IDisposable
         var methods = new List<MethodView>();
         foreach (var method in document.Methods)
         {
-            var state = method.Id == LoginMethodIds.Sso ? sso.State : await StateAsync(method.Id, ct).ConfigureAwait(false);
+            var state = method.Id == LoginMethodIds.Sso ? sso.State : await StateAsync(method.Id, document, ct).ConfigureAwait(false);
             methods.Add(new(method.Id, method.Web, method.Desktop, state.Available, state.Reason));
         }
-        return new(revision, methods, new SsoView(document.Sso.DefaultDomain, document.Sso.DomainSuffix, document.Sso.SearchEnabled, sso.DefaultDomainStatus), document.Terms);
+        return new(
+            revision,
+            methods,
+            new SsoView(document.Sso.DefaultDomain, document.Sso.DomainSuffix, document.Sso.SearchEnabled, sso.DefaultDomainStatus, document.Sso.EmailDomains ?? []),
+            document.Terms,
+            new EmailPolicyView(document.Email.EnterpriseOnly, document.Email.AllowedDomains ?? []),
+            BuildWechatView(document.Wechat));
+    }
+
+    private WechatView BuildWechatView(WechatStoredSetting stored)
+    {
+        var deployment = DeploymentWechat;
+        var dbConfigured = stored is { Enabled: true, AppId.Length: > 0, ProtectedAppSecret.Length: > 0 };
+        if (dbConfigured)
+            return new(true, stored.AppId, true, stored.EnvironmentVersion, stored.QuickLoginEnabled, false);
+        if (deployment?.IsConfigured == true)
+            return new(true, stored.AppId ?? deployment.AppId, true, deployment.EnvironmentVersion, stored.QuickLoginEnabled, true);
+        return new(stored.Enabled, stored.AppId, !string.IsNullOrEmpty(stored.ProtectedAppSecret), stored.EnvironmentVersion, stored.QuickLoginEnabled, false);
+    }
+
+    /// <summary>解析此刻生效的微信小程序运行配置（后台数据库配置优先，未配时回退部署配置），同时要求 Redis 可用。</summary>
+    internal async Task<ActiveWechatConfig?> ActiveWechatAsync(CancellationToken ct)
+    {
+        if (!RedisAvailable()) return null;
+        var (_, document) = await ReadAsync(ct).ConfigureAwait(false);
+        return ResolveWechatConfig(document.Wechat);
+    }
+
+    private ActiveWechatConfig? ResolveWechatConfig(WechatStoredSetting stored)
+    {
+        if (stored is { Enabled: true, AppId.Length: > 0, ProtectedAppSecret.Length: > 0 })
+        {
+            var protector = WechatProtector;
+            var protectedSecret = stored.ProtectedAppSecret!;
+            return new ActiveWechatConfig(
+                stored.AppId!,
+                _ =>
+                {
+                    try
+                    {
+                        var secret = protector is null ? protectedSecret : protector.Unprotect(protectedSecret);
+                        return secret.Length is > 0 and <= 512
+                            ? Task.FromResult(secret)
+                            : throw new ErrorException(new Error(PlatformErrors.Unavailable));
+                    }
+                    catch (CryptographicException)
+                    {
+                        throw new ErrorException(new Error(PlatformErrors.Unavailable));
+                    }
+                },
+                stored.EnvironmentVersion,
+                stored.QuickLoginEnabled);
+        }
+        if (DeploymentWechat is { IsConfigured: true } deployment)
+        {
+            return new ActiveWechatConfig(
+                deployment.AppId!,
+                deployment.SecretAsync,
+                deployment.EnvironmentVersion,
+                stored.QuickLoginEnabled);
+        }
+        return null;
+    }
+
+    private bool RedisAvailable()
+    {
+        try { return _context.Plugin.Services.GetService<IConnectionMultiplexer>()?.IsConnected == true; }
+        catch (RedisException) { return false; }
     }
 
     // ---- 登录页 ----
 
-    /// <summary>按客户端登记的端类型分入口；不认识、没给或不能发起授权的客户端都按网页。</summary>
+    /// <summary>按客户端登记的端类型分入口；不认识、没给或不能发起授权的客户端都按管理端（网页）。</summary>
     internal string SurfaceOf(string? clientId) =>
         _signIn.FindClient(clientId)?.DeviceType == DesktopDeviceType ? LoginSurfaces.Desktop : LoginSurfaces.Web;
 
@@ -117,28 +212,28 @@ internal sealed class LoginMethodService : IDisposable
         {
             MethodState state;
             if (method.Id == LoginMethodIds.Sso) state = (sso = await SsoStateAsync(document.Sso, ct).ConfigureAwait(false)).State;
-            else state = await StateAsync(method.Id, ct).ConfigureAwait(false);
+            else state = await StateAsync(method.Id, document, ct).ConfigureAwait(false);
             if (state.Available) methods.Add(method.Id);
         }
         if (methods.Count == 0) methods.Add(LoginMethodIds.Password);
         var ssoView = sso is { State.Available: true } && methods.Contains(LoginMethodIds.Sso)
             ? document.Sso with { DefaultDomain = sso.DefaultDomainStatus == DomainReady ? document.Sso.DefaultDomain : null } : null;
         var terms = document.Terms is { ServiceUrl: null, PrivacyUrl: null } ? null : document.Terms;
-        return new(surface, methods, ssoView, terms);
+        var emailPolicy = document.Email is { EnterpriseOnly: true, AllowedDomains.Count: > 0 } ? document.Email : null;
+        return new(surface, methods, ssoView, terms, emailPolicy);
     }
 
     // ---- 可用状态 ----
 
-    private async Task<MethodState> StateAsync(string id, CancellationToken ct)
+    private async Task<MethodState> StateAsync(string id, LoginMethodDocument document, CancellationToken ct)
     {
         switch (id)
         {
             case LoginMethodIds.Password:
                 return new(true, null);
             case LoginMethodIds.Wechat:
-                var services = _context.Plugin.Services;
-                if (WechatSignInHosting.Available(services)) return new(true, null);
-                return new(false, services.GetService<WechatChannelOptions>()?.IsConfigured == true ? CacheUnavailable : WechatNotConfigured);
+                if (ResolveWechatConfig(document.Wechat) is null) return new(false, WechatNotConfigured);
+                return RedisAvailable() ? new(true, null) : new(false, CacheUnavailable);
             case LoginMethodIds.Sms or LoginMethodIds.Email:
                 return await _signIn.CodeAvailabilityAsync(id, "login", ct).ConfigureAwait(false) switch
                 {
@@ -197,16 +292,14 @@ internal sealed class LoginMethodService : IDisposable
         document.Sso.SearchEnabled && document.Methods.Any(method => method.Id == LoginMethodIds.Sso && (method.Web || method.Desktop));
 
     /// <summary>
-    /// 名称里含关键词（不区分大小写）、能登录、自己配了连接器的企业，按名称排序，最多 10 个。平台级的连接器不算：
-    /// 否则有它时每个企业都算开通了，打开搜索就能把所有企业的名称试出来。候选先按「自带连接器的企业」取（一分钟内扫出的），
-    /// 再按名称匹配，不受名称匹配的企业有多少影响；返回前按连接器的现状再核一次。
+    /// 名称里含关键词（不区分大小写）、能登录、自己配了连接器的企业，按名称排序，最多 10 个。平台级的连接器不算。
     /// </summary>
     internal async Task<IReadOnlyList<TenantDescriptor>> SearchAsync(string keyword, CancellationToken ct) =>
         [.. (await TenantsWithOwnConnectorsAsync(ct).ConfigureAwait(false))
             .Where(tenant => tenant.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase) && _registry.HasOwnConnectors(tenant.Id))
             .OrderBy(tenant => tenant.Name, StringComparer.Ordinal).ThenBy(tenant => tenant.Code, StringComparer.Ordinal).Take(SearchResults)];
 
-    /// <summary>按来源地址限流（每分钟 30 次）：有 Redis 时各副本共用计数，与微信扫码的限流同一写法；Redis 连不上时退回本副本的计数。</summary>
+    /// <summary>按来源地址限流（每分钟 30 次）：有 Redis 时各副本共用计数；Redis 连不上时退回本副本的计数。</summary>
     internal async Task<bool> AllowSearchAsync(string address, CancellationToken ct)
     {
         var key = Digest(address);

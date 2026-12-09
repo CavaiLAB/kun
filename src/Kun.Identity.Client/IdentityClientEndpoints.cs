@@ -320,4 +320,6 @@ internal sealed record SessionView(string Subject, string Kind, string? TenantId
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.Never)]
 [JsonSerializable(typeof(CsrfToken))]
 [JsonSerializable(typeof(SessionView))]
+[JsonSerializable(typeof(ConsoleCsrfToken))]
+[JsonSerializable(typeof(ConsoleUpstreamCsrf))]
 internal sealed partial class IdentityClientJsonContext : JsonSerializerContext;

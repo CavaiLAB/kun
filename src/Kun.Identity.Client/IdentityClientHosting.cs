@@ -140,6 +140,10 @@ public static class IdentityClientHosting
                         http.Items[IdentityClientEndpoints.LogoutSessionKey] = true;
                         http.User = new ClaimsPrincipal(new ClaimsIdentity());
                     }
+                    else if (http.GetEndpoint()?.Metadata.GetMetadata<IdentityClientConsoleEndpoints.ConsoleAuthEndpoint>() is not null)
+                    {
+                        // 同源认证转发端点沿用 Cookie 中间件看到的主体以保持防伪令牌主体一致，不触发已有会话的访问令牌刷新。
+                    }
                     else
                     {
                         var result = await http.AuthenticateAsync(IdentityClientDefaults.SessionScheme).ConfigureAwait(false);
@@ -169,6 +173,7 @@ public static class IdentityClientHosting
         endpoints.MapGet(options.SessionPath, (RequestDelegate)IdentityClientEndpoints.SessionAsync).AllowAnonymous();
         endpoints.MapPost(options.SessionRefreshPath, (RequestDelegate)IdentityClientEndpoints.SessionRefreshAsync).AllowAnonymous();
         endpoints.MapKunBackChannelLogout(options.BackchannelPath, IdentityClientDefaults.ProviderName);
+        IdentityClientConsoleEndpoints.Map(endpoints, options);
         return endpoints;
     }
 

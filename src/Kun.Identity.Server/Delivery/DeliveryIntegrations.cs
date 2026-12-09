@@ -25,7 +25,8 @@ public static class DeliveryIntegrations
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton<DeploymentChannels>();
         services.TryAddSingleton<IntegrationStore>();
-        services.TryAddSingleton<IIdentityCodeDelivery, ConfiguredDelivery>();
+        services.TryAddSingleton<ConfiguredDelivery>();
+        services.TryAddSingleton<IIdentityCodeDelivery>(sp => sp.GetRequiredService<ConfiguredDelivery>());
     }
 
     /// <summary>
@@ -63,17 +64,28 @@ public static class DeliveryIntegrations
             Edit(store, input.Revision, d => store.Bind(d, scene, input.TemplateId), ct));
         group.MapDelete("/{kind}/{id:guid}", ([FromServices] IntegrationStore store, string kind, Guid id, [FromBody] RevisionInput input, CancellationToken ct) =>
             Edit(store, input.Revision, d => IntegrationStore.Remove(d, kind, id), ct));
+        group.MapPost("/test-email", ([FromServices] ConfiguredDelivery delivery, TestEmailInput input, CancellationToken ct) =>
+            delivery.SendTestEmailAsync(input, ct));
         group.MapGet("/login-methods", (HttpContext http, CancellationToken ct) => LoginMethods(http).ViewAsync(ct));
         group.MapPut("/login-methods", async (HttpContext http, LoginMethodsInput input, CancellationToken ct) =>
         {
             await LoginMethods(http).EditAsync(input, ct).ConfigureAwait(false);
             return Results.NoContent();
         });
+        group.MapGet("/enterprise", (HttpContext http, CancellationToken ct) => Enterprise(http).ViewAsync(ct));
+        group.MapPut("/enterprise", async (HttpContext http, EnterpriseProfileInput input, CancellationToken ct) =>
+        {
+            await Enterprise(http).EditAsync(input, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
     }
 
-    // 登录方式的设置归内置账号模型的那次挂载；宿主自带账号服务、组件已卸载时没有它，答 404。
+    // 登录方式与企业信息的设置归内置账号模型的那次挂载；宿主自带账号服务、组件已卸载时没有它，答 404。
     private static LoginMethodService LoginMethods(HttpContext http) =>
         http.RequestServices.GetRequiredService<IdentityAccountGate>().Service?.LoginMethods ?? throw new ErrorException(new Error(PlatformErrors.NotFound));
+
+    private static EnterpriseProfileService Enterprise(HttpContext http) =>
+        http.RequestServices.GetRequiredService<IdentityAccountGate>().Service?.Enterprise ?? throw new ErrorException(new Error(PlatformErrors.NotFound));
 
     private static async Task<IResult> Edit(IntegrationStore store, long revision, Action<DeliveryDocument> edit, CancellationToken ct)
     {

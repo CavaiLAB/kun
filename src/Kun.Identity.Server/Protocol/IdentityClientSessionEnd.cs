@@ -29,6 +29,7 @@ namespace Kun.Identity.Server;
 internal static partial class IdentityClientSessionEnd
 {
     internal const string Path = "/connect/session/end";
+    internal const string SwitchPath = "/connect/session/switch";
 
     /// <summary>发现文档里公布这个端点地址的元数据名（Kun 私有）；依赖方据它知道身份服务有这条路，不用另配地址。</summary>
     internal const string Metadata = "kun_session_end_endpoint";
@@ -36,7 +37,11 @@ internal static partial class IdentityClientSessionEnd
     /// <summary>表单字段与客户端标识的长度上限；客户端密钥另有上限。与契约里登记的一致。</summary>
     internal const int MaxValueLength = 255, MaxSecretLength = 1024;
 
-    internal static void Map(IEndpointRouteBuilder endpoints) => endpoints.MapPost(Path, (Delegate)End);
+    internal static void Map(IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapPost(Path, (Delegate)End);
+        endpoints.MapPost(SwitchPath, (Delegate)Switch);
+    }
 
     private static async Task<IResult> End(HttpContext http)
     {
@@ -82,6 +87,56 @@ internal static partial class IdentityClientSessionEnd
         }
         await IdentityProtocolSessions.EndAsync(http.RequestServices, options, subject, sid, ct).ConfigureAwait(false);
         return Results.NoContent();
+    }
+
+    // 带密钥的同源网关在不销毁当前会话的前提下为当前已认证账号签发一次性身份切换选择票据（POST /connect/session/switch）。
+    private static async Task<IResult> Switch(HttpContext http)
+    {
+        var ct = http.RequestAborted;
+        http.Response.Headers.CacheControl = "private, no-store";
+        if (!http.Request.HasFormContentType) return Error(PlatformErrors.UnsupportedMediaType);
+        IFormCollection form;
+        try { form = await http.Request.ReadFormAsync(ct).ConfigureAwait(false); }
+        catch (InvalidDataException) { return Error(PlatformErrors.InputInvalid); }
+
+        var header = http.Request.Headers.Authorization;
+        if (header.Count > 0 && (form.ContainsKey("client_id") || form.ContainsKey("client_secret"))) return Error(PlatformErrors.InputInvalid);
+        var options = http.RequestServices.GetRequiredService<IdentityServerOptions>();
+        var applications = http.RequestServices.GetRequiredService<IOpenIddictApplicationManager>();
+        var logger = http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Kun.Identity.Server.ClientSwitch");
+        (string? Id, string? Secret) credentials = header.Count > 0 ? Basic(header.Count == 1 ? header[0] : null) : (Value(form, "client_id"), Value(form, "client_secret", MaxSecretLength));
+        var application = credentials.Id is { } id && options.Clients.Any(client => client.Application.ClientId == id)
+            ? await applications.FindByClientIdAsync(id, ct).ConfigureAwait(false) : null;
+        if (application is null || credentials.Secret is not { } secret ||
+            !await applications.HasClientTypeAsync(application, ClientTypes.Confidential, ct).ConfigureAwait(false) ||
+            !await applications.ValidateClientSecretAsync(application, secret, ct).ConfigureAwait(false))
+        {
+            Rejected(logger, "switch_credentials");
+            http.Response.Headers.WWWAuthenticate = "Basic";
+            return Error(PlatformErrors.Unauthenticated);
+        }
+        if (!await applications.HasPermissionAsync(application, Permissions.Endpoints.Authorization, ct).ConfigureAwait(false))
+        {
+            Rejected(logger, "switch_permission");
+            return Error(PlatformErrors.AuthzDenied);
+        }
+        if (Value(form, "sub") is not { } subject || Value(form, "sid") is not { } sid ||
+            !Guid.TryParseExact(subject, "D", out var personId) || !Guid.TryParseExact(sid, "D", out var sessionId))
+            return Error(PlatformErrors.InputInvalid);
+
+        var authorizations = http.RequestServices.GetRequiredService<IOpenIddictAuthorizationManager>();
+        var applicationId = await applications.GetIdAsync(application, ct).ConfigureAwait(false);
+        if (!await HoldsAsync(authorizations, subject, applicationId!, Statuses.Valid, sid, ct).ConfigureAwait(false))
+        {
+            Rejected(logger, "switch_not_held");
+            return Error(PlatformErrors.Unauthenticated);
+        }
+        if (http.RequestServices.GetRequiredService<IdentityAccountGate>().Service is not { } accounts)
+            return Error(PlatformErrors.NotFound);
+        var current = await accounts.Sessions.FindActiveAccountSessionAsync(sessionId, personId, ct).ConfigureAwait(false);
+        if (current is null) return Error(PlatformErrors.Unauthenticated);
+        var outcome = await accounts.SignIn.BeginSwitchAsync(current, IdentityAccountEndpoints.ContextOf(http), ct).ConfigureAwait(false);
+        return await IdentityAccountEndpoints.Complete(http, outcome).ConfigureAwait(false);
     }
 
     // 授权登记时记下了它所属的账号会话（授权端点写的 sid 属性）；先取全再逐个看，不在查询还开着的时候做别的事。

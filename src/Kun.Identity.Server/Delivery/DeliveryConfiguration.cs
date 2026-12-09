@@ -18,6 +18,12 @@ internal sealed record DeliveryTemplate(Guid Id, string Name, string Channel, Gu
 internal sealed record TemplateInput(long Revision, DeliveryTemplate Template);
 internal sealed record RouteInput(long Revision, Guid? TemplateId);
 internal sealed record RevisionInput(long Revision);
+internal sealed record TestEmailInput(string Recipient, Guid? ConnectionId = null, DeliveryConnection? Connection = null,
+    string? Secret = null, Guid? TemplateId = null, string? Subject = null, string? Html = null, string? Text = null)
+{
+    public override string ToString() => nameof(TestEmailInput);
+}
+internal sealed record TestEmailResult(bool Ok, string? Code = null, string? Error = null);
 
 internal sealed class DeliveryDocument
 {

@@ -69,10 +69,18 @@ internal sealed partial class IdentityClientRuntime(IdentityClientOptions option
                 RequireHttpsMetadata = options.RequireHttpsMetadata
             }, new NamedClients(http), clock);
             if (!ReferenceEquals(Volatile.Read(ref _mount), mount)) { client.Dispose(); throw new ServiceNotReadyException(); }
+            mount.ClientSecret = secret;
             Volatile.Write(ref mount.Client, client);
             return client;
         }
         finally { mount.Gate.Release(); }
+    }
+
+    internal async ValueTask<string> ClientSecretAsync(CancellationToken ct)
+    {
+        var mount = Current;
+        _ = await ClientAsync(ct).ConfigureAwait(false);
+        return mount.ClientSecret;
     }
 
     // 健康检查：discovery 与 JWKS 都取得到才算就绪（网关 /readyz 的「JWKS 可取」）。异常只记类型，不记地址以外的内容。
@@ -99,6 +107,7 @@ internal sealed partial class IdentityClientRuntime(IdentityClientOptions option
     private sealed class Mount(IPluginContext context, string? secretReference, ConfigurationManager<OpenIdConnectConfiguration> metadata) : IDisposable
     {
         internal KunOidcClient? Client;
+        internal string ClientSecret = "";
         internal IPluginContext Context => context;
         internal string? SecretReference => secretReference;
         internal ConfigurationManager<OpenIdConnectConfiguration> Metadata => metadata;

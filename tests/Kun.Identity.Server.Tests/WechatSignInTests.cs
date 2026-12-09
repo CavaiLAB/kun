@@ -133,6 +133,84 @@ public sealed class WechatSignInTests(PostgresFixture postgres, RedisFixture red
         finally { File.Delete(path); }
     }
 
+    [Fact]
+    public async Task 后台配置小程序凭据即可生效_首次扫码要求手机号绑定_已绑定微信后续一键快速确认免传手机号且库中不存原始OpenId()
+    {
+        var calls = new Upstream { Phone = NextPhone() };
+        await using var host = await AccountsHost.Start(postgres, redis: redis.ConnectionString, configure: builder =>
+        {
+            // 不设 Identity:Channels:Wechat 部署文件配置，完全通过后台管理设置开启微信小程序。
+            builder.Services.AddHttpClient(WechatSignInHosting.Client).ConfigurePrimaryHttpMessageHandler(() => calls);
+        });
+        var (user, _) = await CreatePerson(host, phone: calls.Phone);
+        var member = await Join(host, host.Tenants.Add("wxquick"), user.Id);
+
+        // 后台启用微信小程序登录与快速登录。
+        await host.Service.LoginMethods.EditAsync(new LoginMethodsInput(
+            0,
+            [.. LoginMethodDocument.Default.Methods],
+            new SsoSetting(),
+            new TermsSetting(),
+            new EmailLoginSetting(false, []),
+            new WechatSettingInput(true, AppId, "admin-configured-secret", false, "release", true)), Ct);
+
+        var settingsView = await host.Service.LoginMethods.ViewAsync(Ct);
+        Assert.True(settingsView.Wechat.Enabled);
+        Assert.True(settingsView.Wechat.HasAppSecret);
+        Assert.False(settingsView.Wechat.FromDeployment);
+        Assert.True(settingsView.Methods.Single(m => m.Id == LoginMethodIds.Wechat).Available);
+
+        var desktop = host.NewBrowser();
+        var mobile = host.NewBrowser();
+
+        // 1. 首次扫码：先尝试不带 phone_code 的快速确认，因尚未绑定，返回 200 {"status":"phone_required"} 且二维码保持待确认。
+        var (startStatus, firstQr) = await Post(desktop, "start", new { client_id = "web" });
+        Assert.Equal(HttpStatusCode.OK, startStatus);
+        var firstChallenge = firstQr.GetProperty("challenge_id").GetString()!;
+        var firstScene = calls.Scene;
+
+        var quickUnbound = await Post(mobile, "confirm", new { scene = firstScene, js_code = "login" }, false);
+        Assert.Equal(HttpStatusCode.OK, quickUnbound.Status);
+        Assert.Equal("phone_required", quickUnbound.Json.GetProperty("status").GetString());
+        Assert.Equal("pending", (await Post(desktop, "status", new { client_id = "web", challenge_id = firstChallenge })).Json.GetProperty("status").GetString());
+
+        // 同一个二维码随后提交 phone_code 完成绑定与登录。
+        var bindConfirm = await Post(mobile, "confirm", new { scene = firstScene, js_code = "login", phone_code = "grant" }, false);
+        Assert.Equal(HttpStatusCode.NoContent, bindConfirm.Status);
+        var firstPoll = await Post(desktop, "status", new { client_id = "web", challenge_id = firstChallenge });
+        Assert.Equal("authenticated", firstPoll.Json.GetProperty("status").GetString());
+        Assert.Equal(member.Id, firstPoll.Json.GetProperty("membership_id").GetGuid());
+
+        // 验证数据库仅保存 openid 的单向哈希，绝不落盘原始 openid。
+        var storedHash = await host.Text("SELECT open_id_hash FROM plugin_qian_identity.wechat_bindings");
+        Assert.DoesNotContain("test-openid", storedHash, StringComparison.Ordinal);
+        Assert.Equal(64, storedHash.Length);
+
+        // 2. 第二次扫码：已绑定微信不传 phone_code 直接一键快速确认成功（204 NoContent）。
+        var desktop2 = host.NewBrowser();
+        var (_, secondQr) = await Post(desktop2, "start", new { client_id = "web" });
+        var secondChallenge = secondQr.GetProperty("challenge_id").GetString()!;
+        var quickBound = await Post(mobile, "confirm", new { scene = calls.Scene, js_code = "login" }, false);
+        Assert.Equal(HttpStatusCode.NoContent, quickBound.Status);
+        var secondPoll = await Post(desktop2, "status", new { client_id = "web", challenge_id = secondChallenge });
+        Assert.Equal("authenticated", secondPoll.Json.GetProperty("status").GetString());
+
+        // 3. 后台关闭快速登录（不重填 AppSecret 仍保留原加密密钥）：再次免 phone_code 请求回退为 phone_required。
+        await host.Service.LoginMethods.EditAsync(new LoginMethodsInput(
+            1,
+            [.. LoginMethodDocument.Default.Methods],
+            new SsoSetting(),
+            new TermsSetting(),
+            new EmailLoginSetting(false, []),
+            new WechatSettingInput(true, AppId, null, false, "release", false)), Ct);
+
+        var desktop3 = host.NewBrowser();
+        await Post(desktop3, "start", new { client_id = "web" });
+        var quickDisabled = await Post(mobile, "confirm", new { scene = calls.Scene, js_code = "login" }, false);
+        Assert.Equal(HttpStatusCode.OK, quickDisabled.Status);
+        Assert.Equal("phone_required", quickDisabled.Json.GetProperty("status").GetString());
+    }
+
     // 替换命名 HttpClient 的传输层；手机号来自微信响应，扫码端提交体里不含手机号。
     private sealed class Upstream : HttpMessageHandler
     {

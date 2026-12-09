@@ -39,6 +39,16 @@ internal static class WechatSignInHosting
     }
 }
 
+/// <summary>当前生效的微信小程序运行凭据（来自管理后台配置或部署只读配置）。</summary>
+internal sealed record ActiveWechatConfig(
+    string AppId,
+    Func<CancellationToken, Task<string>> SecretAsync,
+    string EnvironmentVersion,
+    bool QuickLoginEnabled)
+{
+    public override string ToString() => nameof(ActiveWechatConfig);
+}
+
 internal sealed record WechatChannelOptions(bool Enabled, string? AppId, string? AppSecretFile, string EnvironmentVersion)
 {
     internal bool IsConfigured => Enabled && !string.IsNullOrWhiteSpace(AppId) && AppId.Length <= 64

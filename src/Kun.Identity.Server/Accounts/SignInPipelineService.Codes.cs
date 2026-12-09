@@ -45,6 +45,15 @@ internal sealed partial class SignInPipelineService
         _ => null
     };
 
+    private async Task<bool> EmailDomainAllowedAsync(string normalizedEmail, CancellationToken ct)
+    {
+        using var neutral = _context.TenantScope(null);
+        await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
+        var row = await session.Context.LoginMethodConfig.AsNoTracking().SingleAsync(x => x.Id == 1, ct).ConfigureAwait(false);
+        var doc = row.Revision == 0 ? LoginMethodDocument.Default : LoginMethodDocument.Parse(row.Document);
+        return doc.Email.AllowsEmail(normalizedEmail);
+    }
+
     private async Task<string?> VerifiedCodeOwnerAsync(IdentityCodeScope scope, Guid? expectedPerson, CancellationToken ct)
     {
         using var neutral = _context.TenantScope(null);
@@ -52,7 +61,7 @@ internal sealed partial class SignInPipelineService
         var kind = scope.Channel == "email" ? "email" : "phone";
         var owner = await (from identifier in session.Context.Identifiers.AsNoTracking()
                            join person in session.Context.Persons.AsNoTracking() on identifier.PersonId equals person.Id
-                           where identifier.Kind == kind && identifier.Value == scope.Destination && identifier.VerifiedAt != null &&
+                           where !identifier.IsDeleted && identifier.Kind == kind && identifier.Value == scope.Destination && identifier.VerifiedAt != null &&
                                  person.Status != AccountStatuses.Purged
                            select new { person.Id, person.IdentityRevision }).SingleOrDefaultAsync(ct).ConfigureAwait(false);
         if (owner is null || expectedPerson.HasValue && owner.Id != expectedPerson) return null;
@@ -64,6 +73,8 @@ internal sealed partial class SignInPipelineService
         if (!IsInteractiveChannelClient(clientId) || purpose is not ("login" or "register") || channel is not ("email" or "sms") ||
             purpose == "register" && channel != "email" || CodeDestination(channel, identifier) is not { } destination)
             throw IdentityAccountContext.Error(PlatformErrors.InputInvalid);
+        if (channel == "email" && !await EmailDomainAllowedAsync(destination, ct).ConfigureAwait(false))
+            throw new ErrorException(new Error(PlatformErrors.InputInvalid) { Pointer = "#/identifier" });
         if (purpose == "register" && !SelfRegistrationEnabled || !await CodesAvailableAsync(channel, purpose, ct).ConfigureAwait(false)) throw IdentityAccountContext.Error(PlatformErrors.Unavailable);
         var delivery = _context.Plugin.Services.GetRequiredService<IIdentityCodeDelivery>();
         var scope = new IdentityCodeScope(clientId!, purpose, channel, destination);
@@ -90,6 +101,8 @@ internal sealed partial class SignInPipelineService
     {
         if (!SelfRegistrationEnabled || !await CodesAvailableAsync("email", "register", ct).ConfigureAwait(false)) throw IdentityAccountContext.Error(PlatformErrors.Unavailable);
         if (!IsInteractiveChannelClient(clientId) || CodeDestination("email", email) is not { } normalized) return false;
+        if (!await EmailDomainAllowedAsync(normalized, ct).ConfigureAwait(false))
+            throw new ErrorException(new Error(PlatformErrors.InputInvalid) { Pointer = "#/email" });
         try { return await CodeStore().ConsumeAsync(new(clientId, "register", "email", normalized), "registration", challengeId, code, ct).ConfigureAwait(false); }
         catch (RedisException) { throw IdentityAccountContext.Error(PlatformErrors.Unavailable); }
         catch (TimeoutException) { throw IdentityAccountContext.Error(PlatformErrors.Unavailable); }
@@ -101,6 +114,8 @@ internal sealed partial class SignInPipelineService
         if (!IsInteractiveChannelClient(clientId) || channel is not ("email" or "sms")) return SignInResult.Failure(new Error(PlatformErrors.InputInvalid));
         if (!await CodesAvailableAsync(channel, "login", ct).ConfigureAwait(false)) return SignInResult.Failure(new Error(PlatformErrors.Unavailable));
         var destination = CodeDestination(channel, identifier) ?? "";
+        if (channel == "email" && destination.Length > 0 && !await EmailDomainAllowedAsync(destination, ct).ConfigureAwait(false))
+            return SignInResult.Failure(new Error(PlatformErrors.InputInvalid) { Pointer = "#/identifier" });
         // 分隔符不会出现在规范化标识、Base64url 挑战标识与六位答案里；校验失败的输入仍走统一失败审计。
         using var proof = new AuthenticationProof(IdentityCodeStore.ValidAnswer(challengeId, code)
             ? Encoding.UTF8.GetBytes(string.Join('\0', challengeId, code, destination)) : []);
@@ -122,6 +137,7 @@ internal sealed partial class SignInPipelineService
             if (proof.Data.Length is 0 or > 2048) return invalid;
             var parts = Encoding.UTF8.GetString(proof.Data.Span).Split('\0', 3);
             if (parts.Length != 3 || !IdentityCodeStore.ValidAnswer(parts[0], parts[1]) || owner.CodeDestination(channel, parts[2]) is not { } destination) return invalid;
+            if (channel == "email" && !await owner.EmailDomainAllowedAsync(destination, cancellationToken).ConfigureAwait(false)) return invalid;
             var scope = new IdentityCodeScope(context.ClientId, "login", channel, destination);
             var identity = await owner.VerifiedCodeOwnerAsync(scope, context.PersonId, cancellationToken).ConfigureAwait(false);
             if (identity is null) return invalid;

@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Kun.Errors;
 using Kun.Identity.Abstractions;
@@ -106,5 +109,107 @@ internal sealed class ConfiguredDelivery(IntegrationStore store) : IIdentityCode
         await client.ConnectAsync(c.Host!, c.Port, tls, ct).ConfigureAwait(false);
         if (!string.IsNullOrEmpty(c.Username)) await client.AuthenticateAsync(c.Username, credentials.Secret ?? throw new InvalidOperationException(), ct).ConfigureAwait(false);
         await client.SendAsync(message, ct).ConfigureAwait(false);
+        await client.DisconnectAsync(true, ct).ConfigureAwait(false);
+    }
+
+    internal async Task<TestEmailResult> SendTestEmailAsync(TestEmailInput input, CancellationToken ct)
+    {
+        if (input is null || !DeliveryDocument.Label(input.Recipient, 320) ||
+            !MailboxAddress.TryParse(input.Recipient.Trim(), out var recipient) || !recipient.Address.Contains('@', StringComparison.Ordinal))
+            throw DeliveryDocument.Invalid("recipient");
+
+        var (_, doc) = await store.ReadAsync(ct).ConfigureAwait(false);
+        var (connection, credentials, template) = ResolveTestEmail(doc, input);
+        var code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString(CultureInfo.InvariantCulture);
+
+        try
+        {
+            await SendMailAsync(connection, template, credentials, recipient.Address, code, ct).ConfigureAwait(false);
+            return new(true, code);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (AuthenticationException) { return new(false, Error: "SMTP 身份认证失败，请检查用户名与密码或授权码是否正确。"); }
+        catch (SslHandshakeException) { return new(false, Error: "TLS/SSL 握手失败，请检查端口与传输加密方式（TLS 465 / STARTTLS 587）是否匹配。"); }
+        catch (SmtpCommandException ex) { return new(false, Error: $"SMTP 服务器拒绝请求（{(int)ex.StatusCode}）：{CleanError(ex.Message, credentials.Secret)}"); }
+        catch (SmtpProtocolException) { return new(false, Error: "SMTP 协议异常，请检查主机地址、端口和加密方式是否正确。"); }
+        catch (SocketException) { return new(false, Error: "无法连接到 SMTP 服务器，请检查主机地址与端口是否正确。"); }
+        catch (TimeoutException) { return new(false, Error: "连接 SMTP 服务器超时，请检查主机地址、端口及网络连通性。"); }
+        catch (OperationCanceledException) { return new(false, Error: "连接 SMTP 服务器超时，请检查主机地址、端口及网络连通性。"); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return new(false, Error: $"测试邮件发送失败：{CleanError(ex.Message, credentials.Secret)}");
+        }
+    }
+
+    private (DeliveryConnection Connection, DeliveryCredentials Credentials, DeliveryTemplate Template) ResolveTestEmail(DeliveryDocument doc, TestEmailInput input)
+    {
+        var savedTemplate = input.TemplateId.HasValue
+            ? doc.Templates.Find(x => x.Id == input.TemplateId.Value && x.Channel == "email") ?? throw DeliveryDocument.Invalid("template")
+            : null;
+
+        DeliveryConnection connection;
+        DeliveryCredentials credentials;
+        if (input.Connection is { } draft)
+        {
+            var normalized = draft.Id == Guid.Empty ? draft with { Id = Guid.NewGuid() } : draft;
+            if (normalized.Kind != "smtp" || normalized.Usage != "email") throw DeliveryDocument.Invalid("smtp");
+            DeliveryDocument.Check(normalized);
+            connection = normalized;
+            if (!string.IsNullOrEmpty(input.Secret))
+            {
+                if (input.Secret.Length > 2048) throw DeliveryDocument.Invalid("credentials");
+                credentials = new(null, input.Secret);
+            }
+            else
+            {
+                var savedId = input.ConnectionId ?? (draft.Id == Guid.Empty ? (Guid?)null : draft.Id);
+                var saved = savedId.HasValue ? store.Connections(doc).FirstOrDefault(x => x.Id == savedId.Value && x.Kind == "smtp" && x.Usage == "email") : null;
+                if (saved is null || saved.Host != normalized.Host || saved.Port != normalized.Port ||
+                    saved.Username != normalized.Username || saved.Security != normalized.Security)
+                    throw DeliveryDocument.Invalid("credentials");
+                credentials = store.Credentials(doc, saved.Id);
+            }
+        }
+        else
+        {
+            var connectionId = input.ConnectionId ?? savedTemplate?.ConnectionId;
+            connection = connectionId.HasValue
+                ? store.Connections(doc).FirstOrDefault(x => x.Id == connectionId.Value && x.Kind == "smtp" && x.Usage == "email") ?? throw DeliveryDocument.Invalid("connectionId")
+                : throw DeliveryDocument.Invalid("connectionId");
+            credentials = store.Credentials(doc, connection.Id);
+        }
+
+        DeliveryTemplate template;
+        if (!string.IsNullOrWhiteSpace(input.Subject) || !string.IsNullOrWhiteSpace(input.Html))
+        {
+            var draftTemplate = new DeliveryTemplate(Guid.NewGuid(), "测试邮件", "email", connection.Id, input.Subject, input.Html, input.Text);
+            DeliveryDocument.Check(draftTemplate, connection);
+            template = draftTemplate;
+        }
+        else if (savedTemplate is not null)
+        {
+            template = savedTemplate;
+        }
+        else
+        {
+            template = new DeliveryTemplate(
+                Guid.NewGuid(),
+                "连通性测试",
+                "email",
+                connection.Id,
+                "SMTP 邮件服务连通性测试",
+                "<h2>SMTP 邮件服务测试成功</h2><p>这是一封来自管理控制台的测试邮件，测试验证码为 <strong>{{ .Token }}</strong>，有效期为 {{ .ExpiryMinutes }} 分钟。</p><p>收件邮箱：{{ .Email }}</p>",
+                "这是一封来自管理控制台的测试邮件，测试验证码为 {{ .Token }}，有效期为 {{ .ExpiryMinutes }} 分钟。");
+        }
+
+        return (connection, credentials, template);
+    }
+
+    private static string CleanError(string? raw, string? secret)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "请核对 SMTP 配置后重试。";
+        var cleaned = raw.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (!string.IsNullOrEmpty(secret)) cleaned = cleaned.Replace(secret, "***", StringComparison.Ordinal);
+        return cleaned.Length > 200 ? cleaned[..200] + "…" : cleaned;
     }
 }

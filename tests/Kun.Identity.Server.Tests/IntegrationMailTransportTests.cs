@@ -48,6 +48,53 @@ public sealed class IntegrationMailTransportTests(PostgresFixture postgres, Redi
         Assert.Matches(@"<b>\d{6}</b>", message.HtmlBody);
     }
 
+    [Fact]
+    public async Task 测试发件接口支持真实SMTP投递与草稿模板渲染_不可达服务器返回可读错误()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var smtp = new TcpListener(IPAddress.Loopback, 0);
+        smtp.Start();
+        await using var host = await AccountsHost.Start(postgres, redis: redis.ConnectionString, configure: b =>
+        {
+            b.Services.AddDeliveryIntegrations();
+            b.Configuration["Identity:Channels:Email:Enabled"] = "true";
+            b.Configuration["Identity:Channels:Email:Host"] = "127.0.0.1";
+            b.Configuration["Identity:Channels:Email:Port"] = ((IPEndPoint)smtp.LocalEndpoint).Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            b.Configuration["Identity:Channels:Email:Security"] = "Local";
+            b.Configuration["Identity:Channels:Email:From"] = "notice@example.test";
+        });
+        var delivery = host.Services.GetRequiredService<ConfiguredDelivery>();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(20));
+
+        var receipt = ReceiveAsync(smtp, deadline.Token);
+        var result = await delivery.SendTestEmailAsync(new TestEmailInput(
+            "reader@example.test",
+            ConnectionId: DeliveryDocument.DeploymentEmail,
+            Subject: "Infini验证码",
+            Html: "<div style=\"background:#4AC866\"><h2>您好！</h2><div>{{ .Token }}</div></div>"), deadline.Token);
+        Assert.True(result.Ok);
+        Assert.Matches(@"^\d{6}$", result.Code);
+        using var message = await receipt;
+        Assert.Equal("Infini验证码", message.Subject);
+        Assert.Contains(result.Code!, message.HtmlBody, StringComparison.Ordinal);
+
+        await Assert.ThrowsAsync<Kun.Errors.ErrorException>(() => delivery.SendTestEmailAsync(
+            new TestEmailInput("not-an-email", ConnectionId: DeliveryDocument.DeploymentEmail), ct));
+
+        using var closed = new TcpListener(IPAddress.Loopback, 0);
+        closed.Start();
+        var unusedPort = ((IPEndPoint)closed.LocalEndpoint).Port;
+        closed.Stop();
+        var unreachable = await delivery.SendTestEmailAsync(new TestEmailInput(
+            "reader@example.test",
+            Connection: new DeliveryConnection(Guid.NewGuid(), "smtp", "不可达测试", "email", "", "127.0.0.1", unusedPort, "SslOnConnect", "notice@example.test", "bot"),
+            Secret: "secret-should-not-leak"), deadline.Token);
+        Assert.False(unreachable.Ok);
+        Assert.False(string.IsNullOrWhiteSpace(unreachable.Error));
+        Assert.DoesNotContain("secret-should-not-leak", unreachable.Error!, StringComparison.Ordinal);
+    }
+
     // 测试只开放回环 SMTP 收件端，客户端与 MIME 编码使用正式投递实现。
     private static async Task<MimeMessage> ReceiveAsync(TcpListener listener, CancellationToken ct)
     {

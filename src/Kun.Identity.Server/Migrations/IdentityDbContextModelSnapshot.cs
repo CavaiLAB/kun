@@ -825,6 +825,36 @@ namespace Kun.Identity.Server.Migrations
                     b.HasAnnotation("Qian:MultiTenant", true);
                 });
 
+            modelBuilder.Entity("Kun.Identity.Server.EnterpriseProfileConfigRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Document")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("document");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.HasKey("Id")
+                        .HasName("pk_enterprise_profile_config");
+
+                    b.ToTable("enterprise_profile_config", "plugin_qian_identity");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Document = "{}",
+                            Revision = 0L
+                        });
+                });
+
             modelBuilder.Entity("Kun.Identity.Server.ExternalIdentityRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1980,6 +2010,57 @@ namespace Kun.Identity.Server.Migrations
                     b.HasAnnotation("Qian:MultiTenant", true);
                 });
 
+            modelBuilder.Entity("Kun.Identity.Server.WechatBindingRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AppId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("app_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_used_at");
+
+                    b.Property<string>("OpenIdHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("open_id_hash");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("person_id");
+
+                    b.Property<Guid>("PhoneIdentifierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("phone_identifier_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_wechat_bindings");
+
+                    b.HasIndex("PersonId")
+                        .HasDatabaseName("ix_wechat_bindings_person_id");
+
+                    b.HasIndex("PhoneIdentifierId")
+                        .HasDatabaseName("ix_wechat_bindings_phone_identifier_id");
+
+                    b.HasIndex("AppId", "OpenIdHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_wechat_bindings_app_id_open_id_hash");
+
+                    b.ToTable("wechat_bindings", "plugin_qian_identity");
+                });
+
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreApplication", b =>
                 {
                     b.Property<string>("Id")
@@ -2395,6 +2476,21 @@ namespace Kun.Identity.Server.Migrations
                         .WithMany()
                         .HasForeignKey("TenantId", "MembershipId")
                         .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kun.Identity.Server.WechatBindingRow", b =>
+                {
+                    b.HasOne("Kun.Identity.Server.PersonRow", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Kun.Identity.Server.PersonIdentifierRow", null)
+                        .WithMany()
+                        .HasForeignKey("PhoneIdentifierId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

@@ -77,7 +77,8 @@ public sealed class ModelCreditHostTests(PostgresFixture postgres) : IClassFixtu
         });
         upstream.MapPost("/v1/embeddings", () => new
         {
-            data = new[] { new { embedding = embeddingValues, index = 0 } }, usage = new { prompt_tokens = 4, total_tokens = 4 }
+            data = new[] { new { embedding = embeddingValues, index = 0 } },
+            usage = new { prompt_tokens = 4, total_tokens = 4 }
         });
         await upstream.StartAsync(Ct);
         var directory = Directory.CreateTempSubdirectory("kun-credits-host-");
@@ -119,6 +120,7 @@ public sealed class ModelCreditHostTests(PostgresFixture postgres) : IClassFixtu
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(15), Ct);
             try
             {
+                Assert.Equal(0m, (decimal?)await Used("chat-group"));
                 using var concurrent = await Send(replica, Chat, HttpMethod.Post, Member(), Prompt("alpha", "x"));
                 await AssertLimit(concurrent, "insufficient_quota");
                 Assert.Equal(1, Volatile.Read(ref calls));

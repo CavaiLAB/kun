@@ -160,6 +160,7 @@ internal sealed partial class ModelCatalog
         var now = DateTimeOffset.UtcNow;
         await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
         var db = session.Context;
+        await using var snapshot = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct).ConfigureAwait(false);
         var limits = await LimitsAsync(db, tenant, actor, ct).ConfigureAwait(false);
         var policy = Rule(limits, tenant);
         var fallback = Rule(limits, Guid.Empty);
@@ -180,12 +181,15 @@ internal sealed partial class ModelCatalog
         {
             var meter = new CallMeter(Guid.Empty, tenant, actor, group.First().Name, group.Key, now, 0, null);
             var credits = MemberCredits(limits, meter);
-            var used = await CreditUseAsync(db, meter, start, actor, meter.Group, ct).ConfigureAwait(false);
-            decimal? remaining = credits is { } cap ? Math.Max(0, cap - used) : null;
+            var (events, pending) = UsageWindow(db, meter, start, actor, meter.Group);
+            var used = await events.SumAsync(row => row.Credits, ct).ConfigureAwait(false);
+            decimal? remaining = credits is { } cap
+                ? Math.Max(0, cap - used - await pending.SumAsync(row => row.Credits, ct).ConfigureAwait(false)) : null;
             var low = tenantLow || (remaining is { } left && credits is { } total && left <= total * .1m);
             remaining = Minimum(remaining, tenantRemaining);
             items.Add(new { Group = group.Key, Models = group.Select(model => model.Name).ToArray(), UsedCredits = used, RemainingCredits = remaining, Low = low });
         }
+        await snapshot.CommitAsync(ct).ConfigureAwait(false);
         return new { Enabled = enabled, Period = period, ResetAt = reset, Items = items };
     }
 

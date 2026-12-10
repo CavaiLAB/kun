@@ -47,7 +47,8 @@ public static partial class ModelCatalogEndpoints
         group.MapPut("/limits/{scope}", (HttpContext h, string scope, ModelLimitInput input) =>
         {
             var tenant = ModelCatalog.LimitScope(scope);
-            return Write(h, "limit.update", scope, input, (db, ct) => ModelCatalog.SaveLimitAsync(db, tenant, input, ct), tenant);
+            var resource = tenant == Guid.Empty ? "platform" : tenant.ToString("D");
+            return Write(h, "limit.update", resource, input, (db, ct) => ModelCatalog.SaveLimitAsync(db, tenant, input, ct), tenant);
         }).WithMetadata(new Operation("limit:write"));
         group.MapGet("/upstreams", (CancellationToken ct) => Catalog().UpstreamsAsync(ct)).WithMetadata(new Operation("upstream:read"));
         group.MapGet("/provider-catalog/{provider}", (string provider) => Catalog().Directory.Read(provider)).WithMetadata(new Operation("model:read"));

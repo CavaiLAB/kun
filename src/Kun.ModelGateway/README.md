@@ -64,6 +64,6 @@ GPUWorks 管理适配固定为 v26.12。管理端创建或编辑 `gpuworks` 上�
 
 平台以 `GET /api/model-gateway/limits` 查看策略，用 `PUT /api/model-gateway/limits/{scope}` 设置平台默认或指定租户的开关、周期、封顶、成员默认额度和 TPM。提交成员标识和模型组可设置单独额度。应用主体的标识使用 `service/{subject}`，与成员分桶。有租户级 `qian.model-gateway:limit:assign` 权限的管理员可通过 `/api/models/limits` 分配本租户成员或应用额度，租户封顶由平台侧设置。
 
-调用方从 `GET /api/models/me/quota` 查询可用模型组的已用积分、可用余额及重置时间，平台宿主也接受 `GET /me/quota`。日、周、月按北京时间零点重置，缺省每周一。关掉积分拦截仍照常结算，独立的 TPM 限额仍生效。
+调用方从 `GET /me/quota` 或 `GET /api/models/me/quota` 查询可用模型组的已用积分、可用余额及重置时间。自定义网关路由的部署将 `/me/quota` 指向平台受众。日、周、月按北京时间零点重置，缺省每周一。关掉积分拦截仍照常结算，独立的 TPM 限额仍生效。
 
 超额度返回 HTTP 429 `insufficient_quota`，TPM 超过限制时返回 `rate_limit_exceeded`。两个结果都带 `Retry-After` 和 `X-Quota-Reset`。入口以 PostgreSQL 共用请求预留和结算，多副本使用同一计数。实际 Token 由上游响应确认，因此调用未申报的输出或估算偏差会在结算时计入。额度用尽后可由调用方选择其他已获授权、有余量的模型组。

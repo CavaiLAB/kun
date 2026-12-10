@@ -18,10 +18,10 @@
     "Authz",
     "AuthzEnforcement",
     "AuthzPermissions",
+    "AuthzPlatformRoleAccess",
     "AuthzResourceTypes",
     "AuthzSuperadminBypass",
     "AuthzSuperadminCheck",
-    "AuthzPlatformRoleAccess",
     "AuthzTenantRoleGrant",
     "CommandAuthorization"
   ],

@@ -82,6 +82,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
                 {
                     // 模拟旧部署的属主及无历史状态，保留原生审计策略、角色授权和一条租户数据。
                     await Admin(Postgres, "INSERT INTO plugin_qian_tenancy.tenants(id, code, name, isolation, status, created_at) VALUES ('30231759-f2ab-42e8-b181-0be65be5ef63', 'baseline', '迁移前', 'row', 'active', now())");
+                    await Admin(Postgres, "ALTER TABLE plugin_qian_authz.roles DROP COLUMN platform_permissions");
                     foreach (var schema in legacySchemas)
                     {
                         await Admin(Postgres, $"DROP TABLE {schema}.\"__EFMigrationsHistory\"; ALTER SCHEMA {schema} OWNER TO CURRENT_USER");

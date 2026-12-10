@@ -41,7 +41,9 @@ internal sealed partial class GpuWorksAdapter
         var model = existing.ValueKind == JsonValueKind.Object ? existing :
             await SendAsync(HttpMethod.Post, "/api/v1/models", JsonSerializer.SerializeToElement(new
             {
-                source = input.Provider, source_id = input.Repository, name = label
+                source = input.Provider,
+                source_id = input.Repository,
+                name = label
             }), ct).ConfigureAwait(false);
         var id = model.GetProperty("id").GetInt64();
         await SendAsync(HttpMethod.Post, FormattableString.Invariant($"/api/v1/models/{id}/download"),
@@ -59,7 +61,10 @@ internal sealed partial class GpuWorksAdapter
         await SendAsync(HttpMethod.Post, "/api/v1/models/local/preview", payload, ct).ConfigureAwait(false);
         var result = await SendAsync(HttpMethod.Post, "/api/v1/models/local", JsonSerializer.SerializeToElement(new
         {
-            node_uuid = node, path, name = CatalogRules.Label(input.Name), source_id = CatalogRules.Remote(input.SourceId)
+            node_uuid = node,
+            path,
+            name = CatalogRules.Label(input.Name),
+            source_id = CatalogRules.Remote(input.SourceId)
         }), ct).ConfigureAwait(false);
         return result.GetProperty("id").GetInt64();
     }

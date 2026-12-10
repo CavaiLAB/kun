@@ -18,11 +18,13 @@ internal sealed class KunTenantRlsMigrationsSqlGenerator(MigrationsSqlGeneratorD
         MigrationCommandListBuilder builder, bool terminate = true)
     {
         var table = model?.GetRelationalModel().FindTable(operation.Name, operation.Schema);
-        var entities = table?.EntityTypeMappings.Select(mapping => mapping.TypeBase).OfType<IEntityType>()
-            .Where(entity => entity.FindAnnotation("Qian:MultiTenant")?.Value is true).ToArray() ?? [];
+        var mapped = table?.EntityTypeMappings.Select(mapping => mapping.TypeBase).OfType<IEntityType>().ToArray() ?? [];
+        var entities = mapped.Where(entity => entity.FindAnnotation("Qian:MultiTenant")?.Value is true).ToArray();
         if (entities.Length == 0)
         {
-            if (table is null || operation.Columns.Any(column => column.Name == "tenant_id" && !column.IsNullable))
+            // 跨租户管理表的 tenant_id 是归属字段，读写由运营端授权。只有目标模型显式标记的实体才适用。
+            var crossTenant = mapped.Length > 0 && mapped.All(entity => entity.FindAnnotation("Qian:CrossTenantManagement")?.Value is true);
+            if (table is null || !crossTenant && operation.Columns.Any(column => column.Name == "tenant_id" && !column.IsNullable))
                 throw new KunDataMisconfiguredException("生成租户表迁移时必须提供带 Qian 租户标记的目标模型。");
             base.Generate(operation, model, builder, terminate);
             return;

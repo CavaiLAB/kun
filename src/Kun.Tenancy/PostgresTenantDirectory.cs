@@ -11,6 +11,28 @@ namespace Kun.Tenancy;
 internal sealed class PostgresTenantDirectory(IDataService data, ITenantContext tenant) : ITenantDirectory, IDisposable
 {
     private int _disposed;
+    internal ITenantLifecycle? OrganizationLifecycle { get; set; }
+
+    public async ValueTask<TenantDescriptor?> EnsureOrganizationSpaceAsync(string code, string name, string actor, CancellationToken cancellationToken = default)
+    {
+        if (tenant.TenantId is not null) throw Error(PlatformErrors.AuthzDenied);
+        var lifecycle = OrganizationLifecycle ?? throw new InvalidOperationException("租户状态机未装配。");
+        using var origin = EventEnvelopeScope.Begin(new EventOrigin("qian.tenancy", EventActor.User(actor)));
+        var workspace = await GetAsync(code, cancellationToken).ConfigureAwait(false);
+        if (workspace is null)
+        {
+            try { workspace = await CreateAsync(new CreateTenant(code, name), cancellationToken).ConfigureAwait(false); }
+            catch (ErrorException failure) when (failure.Error.Code == PlatformErrors.Conflict)
+            {
+                workspace = await GetAsync(code, cancellationToken).ConfigureAwait(false) ?? throw Error(PlatformErrors.Conflict);
+            }
+        }
+        if (!string.Equals(workspace.Name, name, StringComparison.Ordinal)) throw Error(PlatformErrors.Conflict);
+        return workspace.Status == TenantStatus.Pending
+            ? await lifecycle.ActivateAsync(workspace.Id, new ActivateTenant(), actor, cancellationToken).ConfigureAwait(false)
+            : workspace;
+    }
+
     public void Dispose() => Interlocked.Exchange(ref _disposed, 1);
     private void EnsureActive() => ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
     public async ValueTask<TenantDescriptor?> GetAsync(string code, CancellationToken cancellationToken = default)

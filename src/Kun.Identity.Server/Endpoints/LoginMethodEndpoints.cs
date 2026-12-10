@@ -4,6 +4,7 @@ using Kun.Errors.AspNetCore;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Kun.Identity.Server;
 
@@ -28,7 +29,8 @@ internal static class LoginMethodEndpoints
         [property: JsonPropertyName("sso")] SsoBody? Sso = null,
         [property: JsonPropertyName("terms")] TermsBody? Terms = null,
         [property: JsonPropertyName("email_policy")] EmailPolicyBody? EmailPolicy = null,
-        [property: JsonPropertyName("enterprise")] EnterpriseBrandingBody? Enterprise = null);
+        [property: JsonPropertyName("enterprise")] EnterpriseBrandingBody? Enterprise = null,
+        [property: JsonPropertyName("application")] ApplicationBrandingBody? Application = null);
 
     private sealed record SsoBody(
         [property: JsonPropertyName("default_domain")] string? DefaultDomain,
@@ -48,6 +50,12 @@ internal static class LoginMethodEndpoints
         [property: JsonPropertyName("portal_title")] string PortalTitle,
         [property: JsonPropertyName("welcome_message")] string? WelcomeMessage);
 
+    private sealed record ApplicationBrandingBody(
+        [property: JsonPropertyName("client_id")] string ClientId,
+        [property: JsonPropertyName("name")] string Name,
+        [property: JsonPropertyName("app_kind")] string AppKind,
+        [property: JsonPropertyName("audience_mode")] string AudienceMode);
+
     private sealed record TermsBody([property: JsonPropertyName("service_url")] string? ServiceUrl, [property: JsonPropertyName("privacy_url")] string? PrivacyUrl);
 
     private sealed record EnterpriseList([property: JsonPropertyName("items")] IReadOnlyList<EnterpriseView> Items);
@@ -61,15 +69,24 @@ internal static class LoginMethodEndpoints
         var clientId = http.Request.Query["client_id"] is { Count: 1 } values ? values[0] : null;
         var view = await accounts.LoginMethods.ResolveAsync(accounts.LoginMethods.SurfaceOf(clientId), ct).ConfigureAwait(false);
         var branding = await accounts.Enterprise.PublicBrandingAsync(ct).ConfigureAwait(false);
-        var registration = accounts.SignIn.SelfRegistrationEnabled && await accounts.SignIn.CodesAvailableAsync("email", "register", ct).ConfigureAwait(false);
+        var registration = await accounts.SignIn.IsSelfRegistrationEnabledAsync(ct).ConfigureAwait(false) &&
+            await accounts.SignIn.CodesAvailableAsync("email", "register", ct).ConfigureAwait(false);
+        var appMeta = http.RequestServices.GetService<IdentityClientCatalog>()?.FindDynamicMeta(clientId);
+        var effectiveMethods = view.Methods;
+        if (appMeta is not null)
+        {
+            var filtered = view.Methods.Where(m => appMeta.AllowedMethods.Contains(m, StringComparer.Ordinal)).ToArray();
+            effectiveMethods = filtered.Length > 0 ? filtered : [LoginMethodIds.Password];
+        }
+
         return Results.Json(new MethodsBody(
             registration,
-            view.Methods.Contains(LoginMethodIds.Email),
-            view.Methods.Contains(LoginMethodIds.Sms),
-            view.Methods.Contains(LoginMethodIds.Wechat),
+            effectiveMethods.Contains(LoginMethodIds.Email),
+            effectiveMethods.Contains(LoginMethodIds.Sms),
+            effectiveMethods.Contains(LoginMethodIds.Wechat),
             view.Surface,
-            view.Methods,
-            view.Sso is { } sso
+            effectiveMethods,
+            view.Sso is { } sso && effectiveMethods.Contains(LoginMethodIds.Sso)
                 ? new SsoBody(
                     sso.DefaultDomain,
                     sso.DomainSuffix,
@@ -82,6 +99,9 @@ internal static class LoginMethodEndpoints
                 : null,
             branding is { } ent
                 ? new EnterpriseBrandingBody(ent.Name, ent.ShortName, ent.Code, ent.LogoDataUrl, ent.PortalTitle, ent.WelcomeMessage)
+                : null,
+            appMeta is not null
+                ? new ApplicationBrandingBody(appMeta.ClientId, appMeta.DisplayName, appMeta.AppKind, appMeta.AudienceMode)
                 : null), IdentityAccountEndpoints.JsonOptions);
     }
 

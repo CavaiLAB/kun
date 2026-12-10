@@ -10,13 +10,35 @@ namespace Kun.Identity.Server;
 /// </summary>
 internal readonly struct PasswordSecret : IDisposable
 {
-    private PasswordSecret(byte[] bytes, int length, bool edgeWhitespace, bool control) { Bytes = bytes; Length = length; HasEdgeWhitespace = edgeWhitespace; HasControl = control; }
+    private PasswordSecret(
+        byte[] bytes,
+        int length,
+        bool edgeWhitespace,
+        bool control,
+        bool digit,
+        bool lowercase,
+        bool uppercase,
+        bool symbol)
+    {
+        Bytes = bytes;
+        Length = length;
+        HasEdgeWhitespace = edgeWhitespace;
+        HasControl = control;
+        HasDigit = digit;
+        HasLowercase = lowercase;
+        HasUppercase = uppercase;
+        HasSymbol = symbol;
+    }
 
     internal byte[] Bytes { get; }
     /// <summary>规范化后的字符数（按 UTF-16 码元计，用于长度策略）。</summary>
     internal int Length { get; }
     internal bool HasEdgeWhitespace { get; }
     internal bool HasControl { get; }
+    internal bool HasDigit { get; }
+    internal bool HasLowercase { get; }
+    internal bool HasUppercase { get; }
+    internal bool HasSymbol { get; }
 
     internal static PasswordSecret From(AuthenticationProof proof)
     {
@@ -24,7 +46,15 @@ internal readonly struct PasswordSecret : IDisposable
         // 材料可能不是合法 UTF-8；无效序列会被替换为 U+FFFD，后续只会让校验失败，不会抛出。
         var text = Encoding.UTF8.GetString(proof.Data.Span).Normalize(NormalizationForm.FormKC);
         var bytes = Encoding.UTF8.GetBytes(text);
-        return new PasswordSecret(bytes, text.Length, text.Length > 0 && (char.IsWhiteSpace(text[0]) || char.IsWhiteSpace(text[^1])), text.Any(char.IsControl));
+        return new PasswordSecret(
+            bytes,
+            text.Length,
+            text.Length > 0 && (char.IsWhiteSpace(text[0]) || char.IsWhiteSpace(text[^1])),
+            text.Any(char.IsControl),
+            text.Any(char.IsAsciiDigit),
+            text.Any(char.IsAsciiLetterLower),
+            text.Any(char.IsAsciiLetterUpper),
+            text.Any(SystemSettingsDocument.IsSymbolChar));
     }
 
     public void Dispose() => CryptographicOperations.ZeroMemory(Bytes);

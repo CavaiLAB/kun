@@ -14,6 +14,7 @@ internal sealed class IdentityAccountService : IIdentityService, IDisposable
         Sessions = new SessionCenterService(Context);
         Memberships = new MembershipProvisioner(Context);
         var credentials = new AccountCredentials(Context);
+        OrgConsole = new OrgConsoleService(Context, credentials);
         Accounts = new AccountService(Context, Sessions, Memberships, credentials);
         Registry = new ScopedConnectorRegistry(Context);
         SignIn = new SignInPipelineService(Context, Sessions, credentials, Accounts, Registry);
@@ -27,6 +28,7 @@ internal sealed class IdentityAccountService : IIdentityService, IDisposable
     }
 
     private IdentityAccountContext Context { get; }
+    internal OrgConsoleService OrgConsole { get; }
     internal SessionCenterService Sessions { get; }
     internal MembershipProvisioner Memberships { get; }
     internal AccountService Accounts { get; }
@@ -36,10 +38,11 @@ internal sealed class IdentityAccountService : IIdentityService, IDisposable
     internal ConnectorFlowService ConnectorFlows { get; }
     internal LoginMethodService LoginMethods { get; }
     internal EnterpriseProfileService Enterprise { get; }
+    internal SystemSettingsService SystemSettings => Context.SystemSettings;
     internal ConnectionService Connections { get; }
 
     /// <summary>租户的名称（确认页显示当前所进的工作空间用）；目录里查不到时为 null。</summary>
-    internal async Task<string?> TenantNameAsync(Guid tenantId, CancellationToken ct) => (await Context.Directory.GetByIdAsync(tenantId, ct).ConfigureAwait(false))?.Name;
+    internal async Task<string?> TenantNameAsync(Guid tenantId, CancellationToken ct) => (await Context.WorkspaceAsync(tenantId, ct, preferSpaceName: true).ConfigureAwait(false))?.Name;
 
     internal TimeProvider Clock { get => Context.Clock; set => Context.Clock = value; }
     internal Func<Guid> PersonIds { get => Context.PersonIds; set => Context.PersonIds = value; }

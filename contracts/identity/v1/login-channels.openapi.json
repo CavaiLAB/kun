@@ -423,6 +423,9 @@
           },
           "enterprise": {
             "$ref": "#/components/schemas/LoginEnterpriseBranding"
+          },
+          "application": {
+            "$ref": "#/components/schemas/LoginApplicationBranding"
           }
         },
         "required": [
@@ -547,6 +550,44 @@
           "name",
           "short_name",
           "portal_title"
+        ],
+        "additionalProperties": false
+      },
+      "LoginApplicationBranding": {
+        "type": "object",
+        "description": "动态注册的接入应用公开信息；内置客户端或未传 client_id 时不给",
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "app_kind": {
+            "type": "string",
+            "enum": [
+              "web",
+              "spa",
+              "native"
+            ]
+          },
+          "audience_mode": {
+            "type": "string",
+            "enum": [
+              "b2b",
+              "consumer"
+            ]
+          }
+        },
+        "required": [
+          "client_id",
+          "name",
+          "app_kind",
+          "audience_mode"
         ],
         "additionalProperties": false
       },

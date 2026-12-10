@@ -49,7 +49,7 @@ public static class IdentityProtocolEndpoints
     {
         var request = http.GetOpenIddictServerRequest()!;
         var options = http.RequestServices.GetRequiredService<IdentityServerOptions>();
-        var client = Client(options, request.ClientId);
+        var client = Client(http, options, request.ClientId);
         if (client is null) return Reject(ProtocolErrors.InvalidClient);
         if (request.HasScope(Scopes.OpenId) && string.IsNullOrWhiteSpace(request.Nonce)) return Reject(ProtocolErrors.InvalidRequest);
         // 交互式重新认证与同意必须由后续账号流水线落实，不能静默忽略调用方的安全要求；账号选择（select_account）由同源选择页落实（S1-YUE-002）。
@@ -142,7 +142,7 @@ public static class IdentityProtocolEndpoints
     {
         var request = http.GetOpenIddictServerRequest()!;
         var options = http.RequestServices.GetRequiredService<IdentityServerOptions>();
-        var client = Client(options, request.ClientId);
+        var client = Client(http, options, request.ClientId);
         if (client is null) return Reject(ProtocolErrors.InvalidClient);
         ClaimsPrincipal principal;
         if (request.IsClientCredentialsGrantType())
@@ -194,13 +194,14 @@ public static class IdentityProtocolEndpoints
     {
         var ticket = await http.AuthenticateAsync(Server).ConfigureAwait(false);
         if (!ticket.Succeeded || ticket.Principal is not { } principal || principal.GetClaim("principal_kind") != "user" || !principal.HasScope(Scopes.OpenId)) return Reject(ProtocolErrors.InvalidToken);
+        AccountValidation? validation = null;
         if (http.RequestServices.GetRequiredService<IdentityAccountGate>().Service is { } accounts)
         {
             // 访问令牌是自包含的 JWT，到期前签名一直有效；内置账号模式下 userinfo 额外对照数据库：会话被吊销、账号 / 成员 / 租户失效，
             // 或令牌里的 identity_revision 已落后于当前修订（授权变更、改密、停用），都按失效令牌拒绝，不再给出身份投影。
             if (!Guid.TryParseExact(principal.GetClaim("sub"), "D", out var person) || !Guid.TryParseExact(principal.GetClaim("sid"), "D", out var sid)) return Reject(ProtocolErrors.InvalidToken);
             Guid? membership = Guid.TryParseExact(principal.GetClaim("membership_id"), "D", out var member) ? member : null;
-            var validation = await accounts.Sessions.ValidateAsync(sid, person, membership, http.RequestAborted).ConfigureAwait(false);
+            validation = await accounts.Sessions.ValidateAsync(sid, person, membership, http.RequestAborted).ConfigureAwait(false);
             if (validation is null || !long.TryParse(principal.GetClaim("identity_revision"), NumberStyles.None, CultureInfo.InvariantCulture, out var revision) || revision < validation.IdentityRevision)
                 return Reject(ProtocolErrors.InvalidToken);
         }
@@ -208,6 +209,10 @@ public static class IdentityProtocolEndpoints
         var claims = UserClaims.Where(name => name is not "sid" && principal.HasClaim(claim => claim.Type == name))
             .ToDictionary(name => name, name => name == "amr" ? (object?)principal.GetClaims(name).ToArray() :
                 principal.HasClaim(claim => claim.Type == name && claim.ValueType == JsonClaimValueTypes.JsonNull) ? null : principal.GetClaim(name), StringComparer.Ordinal);
+        if (principal.HasScope(Scopes.Profile) && !string.IsNullOrWhiteSpace(validation?.DisplayName))
+        {
+            claims[Claims.Name] = validation.DisplayName;
+        }
         return Results.Json(claims);
     }
 
@@ -219,7 +224,8 @@ public static class IdentityProtocolEndpoints
         {
             var request = http.GetOpenIddictServerRequest()!;
             // 浏览器在表单 POST 的回跳上也检查 form-action。仅给这次已校验、已登记的退出回跳地址增加源。
-            var landing = options.Clients.Where(client => request.ClientId is null || client.Application.ClientId == request.ClientId)
+            var allClients = http.RequestServices.GetService<IdentityClientCatalog>()?.All ?? options.Clients;
+            var landing = allClients.Where(client => request.ClientId is null || client.Application.ClientId == request.ClientId)
                 .SelectMany(client => client.Application.PostLogoutRedirectUris)
                 .FirstOrDefault(uri => uri.OriginalString == request.PostLogoutRedirectUri && uri.Scheme is "http" or "https" && uri.UserInfo.Length == 0);
             if (landing is not null)
@@ -325,7 +331,9 @@ public static class IdentityProtocolEndpoints
         claim.SetDestinations(Destinations.AccessToken, Destinations.IdentityToken);
         identity.AddClaim(claim);
     }
-    private static IdentityClientRegistration? Client(IdentityServerOptions options, string? id) => options.Clients.SingleOrDefault(client => client.Application.ClientId == id);
+    private static IdentityClientRegistration? Client(HttpContext http, IdentityServerOptions options, string? id) =>
+        http.RequestServices.GetService<IdentityClientCatalog>()?.Find(id)
+        ?? options.Clients.SingleOrDefault(client => client.Application.ClientId == id);
     // 协议管道已按白名单逐字比较、查过客户端的 rsrc: 权限；这里再按白名单兜底一次，并决定不带 resource 时的受众：
     // 只有单资源客户端按登记缺省；多资源客户端必须指定，否则一张令牌带上全部受众，可在资源服务器之间重放。
     private static string[]? ResourcesFor(IdentityClientRegistration client, IEnumerable<string> requested)

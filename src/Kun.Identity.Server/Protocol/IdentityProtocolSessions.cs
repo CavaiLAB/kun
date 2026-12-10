@@ -43,7 +43,8 @@ internal static class IdentityProtocolSessions
         var db = services.GetRequiredService<IdentityDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"qian.identity:logout:" + subject + ":" + sid}, 0))", ct).ConfigureAwait(false);
-        foreach (var client in options.Clients)
+        var allClients = services.GetService<IdentityClientCatalog>()?.All ?? options.Clients;
+        foreach (var client in allClients)
         {
             var application = await applications.FindByClientIdAsync(client.Application.ClientId!, ct).ConfigureAwait(false);
             if (application is null) continue;

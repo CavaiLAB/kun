@@ -220,7 +220,16 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
             using var revoked = await Chat(A, "chat");
             Assert.Equal(HttpStatusCode.NotFound, revoked.StatusCode);
             Assert.Equal(2, calls);
-            await Send("upstreams", provider with { id = "pending" });
+            var unapprovedSecret = new
+            {
+                id = "pending",
+                label = "未获批挂载凭据连接",
+                provider = "openai-compatible",
+                baseUrl = "https://unapproved.example/v1",
+                credentialRef = "secretRef://platform/models/unapproved",
+                revision = 0
+            };
+            await Send("upstreams", unapprovedSecret);
             await Send("upstreams/pending:sync", new { revision = 1 }, HttpStatusCode.Conflict);
             await Send("models", model with { name = "draft", upstreamId = "pending" });
             await Send("models/draft:enable", new { revision = 1 }, HttpStatusCode.Conflict);
@@ -235,6 +244,81 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
             Assert.Equal("ok", (string?)tested!["outcome"]);
             Assert.Equal("你好", (string?)tested["answer"]);
             await Send("upstreams/pending:test-model", probe with { revision = 1 }, HttpStatusCode.Conflict);
+
+            // 在线多密钥接入：不在部署 approvedUpstreams 列表中的新供应商填好 API Key 保存即生效，勾选模型同事务自动上线，多 Key 遇失效自动切换。
+            var authedBuilder = WebApplication.CreateSlimBuilder();
+            authedBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+            await using var authedUpstream = authedBuilder.Build();
+            authedUpstream.MapGet("/v1/models", (HttpContext http) =>
+                http.Request.Headers.Authorization.ToString() == "Bearer sk-valid-online-2222"
+                    ? Results.Ok(new { data = new[] { new { id = "online-reasoner" } } })
+                    : Results.Unauthorized());
+            authedUpstream.MapPost("/v1/chat/completions", (HttpContext http) =>
+                http.Request.Headers.Authorization.ToString() == "Bearer sk-valid-online-2222"
+                    ? Results.Ok(new { model = "online-reasoner", choices = new[] { new { message = new { content = (string?)null, reasoning_content = "43" } } } })
+                    : Results.Unauthorized());
+            await authedUpstream.StartAsync(Ct);
+            var authedAddress = authedUpstream.Urls.Single() + "/v1";
+            var onlineBundle = new
+            {
+                upstream = new
+                {
+                    id = "online-provider",
+                    label = "在线接入供应商",
+                    provider = "openai-compatible",
+                    baseUrl = authedAddress,
+                    credentialRef = (string?)null,
+                    connectionMode = "internal",
+                    apiKeys = new[]
+                    {
+                        new { name = "失效密钥", apiKey = "sk-expired-online-1111" },
+                        new { name = "有效密钥", apiKey = "sk-valid-online-2222" }
+                    },
+                    candidateModels = new[] { "online-reasoner" },
+                    revision = 0
+                },
+                models = new[]
+                {
+                    new
+                    {
+                        name = "online-reasoner",
+                        label = "在线推理模型",
+                        upstreamId = "online-provider",
+                        remoteName = "online-reasoner",
+                        kind = "chat",
+                        capacity = 131072,
+                        capabilities = new
+                        {
+                            input = new[] { "text", "image" },
+                            output = new[] { "text" },
+                            contextTokens = 131072,
+                            credits = new { mode = "unified", unified = new { input = 2m, output = 8m, cache = 0.035m } }
+                        },
+                        allTenants = true,
+                        tenants = Array.Empty<string>(),
+                        enabled = true,
+                        revision = 0
+                    }
+                }
+            };
+            await Send("upstreams:configure", onlineBundle);
+            var onlineView = JsonNode.Parse(await PlatformText(client, Prefix + "/upstreams", root))!.AsArray()
+                .Single(x => (string?)x!["id"] == "online-provider")!;
+            Assert.True((bool)onlineView["reviewed"]!);
+            Assert.True((bool)onlineView["hasApiKey"]!);
+            Assert.Equal("internal", (string?)onlineView["connectionMode"]);
+            Assert.DoesNotContain("sk-valid-online-2222", onlineView.ToJsonString(), StringComparison.Ordinal);
+            Assert.Equal(2, onlineView["apiKeys"]!.AsArray().Count);
+            await Send("upstreams/online-provider:sync", new { revision = 1 });
+            await Send("upstreams/online-provider:test-model", new { remoteName = "online-reasoner", kind = "chat", revision = 2 });
+            var onlineAfterProbe = JsonNode.Parse(await PlatformText(client, Prefix + "/upstreams", root))!.AsArray()
+                .Single(x => (string?)x!["id"] == "online-provider")!;
+            Assert.Equal("healthy", (string?)onlineAfterProbe["health"]);
+            Assert.Equal("ok", (string?)onlineAfterProbe["probe"]!["outcome"]);
+            Assert.Equal("43", (string?)onlineAfterProbe["probe"]!["answer"]);
+            using var onlineChat = await Chat(B, "online-reasoner");
+            Assert.Equal(HttpStatusCode.OK, onlineChat.StatusCode);
+
             var deletion = Guid.NewGuid();
             await Send("models/chat", new { revision = 3 }, key: deletion, method: HttpMethod.Delete);
             await Send("models/chat", new { revision = 3 }, key: deletion, method: HttpMethod.Delete);

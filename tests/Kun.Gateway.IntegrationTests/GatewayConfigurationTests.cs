@@ -167,8 +167,11 @@ public sealed class GatewayConfigurationTests
         { RateLimiterPolicy = "user", Credential = "access-token", Streaming = true }, routes.Single(route => route.Id == "connections-mcp"));
         Assert.Equal(new GatewayRoute("connections", "/api/connections/{**rest}", "qian-platform") { RateLimiterPolicy = "user" },
             routes.Single(route => route.Id == "connections"));
+        Assert.InRange(ids.IndexOf("integration-notifications-stream"), 0, ids.IndexOf("integration-admin") - 1);
+        Assert.Equal(new GatewayRoute("integration-notifications-stream", "/api/integrations/notifications/stream", "qian-operations")
+        { RateLimiterPolicy = "user", Streaming = true }, routes.Single(route => route.Id == "integration-notifications-stream"));
         // 别的路由都没有用新属性：两种凭据都收，活动超时沿用 cluster 的。
-        Assert.All(routes.Where(route => route.Id != "connections-mcp"), route => Assert.True(route is { Credential: null, Streaming: false, ActivityTimeoutSeconds: null }, route.Id));
+        Assert.All(routes.Where(route => route.Id is not ("connections-mcp" or "integration-notifications-stream")), route => Assert.True(route is { Credential: null, Streaming: false, ActivityTimeoutSeconds: null }, route.Id));
         // 宿主把配置写成组件配置再严格读一遍（Program.cs 的做法），组件 Schema 也收这张表。
         var configuration = new GatewayConfiguration("https://id.qian.test/", "https://api.qian.test", "https://gateway.qian.test/s2s", "/tmp/private.pem", "/tmp/public.pem",
             [], routes, [new("qian-platform", "http://platform:8080/"), new("qian-operations", "http://platform:8080/")]);

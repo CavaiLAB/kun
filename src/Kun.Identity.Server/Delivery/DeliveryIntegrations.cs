@@ -26,6 +26,7 @@ public static class DeliveryIntegrations
         services.TryAddSingleton<DeploymentChannels>();
         services.TryAddSingleton<IntegrationStore>();
         services.TryAddSingleton<ConfiguredDelivery>();
+        services.TryAddSingleton<OidcApplicationService>();
         services.TryAddSingleton<IIdentityCodeDelivery>(sp => sp.GetRequiredService<ConfiguredDelivery>());
     }
 
@@ -37,6 +38,7 @@ public static class DeliveryIntegrations
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(source);
+        OrgConsoleEndpoints.Map(endpoints, source);
         var group = endpoints.MapGroup("/api/integrations").RequireAuthorization();
         group.AddEndpointFilter(async (call, next) =>
         {
@@ -78,6 +80,24 @@ public static class DeliveryIntegrations
             await Enterprise(http).EditAsync(input, ct).ConfigureAwait(false);
             return Results.NoContent();
         });
+        group.MapGet("/system-settings", (HttpContext http, CancellationToken ct) => SystemSettings(http).ViewAsync(ct));
+        group.MapPut("/system-settings", async (HttpContext http, SystemSettingsInput input, CancellationToken ct) =>
+        {
+            await SystemSettings(http).EditAsync(input, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+        group.MapGet("/applications", ([FromServices] OidcApplicationService apps) => apps.List());
+        group.MapPost("/applications", ([FromServices] OidcApplicationService apps, CreateOidcApplicationInput input, CancellationToken ct) =>
+            apps.CreateAsync(input, ct));
+        group.MapPut("/applications/{clientId}", ([FromServices] OidcApplicationService apps, string clientId, UpdateOidcApplicationInput input, CancellationToken ct) =>
+            apps.UpdateAsync(clientId, input, ct));
+        group.MapPost("/applications/{clientId}/rotate-secret", ([FromServices] OidcApplicationService apps, string clientId, CancellationToken ct) =>
+            apps.RotateSecretAsync(clientId, ct));
+        group.MapDelete("/applications/{clientId}", async ([FromServices] OidcApplicationService apps, string clientId, CancellationToken ct) =>
+        {
+            await apps.DeleteAsync(clientId, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        });
     }
 
     // 登录方式与企业信息的设置归内置账号模型的那次挂载；宿主自带账号服务、组件已卸载时没有它，答 404。
@@ -86,6 +106,9 @@ public static class DeliveryIntegrations
 
     private static EnterpriseProfileService Enterprise(HttpContext http) =>
         http.RequestServices.GetRequiredService<IdentityAccountGate>().Service?.Enterprise ?? throw new ErrorException(new Error(PlatformErrors.NotFound));
+
+    private static SystemSettingsService SystemSettings(HttpContext http) =>
+        http.RequestServices.GetRequiredService<IdentityAccountGate>().Service?.SystemSettings ?? throw new ErrorException(new Error(PlatformErrors.NotFound));
 
     private static async Task<IResult> Edit(IntegrationStore store, long revision, Action<DeliveryDocument> edit, CancellationToken ct)
     {

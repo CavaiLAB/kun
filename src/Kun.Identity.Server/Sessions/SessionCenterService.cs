@@ -100,9 +100,12 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
             WHERE person_id = @person AND revoked_at IS NULL AND absolute_expires_at > @now ORDER BY created_at, id
             """, r => (Id: r.GetGuid(0), Device: r.GetString(1)), ct, ("person", personId), ("now", now)).ConfigureAwait(false);
         var policy = _context.AccountOptions.Session;
-        var sameDevice = policy.SingleSessionPerDeviceType ? live.Where(s => s.Device == deviceType && s.Id != keep).Select(s => s.Id).ToArray() : [];
+        var dynLogin = (await _context.SystemSettings.ActiveAsync(ct).ConfigureAwait(false))?.LoginPolicy;
+        var singleDevice = dynLogin is not null ? dynLogin.SingleLoginMode == "single" : policy.SingleSessionPerDeviceType;
+        var maxConcurrent = dynLogin is not null ? Math.Clamp(dynLogin.MaxConcurrentSessions, 1, 1000) : policy.MaxConcurrentSessions;
+        var sameDevice = singleDevice ? live.Where(s => s.Device == deviceType && s.Id != keep).Select(s => s.Id).ToArray() : [];
         var kept = live.Where(s => !sameDevice.Contains(s.Id)).Select(s => s.Id).ToList();
-        var overflow = Math.Max(0, kept.Count + 1 - policy.MaxConcurrentSessions);
+        var overflow = Math.Max(0, kept.Count + 1 - maxConcurrent);
         var oldest = kept.Take(overflow).ToArray();
         var evicted = 0;
         if (sameDevice.Length > 0) evicted += await EvictAsync(db, sameDevice, "single_device", now, ct).ConfigureAwait(false);
@@ -186,7 +189,7 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
         foreach (var raw in tenants)
         {
             if (!Guid.TryParseExact(raw, "D", out var tenantId)) continue;
-            var tenant = await _context.Directory.GetByIdAsync(tenantId, ct).ConfigureAwait(false);
+            var tenant = await _context.WorkspaceAsync(tenantId, ct).ConfigureAwait(false);
             if (tenant is { Status: TenantStatus.Active or TenantStatus.Trial }) continue;
             revoked += await RevokeTenantSessionsAsync(tenantId, tenant is null ? "tenant_missing" : "tenant_" + tenant.Status.ToString().ToLowerInvariant(), ct).ConfigureAwait(false);
         }
@@ -491,7 +494,7 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
         await using var tenantSession = await _context.OpenAsync(ct).ConfigureAwait(false);
         var member = await tenantSession.Context.Memberships.AsNoTracking().SingleOrDefaultAsync(m => m.Id == storedMembership && m.PersonId == personId && m.Status == AccountStatuses.Active, ct).ConfigureAwait(false);
         if (member is null) return null;
-        var tenant = await _context.Directory.GetByIdAsync(tenantId, ct).ConfigureAwait(false);
+        var tenant = await _context.WorkspaceAsync(tenantId, ct).ConfigureAwait(false);
         return tenant is { Status: TenantStatus.Active or TenantStatus.Trial } ? new AccountValidation(person.IdentityRevision + member.IdentityRevision, tenantId, member.Id, member.DisplayName) : null;
     }
 }

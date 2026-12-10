@@ -83,10 +83,24 @@ internal sealed class ConfiguredDelivery(IntegrationStore store) : IIdentityCode
         TemplateParamSet = t.ParameterOrder switch { "token,minutes" => [code, DeliveryMail.Minutes], "minutes,token" => [DeliveryMail.Minutes, code], _ => [code] }
     };
 
-    internal static MimeMessage Mail(DeliveryTemplate t, string sender, string destination, string code)
+    internal static MailboxAddress ResolveSender(string sender, string? username = null)
+    {
+        var trimmed = sender.Trim();
+        if (!trimmed.Contains('@', StringComparison.Ordinal) &&
+            !string.IsNullOrWhiteSpace(username) &&
+            MailboxAddress.TryParse(username.Trim(), out var account) &&
+            account.Address.Contains('@', StringComparison.Ordinal))
+        {
+            return new MailboxAddress(trimmed, account.Address);
+        }
+
+        return MailboxAddress.Parse(trimmed);
+    }
+
+    internal static MimeMessage Mail(DeliveryTemplate t, string sender, string destination, string code, string? username = null)
     {
         var message = new MimeMessage();
-        message.From.Add(MailboxAddress.Parse(sender));
+        message.From.Add(ResolveSender(sender, username));
         message.To.Add(MailboxAddress.Parse(destination));
         message.Subject = DeliveryMail.Render(t.Subject!, destination, code, false);
         var body = new BodyBuilder { HtmlBody = DeliveryMail.Render(t.Html!, destination, code, true) };
@@ -97,7 +111,7 @@ internal sealed class ConfiguredDelivery(IntegrationStore store) : IIdentityCode
 
     private static async Task SendMailAsync(DeliveryConnection c, DeliveryTemplate t, DeliveryCredentials credentials, string destination, string code, CancellationToken ct)
     {
-        using var message = Mail(t, c.Sender!, destination, code);
+        using var message = Mail(t, c.Sender!, destination, code, c.Username);
         using var client = new SmtpClient { Timeout = 10000 };
         var tls = c.Security switch
         {
@@ -107,9 +121,32 @@ internal sealed class ConfiguredDelivery(IntegrationStore store) : IIdentityCode
             _ => throw new InvalidOperationException()
         };
         await client.ConnectAsync(c.Host!, c.Port, tls, ct).ConfigureAwait(false);
-        if (!string.IsNullOrEmpty(c.Username)) await client.AuthenticateAsync(c.Username, credentials.Secret ?? throw new InvalidOperationException(), ct).ConfigureAwait(false);
+        if (!string.IsNullOrEmpty(c.Username))
+        {
+            var secret = credentials.Secret?.Trim();
+            if (string.IsNullOrEmpty(secret)) throw new InvalidOperationException();
+            await client.AuthenticateAsync(c.Username.Trim(), secret, ct).ConfigureAwait(false);
+        }
+
         await client.SendAsync(message, ct).ConfigureAwait(false);
         await client.DisconnectAsync(true, ct).ConfigureAwait(false);
+    }
+
+    internal async Task<bool> SendOrganizationMailAsync(string destination, string subject, string html, string? code, CancellationToken ct)
+    {
+        var (_, doc) = await store.ReadAsync(ct).ConfigureAwait(false);
+        if (code is not null && store.Resolve(doc, "email", "register") is { } bound)
+        {
+            await SendMailAsync(bound.Connection, bound.Template, store.Credentials(doc, bound.Connection.Id), destination, code, ct).ConfigureAwait(false);
+            return true;
+        }
+        // 优先使用运营配置中已保存的邮箱连接；独立宿主也可使用部署配置中的邮箱通道。
+        var connection = doc.Connections.Concat(store.Connections(doc).Where(x => DeliveryDocument.FromDeployment(x.Id)))
+            .FirstOrDefault(x => x.Kind == "smtp" && x.Usage == "email");
+        if (connection is null) return false;
+        await SendMailAsync(connection, new DeliveryTemplate(Guid.Empty, "组织邀请", "email", connection.Id, subject, html),
+            store.Credentials(doc, connection.Id), destination, code ?? "", ct).ConfigureAwait(false);
+        return true;
     }
 
     internal async Task<TestEmailResult> SendTestEmailAsync(TestEmailInput input, CancellationToken ct)
@@ -128,7 +165,7 @@ internal sealed class ConfiguredDelivery(IntegrationStore store) : IIdentityCode
             return new(true, code);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (AuthenticationException) { return new(false, Error: "SMTP 身份认证失败，请检查用户名与密码或授权码是否正确。"); }
+        catch (AuthenticationException) { return new(false, Error: DescribeAuthFailure(connection)); }
         catch (SslHandshakeException) { return new(false, Error: "TLS/SSL 握手失败，请检查端口与传输加密方式（TLS 465 / STARTTLS 587）是否匹配。"); }
         catch (SmtpCommandException ex) { return new(false, Error: $"SMTP 服务器拒绝请求（{(int)ex.StatusCode}）：{CleanError(ex.Message, credentials.Secret)}"); }
         catch (SmtpProtocolException) { return new(false, Error: "SMTP 协议异常，请检查主机地址、端口和加密方式是否正确。"); }
@@ -203,6 +240,29 @@ internal sealed class ConfiguredDelivery(IntegrationStore store) : IIdentityCode
         }
 
         return (connection, credentials, template);
+    }
+
+    internal static string DescribeAuthFailure(DeliveryConnection c)
+    {
+        var host = c.Host?.Trim().ToLowerInvariant() ?? "";
+        var user = c.Username?.Trim() ?? "";
+        var at = user.LastIndexOf('@');
+        var domain = at > 0 ? user[(at + 1)..].ToLowerInvariant() : "";
+        if (!string.IsNullOrEmpty(domain))
+        {
+            if (host is "smtp.163.com" or "smtp.126.com" or "smtp.yeah.net" &&
+                domain is not ("163.com" or "126.com" or "yeah.net"))
+            {
+                return $"SMTP 身份认证失败：当前主机 {c.Host} 仅支持个人邮箱，企业域名账号（{user}）请将 SMTP 主机改为网易企业邮 smtp.qiye.163.com，并确认填写了正确的密码或客户端授权密码。";
+            }
+
+            if (host == "smtp.qq.com" && domain is not ("qq.com" or "foxmail.com" or "vip.qq.com"))
+            {
+                return $"SMTP 身份认证失败：当前主机 smtp.qq.com 仅支持个人 QQ 邮箱，企业域名账号（{user}）请改用腾讯企业邮 smtp.exmail.qq.com，并确认填写了密码或客户端专用密码。";
+            }
+        }
+
+        return "SMTP 身份认证失败，请检查用户名与密码或客户端授权码是否正确。";
     }
 
     private static string CleanError(string? raw, string? secret)

@@ -36,7 +36,9 @@ public enum SignInStatus
     /// <summary>命中多个可选身份，须用选择令牌指定其一。</summary>
     SelectionRequired = 2,
     /// <summary>须先修改初始密码，不可跳过。</summary>
-    PasswordChangeRequired = 3
+    PasswordChangeRequired = 3,
+    /// <summary>已验证登录凭据，工作区仍在等待组织审批。</summary>
+    PendingApproval = 4
 }
 
 /// <summary>一次性登录票据的用途。</summary>
@@ -56,7 +58,19 @@ public sealed record LoginTicket(LoginTicketPurpose Purpose, string Token, DateT
 }
 
 /// <summary>选择令牌阶段可选的身份：某租户的 Membership，或平台身份。</summary>
-public sealed record TenantChoice(Guid? MembershipId, Guid? TenantId, string? TenantCode, string? TenantName, string DisplayName, bool IsPlatform, bool IsTenantAdministrator);
+public sealed record TenantChoice(Guid? MembershipId, Guid? TenantId, string? TenantCode, string? TenantName, string DisplayName, bool IsPlatform, bool IsTenantAdministrator)
+{
+    /// <summary>组织目录的主组织名称。</summary>
+    public string? OrganizationName { get; init; }
+    /// <summary>组织目录的主岗位名称。</summary>
+    public string? PositionName { get; init; }
+    /// <summary>此项用于显示审批进度，不能兑现为会话。</summary>
+    public bool Pending { get; init; }
+    /// <summary>待审批加入申请标识。</summary>
+    public Guid? ApplicationId { get; init; }
+    /// <summary>待审批加入申请的提交时间。</summary>
+    public DateTimeOffset? SubmittedAt { get; init; }
+}
 
 /// <summary>流水线建立的账号会话事实；宿主据此写入可信账号 Cookie，字段对应令牌 claim 规范集。</summary>
 public sealed record AccountSession(Guid PersonId, Guid? TenantId, Guid? MembershipId, Guid SessionId, long IdentityRevision,

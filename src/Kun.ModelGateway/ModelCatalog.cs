@@ -6,17 +6,47 @@ using Kun.Core.MultiTenancy;
 using Kun.EntityFrameworkCore;
 using Kun.Errors;
 using Kun.Runtime;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Kun.ModelGateway;
 
+internal sealed record ResolvedUpstreamTarget(string UpstreamId, ModelUpstreamBinding Binding, StoredApiKey[] ApiKeys, string Digest);
+
 internal sealed partial class ModelCatalog(IPluginContext context, IDataService data, IReadOnlyDictionary<string, ModelUpstreamBinding> approved, IHttpClientFactory clients, ProviderDirectory directory) : IModelCatalog, IModelRouter, IModelCredentialBindings
 {
+    private static readonly IDataProtectionProvider EphemeralProtection = new EphemeralDataProtectionProvider();
+    private int _keyCursor;
+
     internal ProviderDirectory Directory { get; } = directory;
+    internal IDataProtectionProvider Protection { get; } = context.Services.GetService<IDataProtectionProvider>() ?? EphemeralProtection;
 
     private static string Digest<T>(T value) => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
+
+    internal static StoredApiKey[] ParseKeys(string? json) =>
+        string.IsNullOrWhiteSpace(json) ? [] : JsonSerializer.Deserialize<StoredApiKey[]>(json, JsonSerializerOptions.Web) ?? [];
+
+    // 在线直填密钥或内网免密节点由平台超管保存即生效；引用部署挂载 secretRef:// 的连接仍须命中已评审的部署出口白名单，防止挂载密钥外泄。
+    internal bool IsReviewed(string id, string provider, string baseUrl, string? credentialRef) =>
+        credentialRef is null ||
+        (approved.TryGetValue(id, out var binding) && binding == new ModelUpstreamBinding(provider, baseUrl, credentialRef));
+
+    internal bool IsReviewed(Upstream row) => IsReviewed(row.Id, row.Provider, row.BaseUrl, row.CredentialRef);
+
+    private static string BindingDigest(Upstream row, StoredApiKey[] keys) =>
+        keys.Length == 0
+            ? Digest(new ModelUpstreamBinding(row.Provider, row.BaseUrl, row.CredentialRef))
+            : Digest(new { row.Provider, row.BaseUrl, row.CredentialRef, Keys = keys.Select(x => x.ProtectedKey).ToArray() });
+
+    internal ResolvedUpstreamTarget RequireReviewedTarget(Upstream row)
+    {
+        if (!IsReviewed(row)) throw CatalogRules.Conflict("approval");
+        var keys = ParseKeys(row.ApiKeysJson);
+        var binding = new ModelUpstreamBinding(row.Provider, row.BaseUrl, row.CredentialRef);
+        return new ResolvedUpstreamTarget(row.Id, binding, keys, BindingDigest(row, keys));
+    }
 
     internal async Task<object> UpstreamsAsync(CancellationToken ct)
     {
@@ -24,8 +54,12 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         var rows = await session.Context.Upstreams.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct).ConfigureAwait(false);
         return rows.Select(row =>
         {
-            var active = approved.GetValueOrDefault(row.Id);
-            var currentCheck = active != null && Digest(active) == row.CheckedBinding;
+            var keys = ParseKeys(row.ApiKeysJson);
+            var reviewed = IsReviewed(row);
+            var deployed = approved.GetValueOrDefault(row.Id);
+            var active = reviewed ? new ModelUpstreamBinding(row.Provider, row.BaseUrl, row.CredentialRef) : deployed;
+            var digest = BindingDigest(row, keys);
+            var currentCheck = reviewed && digest == row.CheckedBinding;
             return new
             {
                 row.Id,
@@ -34,12 +68,15 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
                 row.BaseUrl,
                 row.CredentialRef,
                 row.CatalogId,
+                ConnectionMode = string.IsNullOrEmpty(row.ConnectionMode) ? "public" : row.ConnectionMode,
+                HasApiKey = keys.Length > 0 || row.CredentialRef is not null,
+                ApiKeys = keys.Select(x => new UpstreamApiKeyView(x.Id, x.Name, x.MaskedKey)).ToArray(),
                 row.CandidateModels,
                 row.Revision,
-                Probe = active != null && active == new ModelUpstreamBinding(row.Provider, row.BaseUrl, row.CredentialRef) && Digest(active) == row.ProbeBinding && row.ProbeJson != null
+                Probe = reviewed && digest == row.ProbeBinding && row.ProbeJson != null
                     ? JsonSerializer.Deserialize<ProbeResult>(row.ProbeJson, JsonSerializerOptions.Web) : null,
                 Active = active,
-                Reviewed = active == new ModelUpstreamBinding(row.Provider, row.BaseUrl, row.CredentialRef),
+                Reviewed = reviewed,
                 Health = currentCheck ? row.Health : "unknown",
                 CheckedAt = currentCheck ? row.CheckedAt : null,
                 Discovered = currentCheck ? row.Discovered : []
@@ -53,27 +90,47 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         return await session.Context.Models.AsNoTracking().OrderBy(x => x.Name).ToListAsync(ct).ConfigureAwait(false);
     }
 
-    private IQueryable<CatalogModel> Visible(ModelCatalogDbContext db, Guid tenant)
+    private async Task<string[]> ActiveUpstreamIdsAsync(ModelCatalogDbContext db, CancellationToken ct)
     {
-        var ids = approved.Keys.ToArray();
-        return db.Models.AsNoTracking().Where(x => x.Enabled && ids.Contains(x.UpstreamId) && (x.AllTenants || x.Tenants.Contains(tenant)));
+        var upstreams = await db.Upstreams.AsNoTracking()
+            .Select(x => new { x.Id, x.Provider, x.BaseUrl, x.CredentialRef })
+            .ToListAsync(ct).ConfigureAwait(false);
+        return upstreams
+            .Where(x => IsReviewed(x.Id, x.Provider, x.BaseUrl, x.CredentialRef))
+            .Select(x => x.Id)
+            .ToArray();
     }
+
+    private static IQueryable<CatalogModel> Visible(ModelCatalogDbContext db, Guid tenant, string[] activeUpstreamIds) =>
+        db.Models.AsNoTracking().Where(x => x.Enabled && activeUpstreamIds.Contains(x.UpstreamId) && (x.AllTenants || x.Tenants.Contains(tenant)));
 
     public async Task<IReadOnlyList<PublishedModel>> VisibleAsync(Guid tenant, CancellationToken ct)
     {
         RequireTenant(tenant);
         await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
-        return await Visible(session.Context, tenant).OrderBy(x => x.Name)
+        var ids = await ActiveUpstreamIdsAsync(session.Context, ct).ConfigureAwait(false);
+        return await Visible(session.Context, tenant, ids).OrderBy(x => x.Name)
             .Select(x => new PublishedModel(x.Name, x.Label, x.Kind, x.Capacity)).ToListAsync(ct).ConfigureAwait(false);
     }
 
     public async Task<ModelRoute> ChatRouteAsync(Guid tenant, string name, CancellationToken ct)
     {
+        var (route, _) = await ResolveChatTargetAsync(tenant, name, ct).ConfigureAwait(false);
+        return route;
+    }
+
+    internal async Task<(ModelRoute Route, ResolvedUpstreamTarget Target)> ResolveChatTargetAsync(Guid tenant, string name, CancellationToken ct)
+    {
         RequireTenant(tenant);
         await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
-        var row = await Visible(session.Context, tenant).Where(x => x.Kind == "chat" && x.Name == name)
-            .Select(x => new { x.UpstreamId, x.RemoteName }).SingleOrDefaultAsync(ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
-        return new ModelRoute(row.UpstreamId, row.RemoteName);
+        var model = await session.Context.Models.AsNoTracking()
+            .Where(x => x.Enabled && x.Kind == "chat" && x.Name == name && (x.AllTenants || x.Tenants.Contains(tenant)))
+            .Select(x => new { x.UpstreamId, x.RemoteName })
+            .SingleOrDefaultAsync(ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
+        var upstream = await session.Context.Upstreams.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == model.UpstreamId, ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
+        if (!IsReviewed(upstream)) throw CatalogRules.Missing();
+        return (new ModelRoute(model.UpstreamId, model.RemoteName), RequireReviewedTarget(upstream));
     }
 
     public ModelUpstreamBinding GetApprovedBinding(string upstreamId) =>
@@ -85,13 +142,8 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
             throw new ErrorException(new Error(PlatformErrors.AuthzDenied));
     }
 
-    internal async Task AuthorizeUpstreamAsync(HttpRequestMessage request, ModelUpstreamBinding binding, CancellationToken ct)
+    private static void ApplyBearerToken(HttpRequestMessage request, string token)
     {
-        if (binding.CredentialRef is null) return;
-        // 按真实租户完成路由查找后，由平台组件解析该评审出口的凭据，秘密访问写入平台审计。
-        using var platform = context.Services.GetRequiredService<ITenantContext>().BeginScope(null);
-        using var secret = await context.ResolveSecretAsync(binding.CredentialRef, ct).ConfigureAwait(false);
-        var token = secret.RevealUtf8().TrimEnd('\r', '\n');
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if (request.RequestUri?.Host.Equals("api.anthropic.com", StringComparison.OrdinalIgnoreCase) == true)
         {
@@ -100,16 +152,74 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         }
     }
 
-    internal static async Task SaveUpstreamAsync(ModelCatalogDbContext db, string? id, UpstreamInput input, CancellationToken ct)
+    internal async Task AuthorizeUpstreamAsync(HttpRequestMessage request, ModelUpstreamBinding binding, CancellationToken ct)
+    {
+        if (binding.CredentialRef is null) return;
+        // 按真实租户完成路由查找后，由平台组件解析该评审出口的凭据，秘密访问写入平台审计。
+        using var platform = context.Services.GetRequiredService<ITenantContext>().BeginScope(null);
+        using var secret = await context.ResolveSecretAsync(binding.CredentialRef, ct).ConfigureAwait(false);
+        var token = secret.RevealUtf8().TrimEnd('\r', '\n');
+        ApplyBearerToken(request, token);
+    }
+
+    internal async Task<HttpResponseMessage> SendToUpstreamAsync(
+        HttpClient client,
+        ResolvedUpstreamTarget target,
+        Func<HttpRequestMessage> createRequest,
+        HttpCompletionOption completion,
+        CancellationToken ct)
+    {
+        if (target.ApiKeys.Length == 0)
+        {
+            using var single = createRequest();
+            await AuthorizeUpstreamAsync(single, target.Binding, ct).ConfigureAwait(false);
+            return await client.SendAsync(single, completion, ct).ConfigureAwait(false);
+        }
+
+        var protector = Protection.CreateProtector(CatalogRules.ApiKeyPurpose, target.UpstreamId);
+        var count = target.ApiKeys.Length;
+        var start = count > 1 ? (int)((uint)Interlocked.Increment(ref _keyCursor) % (uint)count) : 0;
+        HttpResponseMessage? last = null;
+        for (var attempt = 0; attempt < count; attempt++)
+        {
+            var stored = target.ApiKeys[(start + attempt) % count];
+            var token = protector.Unprotect(stored.ProtectedKey);
+            using var request = createRequest();
+            ApplyBearerToken(request, token);
+            var response = await client.SendAsync(request, completion, ct).ConfigureAwait(false);
+            if (attempt + 1 < count && (int)response.StatusCode is 401 or 402 or 403 or 429 or >= 500)
+            {
+                response.Dispose();
+                continue;
+            }
+            return response;
+        }
+        return last!;
+    }
+
+    internal static async Task SaveUpstreamAsync(ModelCatalogDbContext db, string? id, UpstreamInput input, CancellationToken ct, IDataProtectionProvider? protection = null)
     {
         var key = CatalogRules.Id(input.Id);
         if (id != null && id != key) throw CatalogRules.Invalid("id");
         var row = await db.Upstreams.FindAsync([key], ct).ConfigureAwait(false);
         CheckRevision(id != null, row?.Revision, input.Revision);
         var binding = CatalogRules.Binding(input.Provider, input.BaseUrl, input.CredentialRef);
+        if (binding.CredentialRef is not null && input.ApiKeys is { Length: > 0 })
+            throw CatalogRules.Invalid("apiKeys");
+        var isNew = row == null;
         if (row == null) { row = new Upstream { Id = key }; db.Upstreams.Add(row); }
         if (input.CatalogId is not null) row.CatalogId = CatalogRules.Id(input.CatalogId);
         if (input.CandidateModels is not null) row.CandidateModels = CatalogRules.Candidates(input.CandidateModels);
+        row.ConnectionMode = CatalogRules.ConnectionMode(input.ConnectionMode, binding.Provider, isNew ? null : row.ConnectionMode);
+        if (binding.CredentialRef is not null)
+        {
+            row.ApiKeysJson = null;
+        }
+        else if (input.ApiKeys is not null)
+        {
+            var keys = CatalogRules.ApiKeys(key, input.ApiKeys, ParseKeys(row.ApiKeysJson), protection ?? EphemeralProtection);
+            row.ApiKeysJson = keys.Length == 0 ? null : JsonSerializer.Serialize(keys, JsonSerializerOptions.Web);
+        }
         row.Label = CatalogRules.Label(input.Label);
         row.Provider = binding.Provider;
         row.BaseUrl = binding.BaseUrl;
@@ -117,7 +227,7 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         row.Revision++;
     }
 
-    internal static async Task SaveModelAsync(ModelCatalogDbContext db, string? id, ModelInput input, CancellationToken ct)
+    internal static async Task SaveModelAsync(ModelCatalogDbContext db, string? id, ModelInput input, CancellationToken ct, Func<Upstream, bool>? isReviewed = null)
     {
         var key = CatalogRules.Id(input.Name);
         if (id != null && id != key) throw CatalogRules.Invalid("name");
@@ -125,14 +235,16 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         CheckRevision(id != null, row?.Revision, input.Revision);
         var upstream = CatalogRules.Id(input.UpstreamId);
         var remote = CatalogRules.Remote(input.RemoteName);
-        if (db.Upstreams.Local.All(x => x.Id != upstream) && !await db.Upstreams.AnyAsync(x => x.Id == upstream, ct).ConfigureAwait(false)) throw CatalogRules.Invalid("upstreamId");
+        var upstreamRow = db.Upstreams.Local.FirstOrDefault(x => x.Id == upstream)
+            ?? await db.Upstreams.FindAsync([upstream], ct).ConfigureAwait(false)
+            ?? throw CatalogRules.Invalid("upstreamId");
         if (row == null)
         {
             row = new CatalogModel { Name = key, UpstreamId = upstream, RemoteName = remote };
             db.Models.Add(row);
         }
         if (row.UpstreamId != upstream || row.RemoteName != remote) throw CatalogRules.Conflict("routing");
-        if (input.Kind is not ("chat" or "embedding") || (row.Enabled && row.Kind != input.Kind)) throw CatalogRules.Invalid("kind");
+        if (input.Kind is not ("chat" or "embedding") || (id != null && row.Enabled && input.Enabled != false && row.Kind != input.Kind)) throw CatalogRules.Invalid("kind");
         if (input.Capacity is < 1 or > 100000000) throw CatalogRules.Invalid("capacity");
         if (input.Tenants is not { Length: <= 256 } || input.Tenants.Contains(Guid.Empty) ||
             (input.AllTenants ? input.Tenants.Length != 0 : input.Tenants.Length == 0)) throw CatalogRules.Invalid("tenants");
@@ -149,15 +261,20 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         row.Capacity = input.Capacity;
         row.AllTenants = input.AllTenants;
         row.Tenants = input.Tenants.Distinct().Order().ToArray();
+        if (input.Enabled is bool desired)
+        {
+            if (desired && isReviewed is not null && !isReviewed(upstreamRow)) throw CatalogRules.Conflict("approval");
+            row.Enabled = desired;
+        }
         row.Revision++;
     }
 
-    internal static async Task SaveBundleAsync(ModelCatalogDbContext db, string? id, UpstreamBundle input, CancellationToken ct)
+    internal static async Task SaveBundleAsync(ModelCatalogDbContext db, string? id, UpstreamBundle input, CancellationToken ct, IDataProtectionProvider? protection = null, Func<Upstream, bool>? isReviewed = null)
     {
-        if (input.Models is not { Length: > 0 and <= 64 }) throw CatalogRules.Invalid("models");
+        if (input.Models is not { Length: > 0 and <= 256 }) throw CatalogRules.Invalid("models");
         var upstreamId = CatalogRules.Id(input.Upstream.Id);
         if (id != null && id != upstreamId) throw CatalogRules.Invalid("id");
-        await SaveUpstreamAsync(db, id, input.Upstream, ct).ConfigureAwait(false);
+        await SaveUpstreamAsync(db, id, input.Upstream, ct, protection).ConfigureAwait(false);
         var names = new HashSet<string>(StringComparer.Ordinal);
         var remotes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var model in input.Models)
@@ -165,7 +282,7 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
             var name = CatalogRules.Id(model.Name);
             var remote = CatalogRules.Remote(model.RemoteName);
             if (model.UpstreamId != upstreamId || !names.Add(name) || !remotes.Add(remote)) throw CatalogRules.Invalid("models");
-            await SaveModelAsync(db, model.Revision == 0 ? null : name, model, ct).ConfigureAwait(false);
+            await SaveModelAsync(db, model.Revision == 0 ? null : name, model, ct, isReviewed).ConfigureAwait(false);
         }
     }
 
@@ -241,7 +358,11 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
     {
         var row = await db.Models.FindAsync([name], ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
         CheckRevision(true, row.Revision, input.Revision);
-        if (enable && !approved.ContainsKey(row.UpstreamId)) throw CatalogRules.Conflict("approval");
+        if (enable)
+        {
+            var upstream = await db.Upstreams.FindAsync([row.UpstreamId], ct).ConfigureAwait(false);
+            if (upstream is null || !IsReviewed(upstream)) throw CatalogRules.Conflict("approval");
+        }
         row.Enabled = enable;
         row.Revision++;
     }
@@ -268,13 +389,16 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
     {
         var row = await db.Upstreams.FindAsync([id], ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
         CheckRevision(true, row.Revision, input.Revision);
-        var binding = CurrentBinding(row);
-        using var request = new HttpRequestMessage(HttpMethod.Get, binding.BaseUrl + "/models");
+        var target = RequireReviewedTarget(row);
         try
         {
-            await AuthorizeUpstreamAsync(request, binding, ct).ConfigureAwait(false);
             using var client = clients.CreateClient("kun-model-discovery");
-            using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
+            using var response = await SendToUpstreamAsync(
+                client,
+                target,
+                () => new HttpRequestMessage(HttpMethod.Get, target.Binding.BaseUrl + "/models"),
+                HttpCompletionOption.ResponseContentRead,
+                ct).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             using var document = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false));
             if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("data", out var models) || models.ValueKind != JsonValueKind.Array || models.GetArrayLength() > CatalogRules.MaxModelIds)
@@ -294,7 +418,7 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
             row.Discovered = [];
             row.Health = "unavailable";
         }
-        row.CheckedBinding = Digest(binding);
+        row.CheckedBinding = target.Digest;
         row.CheckedAt = DateTimeOffset.UtcNow;
         row.Revision++;
     }

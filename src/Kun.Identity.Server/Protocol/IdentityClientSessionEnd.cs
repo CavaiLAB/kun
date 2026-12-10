@@ -59,8 +59,10 @@ internal static partial class IdentityClientSessionEnd
         var logger = http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Kun.Identity.Server.ClientLogout");
         (string? Id, string? Secret) credentials = header.Count > 0 ? Basic(header.Count == 1 ? header[0] : null) : (Value(form, "client_id"), Value(form, "client_secret", MaxSecretLength));
         // 只认宿主登记的、带密钥的客户端；客户端不存在、是公开客户端、密钥不对，答复都一样。
-        var application = credentials.Id is { } id && options.Clients.Any(client => client.Application.ClientId == id)
-            ? await applications.FindByClientIdAsync(id, ct).ConfigureAwait(false) : null;
+        var catalog = http.RequestServices.GetService<IdentityClientCatalog>();
+        var known = credentials.Id is { } id && (catalog?.Find(id) is not null || options.Clients.Any(client => client.Application.ClientId == id));
+        var application = known
+            ? await applications.FindByClientIdAsync(credentials.Id!, ct).ConfigureAwait(false) : null;
         if (application is null || credentials.Secret is not { } secret ||
             !await applications.HasClientTypeAsync(application, ClientTypes.Confidential, ct).ConfigureAwait(false) ||
             !await applications.ValidateClientSecretAsync(application, secret, ct).ConfigureAwait(false))
@@ -105,8 +107,10 @@ internal static partial class IdentityClientSessionEnd
         var applications = http.RequestServices.GetRequiredService<IOpenIddictApplicationManager>();
         var logger = http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Kun.Identity.Server.ClientSwitch");
         (string? Id, string? Secret) credentials = header.Count > 0 ? Basic(header.Count == 1 ? header[0] : null) : (Value(form, "client_id"), Value(form, "client_secret", MaxSecretLength));
-        var application = credentials.Id is { } id && options.Clients.Any(client => client.Application.ClientId == id)
-            ? await applications.FindByClientIdAsync(id, ct).ConfigureAwait(false) : null;
+        var catalog = http.RequestServices.GetService<IdentityClientCatalog>();
+        var known = credentials.Id is { } id && (catalog?.Find(id) is not null || options.Clients.Any(client => client.Application.ClientId == id));
+        var application = known
+            ? await applications.FindByClientIdAsync(credentials.Id!, ct).ConfigureAwait(false) : null;
         if (application is null || credentials.Secret is not { } secret ||
             !await applications.HasClientTypeAsync(application, ClientTypes.Confidential, ct).ConfigureAwait(false) ||
             !await applications.ValidateClientSecretAsync(application, secret, ct).ConfigureAwait(false))

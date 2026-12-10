@@ -77,7 +77,7 @@ public sealed class LoginMethodContractTests
         Assert.Equal(LoginMethodService.SearchResults, schemas["EnterpriseList"]!["properties"]!["items"]!["maxItems"]!.GetValue<int>());
         // 原来的四个字段照旧必填，新加的入口与方式也总是给出；企业 SSO、协议链接、邮箱策略与企业品牌摘要按配置情况省略。
         Assert.Equal(["email", "methods", "registration", "sms", "surface", "wechat"], Strings(schemas["LoginMethods"]!["required"]).Order(StringComparer.Ordinal));
-        Assert.Equal(["email", "email_policy", "enterprise", "methods", "registration", "sms", "sso", "surface", "terms", "wechat"], Names(schemas["LoginMethods"]));
+        Assert.Equal(["application", "email", "email_policy", "enterprise", "methods", "registration", "sms", "sso", "surface", "terms", "wechat"], Names(schemas["LoginMethods"]));
         Assert.True(ValidateExamples(contract) >= 4);
     }
 
@@ -117,14 +117,16 @@ public sealed class LoginMethodContractTests
                 new LoginMethodService.SsoView(null, null, false, LoginMethodService.DomainNone, []),
                 new TermsSetting(),
                 new LoginMethodService.EmailPolicyView(false, []),
-                new LoginMethodService.WechatView(false, null, false, "release", true, false)),
+                new LoginMethodService.WechatView(false, null, false, "release", true, false),
+                new LoginMethodService.RegistrationView(false, false, LoginMethodService.DeliveryNotBound)),
             new LoginMethodService.SettingsView(
                 3,
                 [.. LoginMethodDocument.Default.Methods.Select(item => new LoginMethodService.MethodView(item.Id, true, true, true, null))],
                 new LoginMethodService.SsoView("demo", ".example.com", true, LoginMethodService.DomainReady, ["example.com"]),
                 new TermsSetting("https://www.example.com/terms", "https://www.example.com/privacy"),
                 new LoginMethodService.EmailPolicyView(true, ["example.com"]),
-                new LoginMethodService.WechatView(true, "wx0000000000000000", true, "release", true, false))
+                new LoginMethodService.WechatView(true, "wx0000000000000000", true, "release", true, false),
+                new LoginMethodService.RegistrationView(true, true, null))
         })
         {
             var json = JsonSerializer.SerializeToElement(view, Host);
@@ -135,6 +137,7 @@ public sealed class LoginMethodContractTests
             Assert.Equal(Names(schemas["TermsSetting"]), Names(json.GetProperty("terms")));
             Assert.Equal(Names(schemas["EmailPolicyState"]), Names(json.GetProperty("email")));
             Assert.Equal(Names(schemas["WechatState"]), Names(json.GetProperty("wechat")));
+            Assert.Equal(Names(schemas["RegistrationState"]), Names(json.GetProperty("registration")));
         }
 
         // 写：登录方式示例按平台宿主选项读进请求体并通过校验；旧调用方不传 email/wechat 仍能正常读入。

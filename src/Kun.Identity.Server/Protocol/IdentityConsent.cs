@@ -92,7 +92,9 @@ internal static class IdentityConsent
     private sealed record ConsentView(
         [property: JsonPropertyName("client")] ClientView Client, [property: JsonPropertyName("account")] AccountView Account,
         [property: JsonPropertyName("tenant")] TenantView? Tenant, [property: JsonPropertyName("platform")] bool Platform,
-        [property: JsonPropertyName("redirect")] RedirectView? Redirect, [property: JsonPropertyName("expires_at")] DateTimeOffset ExpiresAt);
+        [property: JsonPropertyName("redirect")] RedirectView? Redirect, [property: JsonPropertyName("expires_at")] DateTimeOffset ExpiresAt,
+        [property: JsonPropertyName("tenant_name")] string? TenantName, [property: JsonPropertyName("organization_name")] string? OrganizationName,
+        [property: JsonPropertyName("position_name")] string? PositionName, [property: JsonPropertyName("email")] string? Email);
 
     // 读这一次请求要显示的内容。客户端的名字取宿主登记的显示名，账号与租户取当前会话的事实；请求里自报的任何文字都不显示。
     private static async Task<IResult> Read(HttpContext http)
@@ -106,14 +108,21 @@ internal static class IdentityConsent
         var row = await db.ConsentRequests.AsNoTracking().SingleOrDefaultAsync(r => r.FlowHash == hash && r.Status == ConsentRequestRow.Pending && r.ExpiresAt > now &&
             r.SessionId == current.Holder.Session && r.Subject == current.Holder.Subject, http.RequestAborted).ConfigureAwait(false);
         // 没有、过期、已经决定过、不是这个会话发起的：一律 404，互相不可区分。
-        if (row is null || options.Clients.SingleOrDefault(c => c.Application.ClientId == row.ClientId) is not { } client) return KunResults.Error(new Error(PlatformErrors.NotFound));
+        var resolvedClient = http.RequestServices.GetService<IdentityClientCatalog>()?.Find(row?.ClientId)
+            ?? options.Clients.SingleOrDefault(c => c.Application.ClientId == row?.ClientId);
+        if (row is null || resolvedClient is not { } client) return KunResults.Error(new Error(PlatformErrors.NotFound));
         string? tenantName = null;
         if (row.TenantId is not null && Guid.TryParseExact(row.TenantId, "D", out var tenantId) && http.RequestServices.GetRequiredService<IdentityAccountGate>().Service is { } accounts)
             tenantName = await accounts.TenantNameAsync(tenantId, http.RequestAborted).ConfigureAwait(false);
+        (string? Organization, string? Position, string? Email) details = default;
+        if (current.Holder.Membership is { } membership && Guid.TryParse(row.TenantId, out var workspace) &&
+            Guid.TryParse(current.Holder.Subject, out var personId) &&
+            http.RequestServices.GetRequiredService<IdentityAccountGate>().Service is { } service)
+            details = await service.OrgConsole.WorkspaceDetailsAsync(workspace, membership, personId, http.RequestAborted).ConfigureAwait(false);
         var redirect = Uri.TryCreate(row.RedirectUri, UriKind.Absolute, out var uri)
             ? new RedirectView(uri.Authority, uri.Scheme == Uri.UriSchemeHttp && uri.Host is "127.0.0.1" or "[::1]") : null;
         return Results.Json(new ConsentView(new ClientView(row.ClientId, client.Application.DisplayName is { Length: > 0 } name ? name : row.ClientId),
-            new AccountView(current.DisplayName), row.TenantId is null ? null : new TenantView(row.TenantId, tenantName), row.TenantId is null, redirect, row.ExpiresAt),
+            new AccountView(current.DisplayName), row.TenantId is null ? null : new TenantView(row.TenantId, tenantName), row.TenantId is null, redirect, row.ExpiresAt, tenantName, details.Organization, details.Position, details.Email),
             IdentityAccountEndpoints.JsonOptions);
     }
 

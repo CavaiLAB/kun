@@ -102,12 +102,16 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
             Assert.Equal(["plugin_qian_audit", "plugin_qian_authz", "plugin_qian_capabilities", "plugin_qian_identity", "plugin_qian_lifecycle", "plugin_qian_registry",
                 "plugin_qian_tenancy", "plugin_qian_tenancy_signup"],
                 await Strings("SELECT nspname FROM pg_namespace WHERE nspname LIKE 'plugin_qian_%' AND nspname <> 'plugin_qian_data' ORDER BY 1"));
-            // 租户表（tenant_id 非空，与 Qian 迁移生成器补 RLS 的判据相同）一律 FORCE RLS；outbox 等 tenant_id 可空的表按设计不加。核对包内迁移及旧库接管后的状态。
-            Assert.Empty(await Strings("""
+            // 企业组织管理与插件市场分发安装表经模型显式声明跨租户；其余 tenant_id 非空表仍须强制行级安全。
+            Assert.Equal(["plugin_qian_identity.member_plugin_installations", "plugin_qian_identity.org_invitations",
+                "plugin_qian_identity.org_join_applications", "plugin_qian_identity.org_node_meta",
+                "plugin_qian_identity.org_position_meta", "plugin_qian_identity.org_rbac_config",
+                "plugin_qian_identity.org_spaces", "plugin_qian_identity.tenant_plugin_policies"], await Strings("""
                 SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE c.relkind = 'r' AND n.nspname LIKE 'plugin\_qian\_%' AND c.relname NOT LIKE '\_\_%'
                   AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND a.attnotnull AND NOT a.attisdropped)
                   AND NOT (c.relrowsecurity AND c.relforcerowsecurity)
+                ORDER BY n.nspname, c.relname
                 """));
             Assert.NotEmpty(await Strings("""
                 SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -260,6 +264,18 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
             var tenantA = await OpenTenant(operatorBrowser, shell, operatorCsrf, runtime, "acme", "甲方科技", adminA);
             var tenantB = await OpenTenant(operatorBrowser, shell, operatorCsrf, runtime, "beta", "乙方贸易", adminB);
             Assert.Contains(tenantA.ToString("D"), Ids(await Text(operatorBrowser, shell, "api/tenancy/tenants")));
+
+            var spaces = JsonNode.Parse(await Text(operatorBrowser, shell, "api/integrations/org-console/spaces"))!;
+            Assert.Contains(spaces["items"]!.AsArray(), item => (string?)item!["tenantId"] == tenantA.ToString("D"));
+            var space = await Send(operatorBrowser, shell, operatorCsrf, HttpMethod.Post, "api/integrations/org-console/spaces",
+                new { code = "assembly-line", name = "产线协同" }, HttpStatusCode.OK);
+            var spaceId = Guid.Parse((string)space["tenantId"]!);
+            var main = await runtime.Global("tenancy").Tenancy().GetByIdAsync(spaceId, Ct);
+            Assert.Equal(TenantStatus.Active, main?.Status);
+            var directoryView = JsonNode.Parse(await Text(operatorBrowser, shell, $"api/integrations/org-console/{spaceId:D}/directory"))!;
+            Assert.Equal("company", (string?)Assert.Single(directoryView["organizations"]!.AsArray())!["orgType"]);
+            Assert.Equal(2, directoryView["positions"]!.AsArray().Count);
+
 
             // 七、租户管理员登录：首登改密并选甲方，回到外壳进工作台——bootstrap 的上下文是甲方、不代管；本租户摘要能读。
             var (adminBrowser, _) = GatewayTestHost.Browser(tls); using var _2 = adminBrowser;
@@ -632,7 +648,12 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
     {
         var configuration = new ConfigurationBuilder().AddJsonFile(Path.Combine(RepositoryRoot(), "hosts/Kun.Gateway.Host/appsettings.json"), optional: false, reloadOnChange: false).Build();
         var routes = configuration.GetSection("Gateway:Routes").GetChildren().Select(item => new GatewayRoute(item["Id"] ?? "", item["Path"] ?? "", item["Cluster"] ?? "")
-        { RateLimiterPolicy = item["RateLimiterPolicy"] ?? "" }).ToArray();
+        {
+            RateLimiterPolicy = item["RateLimiterPolicy"] ?? "",
+            Credential = item["Credential"],
+            Streaming = item.GetValue<bool>("Streaming"),
+            ActivityTimeoutSeconds = item.GetValue<int?>("ActivityTimeoutSeconds")
+        }).ToArray();
         foreach (var path in new[] { "/api/tenancy/{**rest}", "/api/signup/applications/{**rest}", "/api/signup/meta/{**rest}" })
             Assert.Equal(PlatformHostSettings.OperationsAudience, routes.Single(route => route.Path == path).Cluster);
         return (routes, [.. configuration.GetSection("Gateway:Clusters").GetChildren().Select(cluster => new GatewayCluster(cluster["Id"]!, platform.AbsoluteUri))]);

@@ -8,6 +8,10 @@
 
 ## [Unreleased]
 
+- `Kun.ModelGateway` 支持在管理端为模型供应商在线配置多把命名 API Key（经 DataProtection 加密存库、读取仅回传掩码，未绑定部署 `credentialRef` 时保存即生效，使用 `credentialRef` 时继续核对部署 `approvedUpstreams` 白名单），模型转发、目录同步与连通探测支持按上游多密钥自动轮询及 `401`/`402`/`403`/`429`/`5xx` 故障切换；同时新增 `POST /upstreams:configure` 与 `PUT /upstreams/{id}:configure` 同事务登记并启用所选具体模型，Credit 倍率支持最多 3 位小数。升级前先运行模型目录数据库迁移。[模型服务说明](src/Kun.ModelGateway/README.md)（S1-MGW-025）
+
+- `Kun.Identity.Server` 新增企业组织空间与成员目录、邮箱邀请和入组审批、操作审计链、实时通知、智能体服务目录、系统参数与安全策略、OIDC 应用接入管理，以及 MCP 服务在线探测核准和插件技能市场管理。待审申请在登录时显示为不可选择的工作区，审批通过后可登录。网关为通知流启用 SSE 转发。启动新版本前先迁移身份数据库。[企业组织控制台](src/Kun.Identity.Server/README.md#企业组织控制台)（S1-IDP-056）
+
 - .NET SDK 与构建、运行镜像升级到 2026-12 的安全补丁（SDK 10.0.405，运行时 10.0.16），并固定 OpenIddict 传递使用的 `Microsoft.Bcl.Cryptography` 10.0.16。
 
 - `Kun.ModelGateway` 支持登记 `provider: gpuworks`，通过已批准的 HTTPS 地址和推理 key 接入 GPUWorks v26.12 的 OpenAI 兼容接口。见[模型服务配置](src/Kun.ModelGateway/README.md)。（S1-MGW-007）

@@ -39,8 +39,12 @@ internal static class ConnectionBrokerTransport
         }
     }
 
-    internal static async Task<HttpResponseMessage> SendAsync(ConnectorEgress egress, ConnectorRegistration connector, HttpRequest input,
-        byte[] body, string bearer, CancellationToken ct)
+    internal static Task<HttpResponseMessage> SendAsync(ConnectorEgress egress, ConnectorRegistration connector, HttpRequest input,
+        byte[] body, string bearer, CancellationToken ct) =>
+        SendWithHeaderAsync(egress, connector, input, body, "Authorization", "Bearer " + bearer, ct);
+
+    internal static async Task<HttpResponseMessage> SendWithHeaderAsync(ConnectorEgress egress, ConnectorRegistration connector, HttpRequest input,
+        byte[] body, string? authHeaderName, string? authHeaderValue, CancellationToken ct)
     {
         using var outgoing = new HttpRequestMessage(new HttpMethod(input.Method), connector.ResourceUri);
         var hop = input.Headers.Connection.ToString().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -54,7 +58,19 @@ internal static class ConnectionBrokerTransport
             if (!hop.Contains(name) && (RequestHeaders.Contains(name) || name.StartsWith("Mcp-Param-", StringComparison.OrdinalIgnoreCase) && name.Length > 10))
                 outgoing.Headers.TryAddWithoutValidation(name, values.ToArray());
         }
-        outgoing.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        if (!string.IsNullOrEmpty(authHeaderName) && authHeaderValue is not null)
+        {
+            if (authHeaderName.Equals("Authorization", StringComparison.OrdinalIgnoreCase) &&
+                authHeaderValue.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            {
+                outgoing.Headers.Authorization = new AuthenticationHeaderValue("Bearer", authHeaderValue["Bearer ".Length..]);
+            }
+            else
+            {
+                outgoing.Headers.Remove(authHeaderName);
+                outgoing.Headers.TryAddWithoutValidation(authHeaderName, authHeaderValue);
+            }
+        }
         using var headers = CancellationTokenSource.CreateLinkedTokenSource(ct);
         headers.CancelAfter(TimeSpan.FromSeconds(60));
         try { return await egress.SendAsync(connector, outgoing, headers.Token).ConfigureAwait(false); }

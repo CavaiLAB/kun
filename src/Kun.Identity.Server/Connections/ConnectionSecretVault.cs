@@ -125,6 +125,42 @@ internal sealed class ConnectionSecretVault(IdentityAccountContext context, Conn
     internal async ValueTask<SecretValue?> ResolveClientSecretAsync(ConnectorRegistration connector, CancellationToken ct)
     {
         if (connector.ClientSecretRef is not { } reference) return null;
+        return await ResolvePlatformSecretAsync(reference, ct).ConfigureAwait(false);
+    }
+
+    internal bool HasPlatformVault => access is not null;
+
+    internal static string BuildPlatformConnectorSecretRef(string connectorId, string kind) =>
+        $"secretRef://platform/mcp-connectors/{connectorId}/{kind}";
+
+    internal async ValueTask<string> WritePlatformSecretAsync(string reference, string plaintext, CancellationToken ct)
+    {
+        if (access is null) throw Unavailable();
+        using var neutral = context.TenantScope(null);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(plaintext);
+        try
+        {
+            using var secret = new SecretValue(bytes);
+            var store = access.Store(context.Tenant);
+            try
+            {
+                var version = await store.WriteAsync(reference, secret, ct).ConfigureAwait(false);
+                return version.Reference;
+            }
+            catch (ErrorException conflict) when (conflict.Error.Code.Code == PlatformErrors.Conflict.Code)
+            {
+                var rotated = await store.RotateAsync(reference, secret, expectedVersion: null, ct).ConfigureAwait(false);
+                return rotated.Reference;
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception) { throw Unavailable(); }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
+    internal async ValueTask<SecretValue?> ResolvePlatformSecretAsync(string? reference, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(reference)) return null;
         using var neutral = context.TenantScope(null);
         var resolver = access?.Resolver(context.Tenant);
         if (resolver is null) throw Unavailable();
@@ -133,7 +169,17 @@ internal sealed class ConnectionSecretVault(IdentityAccountContext context, Conn
             return await resolver.ResolveAsync(reference, ct).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (ErrorException error) when (error.Error.Code.Code == SecretErrors.NotFound.Code) { return null; }
         catch (Exception) { throw Unavailable(); }
+    }
+
+    internal async ValueTask DeletePlatformSecretAsync(string? reference, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(reference) || access is null) return;
+        using var neutral = context.TenantScope(null);
+        try { await access.Store(context.Tenant).DeleteAsync(reference, ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception) { /* 删除失败不泄露路径 */ }
     }
 
     private static ErrorException Unavailable() => new(new Error(PlatformErrors.Unavailable));

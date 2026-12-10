@@ -62,7 +62,11 @@ public static class PlatformIdentity
             .AddOperations(OperationPrefixes[0], (endpoints, runtime) => endpoints.MapKunTenancySignupOperations(_ => runtime.Global("tenancy.signup")))
             .AddOperations(OperationPrefixes[1])
             .AddOperations("/api/integrations", (endpoints, runtime) => endpoints.MapDeliveryIntegrations(() => runtime.Global("identity")))
-            .MapEndpoints((routes, _) => routes.MapKunConnections((route, permission) => route.RequireKunPermission(permission)));
+            .MapEndpoints((routes, _) =>
+            {
+                routes.MapKunConnections((route, permission) => route.RequireKunPermission(permission));
+                routes.MapKunMarketplace();
+            });
     }
 
     /// <summary>身份分支的中间件与端点（<see cref="PlatformHost.RunAsync"/> 的 <c>configure</c>）：排在平台管线之前，按路径接手身份请求。</summary>

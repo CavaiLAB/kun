@@ -75,7 +75,8 @@ internal sealed partial class SignInPipelineService
             throw IdentityAccountContext.Error(PlatformErrors.InputInvalid);
         if (channel == "email" && !await EmailDomainAllowedAsync(destination, ct).ConfigureAwait(false))
             throw new ErrorException(new Error(PlatformErrors.InputInvalid) { Pointer = "#/identifier" });
-        if (purpose == "register" && !SelfRegistrationEnabled || !await CodesAvailableAsync(channel, purpose, ct).ConfigureAwait(false)) throw IdentityAccountContext.Error(PlatformErrors.Unavailable);
+        if (purpose == "register" && !await IsSelfRegistrationEnabledAsync(ct).ConfigureAwait(false) || !await CodesAvailableAsync(channel, purpose, ct).ConfigureAwait(false))
+            throw IdentityAccountContext.Error(PlatformErrors.Unavailable);
         var delivery = _context.Plugin.Services.GetRequiredService<IIdentityCodeDelivery>();
         var scope = new IdentityCodeScope(clientId!, purpose, channel, destination);
         async Task<string> Owner(CancellationToken token) => purpose == "register" ? "registration" :
@@ -99,7 +100,8 @@ internal sealed partial class SignInPipelineService
 
     internal async Task<bool> ConsumeRegistrationCodeAsync(string clientId, string email, string challengeId, string code, CancellationToken ct)
     {
-        if (!SelfRegistrationEnabled || !await CodesAvailableAsync("email", "register", ct).ConfigureAwait(false)) throw IdentityAccountContext.Error(PlatformErrors.Unavailable);
+        if (!await IsSelfRegistrationEnabledAsync(ct).ConfigureAwait(false) || !await CodesAvailableAsync("email", "register", ct).ConfigureAwait(false))
+            throw IdentityAccountContext.Error(PlatformErrors.Unavailable);
         if (!IsInteractiveChannelClient(clientId) || CodeDestination("email", email) is not { } normalized) return false;
         if (!await EmailDomainAllowedAsync(normalized, ct).ConfigureAwait(false))
             throw new ErrorException(new Error(PlatformErrors.InputInvalid) { Pointer = "#/email" });

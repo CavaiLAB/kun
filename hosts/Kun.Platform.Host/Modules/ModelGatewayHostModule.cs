@@ -9,6 +9,7 @@ internal sealed class ModelGatewayHostModule : IPlatformHostModule
     public PlatformComponent Component { get; } = new("qian.model-gateway", "Kun.ModelGateway.ModelGatewayComponent, Kun.ModelGateway", _ => new ModelGatewayComponent(), services =>
     {
         services.AddAppData<ModelCatalogDbContext>(ModelCatalogDbContext.Schema);
+        services.Services.AddDataProtection();
         services.Services.AddHttpClient("kun-model-discovery", client =>
         {
             client.Timeout = TimeSpan.FromSeconds(8);

@@ -37,6 +37,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
         base.OnModelCreating(modelBuilder);
         modelBuilder.UseOpenIddict();
         DirectoryModel.Configure(modelBuilder);
+        OrgConsoleModel.Configure(modelBuilder);
         modelBuilder.Entity<DeliveryConfigRow>(entity =>
         {
             entity.ToTable("delivery_config");

@@ -43,21 +43,37 @@ public static class ModelCatalogEndpoints
             Write(h, "upstream.test-model", id, input, (db, ct) => Catalog().ProbeAsync(db, id, input, ct))).WithMetadata(new Operation("upstream:test"));
         group.MapGet("/models", (CancellationToken ct) => Catalog().ModelsAsync(ct)).WithMetadata(new Operation("model:read"));
         group.MapPost("/upstreams", (HttpContext h, UpstreamInput input) =>
-            Write(h, "upstream.create", input.Id, input, (db, ct) => ModelCatalog.SaveUpstreamAsync(db, null, input, ct))).WithMetadata(new Operation("upstream:write"));
+            Write(h, "upstream.create", input.Id, input, (db, ct) =>
+            {
+                var catalog = Catalog();
+                return ModelCatalog.SaveUpstreamAsync(db, null, input, ct, catalog.Protection);
+            })).WithMetadata(new Operation("upstream:write"));
         group.MapPost("/upstreams:configure", (HttpContext h, UpstreamBundle input) =>
-            Write(h, "upstream.configure", input.Upstream.Id, input, (db, ct) => ModelCatalog.SaveBundleAsync(db, null, input, ct))).WithMetadata(new Operation("upstream:write"));
+            Write(h, "upstream.configure", input.Upstream.Id, input, (db, ct) =>
+            {
+                var catalog = Catalog();
+                return ModelCatalog.SaveBundleAsync(db, null, input, ct, catalog.Protection, catalog.IsReviewed);
+            })).WithMetadata(new Operation("upstream:write"));
         group.MapPut("/upstreams/{id}", (HttpContext h, string id, UpstreamInput input) =>
-            Write(h, "upstream.update", id, input, (db, ct) => ModelCatalog.SaveUpstreamAsync(db, id, input, ct))).WithMetadata(new Operation("upstream:write"));
+            Write(h, "upstream.update", id, input, (db, ct) =>
+            {
+                var catalog = Catalog();
+                return ModelCatalog.SaveUpstreamAsync(db, id, input, ct, catalog.Protection);
+            })).WithMetadata(new Operation("upstream:write"));
         group.MapPut("/upstreams/{id}:configure", (HttpContext h, string id, UpstreamBundle input) =>
-            Write(h, "upstream.configure", id, input, (db, ct) => ModelCatalog.SaveBundleAsync(db, id, input, ct))).WithMetadata(new Operation("upstream:write"));
+            Write(h, "upstream.configure", id, input, (db, ct) =>
+            {
+                var catalog = Catalog();
+                return ModelCatalog.SaveBundleAsync(db, id, input, ct, catalog.Protection, catalog.IsReviewed);
+            })).WithMetadata(new Operation("upstream:write"));
         group.MapPost("/upstreams/{id}:sync", (HttpContext h, string id, RevisionInput input) =>
             Write(h, "upstream.sync", id, input, (db, ct) => Catalog().DiscoverAsync(db, id, input, ct))).WithMetadata(new Operation("upstream:test"));
         group.MapPost("/models", (HttpContext h, ModelInput input) =>
-            Write(h, "model.create", input.Name, input, (db, ct) => ModelCatalog.SaveModelAsync(db, null, input, ct))).WithMetadata(new Operation("model:write"));
+            Write(h, "model.create", input.Name, input, (db, ct) => ModelCatalog.SaveModelAsync(db, null, input, ct, Catalog().IsReviewed))).WithMetadata(new Operation("model:write"));
         group.MapPost("/models:batch", (HttpContext h, ModelBatchInput input) =>
             Write(h, "model.batch", "batch", input, (db, ct) => ModelCatalog.SaveBatchAsync(db, input, ct))).WithMetadata(new Operation("model:write"));
         group.MapPut("/models/{name}", (HttpContext h, string name, ModelInput input) =>
-            Write(h, "model.update", name, input, (db, ct) => ModelCatalog.SaveModelAsync(db, name, input, ct))).WithMetadata(new Operation("model:write"));
+            Write(h, "model.update", name, input, (db, ct) => ModelCatalog.SaveModelAsync(db, name, input, ct, Catalog().IsReviewed))).WithMetadata(new Operation("model:write"));
         group.MapDelete("/models/{name}", (HttpContext h, string name, [Microsoft.AspNetCore.Mvc.FromBody] RevisionInput input) =>
             Write(h, "model.delete", name, input, (db, ct) => ModelCatalog.RemoveAsync(db, name, input, true, ct))).WithMetadata(new Operation("model:write"));
         group.MapDelete("/upstreams/{id}", (HttpContext h, string id, [Microsoft.AspNetCore.Mvc.FromBody] RevisionInput input) =>

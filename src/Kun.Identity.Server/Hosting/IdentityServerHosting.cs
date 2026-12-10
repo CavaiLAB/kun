@@ -29,8 +29,10 @@ public static class IdentityServerHosting
     {
         ArgumentNullException.ThrowIfNull(services); ArgumentNullException.ThrowIfNull(options); ArgumentNullException.ThrowIfNull(environment);
         Validate(options, environment);
-        services.AddSingleton(options); services.AddSingleton<IdentityProtocolGate>(); services.AddSingleton<IdentityAccountGate>();
+        var catalog = new IdentityClientCatalog(options);
+        services.AddSingleton(options); services.AddSingleton(catalog); services.AddSingleton<IdentityProtocolGate>(); services.AddSingleton<IdentityAccountGate>();
         AddConnections(services, options);
+        services.AddSingleton<NotificationPushHub>();
         WechatSignInHosting.Add(services);
         services.AddHostedService<IdentityBackchannelWorker>();
         // 会话中心：Redis 索引可选——宿主登记了 IConnectionMultiplexer 才启用，否则完全由 PostgreSQL 承担；后台处理器负责吊销旁路与租户状态对账。
@@ -70,7 +72,9 @@ public static class IdentityServerHosting
                     .SetRefreshTokenLifetime(TimeSpan.FromDays(14)).SetRefreshTokenReuseLeeway(TimeSpan.Zero);
                 server.RegisterScopes(options.Clients.SelectMany(client => client.Application.Permissions)
                     .Where(permission => permission.StartsWith(Permissions.Prefixes.Scope, StringComparison.Ordinal))
-                    .Select(permission => permission[Permissions.Prefixes.Scope.Length..]).Distinct(StringComparer.Ordinal).ToArray());
+                    .Select(permission => permission[Permissions.Prefixes.Scope.Length..])
+                    .Concat([Scopes.OpenId, Scopes.Profile, Scopes.Email, Scopes.OfflineAccess, "qian.api"])
+                    .Distinct(StringComparer.Ordinal).ToArray());
                 // RFC 8707 resource 的两层检查。OpenIddict 自带的第一层拿请求原文去比 RegisterResources 登记项的 AbsoluteUri：只有主机的标识
                 // （如 https://api.qian.test，也是 MCP 推荐的不带结尾斜杠写法）规范化后多一个 /，永远对不上（ID2190）。所以关掉它、不再登记，
                 // 由本包在同一位置按该客户端的白名单逐字比较，越界报 invalid_target。第二层仍是 OpenIddict 的客户端 rsrc: 权限（ID2192），
@@ -79,15 +83,15 @@ public static class IdentityServerHosting
                 foreach (var client in options.Clients) client.Application.Permissions.UnionWith(client.Resources.Select(resource => Permissions.Prefixes.Resource + resource));
                 server.AddEventHandler<OpenIddictServerEvents.ValidateAuthorizationRequestContext>(handler => handler
                     .SetOrder(OpenIddictServerHandlers.Authentication.ValidateResources.Descriptor.Order)
-                    .UseInlineHandler(context => RejectForeignResources(context, context.Request, options)));
+                    .UseInlineHandler(context => RejectForeignResources(context, context.Request, catalog)));
                 // 令牌端点排在客户端认证之后：未认证的调用方不能借它试探某个客户端登记了哪些资源。
                 server.AddEventHandler<OpenIddictServerEvents.ValidateTokenRequestContext>(handler => handler
                     .SetOrder(OpenIddictServerHandlers.Exchange.ValidateAuthentication.Descriptor.Order + 500)
-                    .UseInlineHandler(context => RejectForeignResources(context, context.Request, options)));
+                    .UseInlineHandler(context => RejectForeignResources(context, context.Request, catalog)));
                 // 公开客户端吊销自己的刷新令牌（退出登录）时，先结束它自己那份账号会话，再由协议库吊销令牌本身；带密钥的客户端与别的令牌照旧只吊销令牌。
                 server.AddEventHandler<OpenIddictServerEvents.HandleRevocationRequestContext>(handler => handler
                     .SetOrder(OpenIddictServerHandlers.Revocation.RevokeToken.Descriptor.Order - 500)
-                    .UseInlineHandler(context => IdentityClientSessions.EndOnRevocationAsync(context, options)));
+                    .UseInlineHandler(context => IdentityClientSessions.EndOnRevocationAsync(context, catalog)));
                 foreach (var certificate in options.SigningCertificates) server.AddSigningCertificate(certificate);
                 foreach (var certificate in options.EncryptionCertificates) server.AddEncryptionCertificate(certificate);
                 // access token 可由 RP 使用 JWKS 验签；授权码与 refresh token 继续强制加密。
@@ -126,6 +130,21 @@ public static class IdentityServerHosting
                 http.Response.Headers["Referrer-Policy"] = "no-referrer";
                 if (!http.RequestServices.GetRequiredService<IdentityProtocolGate>().Active ||
                     accountApi && http.RequestServices.GetRequiredService<IdentityAccountGate>().Service is null) { http.Response.StatusCode = 404; return; }
+                var catalog = http.RequestServices.GetService<IdentityClientCatalog>();
+                if (catalog is not null && http.Request.Headers.Origin is [{ Length: > 0 } rawOrigin] &&
+                    catalog.IsAllowedCorsOrigin(http.Request.Path, rawOrigin, out var allowedOrigin))
+                {
+                    http.Response.Headers.AccessControlAllowOrigin = allowedOrigin;
+                    http.Response.Headers.Vary = "Origin";
+                    if (Microsoft.AspNetCore.Http.HttpMethods.IsOptions(http.Request.Method))
+                    {
+                        http.Response.Headers.AccessControlAllowMethods = "GET, POST, OPTIONS";
+                        http.Response.Headers.AccessControlAllowHeaders = "Authorization, Content-Type";
+                        http.Response.Headers.AccessControlMaxAge = "600";
+                        http.Response.StatusCode = 204;
+                        return;
+                    }
+                }
             }
             await next(http).ConfigureAwait(false);
         });
@@ -147,11 +166,11 @@ public static class IdentityServerHosting
     }
 
     // resource 的第一层：请求里的每一项都须逐字命中该客户端的白名单（不做 URI 规范化），否则整个请求 invalid_target。
-    private static ValueTask RejectForeignResources(OpenIddictServerEvents.BaseValidatingContext context, OpenIddictRequest request, IdentityServerOptions options)
+    private static ValueTask RejectForeignResources(OpenIddictServerEvents.BaseValidatingContext context, OpenIddictRequest request, IdentityClientCatalog catalog)
     {
         var resources = request.GetResources();
         if (resources.IsEmpty) return ValueTask.CompletedTask;
-        var client = options.Clients.SingleOrDefault(candidate => candidate.Application.ClientId == request.ClientId);
+        var client = catalog.Find(request.ClientId);
         if (client is null || resources.Any(resource => !client.Resources.Contains(resource, StringComparer.Ordinal)))
             context.Reject(ProtocolErrors.InvalidTarget, "One of the specified 'resource' parameters is not allowed for this client.");
         return ValueTask.CompletedTask;
@@ -246,6 +265,8 @@ public sealed class IdentityServerPlugin : IKunPlugin
             else await applications.UpdateAsync(existing, client.Application, ct).ConfigureAwait(false);
         }
         await MirrorClientsAsync(database, options, ct).ConfigureAwait(false);
+        await ctx.Services.GetRequiredService<IdentityClientCatalog>().LoadFromDatabaseAsync(database, applications, ct).ConfigureAwait(false);
+        await ctx.Services.GetRequiredService<ConnectorRegistry>().LoadManagedFromDatabaseAsync(database, ct).ConfigureAwait(false);
         await transaction.CommitAsync(ct).ConfigureAwait(false);
         IIdentityService service;
         var accountGate = ctx.Services.GetRequiredService<IdentityAccountGate>();

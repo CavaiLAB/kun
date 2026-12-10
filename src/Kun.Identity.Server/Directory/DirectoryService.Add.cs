@@ -33,6 +33,7 @@ internal sealed partial class DirectoryService
             account = request.Account.Normalize(System.Text.NormalizationForm.FormKC).Trim().ToLowerInvariant();
             if (!IdentifierRules.AccountPattern.IsMatch(account)) throw IdentifierRules.Invalid("#/account");
         }
+        var activeSettings = await _context.SystemSettings.ActiveAsync(cancellationToken).ConfigureAwait(false);
         // 初始密码总是必填，在拿锁之前校验并哈希（Argon2id 较慢）。恢复原成员时这份哈希不用、不保存：他沿用自己的凭据。
         if (request.InitialPassword is null)
             throw new ErrorException(new Error(PlatformErrors.InputInvalid) { Errors = [new FieldError(PlatformErrors.Required, InitialPasswordPointer)] });
@@ -90,7 +91,7 @@ internal sealed partial class DirectoryService
                     DisplayName = name,
                     PasswordHash = hash,
                     PasswordChangedAt = now,
-                    MustChangePassword = true,
+                    MustChangePassword = activeSettings?.PasswordPolicy.ForceChangeInitialPassword ?? true,
                     TenantIds = [tenantId.ToString("D")]
                 });
                 db.Identifiers.Add(new PersonIdentifierRow

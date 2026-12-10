@@ -212,6 +212,182 @@ namespace Kun.ModelGateway.Migrations
                     b.ToTable("dsh_runtime_policies", "plugin_qian_model_gateway");
                 });
 
+            modelBuilder.Entity("Kun.ModelGateway.GpuWorksUsageReceipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("actor");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<long?>("InputTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("input_tokens");
+
+                    b.Property<long?>("OutputTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("output_tokens");
+
+                    b.Property<string>("RequestId")
+                        .HasColumnType("text")
+                        .HasColumnName("request_id");
+
+                    b.Property<string>("ServedName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("served_name");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("UpstreamId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("upstream_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_gpuworks_usage");
+
+                    b.HasIndex("UpstreamId", "At")
+                        .HasDatabaseName("ix_gpuworks_usage_upstream_id_at");
+
+                    b.ToTable("gpuworks_usage", "plugin_qian_model_gateway");
+
+                    b.HasAnnotation("Qian:CrossTenantManagement", true);
+                });
+
+            modelBuilder.Entity("Kun.ModelGateway.ModelLimit", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Actor")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("actor");
+
+                    b.Property<string>("ModelGroup")
+                        .HasMaxLength(96)
+                        .HasColumnType("character varying(96)")
+                        .HasColumnName("model_group");
+
+                    b.Property<decimal?>("Credits")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)")
+                        .HasColumnName("credits");
+
+                    b.Property<decimal?>("DefaultMemberCredits")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)")
+                        .HasColumnName("default_member_credits");
+
+                    b.Property<bool?>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Period")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("period");
+
+                    b.Property<long?>("TokensPerMinute")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tokens_per_minute");
+
+                    b.HasKey("TenantId", "Actor", "ModelGroup")
+                        .HasName("pk_model_limits");
+
+                    b.ToTable("model_limits", "plugin_qian_model_gateway");
+
+                    b.HasAnnotation("Qian:CrossTenantManagement", true);
+                });
+
+            modelBuilder.Entity("Kun.ModelGateway.ModelMeterEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("actor");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<long>("CachedTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("cached_tokens");
+
+                    b.Property<decimal>("Credits")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)")
+                        .HasColumnName("credits");
+
+                    b.Property<long>("InputTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("input_tokens");
+
+                    b.Property<string>("ModelGroup")
+                        .IsRequired()
+                        .HasMaxLength(96)
+                        .HasColumnType("character varying(96)")
+                        .HasColumnName("model_group");
+
+                    b.Property<string>("ModelName")
+                        .IsRequired()
+                        .HasMaxLength(96)
+                        .HasColumnType("character varying(96)")
+                        .HasColumnName("model_name");
+
+                    b.Property<long>("OutputTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("output_tokens");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("source");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("unit");
+
+                    b.HasKey("Id")
+                        .HasName("pk_meter_events");
+
+                    b.HasIndex("TenantId", "At")
+                        .HasDatabaseName("ix_meter_events_tenant_id_at");
+
+                    b.HasIndex("TenantId", "Actor", "ModelGroup", "At")
+                        .HasDatabaseName("ix_meter_events_tenant_id_actor_model_group_at");
+
+                    b.ToTable("meter_events", "plugin_qian_model_gateway");
+
+                    b.HasAnnotation("Qian:CrossTenantManagement", true);
+                });
+
             modelBuilder.Entity("Kun.ModelGateway.ModelUsageDailyRow", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -374,6 +550,63 @@ namespace Kun.ModelGateway.Migrations
                     b.HasAnnotation("Qian:CrossTenantManagement", true);
                 });
 
+            modelBuilder.Entity("Kun.ModelGateway.ModelUsageReservation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("actor");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<decimal>("Credits")
+                        .HasPrecision(28, 12)
+                        .HasColumnType("numeric(28,12)")
+                        .HasColumnName("credits");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("ModelGroup")
+                        .IsRequired()
+                        .HasMaxLength(96)
+                        .HasColumnType("character varying(96)")
+                        .HasColumnName("model_group");
+
+                    b.Property<string>("ModelName")
+                        .IsRequired()
+                        .HasMaxLength(96)
+                        .HasColumnType("character varying(96)")
+                        .HasColumnName("model_name");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<long>("Tokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tokens");
+
+                    b.HasKey("Id")
+                        .HasName("pk_model_usage_reservations");
+
+                    b.HasIndex("TenantId", "ExpiresAt")
+                        .HasDatabaseName("ix_model_usage_reservations_tenant_id_expires_at");
+
+                    b.ToTable("model_usage_reservations", "plugin_qian_model_gateway");
+
+                    b.HasAnnotation("Qian:CrossTenantManagement", true);
+                });
+
             modelBuilder.Entity("Kun.ModelGateway.QuotaTierRow", b =>
                 {
                     b.Property<string>("Id")
@@ -514,6 +747,10 @@ namespace Kun.ModelGateway.Migrations
                         .HasColumnType("text")
                         .HasColumnName("credential_ref");
 
+                    b.Property<string>("DeploymentSourcesJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("deployment_sources");
+
                     b.PrimitiveCollection<string[]>("Discovered")
                         .IsRequired()
                         .HasColumnType("text[]")
@@ -528,6 +765,10 @@ namespace Kun.ModelGateway.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("label");
+
+                    b.Property<string>("ManagementJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("management");
 
                     b.Property<string>("ProbeBinding")
                         .HasColumnType("text")

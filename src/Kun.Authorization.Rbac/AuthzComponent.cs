@@ -14,6 +14,7 @@ namespace Kun.Authorization.Rbac;
 [Provides(typeof(AuthzDefinition), nameof(AuthzDefinition.PermissionsKey))]
 [Provides(typeof(AuthzDefinition), nameof(AuthzDefinition.SuperadminBypassKey))]
 [Provides(typeof(AuthzDefinition), nameof(AuthzDefinition.SuperadminCheckKey))]
+[Provides(typeof(AuthzDefinition), nameof(AuthzDefinition.PlatformRoleAccessKey))]
 [Provides(typeof(AuthzDefinition), nameof(AuthzDefinition.ResourceTypesKey))]
 [Provides(typeof(AuthzEnforcement), nameof(AuthzEnforcement.Key))]
 [Provides(typeof(TenantRoleGrant), nameof(TenantRoleGrant.Key))]

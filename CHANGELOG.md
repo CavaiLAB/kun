@@ -8,8 +8,20 @@
 
 ## [Unreleased]
 
-- `Kun.ModelGateway` 新增统一模型计费、多档位额度管控与 DSH 运行时治理接口：在 `/api/models/v1/chat/completions`（含普通响应与流式 SSE）对话转发入口执行前置额度拦截与「Token + 积分（按模型统一或峰谷积分倍率折算）」双轨自动记账，内置 5 个预置额度档位并支持自定义档位 CRUD、成员档位指派、附加加油包与周期重置，同时提供全员与个人 365 天用量汇总、连续天数统计（`/api/model-gateway/usage/*` 与 `/api/models/me/profile`），以及面向客户端、托管实例与 `Jx-Sandbox` 的 DSH 版本升级灰度策略和免用户配置默认插件 Cordis 补丁下发（`/api/model-gateway/dsh-runtime*` 与 `/api/models/dsh-runtime/effective`）。升级前先运行模型目录数据库迁移。[模型服务说明](src/Kun.ModelGateway/README.md)（S1-MGW-026）
+- `Kun.ModelGateway` 新增多档位个人额度管控、全员与单人 365 天用量统计及 DSH 运行时与默认插件策略治理接口：支持内置 5 个预置额度档位与自定义档位 CRUD、成员档位指派、附加加油包与周期重置，提供全员汇总大盘、单人全年热力图与连续天数统计（`/api/model-gateway/quotas*`、`/api/model-gateway/usage/*` 与 `/api/models/me/profile`），以及面向客户端、托管实例与 `Jx-Sandbox` 的 DSH 版本升级灰度策略和免用户配置默认插件 Cordis 补丁下发（`/api/model-gateway/dsh-runtime*` 与 `/api/models/dsh-runtime/effective`）。升级前先运行模型目录数据库迁移。[模型服务说明](src/Kun.ModelGateway/README.md)（[S1-MGW-030](pm/tasks/S1-MGW-030.md)）
 
+- 模型调用按输入、输出、缓存及峰谷倍率结算积分，支持租户开关、日周月额度、TPM 和调用方余额查询。升级前运行模型目录迁移。[S1-MGW-002](pm/tasks/S1-MGW-002.md)。
+
+- 模型管理按平台角色授予的权限点开放菜单和操作，平台超管可配置角色成员。升级前运行授权库迁移。[S1-MGW-029](pm/tasks/S1-MGW-029.md)。
+- GPUWorks 上游支持在线登记管理地址、独立加密的管理令牌和多个推理密钥。内网模式支持 HTTP，管理端仅返回令牌掩码。升级前运行模型目录迁移。[S1-MGW-028](pm/tasks/S1-MGW-028.md)。
+
+- 推理服务的调度详情展示候选节点未满足的调度条件。见 [S1-MGW-027](pm/tasks/S1-MGW-027.md)。
+
+- 推理管理增加模型文件下载与节点目录登记、查看加速卡占用与部署调度、从 Kun 用量记录查 GPUWorks 请求阶段。见 [S1-MGW-027](pm/tasks/S1-MGW-027.md)。
+
+- 模型服务管理面加入 GPUWorks 的算力、监控、部署生命周期与候选模型发布。升级时须先运行模型目录迁移。见 [S1-MGW-026](pm/tasks/S1-MGW-026.md)。
+
+- 模型服务支持 GPUWorks v26.12 的部署发现、就绪副本和按日用量对账。运行模型目录迁移后，平台推理记录保留 GPUWorks 请求编号。[S1-MGW-007](pm/tasks/S1-MGW-007.md)。
 - `Kun.Identity.Server` 升级 MCP 服务管理与连接器网关代发：支持直接粘贴标准 `mcpServers` JSON 配置接入 `http`、`npx` 与 `uvx` 服务（自动剥离 `env`、`headers` 及 URL 查询参数中的敏感凭据写入加密密钥库并以 `******` 掩码回显，严格执行命令与包名白名单防注入并桥接受控隔离沙箱池），同时新增进程内零容器开销的 `API转MCP` 虚拟协议引擎（支持导入 OpenAPI 3.x / Swagger 2.0 或 `curl` 命令、写操作默认开启人工确认保护、在线试调及 `/api/connections/{id}/mcp` 统一代发）；同步将预装组件 `qian.model-gateway` 修订号升至 `1.3.0` 以匹配最新配置 Schema 摘要。升级前先运行身份库迁移。[企业组织控制台](src/Kun.Identity.Server/README.md#企业组织控制台)（S1-IDP-057）
 
 - `Kun.ModelGateway` 支持在管理端为模型供应商在线配置多把命名 API Key（经 DataProtection 加密存库、读取仅回传掩码，未绑定部署 `credentialRef` 时保存即生效，使用 `credentialRef` 时继续核对部署 `approvedUpstreams` 白名单），模型转发、目录同步与连通探测支持按上游多密钥自动轮询及 `401`/`402`/`403`/`429`/`5xx` 故障切换；同时新增 `POST /upstreams:configure` 与 `PUT /upstreams/{id}:configure` 同事务登记并启用所选具体模型，Credit 倍率支持最多 3 位小数。升级前先运行模型目录数据库迁移。[模型服务说明](src/Kun.ModelGateway/README.md)（S1-MGW-025）

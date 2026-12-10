@@ -22,7 +22,10 @@ internal sealed class SuperadminBypassService(IDataService data, ITenantContext 
         LogLevel.Warning, new EventId(1, "SuperadminBypassAuditFailed"), "平台超管旁路的审计写入失败，已拒绝本次访问。");
     private static readonly IReadOnlyList<string> Policies = Array.AsReadOnly(["role:" + PlatformRoles.Superadmin, "bypass:" + PlatformRoles.SuperadminBypass]);
 
-    public async ValueTask<PermissionDecision> AuthorizeAsync(SuperadminAccess access, CancellationToken cancellationToken = default)
+    public ValueTask<PermissionDecision> AuthorizeAsync(SuperadminAccess access, CancellationToken cancellationToken = default) =>
+        AuthorizeCoreAsync(access, includePlatformGrants: false, cancellationToken);
+
+    internal async ValueTask<PermissionDecision> AuthorizeCoreAsync(SuperadminAccess access, bool includePlatformGrants, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(access);
         if (platform is null) return Deny("platform_role_not_configured");
@@ -37,12 +40,19 @@ internal sealed class SuperadminBypassService(IDataService data, ITenantContext 
         var current = tenant.TenantId?.ToString("D");
         if (access.TenantId != current) return Deny("tenant_context_mismatch");
         if (!await RegisteredAsync(access, cancellationToken).ConfigureAwait(false)) return Deny("permission_not_registered");
-        if (!await platform.IsSuperadminAsync(subject.Id, cancellationToken).ConfigureAwait(false)) return Deny("not_superadmin");
+        string? grantingRole = null;
+        if (!await platform.IsSuperadminAsync(subject.Id, cancellationToken).ConfigureAwait(false))
+        {
+            if (!includePlatformGrants || access.TenantId is not null) return Deny("not_superadmin");
+            var roles = await platform.AssignedRolesAsync(subject.Id, cancellationToken).ConfigureAwait(false);
+            grantingRole = roles.FirstOrDefault(role => role.PlatformPermissions.Contains(access.Permission, StringComparer.Ordinal))?.Code;
+            if (grantingRole is null) return Deny("permission_not_granted");
+        }
         if ((tenant.TenantId?.ToString("D")) != current) return Deny("tenant_context_changed");
         if (producer.TryInject<IAuditService>(AuditDefinition.Key) is not { } audit) return Deny("audit_unavailable");
         try
         {
-            var record = Record(access);
+            var record = Record(access, grantingRole);
             if (access.TenantId is null) await audit.AppendPlatformAsync(producer, record, cancellationToken).ConfigureAwait(false);
             else await audit.AppendAsync(record, cancellationToken).ConfigureAwait(false);
         }
@@ -51,18 +61,27 @@ internal sealed class SuperadminBypassService(IDataService data, ITenantContext 
             s_auditFailed(producer.Logger, error);
             return Deny("audit_failed");
         }
-        return new PermissionDecision(true, "superadmin_bypass", Policies);
+        return grantingRole is null
+            ? new PermissionDecision(true, "superadmin_bypass", Policies)
+            : new PermissionDecision(true, "platform_role", ["role:" + grantingRole]);
     }
 
     // 平台超管只读判定（S1-YUE-018）：与旁路对平台资源同一套条件——平台用户主体、无租户上下文、权限点已登记、持有效角色、审计可用——但不写审计、不放行任何操作。
     // 角色只查一次；登记按一条查询取出候选权限点在已持久化目录里的全部版本，再逐个核对活动登记（与 RegisteredAsync 的平台资源分支同口径）。
-    internal async ValueTask<IReadOnlyList<string>> AllowedPlatformAsync(AuthorizationSubject subject, IReadOnlyCollection<string> permissions, CancellationToken ct)
+    internal async ValueTask<IReadOnlyList<string>> AllowedPlatformAsync(AuthorizationSubject subject, IReadOnlyCollection<string> permissions, CancellationToken ct, bool includePlatformGrants = false)
     {
         ArgumentNullException.ThrowIfNull(permissions);
         if (platform is null || subject is null || subject.TenantId is not null || subject.Kind != "user" || !Identifier(subject.Id, 200)) return [];
         if (tenant.TenantId is not null) return [];
         var candidates = permissions.Where(PermissionCode.IsValid).Distinct(StringComparer.Ordinal).ToArray();
-        if (candidates.Length == 0 || !await platform.IsSuperadminAsync(subject.Id, ct).ConfigureAwait(false)) return [];
+        if (candidates.Length == 0) return [];
+        if (!await platform.IsSuperadminAsync(subject.Id, ct).ConfigureAwait(false))
+        {
+            if (!includePlatformGrants) return [];
+            var roles = await platform.AssignedRolesAsync(subject.Id, ct).ConfigureAwait(false);
+            candidates = candidates.Intersect(roles.SelectMany(role => role.PlatformPermissions), StringComparer.Ordinal).ToArray();
+            if (candidates.Length == 0) return [];
+        }
         // 审计不可用时旁路一律拒绝，页面里的任何操作都做不成，同样不交出。
         if (producer.TryInject<IAuditService>(AuditDefinition.Key) is null) return [];
         await using var session = await data.OpenAsync<AuthzDbContext>(ct).ConfigureAwait(false);
@@ -89,17 +108,19 @@ internal sealed class SuperadminBypassService(IDataService data, ITenantContext 
         return versions.Any(version => registry.Find(access.Permission, version) is not null);
     }
 
-    private static AuditRecord Record(SuperadminAccess access)
+    private static AuditRecord Record(SuperadminAccess access, string? grantingRole)
     {
         var input = JsonSerializer.SerializeToUtf8Bytes(new[] { access.Permission, access.TenantId ?? "", access.Resource ?? "", access.Channel }, AuthzJson.Default.StringArray);
         var trace = Activity.Current?.TraceId is { } id && id != default ? id.ToHexString() : ActivityTraceId.CreateRandom().ToHexString();
-        var payload = JsonSerializer.SerializeToElement(new Dictionary<string, string>
+        var fields = new Dictionary<string, string>
         {
-            ["bypass"] = PlatformRoles.SuperadminBypass,
-            ["role"] = PlatformRoles.Superadmin,
+            ["role"] = grantingRole ?? PlatformRoles.Superadmin,
             ["permission"] = access.Permission
-        }, AuthzJson.Default.DictionaryStringString);
-        return new AuditRecord(Guid.CreateVersion7(), access.TenantId, "user", access.Subject.Id, null, CapabilityId, "1.0.0",
+        };
+        if (grantingRole is null) fields["bypass"] = PlatformRoles.SuperadminBypass;
+        var payload = JsonSerializer.SerializeToElement(fields, AuthzJson.Default.DictionaryStringString);
+        var capability = grantingRole is null ? CapabilityId : "qian.authz/platform-role.access";
+        return new AuditRecord(Guid.CreateVersion7(), access.TenantId, "user", access.Subject.Id, null, capability, "1.0.0",
             Convert.ToHexStringLower(SHA256.HashData(input)), access.Channel, access.Resource, "allowed", trace, DateTimeOffset.UtcNow, payload);
     }
 

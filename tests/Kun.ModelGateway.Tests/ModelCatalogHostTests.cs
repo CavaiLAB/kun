@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kun.Authorization.Rbac;
+using Kun.Authorization.Rbac.Abstractions;
 using Kun.Platform.Host;
 using Kun.Testing.Containers;
 using Microsoft.AspNetCore.Builder;
@@ -14,6 +15,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 
 namespace Kun.ModelGateway.Tests;
 
@@ -53,7 +55,7 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
         var directory = Directory.CreateTempSubdirectory("kun-model-host-");
         try
         {
-            var fixture = await ModelGatewayHost.CreateAsync(postgres, directory.FullName, new Uri(new Uri(jwks.Urls.Single()), ".well-known/jwks.json"), address, Ct);
+            var fixture = await ModelGatewayHost.CreateAsync(postgres, directory.FullName, new Uri(new Uri(jwks.Urls.Single()), ".well-known/jwks.json"), address, Ct, gpuWorks: true);
             Assert.Equal(0, await fixture.MigrateAsync());
             await using var platform = fixture.Build();
             await platform.StartAsync(Ct);
@@ -64,6 +66,10 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
             const string Prefix = "/api/model-gateway", Visible = "/api/models/available";
             platform.Services.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>().Get("kun-provider-directory")
                 .HttpClientActions.Add(_ => throw new HttpRequestException("公开目录离线"));
+            var managed = new GpuWorksFixtureHandler();
+            platform.Services.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>().Get("kun-gpuworks-management")
+                .HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = managed);
+
             var reference = JsonNode.Parse(await PlatformText(client, Prefix + "/provider-catalog/deepseek", root))!;
             Assert.True((bool)reference["stale"]!);
             Assert.Equal("https://api.deepseek.com", (string?)reference["baseUrl"]);
@@ -253,10 +259,35 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
                 http.Request.Headers.Authorization.ToString() == "Bearer sk-valid-online-2222"
                     ? Results.Ok(new { data = new[] { new { id = "online-reasoner" } } })
                     : Results.Unauthorized());
-            authedUpstream.MapPost("/v1/chat/completions", (HttpContext http) =>
-                http.Request.Headers.Authorization.ToString() == "Bearer sk-valid-online-2222"
-                    ? Results.Ok(new { model = "online-reasoner", choices = new[] { new { message = new { content = (string?)null, reasoning_content = "43" } } } })
-                    : Results.Unauthorized());
+            authedUpstream.MapPost("/v1/chat/completions", async (HttpContext http) =>
+            {
+                if (http.Request.Headers.Authorization.ToString() != "Bearer sk-valid-online-2222")
+                {
+                    http.Response.StatusCode = 401;
+                    return;
+                }
+
+                var body = (await JsonNode.ParseAsync(http.Request.Body, cancellationToken: http.RequestAborted))!.AsObject();
+                Assert.Equal("online-reasoner", (string?)body["model"]);
+                Assert.False(http.Request.Headers.ContainsKey("X-Tenant-ID"));
+                if ((bool?)body["stream"] == true)
+                {
+                    Assert.True((bool?)body["stream_options"]?["include_usage"]);
+                    http.Response.Headers["X-Request-ID"] = "r-fixture-stream";
+                    http.Response.ContentType = "text/event-stream";
+                    await http.Response.WriteAsync("data: {\"choices\":[{\"delta\":{\"content\":\"43\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":5}}\n\ndata: [DONE]\n\n", http.RequestAborted);
+                }
+                else
+                {
+                    http.Response.Headers["X-Request-ID"] = "r-fixture-sync";
+                    await http.Response.WriteAsJsonAsync(new
+                    {
+                        model = "online-reasoner",
+                        choices = new[] { new { message = new { content = (string?)null, reasoning_content = "43" } } },
+                        usage = new { prompt_tokens = 11, completion_tokens = 5 }
+                    }, http.RequestAborted);
+                }
+            });
             await authedUpstream.StartAsync(Ct);
             var authedAddress = authedUpstream.Urls.Single() + "/v1";
             var onlineBundle = new
@@ -319,11 +350,175 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
             using var onlineChat = await Chat(B, "online-reasoner");
             Assert.Equal(HttpStatusCode.OK, onlineChat.StatusCode);
 
+            var gpuWorksBundle = new
+            {
+                upstream = new UpstreamInput("gpuworks-fixture", "在线 GPUWorks", "gpuworks", authedAddress, null, 0,
+                    CandidateModels: ["online-reasoner"], ConnectionMode: "internal",
+                    ApiKeys: [new(Name: "推理凭据", ApiKey: "sk-valid-online-2222")],
+                    ManagementBaseUrl: "http://management.example.test:18800", ManagementToken: managed.OnlineToken),
+                models = new[] { onlineBundle.models[0] with { name = "gpuworks-chat", upstreamId = "gpuworks-fixture" } }
+            };
+            await Send("upstreams:configure", gpuWorksBundle);
+            using var gpuWorksChat = await Chat(B, "gpuworks-chat");
+            Assert.Equal(HttpStatusCode.OK, gpuWorksChat.StatusCode);
+            using var gpuWorksStream = await Chat(B, "gpuworks-chat", true);
+            var gpuWorksEvents = await gpuWorksStream.Content.ReadAsStringAsync(Ct);
+            Assert.Contains("data: [DONE]", gpuWorksEvents, StringComparison.Ordinal);
+            Assert.DoesNotContain("prompt_tokens", gpuWorksEvents, StringComparison.Ordinal);
+            const string onlineGpuPath = "upstreams/gpuworks-fixture";
+            Assert.Contains("fixture-node", await PlatformText(client, Prefix + "/" + onlineGpuPath + "/nodes", root), StringComparison.Ordinal);
+            var nowDay = DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var compared = JsonNode.Parse(await PlatformText(client, Prefix + "/" + onlineGpuPath + "/usage?day=" + nowDay, root))!;
+            var comparedRow = Assert.Single(compared["rows"]!.AsArray())!;
+            Assert.Equal(22, (int?)comparedRow["kun"]!["inputTokens"]);
+            Assert.Equal(22, (int?)comparedRow["gpuWorks"]!["inputTokens"]);
+            var onlineGpuUpstreams = await PlatformText(client, Prefix + "/upstreams", root);
+            Assert.DoesNotContain(managed.OnlineToken, onlineGpuUpstreams, StringComparison.Ordinal);
+            var onlineGpu = JsonNode.Parse(onlineGpuUpstreams)!.AsArray().Single(row => (string?)row!["id"] == "gpuworks-fixture")!;
+            Assert.Equal("http://management.example.test:18800", (string?)onlineGpu["managementBaseUrl"]);
+            Assert.Contains("••••", (string?)onlineGpu["managementTokenMask"], StringComparison.Ordinal);
+            var keepManagement = gpuWorksBundle.upstream with { Revision = 1, ManagementToken = null, ApiKeys = null };
+            await Send(onlineGpuPath, keepManagement with { ManagementBaseUrl = "http://another.example.test:18800" }, HttpStatusCode.BadRequest, method: HttpMethod.Put);
+            await Send(onlineGpuPath, keepManagement with { ConnectionMode = "public" }, HttpStatusCode.BadRequest, method: HttpMethod.Put);
+            await Send(onlineGpuPath, keepManagement, method: HttpMethod.Put);
+            Assert.Contains("fixture-node", await PlatformText(client, Prefix + "/" + onlineGpuPath + "/nodes", root), StringComparison.Ordinal);
+            const string rotated = "gwp_fixture-online-rotated";
+            await Send(onlineGpuPath, keepManagement with { Revision = 2, ManagementToken = rotated }, method: HttpMethod.Put);
+            managed.OnlineToken = rotated;
+            Assert.Contains("fixture-node", await PlatformText(client, Prefix + "/" + onlineGpuPath + "/nodes", root), StringComparison.Ordinal);
+            await using (var usageDb = new NpgsqlConnection(postgres.AppConnectionString))
+            {
+                await usageDb.OpenAsync(Ct);
+                await using var stored = new NpgsqlCommand("SELECT management::text FROM plugin_qian_model_gateway.upstreams WHERE id='gpuworks-fixture'", usageDb);
+                var storedManagement = Assert.IsType<string>(await stored.ExecuteScalarAsync(Ct));
+                Assert.DoesNotContain(rotated, storedManagement, StringComparison.Ordinal);
+                await using var receipts = new NpgsqlCommand("""
+                    SELECT request_id, prompt_and_completion
+                    FROM (
+                       SELECT request_id, input_tokens + output_tokens AS prompt_and_completion
+                       FROM plugin_qian_model_gateway.gpuworks_usage
+                       WHERE upstream_id = 'gpuworks-fixture' AND actor = 'member' AND served_name = 'online-reasoner'
+                    ) entries ORDER BY request_id
+                    """, usageDb);
+                await using var observed = await receipts.ExecuteReaderAsync(Ct);
+                Assert.True(await observed.ReadAsync(Ct));
+                Assert.Equal(("r-fixture-stream", 16L), (observed.GetString(0), observed.GetInt64(1)));
+                Assert.True(await observed.ReadAsync(Ct));
+                Assert.Equal(("r-fixture-sync", 16L), (observed.GetString(0), observed.GetInt64(1)));
+                Assert.False(await observed.ReadAsync(Ct));
+            }
+
             var deletion = Guid.NewGuid();
             await Send("models/chat", new { revision = 3 }, key: deletion, method: HttpMethod.Delete);
             await Send("models/chat", new { revision = 3 }, key: deletion, method: HttpMethod.Delete);
             await Send("models/priced", new { revision = 2 }, method: HttpMethod.Delete);
             await Send("upstreams/fixture", new { revision = 3 }, method: HttpMethod.Delete);
+
+            var managedId = GpuWorksFixtureHandler.Upstream;
+            await Send("upstreams", provider with
+            {
+                id = managedId,
+                provider = "gpuworks",
+                baseUrl = GpuWorksFixtureHandler.InferenceUrl,
+                credentialRef = GpuWorksFixtureHandler.InferenceReference
+            });
+            var access = JsonNode.Parse(await PlatformText(client, Prefix + "/inference/access", root))!;
+            Assert.Contains(access["permissions"]!.AsArray(), permission => (string?)permission == "qian.model-gateway:compute:read");
+            var path = "upstreams/" + managedId;
+            using var blocked = await PlatformGet(client, Prefix + "/" + path + "/nodes", Operations("unprivileged"));
+            Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
+            Assert.Contains("#/permissions/qian.model-gateway:compute:read", await blocked.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+            const string roleCode = "platform.inference-observer";
+            const string observerId = "inference-observer";
+            var grant = new PlatformRoleGrant(roleCode, ["qian.model-gateway:compute:read"], [observerId]);
+            var observer = Operations(observerId);
+            await Send("platform-roles/" + roleCode, grant, method: HttpMethod.Put);
+            var visibleToObserver = JsonNode.Parse(await PlatformText(client, Prefix + "/inference/access", observer))!;
+            Assert.Equal("qian.model-gateway:compute:read", (string?)Assert.Single(visibleToObserver["permissions"]!.AsArray()));
+            Assert.Contains("fixture-node", await PlatformText(client, Prefix + "/" + path + "/nodes", observer), StringComparison.Ordinal);
+            using var observerDenied = await PlatformGet(client, Prefix + "/" + path + "/deployments", observer);
+            Assert.Equal(HttpStatusCode.Forbidden, observerDenied.StatusCode);
+            await Send("platform-roles/" + roleCode, grant, HttpStatusCode.Forbidden, token: observer, method: HttpMethod.Put);
+            await Send("platform-roles/" + roleCode, grant, HttpStatusCode.Forbidden, token: Operations(observerId, A), method: HttpMethod.Put);
+            using var tenantAccess = await PlatformGet(client, Prefix + "/inference/access", Operations(observerId, A));
+            Assert.Equal(HttpStatusCode.Forbidden, tenantAccess.StatusCode);
+            await Send("platform-roles/" + roleCode, grant with { Members = [] }, method: HttpMethod.Put);
+            using var revokedRole = await PlatformGet(client, Prefix + "/" + path + "/nodes", observer);
+            Assert.Equal(HttpStatusCode.Forbidden, revokedRole.StatusCode);
+            Assert.Contains("fixture-node", await PlatformText(client, Prefix + "/" + path + "/nodes", root), StringComparison.Ordinal);
+            Assert.Contains("fixture-gpu", await PlatformText(client, Prefix + "/" + path + "/accelerators", root), StringComparison.Ordinal);
+            Assert.Contains("fixture-node", await PlatformText(client, Prefix + "/" + path + "/overview", root), StringComparison.Ordinal);
+            await PlatformText(client, Prefix + "/" + path + "/metrics?range=15m", root);
+            var input = new GpuWorksDeployInput("托管测试", "managed-route", 6, 7, "upstream", "cuda", "vllm",
+                GpuWorksFixtureHandler.NodeId, [0], 1);
+            await Send(path + "/deployments:evaluate", input, HttpStatusCode.OK);
+            var deploymentKey = Guid.NewGuid();
+            await Send(path + "/deployments", input, HttpStatusCode.OK, key: deploymentKey);
+            await Send(path + "/deployments", input, HttpStatusCode.OK, key: deploymentKey);
+            Assert.Equal(1, managed.Creates);
+            var managedPath = path + "/deployments/11";
+            Assert.Contains("fixture-instance", await PlatformText(client, Prefix + "/" + managedPath + "/instances", root), StringComparison.Ordinal);
+            Assert.Contains("启动完成", await PlatformText(client, Prefix + "/" + managedPath + "/logs", root), StringComparison.Ordinal);
+            var scheduling = JsonNode.Parse(await PlatformText(client, Prefix + "/" + managedPath + "/scheduling", root))!;
+            var candidateNode = Assert.Single(scheduling["candidates"]!.AsArray())!;
+            Assert.Equal("fixture-node", (string?)candidateNode["name"]);
+            Assert.Equal("node does not satisfy the placement labels", (string?)candidateNode["detail"]);
+            Assert.Contains("测试模型文件", await PlatformText(client, Prefix + "/" + path + "/model-files", root), StringComparison.Ordinal);
+            var file = JsonNode.Parse(await PlatformText(client, Prefix + "/" + path + "/model-files?modelId=27", root))!;
+            var copy = Assert.Single(file["nodes"]!.AsArray())!;
+            Assert.Equal(("fixture-node", "registered"), ((string?)copy["node_name"], (string?)copy["state"]));
+            await Send(path + "/model-files:download", new DownloadModelInput("huggingface", "fixture/model", "测试下载", GpuWorksFixtureHandler.NodeId), HttpStatusCode.OK);
+            await Send(path + "/model-files:register", new RegisterModelPathInput("测试登记", "fixture/local", GpuWorksFixtureHandler.NodeId, "/data/models/test"), HttpStatusCode.OK);
+            var receiptId = Guid.NewGuid();
+            await using (var usageDb = new NpgsqlConnection(postgres.AppConnectionString))
+            {
+                await usageDb.OpenAsync(Ct);
+                await using var insert = new NpgsqlCommand("""
+                    INSERT INTO plugin_qian_model_gateway.gpuworks_usage
+                        (id, at, upstream_id, served_name, request_id, tenant_id, actor, input_tokens, output_tokens)
+                    VALUES (@id, now(), 'managed-gpuworks', 'managed-route', 'r-fixture-trace', @tenant, 'member', 11, 5)
+                    """, usageDb);
+                insert.Parameters.AddWithValue("id", receiptId);
+                insert.Parameters.AddWithValue("tenant", Guid.Parse(A));
+                await insert.ExecuteNonQueryAsync(Ct);
+            }
+            var receiptPath = Prefix + "/inference/usage/requests";
+            var day = DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var receiptList = await PlatformText(client, receiptPath + "?day=" + day, root);
+            Assert.Contains(receiptId.ToString("D"), receiptList, StringComparison.Ordinal);
+            Assert.Contains("r-fixture-sync", receiptList, StringComparison.Ordinal);
+            Assert.Contains("r-fixture-stream", receiptList, StringComparison.Ordinal);
+            Assert.Contains("ttft_ms", await PlatformText(client, receiptPath + "/" + receiptId.ToString("D") + "/trace", root), StringComparison.Ordinal);
+            await Send(managedPath + ":publish", new { });
+            var candidate = await ManagedSource();
+            Assert.Equal(("managed-route", "healthy"), ((string?)candidate["servedName"], (string?)candidate["health"]));
+            await Send(managedPath + ":scale", new { replicas = 0 });
+            Assert.Equal("degraded", (string?)(await ManagedSource())["health"]);
+            await Send(managedPath + ":scale", new { replicas = 1 });
+            Assert.Equal("healthy", (string?)(await ManagedSource())["health"]);
+            await Send(managedPath + ":retire", new { operation = "stop" });
+            await Send(managedPath + ":retire", new { operation = "delete" });
+            Assert.Equal("degraded", (string?)(await ManagedSource())["health"]);
+            await Send(path + "/nodes/" + GpuWorksFixtureHandler.NodeId + ":cordon", new { });
+            await Send(path + "/nodes/" + GpuWorksFixtureHandler.NodeId + ":uncordon", new { });
+            await using (var auditDb = new NpgsqlConnection(postgres.AppConnectionString))
+            {
+                await auditDb.OpenAsync(Ct);
+                await using var query = new NpgsqlCommand("""
+                    SELECT count(*) FROM plugin_qian_model_gateway.changes
+                    WHERE (resource='11' OR resource='0906d17d2e0d42fc89481b5a7dfbb450')
+                      AND (action LIKE 'deployment.%' OR action LIKE 'node.%')
+                    """, auditDb);
+                Assert.Equal(8L, await query.ExecuteScalarAsync(Ct));
+            }
+
+            async Task<JsonNode> ManagedSource()
+            {
+                var upstreams = JsonNode.Parse(await PlatformText(client, Prefix + "/upstreams", root))!.AsArray();
+                var row = upstreams.Single(value => (string?)value!["id"] == managedId)!;
+                Assert.Equal("managed-route", (string?)Assert.Single(row["candidateModels"]!.AsArray()));
+                return Assert.Single(row["deploymentSources"]!.AsArray())!;
+            }
 
             async Task<HttpResponseMessage> Chat(string tenant, string name, bool stream = false)
             {

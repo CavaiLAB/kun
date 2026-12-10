@@ -29,15 +29,20 @@ public sealed class ModelCatalogMigrationTests(PostgresFixture postgres) : IClas
             {
                 await Install("DROP SCHEMA IF EXISTS plugin_qian_model_gateway CASCADE", ct);
                 await Install(oldInstaller, ct);
+                await Install("DROP TABLE plugin_qian_model_gateway.gpuworks_usage", ct);
                 await Install("""
-                    DROP TABLE plugin_qian_model_gateway.quota_tiers,
+                    DROP TABLE plugin_qian_model_gateway.model_limits,
+                        plugin_qian_model_gateway.meter_events,
+                        plugin_qian_model_gateway.model_usage_reservations,
+                        plugin_qian_model_gateway.quota_tiers,
                         plugin_qian_model_gateway.tenant_quota_policies,
                         plugin_qian_model_gateway.user_quotas,
                         plugin_qian_model_gateway.model_usage_daily,
                         plugin_qian_model_gateway.model_usage_events,
-                        plugin_qian_model_gateway.dsh_runtime_policies;
-                    ALTER TABLE plugin_qian_model_gateway.upstreams DROP COLUMN connection_mode, DROP COLUMN api_keys;
+                        plugin_qian_model_gateway.dsh_runtime_policies
                     """, ct);
+                await Install("ALTER TABLE plugin_qian_model_gateway.upstreams DROP COLUMN deployment_sources, DROP COLUMN management", ct);
+                await Install("ALTER TABLE plugin_qian_model_gateway.upstreams DROP COLUMN connection_mode, DROP COLUMN api_keys", ct);
                 await Install("""
                     INSERT INTO plugin_qian_model_gateway.upstreams(id,label,provider,base_url,revision,health,discovered)
                     VALUES ('existing','原有上游','gpustack','http://localhost',7,'healthy',ARRAY['remote'])
@@ -54,6 +59,7 @@ public sealed class ModelCatalogMigrationTests(PostgresFixture postgres) : IClas
                 Assert.Equal(db.Database.GetMigrations(), await db.Database.GetAppliedMigrationsAsync(ct));
                 var row = await db.Upstreams.AsNoTracking().SingleAsync(ct);
                 Assert.Equal(("existing", "原有上游", 7), (row.Id, row.Label, row.Revision));
+                Assert.Null(row.ManagementJson);
                 Assert.Empty(row.CandidateModels);
                 await using var app = new NpgsqlConnection(postgres.AppConnectionString);
                 await app.OpenAsync(ct);

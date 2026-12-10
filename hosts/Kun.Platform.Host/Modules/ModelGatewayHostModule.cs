@@ -25,6 +25,16 @@ internal sealed class ModelGatewayHostModule : IPlatformHostModule
             client.Timeout = TimeSpan.FromSeconds(60);
             client.MaxResponseContentBufferSize = 1024 * 1024;
         }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.Services.AddHttpClient("kun-gpuworks-management", client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(30);
+            client.MaxResponseContentBufferSize = 4 * 1024 * 1024;
+        }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            ActivityHeadersPropagator = null
+        }).RedactLoggedHeaders(_ => true);
         services.Services.AddHttpClient("kun-model-chat", client => client.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {

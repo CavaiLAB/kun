@@ -745,7 +745,7 @@ public sealed record ModelUpstreamUsage(DateOnly Day, string UpstreamModel, long
 | 能力 | 多数留空，靠适配自带的静态表和人填 | 类别和少数开关能自动得到，其余留空 |
 | 健康 | 用列模型做轻量的探测；认得出凭据被拒、限流中；其余靠模型入口的失败计数 | 调管理 API 检查连通和鉴权。从部署详情读取实例状态和 `ready_replicas`。缩到零记为 `degraded` |
 | 怎么调 | 上游填的地址，OpenAI 兼容，Bearer 或自定义请求头 | 推理端点，OpenAI 兼容，Bearer；模型名填它那边路由的名字 |
-| 部署、扩缩、下线 | 没有 | 管理端看清单与健康、管平台目录上下线。GPUWorks 的部署、扩缩、停止和删除经其管理 API 提供，Kun 管理端第一版纳入哪些操作由 S1-DEC-056 裁定 |
+| 部署、扩缩、下线 | 没有 | 管理端看清单与健康、管平台目录上下线；第一版就经 Kun 的管理面发起部署、改副本数、停止与删除，看实例、事件与日志（已定，2026-12-11，[S1-DEC-056](../../../pm/tasks/S1-DEC-056.md)；实现在 [S1-MGW-026](../../../pm/tasks/S1-MGW-026.md)） |
 | 对账 | 没有接口，拿提供方的账单人工比 | 按日读取 GPUWorks 的管理统计，与平台记录对账。推理响应的 `X-Request-ID` 写入平台用量记录 |
 | 出网 | 名单里的主机 | 推理服务所在的地址 |
 | 归属 | 只有平台级的上游（已定，ADR-024 D24.8） | 只有平台级的上游 |
@@ -795,6 +795,12 @@ public sealed record ModelUpstreamUsage(DateOnly Day, string UpstreamModel, long
 | 部署 | `GET /upstreams/{id}/deployments` | 推理服务上的部署与状态 | 读 |
 | 部署 | `POST /upstreams/{id}/deployments`，`POST /upstreams/{id}/deployments/{dep}:scale` | 发起部署，调副本 | 对外 |
 | 部署 | `POST /upstreams/{id}/deployments/{dep}:retire` | 下线并释放资源 | 破坏性 |
+| 部署 | `GET /upstreams/{id}/deployments/{dep}/instances`，`GET /upstreams/{id}/deployments/{dep}/logs` | 实例、事件与日志（2026-12-11 加，S1-DEC-056） | 读 |
+| 部署 | `POST /upstreams/{id}/deployments/{dep}:publish` | 把就绪的部署登记成目录里的候选模型，不开放（2026-12-11 加，S1-DEC-056） | 写 |
+| 算力 | `GET /upstreams/{id}/nodes`，`GET /upstreams/{id}/accelerators` | 推理服务的节点与加速卡：在线状态、显存、利用率、外部占用（2026-12-11 加，S1-DEC-056） | 读 |
+| 算力 | `POST /upstreams/{id}/nodes/{node}:cordon`，`POST /upstreams/{id}/nodes/{node}:uncordon` | 节点停止调度与恢复（2026-12-11 加，S1-DEC-056） | 对外 |
+| 算力 | `GET /upstreams/{id}/overview`，`GET /upstreams/{id}/metrics` | 概览与监控的读数：延迟、请求分布、并发、KV Cache、GPU 指标（2026-12-11 加，S1-DEC-056） | 读 |
+| 算力 | `GET /upstreams/{id}/templates` | 部署向导里可选的推理模板，只读（2026-12-11 加，S1-DEC-056） | 读 |
 | 调用方凭据 | `GET /keys`，`POST /keys`，`POST /keys/{id}:revoke` | 列出、签发、吊销应用级的密钥。密钥的值只在签发的那一次返回 | 读，写 |
 | 调用方凭据 | `POST /keys:issue-on-behalf` | 服务代登录的人申请一把短期的，绑这个人的会话 | 写 |
 | 积分与限流 | `GET /limits`，`PUT /limits/{scope}` | 积分的开关按租户设（已定）；周期、每个人的额度、各模型的系数（输入与输出分开）与每分钟的限流，按平台缺省、租户、主体、凭据分层 | 读，写 |
@@ -803,12 +809,12 @@ public sealed record ModelUpstreamUsage(DateOnly Day, string UpstreamModel, long
 | 用量 | `GET /usage/records` | 明细，分页 | 读 |
 | 对账 | `GET /upstreams/{id}/usage` | 后端自己记的用量，与平台的读数并排 | 对外 |
 
-- 路径里的租户不由调用方填：租户里的角色只能看和改自己租户的那一层，这是已有的规则。平台运营看全部，现在只有平台超管的旁路这一条路，见第 8.2 节。
+- 租户角色只管理自己租户的数据。平台运营按平台角色授予的权限点访问管理面，见第 8.2 节。
 - 「对外」与「破坏性」的操作标成要人确认，需求文档 7.16 节对同步模型就是这样标的。下线部署、删除上游、吊销凭据标成只许人做，Agent 主体来调会被拒绝。
 - 调用方凭据这一组接口是门面：凭据本身由身份服务签发与吊销（第 6.2 节），模型组件只加上模型一侧的属性：可用的逻辑模型，限流的分层。
 - 写操作都要幂等键。
 - 需求文档 7.16 节的三个接口并进来，路径要改；10.5.11 节的目录接口同理。
-- 上游凭据的写入口没有列。现在密钥的值由运维放进密钥存储，管理端只填引用。租户不能自带（已定，ADR-024 D24.8）；平台管理员用的写入口随实现任务定。
+- 租户不能自行登记上游凭据（已定，ADR-024 D24.8）。平台管理员可在线为 GPUWorks 登记管理地址、管理令牌与推理密钥。凭据由 Kun 加密保存，读取只显示掩码。内网连接允许内网 HTTP。
 - 管理端里的操作分两类生效（已定，原表第 8 条）：不改流量出口的点了就生效并留审计，改流量出口的经评审。照这条规则归类是整理时的读法：模型上线下线、开放范围、积分与限流、调用方凭据属前一类；上游的地址与出网、上游凭据的引用属后一类。评审怎么做，谁批、在哪里批，随实现任务定（提议）。
 
 ### 8.2 权限点
@@ -827,6 +833,9 @@ public sealed record ModelUpstreamUsage(DateOnly Day, string UpstreamModel, long
 | `qian.model-gateway:deployment:read` | 看部署 | |
 | `qian.model-gateway:deployment:write` | 发起部署，调副本 | 高 |
 | `qian.model-gateway:deployment:retire` | 下线部署 | 极高 |
+| `qian.model-gateway:deployment:logs` | 看部署的实例、事件与日志（2026-12-11 加，S1-DEC-056） | 中 |
+| `qian.model-gateway:compute:read` | 看推理服务的节点、加速卡、概览与监控（2026-12-11 加，S1-DEC-056） | |
+| `qian.model-gateway:compute:manage` | 节点停止调度与恢复（2026-12-11 加，S1-DEC-056） | 高 |
 | `qian.model-gateway:key:read` | 看调用方凭据的清单，不含值 | |
 | `qian.model-gateway:key:issue` | 给本租户登记过的应用签发应用级的密钥 | 高 |
 | `qian.model-gateway:key:issue-on-behalf` | 代别人签发。只给服务主体 | 极高 |
@@ -845,9 +854,9 @@ public sealed record ModelUpstreamUsage(DateOnly Day, string UpstreamModel, long
 
 租户角色只在本租户的上下文里判，所以上面每一项都只管本租户。租户管理员没有 `upstream:*` 与 `model:write`：上游、模型映射、路由与开放范围都由平台管理员管（已定，ADR-024 D24.7、D24.8）。
 
-其余的权限点属于平台运营和平台的服务。这两类，现有的鉴权表达不了，记为缺口：
+其余权限点属于平台运营或平台服务。
 
-- 平台运营。平台主体在普通判定里一律拒绝，只有平台超管的显式旁路能放行，旁路只给人；组件的默认模板也不能授予平台角色。所以现在只有一种答案：平台超管经旁路，全有或全无。平台管理员统一配模型（已定，D24.7），现在也只能这样做。要分得更细，比如只看用量的运营，鉴权要先补平台级的角色。
+- 平台运营。按平台角色授予的权限点判定算力与推理菜单和操作，平台超管保留兜底。实现见 [S1-MGW-029](../../../pm/tasks/S1-MGW-029.md)。
 - 启动 Agent 运行时实例的服务。它要 `key:issue-on-behalf`，但它是服务主体，平台级的服务主体现在没有拿到权限点的路。两条路：走服务间令牌里的 scope，即 ADR-010 D10.4 的「新能力授权加 scope」；或者给鉴权补上服务主体的授权。
 - 带委托链的主体与 Agent 主体，鉴权现在一律拒绝。代人签发的凭据只用在调用面上；调用面判的是这个人自己有没有「能调模型」这个权限点，不拿带委托链的主体去过鉴权，不受这一条影响。
 

@@ -40,6 +40,13 @@ namespace Kun.Authorization.Rbac.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("code");
 
+                    b.Property<string[]>("PlatformPermissions")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("platform_permissions")
+                        .HasDefaultValueSql("'{}'::text[]");
+
                     b.Property<string>("SourcePack")
                         .HasMaxLength(384)
                         .HasColumnType("character varying(384)")

@@ -93,6 +93,70 @@ internal sealed class PostgresPlatformRoleStore(IDataService data, ITenantContex
                       select assignment.Id).AnyAsync(ct).ConfigureAwait(false);
     }
 
+    internal async Task<AuthzRoleRow[]> AssignedRolesAsync(string subject, CancellationToken ct)
+    {
+        Identifier(subject);
+        await using var session = await data.OpenAsync<PlatformAuthzDbContext>(ct).ConfigureAwait(false);
+        var db = session.Context;
+        await db.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await AuthzPlatformAccess.ValidateConnectionAsync(db.Database.GetDbConnection(), platformRole, ct).ConfigureAwait(false);
+        var now = DateTimeOffset.UtcNow;
+        return await (from assignment in db.RoleAssignments.AsNoTracking()
+                      join role in db.Roles.AsNoTracking() on assignment.RoleId equals role.Id
+                      where assignment.SubjectType == "user" && assignment.SubjectId == subject &&
+                            role.Code != PlatformRoles.Superadmin &&
+                            (assignment.ValidFrom == null || assignment.ValidFrom <= now) &&
+                            (assignment.ValidTo == null || assignment.ValidTo > now)
+                      orderby role.Code
+                      select role).ToArrayAsync(ct).ConfigureAwait(false);
+    }
+
+    internal async Task<IReadOnlyList<PlatformRoleGrant>> ListGrantsAsync(CancellationToken ct)
+    {
+        await using var session = await data.OpenAsync<PlatformAuthzDbContext>(ct).ConfigureAwait(false);
+        var db = session.Context;
+        await db.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await AuthzPlatformAccess.ValidateConnectionAsync(db.Database.GetDbConnection(), platformRole, ct).ConfigureAwait(false);
+        var roles = await db.Roles.AsNoTracking().Where(row => !row.Builtin).OrderBy(row => row.Code).ToArrayAsync(ct).ConfigureAwait(false);
+        var members = await db.RoleAssignments.AsNoTracking().Where(row => row.SubjectType == "user")
+            .Select(row => new { row.RoleId, row.SubjectId }).ToArrayAsync(ct).ConfigureAwait(false);
+        var byRole = members.ToLookup(row => row.RoleId, row => row.SubjectId);
+        return roles.Select(row => new PlatformRoleGrant(row.Code, row.PlatformPermissions,
+            byRole[row.Id].Order(StringComparer.Ordinal).ToArray())).ToArray();
+    }
+
+    internal Task SaveGrantAsync(PlatformRoleGrant grant, string actor, CancellationToken ct)
+    {
+        if (grant.Code is not { Length: > 9 and <= 128 } code || !code.StartsWith("platform.", StringComparison.Ordinal) ||
+            code.Any(c => !(char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '.' or '-' or '_')) ||
+            code == PlatformRoles.Superadmin || grant.Permissions is not { Length: <= 256 } ||
+            grant.Permissions.Any(permission => !PermissionCode.IsValid(permission)) || grant.Members is not { Length: <= 256 })
+            throw new ErrorException(new Error(PlatformErrors.InputInvalid));
+        foreach (var member in grant.Members) Identifier(member);
+
+        return Write(actor, async db =>
+        {
+            var role = await db.Roles.SingleOrDefaultAsync(row => row.Code == code, ct).ConfigureAwait(false);
+            if (role?.Builtin == true) throw new ErrorException(new Error(PlatformErrors.AuthzDenied));
+            if (role is null) db.Roles.Add(role = new AuthzRoleRow { Code = code });
+            role.PlatformPermissions = grant.Permissions.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+            var current = await db.RoleAssignments.Where(row => row.RoleId == role.Id && row.SubjectType == "user")
+                .ToDictionaryAsync(row => row.SubjectId, StringComparer.Ordinal, ct).ConfigureAwait(false);
+            var desired = grant.Members.ToHashSet(StringComparer.Ordinal);
+            db.RoleAssignments.RemoveRange(current.Where(row => !desired.Contains(row.Key)).Select(row => row.Value));
+            foreach (var member in desired.Where(member => !current.ContainsKey(member)))
+            {
+                db.RoleAssignments.Add(new RoleAssignmentRow
+                {
+                    RoleId = role.Id,
+                    SubjectType = "user",
+                    SubjectId = member,
+                    AssignedBy = actor
+                });
+            }
+        }, ct);
+    }
+
     private async Task Write(string actor, Func<PlatformAuthzDbContext, Task> update, CancellationToken ct)
     {
         Identifier(actor);

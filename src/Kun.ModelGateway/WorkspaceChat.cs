@@ -23,7 +23,7 @@ internal static class WorkspaceChat
         "presence_penalty", "reasoning_effort", "response_format", "seed", "n", "logprobs", "top_logprobs", "store"
     };
 
-    internal static async Task ForwardAsync(HttpContext http, Guid tenant, ModelCatalog catalog)
+    internal static async Task ForwardAsync(HttpContext http, Guid tenant, string actor, ModelCatalog catalog)
     {
         var ct = http.RequestAborted;
         if (!http.Request.HasJsonContentType()) throw CatalogRules.Invalid("contentType");
@@ -47,6 +47,19 @@ internal static class WorkspaceChat
         }
         var (route, target) = await catalog.ResolveChatTargetAsync(tenant, logical, ct).ConfigureAwait(false);
         input["model"] = route.RemoteName;
+        bool gpuWorks = target.Binding.Provider == "gpuworks";
+        bool includeUsage = true;
+        if (gpuWorks && streaming && (input["stream_options"] is null or JsonObject))
+        {
+            if (input["stream_options"] is not JsonObject options)
+            {
+                options = [];
+                input["stream_options"] = options;
+            }
+            includeUsage = options["include_usage"] is JsonValue requested &&
+                requested.TryGetValue<bool>(out bool include) && include;
+            options["include_usage"] = true;
+        }
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var call = deadline.Token;
@@ -61,18 +74,37 @@ internal static class WorkspaceChat
                 call).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.TooManyRequests) throw Failure(PlatformErrors.RateLimited);
             if (!response.IsSuccessStatusCode) throw Failure(PlatformErrors.BadGateway);
+            GpuWorksUsageReceipt? receipt = gpuWorks ? new()
+            {
+                Id = Guid.CreateVersion7(),
+                At = DateTimeOffset.UtcNow,
+                UpstreamId = route.UpstreamId,
+                ServedName = route.RemoteName,
+                RequestId = RequestId(response),
+                TenantId = tenant,
+                Actor = actor
+            } : null;
             await using var body = await response.Content.ReadAsStreamAsync(call).ConfigureAwait(false);
             if (streaming)
             {
                 if (response.Content.Headers.ContentType?.MediaType != "text/event-stream") throw new JsonException();
                 http.Response.ContentType = "text/event-stream";
                 http.Response.Headers["X-Accel-Buffering"] = "no";
-                await StreamReplyAsync(body, http.Response, logical, call).ConfigureAwait(false);
+                await StreamReplyAsync(body, http.Response, logical, includeUsage, receipt, async () =>
+                {
+                    if (receipt is not null) await catalog.RecordGpuWorksUsageAsync(receipt, call).ConfigureAwait(false);
+                }, call).ConfigureAwait(false);
             }
             else
             {
                 var reply = await ReadObjectAsync(body, ResponseLimit, call).ConfigureAwait(false);
-                await http.Response.WriteAsJsonAsync(Project(reply, logical), call).ConfigureAwait(false);
+                var projected = Project(reply, logical);
+                if (receipt is not null)
+                {
+                    ReadUsage(receipt, reply);
+                    await catalog.RecordGpuWorksUsageAsync(receipt, call).ConfigureAwait(false);
+                }
+                await http.Response.WriteAsJsonAsync(projected, call).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or IOException or JsonException or FormatException or ArgumentException or OperationCanceledException)
@@ -80,6 +112,23 @@ internal static class WorkspaceChat
             if (http.Response.HasStarted) { http.Abort(); return; }
             throw Failure(ex is OperationCanceledException ? PlatformErrors.GatewayTimeout : PlatformErrors.BadGateway);
         }
+    }
+
+    private static string? RequestId(HttpResponseMessage response)
+    {
+        if (!response.Headers.TryGetValues("X-Request-ID", out var values)) return null;
+        var first = values.FirstOrDefault();
+        return first is { Length: > 0 and <= 128 } && first.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') ? first : null;
+    }
+
+    private static void ReadUsage(GpuWorksUsageReceipt receipt, JsonObject reply)
+    {
+        if (reply["usage"] is not JsonObject usage) return;
+        receipt.InputTokens = Tokens("prompt_tokens") ?? receipt.InputTokens;
+        receipt.OutputTokens = Tokens("completion_tokens") ?? receipt.OutputTokens;
+
+        long? Tokens(string name) => usage[name] is JsonValue value &&
+            value.TryGetValue<long>(out var count) && count >= 0 ? count : null;
     }
 
     // 当前入口接文字和函数调用。多模态地址要通过附件策略接入。
@@ -116,7 +165,8 @@ internal static class WorkspaceChat
         return result;
     }
 
-    private static async Task StreamReplyAsync(Stream body, HttpResponse response, string logical, CancellationToken ct)
+    private static async Task StreamReplyAsync(Stream body, HttpResponse response, string logical, bool includeUsage,
+        GpuWorksUsageReceipt? receipt, Func<Task> complete, CancellationToken ct)
     {
         var reader = PipeReader.Create(body);
         var data = new StringBuilder();
@@ -143,7 +193,17 @@ internal static class WorkspaceChat
                         var payload = data.ToString();
                         data.Clear();
                         var done = payload == "[DONE]";
-                        if (!done) payload = Project(JsonNode.Parse(payload) as JsonObject ?? throw new JsonException(), logical).ToJsonString();
+                        if (done)
+                        {
+                            await complete().ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            var frame = JsonNode.Parse(payload) as JsonObject ?? throw new JsonException();
+                            if (receipt is not null) ReadUsage(receipt, frame);
+                            if (!includeUsage && frame.Remove("usage") && frame["choices"] is JsonArray { Count: 0 }) continue;
+                            payload = Project(frame, logical).ToJsonString();
+                        }
                         await response.WriteAsync("data: " + payload + "\n\n", ct).ConfigureAwait(false);
                         await response.Body.FlushAsync(ct).ConfigureAwait(false);
                         if (done) return;

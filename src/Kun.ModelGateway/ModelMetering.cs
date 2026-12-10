@@ -21,7 +21,13 @@ internal sealed partial class ModelCatalog
             .Select(row => new
             {
                 Scope = row.TenantId == Guid.Empty ? "platform" : row.TenantId.ToString(),
-                row.Actor, row.ModelGroup, row.Enabled, row.Period, row.Credits, row.DefaultMemberCredits, row.TokensPerMinute
+                row.Actor,
+                row.ModelGroup,
+                row.Enabled,
+                row.Period,
+                row.Credits,
+                row.DefaultMemberCredits,
+                row.TokensPerMinute
             }).ToArrayAsync(ct).ConfigureAwait(false);
         return new { Items = items };
     }
@@ -105,8 +111,15 @@ internal sealed partial class ModelCatalog
 
         db.ModelUsageReservations.Add(new ModelUsageReservation
         {
-            Id = meter.Id, TenantId = tenant, Actor = actor, ModelName = meter.Model,
-            ModelGroup = meter.Group, At = now, ExpiresAt = now.AddMinutes(11), Tokens = plannedTokens, Credits = plannedCredits
+            Id = meter.Id,
+            TenantId = tenant,
+            Actor = actor,
+            ModelName = meter.Model,
+            ModelGroup = meter.Group,
+            At = now,
+            ExpiresAt = now.AddMinutes(11),
+            Tokens = plannedTokens,
+            Credits = plannedCredits
         });
         await session.SaveChangesAsync(ct).ConfigureAwait(false);
         await transaction.CommitAsync(ct).ConfigureAwait(false);
@@ -143,9 +156,16 @@ internal sealed partial class ModelCatalog
             var actualOutput = output ?? estimatedOutput;
             db.MeterEvents.Add(new ModelMeterEvent
             {
-                Id = meter.Id, TenantId = meter.Tenant, Actor = meter.Actor, ModelName = meter.Model,
-                ModelGroup = meter.Group, At = meter.At, Source = input.HasValue && output.HasValue ? "reported" : "estimated",
-                InputTokens = actualInput, OutputTokens = actualOutput, CachedTokens = Math.Min(cached, actualInput),
+                Id = meter.Id,
+                TenantId = meter.Tenant,
+                Actor = meter.Actor,
+                ModelName = meter.Model,
+                ModelGroup = meter.Group,
+                At = meter.At,
+                Source = input.HasValue && output.HasValue ? "reported" : "estimated",
+                InputTokens = actualInput,
+                OutputTokens = actualOutput,
+                CachedTokens = Math.Min(cached, actualInput),
                 Credits = ModelCreditCalculation.Credits(meter.Capabilities, actualInput, actualOutput, cached, meter.At)
             });
             if (receipt is not null) db.GpuWorksUsage.Add(receipt);

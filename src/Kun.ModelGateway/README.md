@@ -40,7 +40,7 @@ GPUWorks 管理适配固定为 v26.12。管理端创建或编辑 `gpuworks` 上�
 
 新增、修改上游时，平台超级管理员可在管理端直接填写一组或多组命名的在线 API Key（`apiKeys`，每项含名称与密钥明文，最多 16 组）并选择连接方式（`connectionMode`：`public` 公网直连或 `internal` 内网/自托管直连）。在线密钥由宿主 DataProtection 按上游编号隔离加密落库，读取接口只返回 `hasApiKey` 与带掩码摘要的 `apiKeys`（绝不返回明文），编辑时省略明文但保留密钥 `id` 可在不重填密钥的情况下改名或增删其他密钥，转发与探测时按轮询并在遇到鉴权、额度、限流或上游 5xx 错误时自动切换下一把密钥。在线直填密钥或免密直连的上游保存即生效（`reviewed = true`），同时兼容公网 HTTPS 与内网自托管 HTTP 地址；若显式指定部署挂载凭据引用 `credentialRef`（`secretRef://platform/models/...`），仍须命中部署 `approvedUpstreams` 白名单后才放行。`candidateModels` 可随连接保存最多 4096 个远端模型 ID，每项最长 200 个字符。返回值按首次选择的顺序去重。编辑时省略该字段会保留现有选择，传空数组会清空。升级已有数据库时先运行新版宿主的 `--migrate-only`。
 
-管理员从候选列表登记逻辑模型后，可以向全部租户或指定租户开放。模型可附带输入输出模态、Token 上限、工具调用和思考能力，以及积分倍率、TPM 和备用模型 ID。这些值随模型保存；积分结算、TPM 限流和失败后的自动切换不在本次调用入口执行。
+管理员从候选列表登记逻辑模型后，可以向全部租户或指定租户开放。模型可附带输入输出模态、Token 上限、工具调用和思考能力，以及积分倍率、TPM、模型组 `quotaGroup` 和备用模型 ID。模型组留空时使用逻辑模型名。
 
 同一事务可以写入供应商和它的模型配置：新建用 `POST /api/model-gateway/upstreams:configure`，修改用 `PUT /api/model-gateway/upstreams/{id}:configure`，正文为 `{ upstream, models }`（最多 256 个模型，模型项传 `enabled: true` 时在连接已生效的前提下同事务自动上线）。`POST /api/model-gateway/models:batch` 按模块覆盖已有模型，`modules` 取 `metadata`、`credits`、`tpm`、`access` 的组合；未列出的模块保持原值。积分倍率取值 0 到 5000，最多三位小数；TPM 单位是百万 Token / 分钟，0 或留空表示不限制。思考档位不能只选择 `none`。
 
@@ -50,10 +50,20 @@ GPUWorks 管理适配固定为 v26.12。管理端创建或编辑 `gpuworks` 上�
 
 在 \`/api/model-gateway/upstreams/{id}\` 下，\`/nodes\` 与 \`/accelerators\` 提供算力清单，\`/overview\` 和 \`/metrics\` 提供监控读数。部署向导用 \`/deployment-models\`、\`/templates\` 与 \`/deployments:evaluate\` 选择和检查资源，再发起部署。调整副本数为 0 时停止底层部署并保留配置，恢复正数时重新启动。停止或删除后已发布的同名候选仍保留，目录实时读取该部署的健康状态。
 
-\`/api/model-gateway/inference/usage\` 提供按日、工作空间、成员和模型聚合的请求数与 Token 数。积分由计量组件提供，未计量时返回空值。
+\`/api/model-gateway/inference/usage\` 提供按日、工作空间、成员和模型聚合的请求数、Token 与已结算积分。旧版只有 GPUWorks 对账记录的历史数据仍可查询，未结算积分返回空值。
 
 模型文件支持从 Hugging Face、ModelScope 下载和登记目标节点的本地目录。调度接口提供加速卡上的平台部署与外部进程，以及部署的候选节点。请求记录可按日查询，通过 Kun 记录的请求编号定位 GPUWorks 的追踪阶段。工作区的试验场走下节同一个推理入口。
 
 ## 工作区对话
 
 普通成员使用同一个网关上的 `/api/models/v1`。目录 `GET /models` 返回当前租户可选的对话模型，`POST /chat/completions` 接受逻辑模型名、文本消息和函数工具，支持普通回复和 SSE。每次发送时重新检查发布状态、租户范围和部署审批。工作区只获得逻辑模型名和回复；平台按照批准的路由解析凭据、转发请求。
+
+## 用量、积分和额度
+
+对话和 `POST /api/models/v1/embeddings` 按已验签的租户和主体记入 `meter_events`。结算优先采用上游报告的输入、缓存命中与输出 Token。流中断或上游未报告时，按可观测的内容估算并标记来源。模型按每百万 Token 配置输入、输出及缓存兑换积分的倍率，峰谷窗口以北京时间计算。
+
+平台以 `GET /api/model-gateway/limits` 查看策略，用 `PUT /api/model-gateway/limits/{scope}` 设置平台默认或指定租户的开关、周期、封顶、成员默认额度和 TPM。提交成员标识和模型组可设置单独额度。应用主体的标识使用 `service/{subject}`，与成员分桶。有租户级 `qian.model-gateway:limit:assign` 权限的管理员可通过 `/api/models/limits` 分配本租户成员或应用额度，租户封顶由平台侧设置。
+
+调用方从 `GET /api/models/me/quota` 查询可用模型组的已用积分、可用余额及重置时间，平台宿主也接受 `GET /me/quota`。日、周、月按北京时间零点重置，缺省每周一。关掉积分拦截仍照常结算，独立的 TPM 限额仍生效。
+
+超额度返回 HTTP 429 `insufficient_quota`，TPM 超过限制时返回 `rate_limit_exceeded`。两个结果都带 `Retry-After` 和 `X-Quota-Reset`。入口以 PostgreSQL 共用请求预留和结算，多副本使用同一计数。实际 Token 由上游响应确认，因此调用未申报的输出或估算偏差会在结算时计入。额度用尽后可由调用方选择其他已获授权、有余量的模型组。

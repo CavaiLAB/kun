@@ -12,10 +12,11 @@ internal sealed record CallMeter(Guid Id, Guid Tenant, string Actor, string Mode
 
 internal sealed partial class ModelCatalog
 {
-    internal async Task<object> ReadLimitsAsync(CancellationToken ct)
+    internal async Task<object> ReadLimitsAsync(CancellationToken ct, Guid? tenant = null)
     {
         await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
         var items = await session.Context.ModelLimits.AsNoTracking()
+            .Where(row => tenant == null || row.TenantId == tenant)
             .OrderBy(row => row.TenantId).ThenBy(row => row.Actor).ThenBy(row => row.ModelGroup)
             .Select(row => new
             {
@@ -25,11 +26,17 @@ internal sealed partial class ModelCatalog
         return new { Items = items };
     }
 
-    internal static async Task SaveLimitAsync(ModelCatalogDbContext db, string scope, ModelLimitInput input, CancellationToken ct)
+    internal static Guid LimitScope(string scope)
     {
         var tenant = Guid.Empty;
         if (scope != "platform" && (!Guid.TryParseExact(scope, "D", out tenant) || tenant == Guid.Empty))
             throw CatalogRules.Invalid("scope");
+        return tenant;
+    }
+
+    internal static async Task SaveLimitAsync(ModelCatalogDbContext db, Guid tenant, ModelLimitInput input, CancellationToken ct,
+        bool allocationOnly = false)
+    {
         var actor = input.Actor?.Trim() ?? "";
         var group = input.ModelGroup?.Trim() ?? "";
         if (actor.Length > 200 || actor.Any(char.IsControl) || (tenant == Guid.Empty && actor.Length != 0))
@@ -38,21 +45,26 @@ internal sealed partial class ModelCatalog
         if (input.Period is not (null or "day" or "week" or "month") ||
             input.Credits is < 0 or > 1_000_000_000_000m || input.DefaultMemberCredits is < 0 or > 1_000_000_000_000m ||
             input.TokensPerMinute is < 0 or > 1_000_000_000_000L ||
-            ((actor.Length != 0 || group.Length != 0) && (input.Enabled is not null || input.Period is not null)))
+            ((actor.Length != 0 || group.Length != 0) && (input.Enabled is not null || input.Period is not null)) ||
+            (allocationOnly && (input.Enabled is not null || input.Period is not null || input.TokensPerMinute is not null ||
+                (actor.Length == 0 && input.Credits is not null) || (actor.Length != 0 && input.DefaultMemberCredits is not null))) ||
+            (actor.Length == 0 && group.Length != 0 && input.Credits is not null))
             throw CatalogRules.Invalid("limits");
 
-        await MeterLockAsync(db, tenant, ct).ConfigureAwait(false);
         var row = await db.ModelLimits.FindAsync([tenant, actor, group], ct).ConfigureAwait(false);
         if (row is null)
         {
             row = new ModelLimit { TenantId = tenant, Actor = actor, ModelGroup = group };
             db.ModelLimits.Add(row);
         }
-        row.Enabled = input.Enabled;
-        row.Period = input.Period;
-        row.Credits = input.Credits;
+        if (!allocationOnly)
+        {
+            row.Enabled = input.Enabled;
+            row.Period = input.Period;
+            row.TokensPerMinute = input.TokensPerMinute is 0 ? null : input.TokensPerMinute;
+        }
+        if (!allocationOnly || actor.Length != 0) row.Credits = input.Credits;
         row.DefaultMemberCredits = input.DefaultMemberCredits;
-        row.TokensPerMinute = input.TokensPerMinute is 0 ? null : input.TokensPerMinute;
     }
 
     internal async Task<CallMeter> BeginMeterAsync(HttpContext http, Guid tenant, string actor, CatalogModel model,
@@ -156,8 +168,12 @@ internal sealed partial class ModelCatalog
         var (start, reset) = ModelCreditCalculation.Period(period, now);
         var tenantMeter = new CallMeter(Guid.Empty, tenant, actor, "", "", now, 0, null);
         decimal? tenantRemaining = null;
+        var tenantLow = false;
         if (TenantCredits(policy, fallback) is { } tenantCap)
+        {
             tenantRemaining = Math.Max(0, tenantCap - await CreditUseAsync(db, tenantMeter, start, null, null, ct).ConfigureAwait(false));
+            tenantLow = tenantRemaining <= tenantCap * .1m;
+        }
         var models = await Visible(db, tenant, await ActiveUpstreamIdsAsync(db, ct).ConfigureAwait(false)).ToArrayAsync(ct).ConfigureAwait(false);
         var items = new List<object>();
         foreach (var group in models.GroupBy(model => model.Capabilities?.QuotaGroup ?? model.Name, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal))
@@ -166,8 +182,9 @@ internal sealed partial class ModelCatalog
             var credits = MemberCredits(limits, meter);
             var used = await CreditUseAsync(db, meter, start, actor, meter.Group, ct).ConfigureAwait(false);
             decimal? remaining = credits is { } cap ? Math.Max(0, cap - used) : null;
+            var low = tenantLow || (remaining is { } left && credits is { } total && left <= total * .1m);
             remaining = Minimum(remaining, tenantRemaining);
-            items.Add(new { Group = group.Key, Models = group.Select(model => model.Name).ToArray(), UsedCredits = used, RemainingCredits = remaining });
+            items.Add(new { Group = group.Key, Models = group.Select(model => model.Name).ToArray(), UsedCredits = used, RemainingCredits = remaining, Low = low });
         }
         return new { Enabled = enabled, Period = period, ResetAt = reset, Items = items };
     }
@@ -202,8 +219,7 @@ internal sealed partial class ModelCatalog
     private static async Task<decimal> CreditUseAsync(ModelCatalogDbContext db, CallMeter meter, DateTimeOffset start, string? actor, string? group, CancellationToken ct)
     {
         var (events, pending) = UsageWindow(db, meter, start, actor, group);
-        return await events.SumAsync(row => row.Credits, ct).ConfigureAwait(false) +
-            await pending.SumAsync(row => row.Credits, ct).ConfigureAwait(false);
+        return await events.Select(row => row.Credits).Concat(pending.Select(row => row.Credits)).SumAsync(ct).ConfigureAwait(false);
     }
 
     private static ErrorException Limited(HttpContext http, string reason, DateTimeOffset reset, DateTimeOffset now)

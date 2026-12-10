@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Kun.ModelGateway;
 
-internal static class WorkspaceChat
+internal static partial class WorkspaceChat
 {
     private const int RequestLimit = 4 * 1024 * 1024;
     private const int ResponseLimit = 8 * 1024 * 1024;
@@ -87,7 +87,7 @@ internal static class WorkspaceChat
         input["model"] = route.RemoteName;
         bool gpuWorks = target.Binding.Provider == "gpuworks";
         bool includeUsage = true;
-        if (streaming && (input["stream_options"] is null or JsonObject))
+        if (gpuWorks && streaming && (input["stream_options"] is null or JsonObject))
         {
             if (input["stream_options"] is not JsonObject options)
             {
@@ -153,8 +153,7 @@ internal static class WorkspaceChat
                 try { await FinishAsync(cleanup.Token, sample.Delivered).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is DbException or OperationCanceledException or Microsoft.EntityFrameworkCore.DbUpdateException)
                 {
-                    http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Kun.ModelGateway.WorkspaceChat")
-                        .LogWarning("Request {MeterId} did not settle during cleanup.", meter.Id);
+                    SettlementPending(http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Kun.ModelGateway.WorkspaceChat"), meter.Id);
                 }
             }
         }
@@ -200,12 +199,16 @@ internal static class WorkspaceChat
             {
                 var message = choice["delta"] as JsonObject ?? choice["message"] as JsonObject;
                 if (message is not null)
-                    EstimatedOutput += ModelCreditCalculation.EstimateTokens((string?)message["content"]) +
-                        ModelCreditCalculation.EstimateTokens((string?)message["reasoning_content"]) +
-                        ModelCreditCalculation.EstimateTokens(message["tool_calls"]?.ToJsonString());
+                    EstimatedOutput += Estimate(message["content"]) + Estimate(message["reasoning_content"]) + Estimate(message["tool_calls"]);
             }
         }
     }
+
+    private static long Estimate(JsonNode? node) =>
+        ModelCreditCalculation.EstimateTokens(node is JsonValue value && value.TryGetValue<string>(out var text) ? text : node?.ToJsonString());
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Request {MeterId} did not settle during cleanup.")]
+    private static partial void SettlementPending(ILogger logger, Guid meterId);
 
     private static bool EmbeddingInput(JsonNode? value) =>
         value is JsonValue scalar && scalar.TryGetValue<string>(out _) ||

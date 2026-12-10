@@ -30,6 +30,7 @@ public sealed class ModelCatalogMigrationTests(PostgresFixture postgres) : IClas
                 await Install("DROP SCHEMA IF EXISTS plugin_qian_model_gateway CASCADE", ct);
                 await Install(oldInstaller, ct);
                 await Install("DROP TABLE plugin_qian_model_gateway.gpuworks_usage", ct);
+                await Install("DROP TABLE plugin_qian_model_gateway.model_limits, plugin_qian_model_gateway.meter_events, plugin_qian_model_gateway.model_usage_reservations", ct);
                 await Install("ALTER TABLE plugin_qian_model_gateway.upstreams DROP COLUMN deployment_sources, DROP COLUMN management", ct);
                 await Install("ALTER TABLE plugin_qian_model_gateway.upstreams DROP COLUMN connection_mode, DROP COLUMN api_keys", ct);
                 await Install("""

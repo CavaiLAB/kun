@@ -74,8 +74,8 @@
   },
   {
     "resource": "limit",
-    "actions": ["read", "write"],
-    "risk": { "write": "high" }
+    "actions": ["read", "write", "assign"],
+    "risk": { "write": "high", "assign": "medium" }
   },
   {
     "resource": "platform-role",

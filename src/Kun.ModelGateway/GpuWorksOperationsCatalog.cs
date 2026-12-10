@@ -23,19 +23,22 @@ internal sealed partial class ModelCatalog
         var to = from.AddDays(1);
         await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
         var db = session.Context;
-        var settled = db.MeterEvents.AsNoTracking().Where(row => row.At >= from && row.At < to)
-            .Select(row => new { row.TenantId, row.Actor, Model = row.ModelName, row.InputTokens, row.OutputTokens, Credits = (decimal?)row.Credits });
-        var historical = db.GpuWorksUsage.AsNoTracking().Where(row => row.At >= from && row.At < to &&
-                !db.MeterEvents.Any(entry => entry.Id == row.Id))
-            .Select(row => new { row.TenantId, row.Actor, Model = row.ServedName, InputTokens = row.InputTokens ?? 0,
-                OutputTokens = row.OutputTokens ?? 0, Credits = (decimal?)null });
-        var rows = await settled.Concat(historical)
-            .GroupBy(row => groupBy == "workspace" ? row.TenantId.ToString() : groupBy == "member" ? row.Actor : row.Model)
+        var settled = await db.MeterEvents.AsNoTracking().Where(row => row.At >= from && row.At < to)
+            .GroupBy(row => groupBy == "workspace" ? row.TenantId.ToString() : groupBy == "member" ? row.Actor : row.ModelName)
             .Select(group => new ModelLocalUsageRow(group.Key, group.LongCount(),
+                group.Sum(row => row.InputTokens), group.Sum(row => row.OutputTokens), group.Sum(row => row.Credits)))
+            .ToArrayAsync(ct).ConfigureAwait(false);
+        var historical = await db.GpuWorksUsage.AsNoTracking()
+            .Where(row => row.At >= from && row.At < to && !db.MeterEvents.Any(entry => entry.Id == row.Id))
+            .GroupBy(row => groupBy == "workspace" ? row.TenantId.ToString() : groupBy == "member" ? row.Actor : row.ServedName)
+            .Select(group => new ModelLocalUsageRow(group.Key, group.LongCount(),
+                group.Sum(row => row.InputTokens ?? 0), group.Sum(row => row.OutputTokens ?? 0), null))
+            .ToArrayAsync(ct).ConfigureAwait(false);
+        var rows = settled.Concat(historical).GroupBy(row => row.Id, StringComparer.Ordinal)
+            .Select(group => new ModelLocalUsageRow(group.Key, group.Sum(row => row.Requests),
                 group.Sum(row => row.InputTokens), group.Sum(row => row.OutputTokens),
-                group.Any(row => row.Credits != null) ? group.Sum(row => row.Credits) : null))
-            .OrderByDescending(row => row.InputTokens + row.OutputTokens)
-            .ToListAsync(ct).ConfigureAwait(false);
+                group.Any(row => row.Credits.HasValue) ? group.Sum(row => row.Credits) : null))
+            .OrderByDescending(row => row.InputTokens + row.OutputTokens).ToArray();
         return new { Day = day, GroupBy = groupBy, Items = rows };
     }
 

@@ -71,5 +71,15 @@
     "risk": {
       "read": "medium"
     }
+  },
+  {
+    "resource": "limit",
+    "actions": ["read", "write"],
+    "risk": { "write": "high" }
+  },
+  {
+    "resource": "platform-role",
+    "actions": ["manage"],
+    "risk": { "manage": "critical" }
   }
 ]

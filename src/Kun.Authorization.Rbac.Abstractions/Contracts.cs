@@ -15,6 +15,8 @@ public static class AuthzDefinition
     public static readonly ServiceKey SuperadminBypassKey = new("AuthzSuperadminBypass");
     /// <summary>平台超管只读判定端口（<see cref="ISuperadminCheck"/>，S1-YUE-018）；缺失时调用方按不持角色处理。</summary>
     public static readonly ServiceKey SuperadminCheckKey = new("AuthzSuperadminCheck");
+    /// <summary>平台角色逐权限判定和授权管理端口。</summary>
+    public static readonly ServiceKey PlatformRoleAccessKey = new("AuthzPlatformRoleAccess");
     /// <summary>解析当前 scope 的授权服务；没有 Provider 时沿用运行时的缺失服务错误。</summary>
     public static IAuthzService Authz(this IPluginContext context) => context.Inject<IAuthzService>(Key);
 }

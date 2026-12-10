@@ -38,8 +38,17 @@ internal sealed class GpuWorksFixtureHandler : HttpMessageHandler
                 Deployment => _exists ? Json(Status()) : new HttpResponseMessage(HttpStatusCode.NotFound),
                 Deployment + "/events" => Json(new { items = new[] { new { code = "STARTED" } } }),
                 "/api/v1/logs/search" => Json(new { items = new[] { new { line = "启动完成", level = "info" } } }),
-                "/api/v1/models" => Json(new { items = new[] { new { id = 27, source = "huggingface", source_id = "fixture/model", name = "测试模型文件", nodes = Array.Empty<object>() } } }),
-                Deployment + "/candidates" => Json(new { items = new[] { new { uuid = NodeId, name = "fixture-node", status = "room" } } }),
+                "/api/v1/models" => Json(new { items = new[] { new { id = 27, source = "huggingface", source_id = "fixture/model", name = "测试模型文件" } } }),
+                "/api/v1/models/27" => Json(new
+                {
+                    id = 27,
+                    name = "测试模型文件",
+                    nodes = new[] { new { node_uuid = NodeId, node_name = "fixture-node", state = "registered", size_bytes = 2147483648L } }
+                }),
+                Deployment + "/candidates" => Json(new
+                {
+                    items = new[] { new { uuid = NodeId, name = "fixture-node", status = "unmet", detail = "node does not satisfy the placement labels" } }
+                }),
                 "/api/v1/monitor/requests/lookup" => Json(new { requests = new[] { new { id = "r-fixture-trace", ttft_ms = 12 } } }),
                 "/api/v1/monitor/overview" => Json(new { stale = false }),
                 "/api/v1/monitor/distributions" or "/api/v1/monitor/series" => Json(new { items = Array.Empty<object>() }),

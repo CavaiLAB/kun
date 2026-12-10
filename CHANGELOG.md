@@ -10,6 +10,8 @@
 
 - `Kun.Identity.Server` 扩展企业组织控制台的系统权限全量后端能力：组织与岗位支持 7 类组织层级约束、默认岗位自动创建、责任岗位与岗位责任人汇报线、岗位与用户角色的三维约束（互斥双向同步、用户基数与非目录菜单权限基数、先决依赖校验）及用户组管理；用户管理支持完整档案、管理员改密即时吊销会话、解除锁定、外部身份解绑、禁用成员同岗与开发者工作交接、多维有效权限交并集透视以及组织岗位用户批量导入预览校验与字段导出；权限引擎补齐五维菜单资源与智能体扩展授权、组织岗位自顶向下权限上限收敛、取消授权向下级联裁剪、权限集合克隆与祖先链路自动补齐、全局标准动作库以及系统与应用双端菜单树和四类子级权限资源管理。[企业组织控制台](src/Kun.Identity.Server/README.md#企业组织控制台)（S1-IDP-058）
 
+- `Kun.Identity.Server` 升级 MCP 服务管理与连接器网关代发：支持直接粘贴标准 `mcpServers` JSON 配置接入 `http`、`npx` 与 `uvx` 服务（自动剥离 `env`、`headers` 及 URL 查询参数中的敏感凭据写入加密密钥库并以 `******` 掩码回显，严格执行命令与包名白名单防注入并桥接受控隔离沙箱池），同时新增进程内零容器开销的 `API转MCP` 虚拟协议引擎（支持导入 OpenAPI 3.x / Swagger 2.0 或 `curl` 命令、写操作默认开启人工确认保护、在线试调及 `/api/connections/{id}/mcp` 统一代发）；同步将预装组件 `qian.model-gateway` 修订号升至 `1.3.0` 以匹配最新配置 Schema 摘要。升级前先运行身份库迁移。[企业组织控制台](src/Kun.Identity.Server/README.md#企业组织控制台)（S1-IDP-057）
+
 - `Kun.ModelGateway` 支持在管理端为模型供应商在线配置多把命名 API Key（经 DataProtection 加密存库、读取仅回传掩码，未绑定部署 `credentialRef` 时保存即生效，使用 `credentialRef` 时继续核对部署 `approvedUpstreams` 白名单），模型转发、目录同步与连通探测支持按上游多密钥自动轮询及 `401`/`402`/`403`/`429`/`5xx` 故障切换；同时新增 `POST /upstreams:configure` 与 `PUT /upstreams/{id}:configure` 同事务登记并启用所选具体模型，Credit 倍率支持最多 3 位小数。升级前先运行模型目录数据库迁移。[模型服务说明](src/Kun.ModelGateway/README.md)（S1-MGW-025）
 
 - `Kun.Identity.Server` 新增企业组织空间与成员目录、邮箱邀请和入组审批、操作审计链、实时通知、智能体服务目录、系统参数与安全策略、OIDC 应用接入管理，以及 MCP 服务在线探测核准和插件技能市场管理。待审申请在登录时显示为不可选择的工作区，审批通过后可登录。网关为通知流启用 SSE 转发。启动新版本前先迁移身份数据库。[企业组织控制台](src/Kun.Identity.Server/README.md#企业组织控制台)（S1-IDP-056）

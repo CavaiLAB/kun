@@ -128,13 +128,19 @@ internal sealed class McpManagedConnectorRow
     public string DisplayName { get; set; } = "";
     public string Summary { get; set; } = "";
     public string Origin { get; set; } = "enterprise";
+    public string InstallKind { get; set; } = "http";
+    public string DeploymentMode { get; set; } = "direct";
     public string ResourceUrl { get; set; } = "";
     public string AuthMode { get; set; } = "oauth_delegated";
     public string? CredentialHeader { get; set; }
     public string? CredentialPrefix { get; set; }
     public string? SecretRef { get; set; }
     public string? ProtectedSecret { get; set; }
+    public string? SecretBundleRef { get; set; }
+    public string? ProtectedSecretBundle { get; set; }
     public bool HasSecret { get; set; }
+    public string ConfigJson { get; set; } = "{}";
+    public string ApiSpecJson { get; set; } = "{}";
     public string OAuthConfigJson { get; set; } = "{}";
     public string AllowedInternalIpsJson { get; set; } = "[]";
     public string McpAppsPolicyJson { get; set; } = "{}";
@@ -347,11 +353,16 @@ internal static class OrgConsoleModel
             e.Property(x => x.OwnerTenantId).HasMaxLength(36);
             e.Property(x => x.DisplayName).HasMaxLength(128).IsRequired();
             e.Property(x => x.Origin).HasMaxLength(32).IsRequired();
+            e.Property(x => x.InstallKind).HasMaxLength(24).IsRequired().HasDefaultValue("http");
+            e.Property(x => x.DeploymentMode).HasMaxLength(24).IsRequired().HasDefaultValue("direct");
             e.Property(x => x.AuthMode).HasMaxLength(32).IsRequired();
             e.Property(x => x.ResourceUrl).HasMaxLength(2048).IsRequired();
             e.Property(x => x.CredentialHeader).HasMaxLength(128);
             e.Property(x => x.CredentialPrefix).HasMaxLength(64);
             e.Property(x => x.SecretRef).HasMaxLength(512);
+            e.Property(x => x.SecretBundleRef).HasMaxLength(512);
+            e.Property(x => x.ConfigJson).HasColumnType("jsonb").IsRequired().HasDefaultValue("{}");
+            e.Property(x => x.ApiSpecJson).HasColumnType("jsonb").IsRequired().HasDefaultValue("{}");
             e.Property(x => x.OAuthConfigJson).HasColumnType("jsonb");
             e.Property(x => x.AllowedInternalIpsJson).HasColumnType("jsonb");
             e.Property(x => x.McpAppsPolicyJson).HasColumnType("jsonb");

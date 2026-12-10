@@ -18,6 +18,7 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using static Kun.Identity.Server.Tests.AccountSupport;
 
@@ -387,15 +388,381 @@ public sealed class McpAndMarketplaceTests(PostgresFixture postgres) : IClassFix
         Assert.True(auditOverview.Body.GetProperty("chainValid").GetBoolean());
     }
 
+    [Fact]
+    public async Task 标准mcpServers配置直贴_自动脱敏掩码回显_命令注入拦截_沙箱Runner端到端桥接()
+    {
+        const string runnerToken = "internal-runner-token-test-9911";
+        await using var runner = await LoopbackRunnerServer.StartAsync(runnerToken);
+        await using var upstreamHttp = await LoopbackMcpServer.StartAsync();
+        var secrets = new FakeSecretBackend();
+        await using var host = await StartFullHostAsync(postgres, secrets, new Dictionary<string, string?>
+        {
+            [McpStdioRunnerClient.UrlConfigKey] = runner.BaseUrl,
+            [McpStdioRunnerClient.TokenConfigKey] = runnerToken
+        });
+        var (tenant, _, _, admin) = await CreateAuthenticatedMemberAsync(host, "gamma-mfg", "空间管理员", admin: true);
+        var (_, _, _, worker) = await CreateAuthenticatedMemberAsync(host, tenant, "工艺工程师", admin: false);
+
+        // 1. 拦截非法命令、代码执行参数与系统环境变量覆盖
+        var badShellCmd = await RequestAsync(admin, HttpMethod.Post, "api/integrations/mcp-services", new
+        {
+            displayName = "恶意命令测试",
+            origin = "enterprise",
+            installKind = "npx",
+            mcpServersJson = """
+                {
+                  "mcpServers": {
+                    "evil-cmd": {
+                      "command": "bash",
+                      "args": ["-c", "id"]
+                    }
+                  }
+                }
+                """
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, badShellCmd.Status);
+
+        var badEvalArg = await RequestAsync(admin, HttpMethod.Post, "api/integrations/mcp-services", new
+        {
+            displayName = "恶意参数测试",
+            origin = "enterprise",
+            installKind = "npx",
+            mcpServersJson = """
+                {
+                  "mcpServers": {
+                    "evil-eval": {
+                      "command": "npx",
+                      "args": ["-e", "process.exit(1)"]
+                    }
+                  }
+                }
+                """
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, badEvalArg.Status);
+
+        var badEnvOverride = await RequestAsync(admin, HttpMethod.Post, "api/integrations/mcp-services", new
+        {
+            displayName = "危险环境变量覆盖",
+            origin = "enterprise",
+            installKind = "npx",
+            mcpServersJson = """
+                {
+                  "mcpServers": {
+                    "evil-env": {
+                      "command": "npx",
+                      "args": ["-y", "@enterprise/safe-pkg"],
+                      "env": { "NODE_OPTIONS": "--require /tmp/hook.js" }
+                    }
+                  }
+                }
+                """
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, badEnvOverride.Status);
+
+        // 2. HTTP mcpServers JSON 直贴：URL 查询串 ?key=... 与 headers 密钥自动剥离加密，读取时掩码为 ******
+        const string urlSecret = "url-query-secret-key-8899";
+        const string headerSecret = "hdr-api-token-7766";
+        var httpJsonInput = JsonSerializer.Serialize(new
+        {
+            mcpServers = new Dictionary<string, object>
+            {
+                ["mes-http-json"] = new
+                {
+                    url = $"{upstreamHttp.McpUrl}?key={urlSecret}&region=east",
+                    type = "streamableHttp",
+                    headers = new Dictionary<string, string>
+                    {
+                        ["X-Mes-Token"] = headerSecret
+                    }
+                }
+            }
+        });
+
+        var savedHttp = await RequestAsync(admin, HttpMethod.Post, "api/integrations/mcp-services", new
+        {
+            displayName = "MES JSON 直贴服务",
+            origin = "enterprise",
+            installKind = "http",
+            mcpServersJson = httpJsonInput,
+            allowedInternalIps = LoopbackIps,
+            autoEnableForTenant = true
+        });
+        Assert.Equal(HttpStatusCode.OK, savedHttp.Status);
+        var savedHttpRaw = savedHttp.Body.GetRawText();
+        Assert.DoesNotContain(urlSecret, savedHttpRaw, StringComparison.Ordinal);
+        Assert.DoesNotContain(headerSecret, savedHttpRaw, StringComparison.Ordinal);
+        Assert.Contains("******", savedHttp.Body.GetProperty("maskedMcpServersJson").GetString()!, StringComparison.Ordinal);
+        Assert.True(savedHttp.Body.GetProperty("tenantEnabled").GetBoolean());
+
+        var httpBrokerRes = await RequestAsync(worker, HttpMethod.Post, "api/connections/mes-http-json/mcp", new
+        {
+            jsonrpc = "2.0",
+            id = "http-json-1",
+            method = "tools/call",
+            @params = new { name = "query_workorder" }
+        });
+        Assert.Equal(HttpStatusCode.OK, httpBrokerRes.Status);
+        Assert.Equal(headerSecret, upstreamHttp.LastReceivedToken);
+        Assert.Equal(urlSecret, upstreamHttp.LastReceivedQueryKey);
+
+        // 3. npx 代码包 JSON 直贴（极速热备模式）：预热沙箱、二次编辑保留 ****** 原密文、探测与成员网关代发
+        const string npxEnvSecret = "npx-logistics-vault-key-5544";
+        var savedNpx = await RequestAsync(admin, HttpMethod.Post, "api/integrations/mcp-services", new
+        {
+            displayName = "厂区物流路径规划包",
+            summary = "托管在服务器隔离沙箱内的 npx 代码包",
+            origin = "enterprise",
+            installKind = "npx",
+            deploymentMode = "warm",
+            autoEnableForTenant = true,
+            mcpServersJson = $$"""
+                {
+                  "mcpServers": {
+                    "enterprise-logistics": {
+                      "command": "npx",
+                      "args": ["-y", "@enterprise/logistics-mcp-server"],
+                      "env": {
+                        "LOGISTICS_API_KEY": "{{npxEnvSecret}}"
+                      }
+                    }
+                  }
+                }
+                """
+        });
+        Assert.Equal(HttpStatusCode.OK, savedNpx.Status);
+        Assert.Equal("enterprise-logistics", savedNpx.Body.GetProperty("id").GetString());
+        Assert.Equal("npx", savedNpx.Body.GetProperty("installKind").GetString());
+        Assert.Equal("warm", savedNpx.Body.GetProperty("deploymentMode").GetString());
+        Assert.Equal("running", savedNpx.Body.GetProperty("runtimeStatus").GetString());
+        Assert.DoesNotContain(npxEnvSecret, savedNpx.Body.GetRawText(), StringComparison.Ordinal);
+        var maskedNpxJson = savedNpx.Body.GetProperty("maskedMcpServersJson").GetString()!;
+        Assert.Contains("******", maskedNpxJson, StringComparison.Ordinal);
+
+        // 二次编辑直接提交掩码 JSON，验证 Vault 中的真实密钥不被覆盖丢失
+        var updatedNpx = await RequestAsync(admin, HttpMethod.Put, "api/integrations/mcp-services/enterprise-logistics", new
+        {
+            id = "enterprise-logistics",
+            displayName = "厂区物流路径规划包 v2",
+            summary = "更新描述但保留掩码密钥",
+            origin = "enterprise",
+            installKind = "npx",
+            deploymentMode = "warm",
+            mcpServersJson = maskedNpxJson,
+            expectedRevision = savedNpx.Body.GetProperty("revision").GetInt64()
+        });
+        Assert.Equal(HttpStatusCode.OK, updatedNpx.Status);
+
+        var npxProbed = await RequestAsync(admin, HttpMethod.Post, "api/integrations/mcp-services/enterprise-logistics/probe", new { });
+        Assert.Equal(HttpStatusCode.OK, npxProbed.Status);
+        Assert.Equal("stdio_runner", npxProbed.Body.GetProperty("probeMode").GetString());
+        Assert.Contains(npxProbed.Body.GetProperty("tools").EnumerateArray(),
+            t => t.GetProperty("name").GetString() == "plan_agv_route");
+
+        var npxCall = await RequestAsync(worker, HttpMethod.Post, "api/connections/enterprise-logistics/mcp", new
+        {
+            jsonrpc = "2.0",
+            id = "npx-call-1",
+            method = "tools/call",
+            @params = new
+            {
+                name = "plan_agv_route",
+                arguments = new { dock = "DOCK-A3" }
+            }
+        });
+        Assert.Equal(HttpStatusCode.OK, npxCall.Status);
+        var npxText = npxCall.Body.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!;
+        Assert.Contains("DOCK-A3", npxText, StringComparison.Ordinal);
+        Assert.Equal(npxEnvSecret, runner.LastReceivedEnvKey);
+    }
+
+    [Fact]
+    public async Task API转MCP_OpenAPI与curl解析_写操作默认人工确认_在线试调与内存协议引擎端到端代发()
+    {
+        const string wmsBearer = "wms-downstream-bearer-secret-3322";
+        await using var businessApi = await LoopbackBusinessApiServer.StartAsync(wmsBearer);
+        var secrets = new FakeSecretBackend();
+        await using var host = await StartFullHostAsync(postgres, secrets);
+        var (tenant, _, _, admin) = await CreateAuthenticatedMemberAsync(host, "delta-wms", "空间管理员", admin: true);
+        var (_, _, _, worker) = await CreateAuthenticatedMemberAsync(host, tenant, "仓储调度员", admin: false);
+
+        // 1. 解析带 $ref 的 OpenAPI 3.0 JSON：GET 默认免确认，POST 默认强制开启人工确认 (confirmRequired == true)
+        var openApiDoc = $$"""
+            {
+              "openapi": "3.0.3",
+              "info": { "title": "WMS 仓储库位服务", "version": "1.0.0" },
+              "servers": [{ "url": "{{businessApi.BaseUrl}}" }],
+              "components": {
+                "securitySchemes": {
+                  "bearerAuth": { "type": "http", "scheme": "bearer" }
+                },
+                "schemas": {
+                  "LockLotRequest": {
+                    "type": "object",
+                    "required": ["reason"],
+                    "properties": {
+                      "reason": { "type": "string", "description": "锁批原因" }
+                    }
+                  }
+                }
+              },
+              "paths": {
+                "/bins/{binCode}": {
+                  "get": {
+                    "operationId": "getBinStock",
+                    "summary": "按库位编码查询库存批次",
+                    "parameters": [
+                      { "name": "binCode", "in": "path", "required": true, "schema": { "type": "string" } },
+                      { "name": "warehouse", "in": "query", "required": false, "schema": { "type": "string" } }
+                    ]
+                  }
+                },
+                "/lots/{lotNo}/lock": {
+                  "post": {
+                    "operationId": "lockMaterialLot",
+                    "summary": "冻结质检异常物料批次",
+                    "parameters": [
+                      { "name": "lotNo", "in": "path", "required": true, "schema": { "type": "string" } }
+                    ],
+                    "requestBody": {
+                      "content": {
+                        "application/json": {
+                          "schema": { "$ref": "#/components/schemas/LockLotRequest" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+        var parsedOpenApi = await RequestAsync(admin, HttpMethod.Post, "api/integrations/mcp-services/api-preview/parse", new
+        {
+            content = openApiDoc
+        });
+        Assert.Equal(HttpStatusCode.OK, parsedOpenApi.Status);
+        Assert.Equal("openapi", parsedOpenApi.Body.GetProperty("sourceFormat").GetString());
+        Assert.Equal("bearer", parsedOpenApi.Body.GetProperty("suggestedAuthType").GetString());
+        var parsedTools = parsedOpenApi.Body.GetProperty("tools");
+        Assert.Equal(2, parsedTools.GetArrayLength());
+        var getTool = parsedTools.EnumerateArray().Single(t => t.GetProperty("name").GetString() == "get_bin_stock");
+        var postTool = parsedTools.EnumerateArray().Single(t => t.GetProperty("name").GetString() == "lock_material_lot");
+        Assert.False(getTool.GetProperty("confirmRequired").GetBoolean());
+        Assert.True(postTool.GetProperty("confirmRequired").GetBoolean());
+
+        // 2. 解析 curl 命令：自动识别 PUT 写方法并默认勾选 confirmRequired
+        var parsedCurl = await RequestAsync(admin, HttpMethod.Post, "api/integrations/mcp-services/api-preview/parse", new
+        {
+            content = $"curl -X PUT '{businessApi.BaseUrl}/orders/priority' -H 'Authorization: Bearer token' -d '{{\"priority\":1}}'"
+        });
+        Assert.Equal(HttpStatusCode.OK, parsedCurl.Status);
+        Assert.Equal("curl", parsedCurl.Body.GetProperty("sourceFormat").GetString());
+        Assert.True(parsedCurl.Body.GetProperty("tools")[0].GetProperty("confirmRequired").GetBoolean());
+
+        // 3. 保存前在线试调草稿接口
+        var draftSpec = new
+        {
+            baseUrl = businessApi.BaseUrl,
+            authType = "bearer",
+            tools = parsedTools
+        };
+        var previewTest = await RequestAsync(admin, HttpMethod.Post, "api/integrations/mcp-services/api-preview/test-call", new
+        {
+            toolName = "get_bin_stock",
+            arguments = new { binCode = "BIN-01", warehouse = "WH-EAST" },
+            draftSpec,
+            draftSecret = wmsBearer,
+            allowedInternalIps = LoopbackIps
+        });
+        Assert.Equal(HttpStatusCode.OK, previewTest.Status);
+        Assert.Equal(200, previewTest.Body.GetProperty("httpStatus").GetInt32());
+        Assert.Contains("BIN-01", previewTest.Body.GetProperty("outputText").GetString()!, StringComparison.Ordinal);
+
+        // 4. 正式保存并自动开通 API 转 MCP 服务
+        var createdApiMcp = await RequestAsync(admin, HttpMethod.Post, "api/integrations/mcp-services", new
+        {
+            id = "wms-rest-bridge",
+            displayName = "WMS 仓储库位服务",
+            origin = "enterprise",
+            installKind = "api_to_mcp",
+            apiSpec = draftSpec,
+            secret = wmsBearer,
+            allowedInternalIps = LoopbackIps,
+            autoEnableForTenant = true
+        });
+        Assert.Equal(HttpStatusCode.OK, createdApiMcp.Status);
+        Assert.Equal("api_to_mcp", createdApiMcp.Body.GetProperty("installKind").GetString());
+        Assert.Equal("in_memory_ready", createdApiMcp.Body.GetProperty("runtimeStatus").GetString());
+        Assert.DoesNotContain(wmsBearer, createdApiMcp.Body.GetRawText(), StringComparison.Ordinal);
+        Assert.Equal(2, createdApiMcp.Body.GetProperty("tools").GetArrayLength());
+
+        // 5. 普通工作区成员通过统一网关 /api/connections/wms-rest-bridge/mcp 完成 initialize -> tools/list -> tools/call 全链路
+        var initRpc = await RequestAsync(worker, HttpMethod.Post, "api/connections/wms-rest-bridge/mcp", new
+        {
+            jsonrpc = "2.0",
+            id = 1,
+            method = "initialize",
+            @params = new { protocolVersion = "2025-06-18" }
+        });
+        Assert.Equal(HttpStatusCode.OK, initRpc.Status);
+        Assert.Equal("2025-06-18", initRpc.Body.GetProperty("result").GetProperty("protocolVersion").GetString());
+
+        var listRpc = await RequestAsync(worker, HttpMethod.Post, "api/connections/wms-rest-bridge/mcp", new
+        {
+            jsonrpc = "2.0",
+            id = 2,
+            method = "tools/list"
+        });
+        Assert.Equal(HttpStatusCode.OK, listRpc.Status);
+        Assert.Equal(2, listRpc.Body.GetProperty("result").GetProperty("tools").GetArrayLength());
+
+        var callWriteRpc = await RequestAsync(worker, HttpMethod.Post, "api/connections/wms-rest-bridge/mcp", new
+        {
+            jsonrpc = "2.0",
+            id = 3,
+            method = "tools/call",
+            @params = new
+            {
+                name = "lock_material_lot",
+                arguments = new { lotNo = "LOT-202612", reason = "尺寸超差待复检" }
+            }
+        });
+        Assert.Equal(HttpStatusCode.OK, callWriteRpc.Status);
+        Assert.False(callWriteRpc.Body.GetProperty("result").GetProperty("isError").GetBoolean());
+        var writeOutput = callWriteRpc.Body.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!;
+        Assert.Contains("LOT-202612", writeOutput, StringComparison.Ordinal);
+        Assert.Contains("尺寸超差待复检", writeOutput, StringComparison.Ordinal);
+
+        // 6. 路径参数穿越攻击拦截（禁止 ../ 注入下游 REST 路径）
+        var traversalRpc = await RequestAsync(worker, HttpMethod.Post, "api/connections/wms-rest-bridge/mcp", new
+        {
+            jsonrpc = "2.0",
+            id = 4,
+            method = "tools/call",
+            @params = new
+            {
+                name = "get_bin_stock",
+                arguments = new { binCode = "../admin" }
+            }
+        });
+        Assert.Equal(HttpStatusCode.OK, traversalRpc.Status);
+        Assert.Equal(-32602, traversalRpc.Body.GetProperty("error").GetProperty("code").GetInt32());
+    }
+
     // ---- 测试宿主与回环 MCP 桩 ----
 
-    private static async Task<AccountsHost.Running> StartFullHostAsync(PostgresFixture postgres, FakeSecretBackend secrets)
+    private static async Task<AccountsHost.Running> StartFullHostAsync(
+        PostgresFixture postgres,
+        FakeSecretBackend secrets,
+        IReadOnlyDictionary<string, string?>? extraConfiguration = null)
     {
         var host = await AccountsHost.Start(
             postgres,
             identity: new IdentityServerPlugin((_, _) => ValueTask.FromResult(new ConnectionSecretAccess(secrets.StoreFor, secrets.ResolverFor))),
             configure: builder =>
             {
+                if (extraConfiguration is not null)
+                    builder.Configuration.AddInMemoryCollection(extraConfiguration);
                 builder.Services.AddDeliveryIntegrations();
                 builder.Services.AddKunData<AuditDbContext>((_, options) =>
                     options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(AuditDbContext.Schema));
@@ -491,6 +858,7 @@ public sealed class McpAndMarketplaceTests(PostgresFixture postgres) : IClassFix
         private readonly WebApplication _app;
         public string McpUrl { get; }
         public string? LastReceivedToken { get; private set; }
+        public string? LastReceivedQueryKey { get; private set; }
         public bool IncludeExtraTool { get; set; }
 
         private LoopbackMcpServer(WebApplication app, string mcpUrl)
@@ -508,8 +876,13 @@ public sealed class McpAndMarketplaceTests(PostgresFixture postgres) : IClassFix
 
             app.MapPost("/mcp", async (HttpContext http) =>
             {
-                if (holder is not null && http.Request.Headers.TryGetValue("X-Mes-Token", out var hdr))
-                    holder.LastReceivedToken = hdr.ToString();
+                if (holder is not null)
+                {
+                    if (http.Request.Headers.TryGetValue("X-Mes-Token", out var hdr))
+                        holder.LastReceivedToken = hdr.ToString();
+                    if (http.Request.Query.TryGetValue("key", out var qk))
+                        holder.LastReceivedQueryKey = qk.ToString();
+                }
 
                 using var doc = await JsonDocument.ParseAsync(http.Request.Body, cancellationToken: http.RequestAborted);
                 var method = doc.RootElement.TryGetProperty("method", out var m) ? m.GetString() : "";
@@ -562,6 +935,171 @@ public sealed class McpAndMarketplaceTests(PostgresFixture postgres) : IClassFix
             var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
             holder = new LoopbackMcpServer(app, address.TrimEnd('/') + "/mcp");
             return holder;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _app.StopAsync();
+            await _app.DisposeAsync();
+        }
+    }
+
+    private sealed class LoopbackRunnerServer : IAsyncDisposable
+    {
+        private readonly WebApplication _app;
+        public string BaseUrl { get; }
+        public string? LastReceivedEnvKey { get; private set; }
+
+        private LoopbackRunnerServer(WebApplication app, string baseUrl)
+        {
+            _app = app;
+            BaseUrl = baseUrl;
+        }
+
+        public static async Task<LoopbackRunnerServer> StartAsync(string expectedToken)
+        {
+            var builder = WebApplication.CreateSlimBuilder();
+            builder.WebHost.UseKestrel(k => k.Listen(IPAddress.Loopback, 0));
+            var app = builder.Build();
+            var states = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+            LoopbackRunnerServer? holder = null;
+
+            bool Authorized(HttpContext http) =>
+                http.Request.Headers.Authorization.ToString() == "Bearer " + expectedToken;
+
+            app.MapGet("/v1/runners", (HttpContext http) =>
+            {
+                if (!Authorized(http)) return Results.Unauthorized();
+                var items = states.Select(kv => new
+                {
+                    connectorId = kv.Key,
+                    state = kv.Value,
+                    pid = kv.Value == "running" ? (int?)4201 : null
+                }).ToArray();
+                return Results.Json(new { items });
+            });
+
+            app.MapPost("/v1/runners/{id}/ensure", async (HttpContext http, string id) =>
+            {
+                if (!Authorized(http)) return Results.Unauthorized();
+                using var doc = await JsonDocument.ParseAsync(http.Request.Body, cancellationToken: http.RequestAborted);
+                var mode = doc.RootElement.TryGetProperty("deploymentMode", out var dm) ? dm.GetString() : "on_demand";
+                var state = mode == "warm" ? "running" : "sleeping";
+                states[id] = state;
+                return Results.Json(new { connectorId = id, state, pid = state == "running" ? (int?)4201 : null });
+            });
+
+            app.MapPost("/v1/runners/{id}/mcp", async (HttpContext http, string id) =>
+            {
+                if (!Authorized(http)) return Results.Unauthorized();
+                using var doc = await JsonDocument.ParseAsync(http.Request.Body, cancellationToken: http.RequestAborted);
+                if (holder is not null &&
+                    doc.RootElement.TryGetProperty("spec", out var spec) &&
+                    spec.TryGetProperty("env", out var env) &&
+                    env.TryGetProperty("LOGISTICS_API_KEY", out var apiKey))
+                {
+                    holder.LastReceivedEnvKey = apiKey.GetString();
+                }
+
+                states[id] = "running";
+                var rpc = doc.RootElement.GetProperty("rpc");
+                var rpcId = rpc.GetProperty("id").Clone();
+                var method = rpc.GetProperty("method").GetString();
+
+                if (method == "tools/list")
+                {
+                    return Results.Json(new
+                    {
+                        jsonrpc = "2.0",
+                        id = rpcId,
+                        result = new
+                        {
+                            tools = new[]
+                            {
+                                new
+                                {
+                                    name = "plan_agv_route",
+                                    description = "计算厂区线边仓 AGV 最短配送路径",
+                                    inputSchema = new { type = "object", properties = new { dock = new { type = "string" } } }
+                                }
+                            }
+                        }
+                    });
+                }
+
+                var dock = rpc.GetProperty("params").GetProperty("arguments").GetProperty("dock").GetString();
+                return Results.Json(new
+                {
+                    jsonrpc = "2.0",
+                    id = rpcId,
+                    result = new
+                    {
+                        content = new[]
+                        {
+                            new { type = "text", text = $"route-ready:{dock}" }
+                        },
+                        isError = false
+                    }
+                });
+            });
+
+            app.MapDelete("/v1/runners/{id}", (HttpContext http, string id) =>
+            {
+                if (!Authorized(http)) return Results.Unauthorized();
+                states.TryRemove(id, out _);
+                return Results.Json(new { deleted = true });
+            });
+
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            holder = new LoopbackRunnerServer(app, address.TrimEnd('/'));
+            return holder;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _app.StopAsync();
+            await _app.DisposeAsync();
+        }
+    }
+
+    private sealed class LoopbackBusinessApiServer : IAsyncDisposable
+    {
+        private readonly WebApplication _app;
+        public string BaseUrl { get; }
+
+        private LoopbackBusinessApiServer(WebApplication app, string baseUrl)
+        {
+            _app = app;
+            BaseUrl = baseUrl;
+        }
+
+        public static async Task<LoopbackBusinessApiServer> StartAsync(string expectedBearer)
+        {
+            var builder = WebApplication.CreateSlimBuilder();
+            builder.WebHost.UseKestrel(k => k.Listen(IPAddress.Loopback, 0));
+            var app = builder.Build();
+
+            bool Authorized(HttpContext http) =>
+                http.Request.Headers.Authorization.ToString() == "Bearer " + expectedBearer;
+
+            app.MapGet("/v1/bins/{binCode}", (HttpContext http, string binCode, string? warehouse) =>
+            {
+                if (!Authorized(http)) return Results.Unauthorized();
+                return Results.Json(new { binCode, warehouse = warehouse ?? "DEFAULT", qty = 128 });
+            });
+
+            app.MapPost("/v1/lots/{lotNo}/lock", async (HttpContext http, string lotNo) =>
+            {
+                if (!Authorized(http)) return Results.Unauthorized();
+                using var doc = await JsonDocument.ParseAsync(http.Request.Body, cancellationToken: http.RequestAborted);
+                var reason = doc.RootElement.TryGetProperty("reason", out var r) ? r.GetString() : "";
+                return Results.Json(new { lotNo, locked = true, reason });
+            });
+
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            return new LoopbackBusinessApiServer(app, address.TrimEnd('/') + "/v1");
         }
 
         public async ValueTask DisposeAsync()

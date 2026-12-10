@@ -67,7 +67,13 @@ internal sealed record McpServiceView(
     long TenantRevision,
     long ConnectedMembers,
     long Revision,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string InstallKind = "http",
+    string DeploymentMode = "direct",
+    string RuntimeStatus = "direct_ready",
+    int? RunnerPid = null,
+    string? MaskedMcpServersJson = null,
+    ApiMcpSpec? ApiSpec = null);
 
 internal sealed record McpServicesDirectoryView(
     IReadOnlyList<McpServiceView> Items);
@@ -89,7 +95,12 @@ internal sealed record McpServiceInput(
     IReadOnlyList<string>? AllowedInternalIps,
     IReadOnlyList<McpToolPolicyView>? DeclaredTools,
     bool SyncToMarketplace = true,
-    long ExpectedRevision = 0);
+    long ExpectedRevision = 0,
+    string? InstallKind = null,
+    string? DeploymentMode = null,
+    string? McpServersJson = null,
+    ApiMcpSpec? ApiSpec = null,
+    bool AutoEnableForTenant = false);
 
 internal sealed record McpProbeInput(
     IReadOnlyList<McpToolPolicyView>? DeclaredTools = null,
@@ -231,7 +242,11 @@ internal sealed partial class OrgConsoleService
 {
     private ConnectorRegistry ConnectorReg => context.Plugin.Services.GetRequiredService<ConnectorRegistry>();
     private ConnectorEgress Egress => context.Plugin.Services.GetRequiredService<ConnectorEgress>();
+    private McpStdioRunnerClient RunnerClient => context.Plugin.Services.GetRequiredService<McpStdioRunnerClient>();
     private ConnectionService? ConnectionSvc => context.Plugin.Services.GetService<IdentityAccountGate>()?.Service?.Connections;
+
+    internal static ApiMcpParseResultView ParseApiMcpDefinition(ApiMcpParseInput input) =>
+        HttpApiToMcpEngine.ParseExternalDefinition(input);
 
     internal async Task<McpServicesDirectoryView> McpServicesAsync(Guid? callerTenant, Guid? filterTenant, CancellationToken ct)
     {
@@ -249,6 +264,12 @@ internal sealed partial class OrgConsoleService
             return (rows, snaps);
         }, ct).ConfigureAwait(false);
 
+        IReadOnlyDictionary<string, McpRunnerStatusView> runnerStatuses = new Dictionary<string, McpRunnerStatusView>(StringComparer.Ordinal);
+        if (managedRows.Any(r => r.InstallKind is "npx" or "uvx"))
+        {
+            runnerStatuses = await RunnerClient.ListStatusesAsync(ct).ConfigureAwait(false);
+        }
+
         Dictionary<string, (bool Enabled, long Revision, long Connected)> tenantStates = new(StringComparer.Ordinal);
         if (effectiveTenant is { } tid && ConnectionSvc is { } connSvc)
         {
@@ -257,7 +278,6 @@ internal sealed partial class OrgConsoleService
                 tenantStates[item.Connector.Id] = (item.Enabled, item.Revision, item.ConnectedMembers);
         }
 
-        var managedById = managedRows.ToDictionary(x => x.Id, StringComparer.Ordinal);
         var snapsByConnector = latestSnapshots.GroupBy(x => x.ConnectorId, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
 
@@ -298,7 +318,10 @@ internal sealed partial class OrgConsoleService
                 TenantRevision: tState.Revision,
                 ConnectedMembers: tState.Connected,
                 Revision: 0,
-                UpdatedAt: context.Now));
+                UpdatedAt: context.Now,
+                InstallKind: "http",
+                DeploymentMode: "direct",
+                RuntimeStatus: "direct_ready"));
         }
 
         foreach (var row in managedRows)
@@ -313,8 +336,20 @@ internal sealed partial class OrgConsoleService
             var tools = displaySnap is null ? [] : OrgConsoleMcpServices.ParseTools(displaySnap.ToolsJson);
             var uiRes = displaySnap is null ? [] : OrgConsoleMcpServices.ParseUiResources(displaySnap.UiResourcesJson);
             var oauth = OrgConsoleMcpServices.ParseOAuthConfig(row.OAuthConfigJson);
+            var storedCfg = McpConfigParser.ParseStoredConfig(row.ConfigJson);
             tenantStates.TryGetValue(row.Id, out var tState);
             var reviewNeeded = latestSnap is not null && (row.ApprovedSchemaDigest is null || row.ApprovedSchemaDigest != latestSnap.SchemaDigest);
+
+            var installKind = row.InstallKind is "http" or "npx" or "uvx" or "api_to_mcp" ? row.InstallKind : "http";
+            var deploymentMode = row.DeploymentMode is "direct" or "on_demand" or "warm" ? row.DeploymentMode : "direct";
+            var (runtimeStatus, runnerPid) = ResolveRuntimeStatus(row.Id, installKind, runnerStatuses);
+            var maskedJson = installKind is "http" or "npx" or "uvx"
+                ? McpConfigParser.RenderMaskedMcpServersJson(row.Id, installKind, row.ResourceUrl, storedCfg)
+                : null;
+            var apiSpec = installKind == "api_to_mcp"
+                ? HttpApiToMcpEngine.ParseStoredSpec(row.ApiSpecJson)
+                : null;
+
             result.Add(new McpServiceView(
                 Id: row.Id,
                 DisplayName: row.DisplayName,
@@ -345,150 +380,282 @@ internal sealed partial class OrgConsoleService
                 TenantRevision: tState.Revision,
                 ConnectedMembers: tState.Connected,
                 Revision: row.Revision,
-                UpdatedAt: row.UpdatedAt));
+                UpdatedAt: row.UpdatedAt,
+                InstallKind: installKind,
+                DeploymentMode: deploymentMode,
+                RuntimeStatus: runtimeStatus,
+                RunnerPid: runnerPid,
+                MaskedMcpServersJson: maskedJson,
+                ApiSpec: apiSpec));
         }
 
         return new McpServicesDirectoryView(result);
     }
 
+    private (string RuntimeStatus, int? Pid) ResolveRuntimeStatus(
+        string connectorId,
+        string installKind,
+        IReadOnlyDictionary<string, McpRunnerStatusView> runnerStatuses)
+    {
+        if (installKind == "api_to_mcp")
+            return ("in_memory_ready", null);
+        if (installKind is "npx" or "uvx")
+        {
+            if (!RunnerClient.IsConfigured)
+                return ("runner_unconfigured", null);
+            if (runnerStatuses.TryGetValue(connectorId, out var st))
+                return (st.State, st.Pid);
+            return ("sleeping", null);
+        }
+        return ("direct_ready", null);
+    }
+
     internal async Task<McpServiceView> SaveMcpServiceAsync(Guid? callerTenant, string actor, string? existingId, McpServiceInput input, CancellationToken ct)
     {
-        var id = (existingId ?? input.Id)?.Trim() ?? "";
-        if (!ConnectorRegistry.IsValidId(id)) throw Invalid();
-        if (existingId is not null && input.Id is not null && !string.Equals(existingId, input.Id.Trim(), StringComparison.Ordinal))
-            throw Invalid();
-        if (ConnectorReg.IsSeed(id)) throw Conflict();
-
-        var displayName = Required(input.DisplayName, 64);
-        var summary = string.IsNullOrWhiteSpace(input.Summary) ? "" : Required(input.Summary, 240);
+        var (allowedIps, addressPolicy) = ParseAllowedIps(input.AllowedInternalIps);
         var origin = input.Origin is "official" or "enterprise" or "community" ? input.Origin : "enterprise";
-        var authMode = input.AuthMode is "none" or "static_credential" or "oauth_delegated" or "auto_connect" ? input.AuthMode : throw Invalid();
+        var summary = string.IsNullOrWhiteSpace(input.Summary) ? "" : Required(input.Summary, 500);
 
-        var allowedIps = new List<string>();
-        var parsedAddresses = new List<IPAddress>();
-        foreach (var rawIp in input.AllowedInternalIps ?? [])
-        {
-            var trimmed = rawIp?.Trim();
-            if (string.IsNullOrEmpty(trimmed)) continue;
-            if (!ConnectorAddressPolicy.TryParseSingle(trimmed, out var ip) || ConnectorAddressPolicy.AllowListProblem(ip) is not null)
-                throw Invalid();
-            var canonical = ip.ToString();
-            if (!allowedIps.Contains(canonical, StringComparer.OrdinalIgnoreCase))
-            {
-                allowedIps.Add(canonical);
-                parsedAddresses.Add(ip);
-            }
-        }
-        var addressPolicy = new ConnectorAddressPolicy(parsedAddresses);
-
-        var resourceUrl = Required(input.ResourceUrl, 2048);
-        if (!ConnectorRegistry.TryValidateManagedUrl(resourceUrl, ConnectorReg.AllowLoopbackHttp, addressPolicy, out _))
-            throw Invalid();
-
-        string? credentialHeader = null, credentialPrefix = null;
-        if (authMode == "static_credential")
-        {
-            credentialHeader = string.IsNullOrWhiteSpace(input.CredentialHeader) ? "Authorization" : input.CredentialHeader.Trim();
-            if (!OrgConsoleMcpServices.IsValidHeaderName(credentialHeader)) throw Invalid();
-            credentialPrefix = input.CredentialPrefix ?? (credentialHeader.Equals("Authorization", StringComparison.OrdinalIgnoreCase) ? "Bearer " : "");
-            if (credentialPrefix.Length > 32 || credentialPrefix.Any(char.IsControl)) throw Invalid();
-        }
-
-        OrgConsoleMcpServices.StoredOAuthConfig oauthConfig = new();
-        if (authMode == "oauth_delegated")
-        {
-            var oauthIssuer = Required(input.OAuthIssuer, 2048);
-            if (!ConnectorRegistry.TryValidateManagedUrl(oauthIssuer, ConnectorReg.AllowLoopbackHttp, addressPolicy, out _))
-                throw Invalid();
-            var clientId = Required(input.OAuthClientId, 256);
-            if (clientId.Any(c => c is < '\x20' or > '\x7e')) throw Invalid();
-            var method = string.IsNullOrWhiteSpace(input.OAuthTokenEndpointAuthMethod) ? null : input.OAuthTokenEndpointAuthMethod.Trim();
-            if (method is not (null or "client_secret_basic" or "client_secret_post" or "none")) throw Invalid();
-            var scopes = (input.OAuthScopes ?? []).Select(s => s?.Trim() ?? "").Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
-            if (scopes.Length > 32 || scopes.Any(s => !ConnectorRegistry.IsScopeToken(s))) throw Invalid();
-            oauthConfig = new(oauthIssuer, clientId, method, scopes);
-        }
+        var requestedKind = input.InstallKind?.Trim().ToLowerInvariant();
+        var isApiToMcp = requestedKind == "api_to_mcp" || input.ApiSpec is not null;
+        var hasMcpServersJson = !string.IsNullOrWhiteSpace(input.McpServersJson);
 
         ConnectorRegistration? builtRegistration = null;
+        string finalId = "";
+        StoredMcpConfig? postCommitRunnerConfig = null;
+        Dictionary<string, string>? postCommitRunnerEnv = null;
+        string postCommitKind = "http";
+        string postCommitDeployment = "direct";
+
         await WriteAsync(null, async db =>
         {
-            var row = await db.Set<McpManagedConnectorRow>().SingleOrDefaultAsync(x => x.Id == id, ct).ConfigureAwait(false);
-            if (existingId is null)
+            McpManagedConnectorRow? existingRow = null;
+            if (existingId is not null)
             {
-                if (row is not null) throw Conflict();
-                if (authMode == "static_credential" && string.IsNullOrEmpty(input.Secret)) throw Invalid();
+                if (!ConnectorRegistry.IsValidId(existingId)) throw Invalid();
+                if (input.Id is not null && !string.Equals(existingId, input.Id.Trim(), StringComparison.Ordinal))
+                    throw Invalid();
+                if (ConnectorReg.IsSeed(existingId)) throw Conflict();
+                existingRow = await db.Set<McpManagedConnectorRow>().SingleOrDefaultAsync(x => x.Id == existingId, ct).ConfigureAwait(false)
+                    ?? throw Missing();
+                if (callerTenant is { } t && existingRow.OwnerTenantId != t.ToString("D"))
+                    throw IdentityAccountContext.Error(PlatformErrors.AuthzDenied);
+                if (existingRow.Revision != input.ExpectedRevision)
+                    throw Conflict();
+            }
+
+            var existingBundle = await ReadSecretBundleFromRowAsync(existingRow, ct).ConfigureAwait(false);
+
+            string installKind;
+            string deploymentMode;
+            string resourceUrl;
+            string authMode;
+            string displayName;
+            string? credentialHeader = null;
+            string? credentialPrefix = null;
+            OrgConsoleMcpServices.StoredOAuthConfig oauthConfig = new();
+            var configJson = existingRow?.ConfigJson ?? "{}";
+            var apiSpecJson = existingRow?.ApiSpecJson ?? "{}";
+            Dictionary<string, string>? updatedBundle = null;
+            List<McpToolPolicyView>? autoDeclaredTools = input.DeclaredTools is { Count: > 0 } dt ? SanitizeTools(dt) : null;
+
+            if (isApiToMcp)
+            {
+                displayName = Required(input.DisplayName, 64);
+                finalId = existingId ?? (!string.IsNullOrWhiteSpace(input.Id) ? input.Id.Trim() : DeriveIdFromName(displayName, "api-mcp"));
+                if (!ConnectorRegistry.IsValidId(finalId)) throw Invalid();
+                if (ConnectorReg.IsSeed(finalId)) throw Conflict();
+
+                var normalizedSpec = HttpApiToMcpEngine.ValidateAndNormalizeSpec(input.ApiSpec, ConnectorReg.AllowLoopbackHttp, addressPolicy);
+                installKind = "api_to_mcp";
+                deploymentMode = "direct";
+                resourceUrl = normalizedSpec.BaseUrl;
+                authMode = "none";
+                apiSpecJson = JsonSerializer.Serialize(normalizedSpec, Json);
+                configJson = "{}";
+
+                updatedBundle = new Dictionary<string, string>(StringComparer.Ordinal);
+                if (normalizedSpec.AuthType != "none")
+                {
+                    if (!string.IsNullOrEmpty(input.Secret) && input.Secret.Trim() != McpConfigParser.MaskPlaceholder)
+                    {
+                        if (input.Secret.Length > 4096 || input.Secret.Any(char.IsControl)) throw Invalid();
+                        updatedBundle["API_AUTH"] = input.Secret;
+                    }
+                    else if (existingBundle.TryGetValue("API_AUTH", out var prevApiSecret) && !string.IsNullOrEmpty(prevApiSecret))
+                    {
+                        updatedBundle["API_AUTH"] = prevApiSecret;
+                    }
+                    else
+                    {
+                        throw Invalid();
+                    }
+                }
+
+                autoDeclaredTools = HttpApiToMcpEngine.BuildMcpToolPolicies(normalizedSpec);
+            }
+            else if (hasMcpServersJson)
+            {
+                var parsed = McpConfigParser.ParseAndSanitize(
+                    input.McpServersJson!,
+                    requestedKind ?? "",
+                    existingId ?? input.Id,
+                    existingBundle);
+
+                finalId = existingId ?? parsed.DerivedId;
+                if (!ConnectorRegistry.IsValidId(finalId)) throw Invalid();
+                if (ConnectorReg.IsSeed(finalId)) throw Conflict();
+
+                displayName = string.IsNullOrWhiteSpace(input.DisplayName)
+                    ? Required(parsed.SanitizedConfig.ServerKey, 64)
+                    : Required(input.DisplayName, 64);
+
+                installKind = parsed.InstallKind;
+                deploymentMode = installKind is "npx" or "uvx"
+                    ? (input.DeploymentMode == "warm" ? "warm" : "on_demand")
+                    : "direct";
+                resourceUrl = installKind is "npx" or "uvx"
+                    ? $"https://stdio-runner.qian.internal/{finalId}"
+                    : parsed.ResourceUrl;
+
+                if (!ConnectorRegistry.TryValidateManagedUrl(resourceUrl, ConnectorReg.AllowLoopbackHttp, addressPolicy, out _))
+                    throw Invalid();
+
+                authMode = input.AuthMode == "oauth_delegated" && installKind == "http" ? "oauth_delegated" : "none";
+                if (authMode == "oauth_delegated")
+                    oauthConfig = ValidateOAuthInput(input, addressPolicy);
+
+                configJson = JsonSerializer.Serialize(parsed.SanitizedConfig, Json);
+                apiSpecJson = "{}";
+                updatedBundle = parsed.SecretBundle;
+
+                if (installKind is "npx" or "uvx")
+                {
+                    postCommitRunnerConfig = parsed.SanitizedConfig;
+                    postCommitRunnerEnv = McpConfigParser.ResolveStdioEnv(parsed.SanitizedConfig, parsed.SecretBundle);
+                    postCommitKind = installKind;
+                    postCommitDeployment = deploymentMode;
+                }
+            }
+            else
+            {
+                // 兼容第一版直接字段提交模式
+                finalId = (existingId ?? input.Id)?.Trim() ?? "";
+                if (!ConnectorRegistry.IsValidId(finalId)) throw Invalid();
+                if (ConnectorReg.IsSeed(finalId)) throw Conflict();
+
+                displayName = Required(input.DisplayName, 64);
+                authMode = input.AuthMode is "none" or "static_credential" or "oauth_delegated" or "auto_connect"
+                    ? input.AuthMode
+                    : throw Invalid();
+                installKind = "http";
+                deploymentMode = "direct";
+                resourceUrl = Required(input.ResourceUrl, 2048);
+                if (!ConnectorRegistry.TryValidateManagedUrl(resourceUrl, ConnectorReg.AllowLoopbackHttp, addressPolicy, out _))
+                    throw Invalid();
+
+                if (authMode == "static_credential")
+                {
+                    credentialHeader = string.IsNullOrWhiteSpace(input.CredentialHeader) ? "Authorization" : input.CredentialHeader.Trim();
+                    if (!OrgConsoleMcpServices.IsValidHeaderName(credentialHeader)) throw Invalid();
+                    credentialPrefix = input.CredentialPrefix ?? (credentialHeader.Equals("Authorization", StringComparison.OrdinalIgnoreCase) ? "Bearer " : "");
+                    if (credentialPrefix.Length > 32 || credentialPrefix.Any(char.IsControl)) throw Invalid();
+                }
+                else if (authMode == "oauth_delegated")
+                {
+                    oauthConfig = ValidateOAuthInput(input, addressPolicy);
+                }
+            }
+
+            var row = existingRow;
+            if (row is null)
+            {
+                if (await db.Set<McpManagedConnectorRow>().AnyAsync(x => x.Id == finalId, ct).ConfigureAwait(false))
+                    throw Conflict();
+                if (!isApiToMcp && !hasMcpServersJson && authMode == "static_credential" && string.IsNullOrEmpty(input.Secret))
+                    throw Invalid();
+
                 row = new McpManagedConnectorRow
                 {
-                    Id = id,
+                    Id = finalId,
                     OwnerTenantId = callerTenant?.ToString("D"),
                     CreatedAt = context.Now
                 };
                 db.Add(row);
             }
-            else
+            else if (!isApiToMcp && !hasMcpServersJson && authMode == "static_credential" && !row.HasSecret && string.IsNullOrEmpty(input.Secret))
             {
-                if (row is null) throw Missing();
-                if (callerTenant is { } t && row.OwnerTenantId != t.ToString("D")) throw IdentityAccountContext.Error(PlatformErrors.AuthzDenied);
-                if (row.Revision != input.ExpectedRevision) throw Conflict();
-                if (authMode == "static_credential" && !row.HasSecret && string.IsNullOrEmpty(input.Secret)) throw Invalid();
+                throw Invalid();
             }
 
             row.DisplayName = displayName;
             row.Summary = summary;
             row.Origin = origin;
+            row.InstallKind = installKind;
+            row.DeploymentMode = deploymentMode;
             row.ResourceUrl = resourceUrl;
             row.AuthMode = authMode;
             row.CredentialHeader = credentialHeader;
             row.CredentialPrefix = credentialPrefix;
+            row.ConfigJson = configJson;
+            row.ApiSpecJson = apiSpecJson;
             row.OAuthConfigJson = JsonSerializer.Serialize(oauthConfig, Json);
             row.AllowedInternalIpsJson = JsonSerializer.Serialize(allowedIps, Json);
             row.UpdatedAt = context.Now;
             row.Revision += 1;
 
-            if (!string.IsNullOrEmpty(input.Secret))
+            if (updatedBundle is not null)
+            {
+                await WriteSecretBundleToRowAsync(row, updatedBundle, ct).ConfigureAwait(false);
+            }
+
+            if (!isApiToMcp && !string.IsNullOrEmpty(input.Secret) && input.Secret.Trim() != McpConfigParser.MaskPlaceholder)
             {
                 if (input.Secret.Length > 4096 || input.Secret.Any(char.IsControl)) throw Invalid();
                 var secretKind = authMode == "oauth_delegated" ? "oauth-client-secret" : "static-credential";
                 if (ConnectionSvc?.Vault is { HasPlatformVault: true } vault)
                 {
-                    var targetRef = ConnectionSecretVault.BuildPlatformConnectorSecretRef(id, secretKind);
+                    var targetRef = ConnectionSecretVault.BuildPlatformConnectorSecretRef(finalId, secretKind);
                     row.SecretRef = await vault.WritePlatformSecretAsync(targetRef, input.Secret, ct).ConfigureAwait(false);
                     row.ProtectedSecret = null;
                 }
                 else if (context.Plugin.Services.GetService<IDataProtectionProvider>() is { } protection)
                 {
-                    row.ProtectedSecret = protection.CreateProtector("Kun.Identity.McpConnector." + id).Protect(input.Secret);
+                    row.ProtectedSecret = protection.CreateProtector("Kun.Identity.McpConnector." + finalId).Protect(input.Secret);
                     row.SecretRef = null;
                 }
                 else
                 {
                     throw IdentityAccountContext.Error(PlatformErrors.Unavailable);
                 }
-                row.HasSecret = true;
             }
-            else if (authMode == "none")
+            else if (authMode == "none" && !isApiToMcp && !hasMcpServersJson)
             {
                 row.SecretRef = null;
                 row.ProtectedSecret = null;
-                row.HasSecret = false;
             }
+
+            row.HasSecret = !string.IsNullOrEmpty(row.SecretRef) ||
+                            !string.IsNullOrEmpty(row.ProtectedSecret) ||
+                            !string.IsNullOrEmpty(row.SecretBundleRef) ||
+                            !string.IsNullOrEmpty(row.ProtectedSecretBundle);
 
             if (row.AuthMode == "oauth_delegated")
             {
-                if (row.HasSecret && oauthConfig.TokenEndpointAuthMethod == "none") throw Invalid();
-                if (!row.HasSecret && oauthConfig.TokenEndpointAuthMethod is "client_secret_basic" or "client_secret_post") throw Invalid();
+                var hasOAuthSecret = !string.IsNullOrEmpty(row.SecretRef) || !string.IsNullOrEmpty(row.ProtectedSecret);
+                if (hasOAuthSecret && oauthConfig.TokenEndpointAuthMethod == "none") throw Invalid();
+                if (!hasOAuthSecret && oauthConfig.TokenEndpointAuthMethod is "client_secret_basic" or "client_secret_post") throw Invalid();
             }
 
-            if (input.DeclaredTools is { Count: > 0 } declared)
+            if (autoDeclaredTools is { Count: > 0 })
             {
-                var sanitized = SanitizeTools(declared);
-                var digest = OrgConsoleMcpServices.ComputeToolSchemaDigest(sanitized);
+                var digest = OrgConsoleMcpServices.ComputeToolSchemaDigest(autoDeclaredTools);
                 var snap = new McpToolSnapshotRow
                 {
                     Id = Guid.CreateVersion7(),
-                    ConnectorId = id,
+                    ConnectorId = finalId,
                     SchemaDigest = digest,
-                    ToolsJson = JsonSerializer.Serialize(sanitized, Json),
+                    ToolsJson = JsonSerializer.Serialize(autoDeclaredTools, Json),
                     UiResourcesJson = "[]",
                     Status = "approved",
                     CreatedAt = context.Now,
@@ -498,7 +665,7 @@ internal sealed partial class OrgConsoleService
                 db.Add(snap);
                 row.ApprovedSnapshotId = snap.Id;
                 row.ApprovedSchemaDigest = digest;
-                row.LatestProbeStatus = "declared";
+                row.LatestProbeStatus = isApiToMcp ? "api_spec" : "declared";
                 row.LatestProbedAt = context.Now;
             }
 
@@ -510,18 +677,102 @@ internal sealed partial class OrgConsoleService
             builtRegistration = ConnectorRegistry.BuildManaged(row, ConnectorReg.AllowLoopbackHttp);
             var audit = await AuditAsync(db, callerTenant?.ToString("D"), actor, "security",
                 existingId is null ? "mcp.register" : "mcp.update",
-                (existingId is null ? "登记 MCP 服务：" : "更新 MCP 服务：") + displayName + " (" + id + ")",
+                (existingId is null ? "登记 MCP 服务：" : "更新 MCP 服务：") + displayName + " (" + finalId + " · " + installKind + ")",
                 null, ct).ConfigureAwait(false);
             Notify(db, audit, "security", existingId is null ? "MCP 服务已登记" : "MCP 服务已更新",
-                $"连接器「{displayName} ({id})」配置已生效。", "mcp-services");
+                $"连接器「{displayName} ({finalId})」配置已生效。", "mcp-services");
             return true;
         }, ct, actor: actor, beforeCommit: () =>
         {
             if (builtRegistration is not null) ConnectorReg.UpsertManaged(builtRegistration);
         }).ConfigureAwait(false);
 
+        if (postCommitRunnerConfig is not null && postCommitRunnerEnv is not null)
+        {
+            _ = await RunnerClient.TryEnsureAsync(
+                finalId, postCommitKind, postCommitDeployment, postCommitRunnerConfig, postCommitRunnerEnv, ct).ConfigureAwait(false);
+        }
+
+        if (input.AutoEnableForTenant && callerTenant is { } tenantId && ConnectionSvc is { } connSvc)
+        {
+            var currentList = await connSvc.ListTenantConnectorsAsync(tenantId, ct).ConfigureAwait(false);
+            var match = currentList.FirstOrDefault(x => x.Connector.Id == finalId);
+            if (match is not null && !match.Enabled)
+            {
+                _ = await connSvc.SetTenantConnectorEnabledAsync(tenantId, Guid.Empty, finalId, true, match.Revision, ct).ConfigureAwait(false);
+            }
+        }
+
         var all = await McpServicesAsync(callerTenant, callerTenant, ct).ConfigureAwait(false);
-        return all.Items.Single(x => x.Id == id);
+        return all.Items.Single(x => x.Id == finalId);
+    }
+
+    internal async Task<ApiMcpTestCallResultView> TestApiMcpToolAsync(
+        Guid? callerTenant,
+        string? connectorId,
+        ApiMcpTestCallInput input,
+        CancellationToken ct)
+    {
+        if (input is null || string.IsNullOrWhiteSpace(input.ToolName))
+            throw Invalid();
+
+        await EnsureManagedConnectorsLoadedAsync(ct).ConfigureAwait(false);
+
+        McpManagedConnectorRow? savedRow = null;
+        if (!string.IsNullOrWhiteSpace(connectorId))
+        {
+            savedRow = await ReadAsync(null, db =>
+                db.Set<McpManagedConnectorRow>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == connectorId, ct), ct).ConfigureAwait(false);
+            if (savedRow is not null && callerTenant is { } t && savedRow.OwnerTenantId is not null && savedRow.OwnerTenantId != t.ToString("D"))
+                throw IdentityAccountContext.Error(PlatformErrors.AuthzDenied);
+        }
+
+        var rawIps = input.AllowedInternalIps ?? (savedRow is not null ? OrgConsoleMcpServices.ParseStringArray(savedRow.AllowedInternalIpsJson) : []);
+        var (allowedIps, addressPolicy) = ParseAllowedIps(rawIps);
+
+        var rawSpec = input.DraftSpec ?? (savedRow is not null ? HttpApiToMcpEngine.ParseStoredSpec(savedRow.ApiSpecJson) : null);
+        var spec = HttpApiToMcpEngine.ValidateAndNormalizeSpec(rawSpec, ConnectorReg.AllowLoopbackHttp, addressPolicy);
+
+        var tool = (spec.Tools ?? []).FirstOrDefault(x => x.Name == input.ToolName.Trim())
+            ?? throw Invalid();
+
+        string? downstreamSecret = null;
+        if (!string.IsNullOrEmpty(input.DraftSecret) && input.DraftSecret.Trim() != McpConfigParser.MaskPlaceholder)
+        {
+            downstreamSecret = input.DraftSecret;
+        }
+        else if (savedRow is not null)
+        {
+            var existingBundle = await ReadSecretBundleFromRowAsync(savedRow, ct).ConfigureAwait(false);
+            existingBundle.TryGetValue("API_AUTH", out downstreamSecret);
+        }
+
+        var tempId = "preview-" + Guid.NewGuid().ToString("N")[..12];
+        var tempRow = new McpManagedConnectorRow
+        {
+            Id = tempId,
+            DisplayName = "API 转 MCP 在线试调",
+            InstallKind = "api_to_mcp",
+            DeploymentMode = "direct",
+            ResourceUrl = spec.BaseUrl,
+            AuthMode = "none",
+            AllowedInternalIpsJson = JsonSerializer.Serialize(allowedIps, Json)
+        };
+        var tempConnector = ConnectorRegistry.BuildManaged(tempRow, ConnectorReg.AllowLoopbackHttp);
+        ConnectorReg.UpsertManaged(tempConnector);
+        try
+        {
+            return await HttpApiToMcpEngine.InvokeHttpToolAsync(
+                tempConnector, Egress, spec, tool, input.Arguments, downstreamSecret, ct).ConfigureAwait(false);
+        }
+        catch (ArgumentException)
+        {
+            throw Invalid();
+        }
+        finally
+        {
+            ConnectorReg.RemoveManaged(tempId);
+        }
     }
 
     internal async Task DeleteMcpServiceAsync(Guid? callerTenant, string actor, string id, CancellationToken ct)
@@ -530,6 +781,8 @@ internal sealed partial class OrgConsoleService
         if (ConnectorReg.IsSeed(id)) throw Conflict();
 
         string? secretRef = null;
+        string? bundleRef = null;
+        string installKind = "http";
         await WriteAsync(null, async db =>
         {
             var row = await db.Set<McpManagedConnectorRow>().SingleOrDefaultAsync(x => x.Id == id, ct).ConfigureAwait(false)
@@ -537,6 +790,8 @@ internal sealed partial class OrgConsoleService
             if (callerTenant is { } t && row.OwnerTenantId != t.ToString("D"))
                 throw IdentityAccountContext.Error(PlatformErrors.AuthzDenied);
             secretRef = row.SecretRef;
+            bundleRef = row.SecretBundleRef;
+            installKind = row.InstallKind;
             var snaps = await db.Set<McpToolSnapshotRow>().Where(x => x.ConnectorId == id).ToListAsync(ct).ConfigureAwait(false);
             db.RemoveRange(snaps);
             db.Remove(row);
@@ -546,8 +801,17 @@ internal sealed partial class OrgConsoleService
             return true;
         }, ct, actor: actor, beforeCommit: () => ConnectorReg.RemoveManaged(id)).ConfigureAwait(false);
 
-        if (secretRef is not null && ConnectionSvc?.Vault is { HasPlatformVault: true } vault)
-            await vault.DeletePlatformSecretAsync(secretRef, ct).ConfigureAwait(false);
+        if (ConnectionSvc?.Vault is { HasPlatformVault: true } vault)
+        {
+            if (secretRef is not null)
+                await vault.DeletePlatformSecretAsync(secretRef, ct).ConfigureAwait(false);
+            if (bundleRef is not null)
+                await vault.DeletePlatformSecretAsync(bundleRef, ct).ConfigureAwait(false);
+        }
+        if (installKind is "npx" or "uvx")
+        {
+            await RunnerClient.TryRemoveAsync(id, ct).ConfigureAwait(false);
+        }
     }
 
     internal async Task<McpProbeResultView> ProbeMcpServiceAsync(Guid? callerTenant, string actor, string id, McpProbeInput? probeInput, CancellationToken ct)
@@ -752,20 +1016,10 @@ internal sealed partial class OrgConsoleService
     private async Task<(List<McpToolPolicyView> Tools, List<McpUiResourceView> UiResources, string Mode)> ProbeLiveUpstreamAsync(
         ConnectorRegistration connector, CancellationToken ct)
     {
-        using var req = new HttpRequestMessage(HttpMethod.Post, connector.ResourceUri);
-        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
-        req.Headers.TryAddWithoutValidation("MCP-Protocol-Version", "2025-06-18");
-
-        if (connector.AuthMode == "static_credential" && ConnectionSvc is { } connSvc)
+        if (connector.InstallKind == "api_to_mcp")
         {
-            var secret = await connSvc.ResolveStaticCredentialPlaintextAsync(connector, ct).ConfigureAwait(false);
-            if (!string.IsNullOrEmpty(secret))
-            {
-                var header = string.IsNullOrWhiteSpace(connector.CredentialHeader) ? "Authorization" : connector.CredentialHeader;
-                var val = (connector.CredentialPrefix ?? "Bearer ") + secret;
-                req.Headers.TryAddWithoutValidation(header, val);
-            }
+            var apiSpec = HttpApiToMcpEngine.ParseStoredSpec(connector.ApiSpecJson);
+            return (HttpApiToMcpEngine.BuildMcpToolPolicies(apiSpec), [], "api_spec");
         }
 
         var rpc = JsonSerializer.SerializeToUtf8Bytes(new
@@ -775,13 +1029,58 @@ internal sealed partial class OrgConsoleService
             method = "tools/list",
             @params = new { }
         });
+
+        if (connector.InstallKind is "npx" or "uvx")
+        {
+            var storedCfg = McpConfigParser.ParseStoredConfig(connector.ConfigJson);
+            var bundle = ConnectionSvc is { } svc
+                ? await svc.ResolveSecretBundleAsync(connector, ct).ConfigureAwait(false)
+                : new Dictionary<string, string>(StringComparer.Ordinal);
+            var stdioEnv = McpConfigParser.ResolveStdioEnv(storedCfg, bundle);
+            var (_, runnerBody) = await RunnerClient.ForwardRpcAsync(
+                connector.Id, connector.InstallKind, connector.DeploymentMode, storedCfg, stdioEnv, rpc, ct).ConfigureAwait(false);
+            return ParseRpcToolsResponse(runnerBody, "stdio_runner");
+        }
+
+        var httpCfg = McpConfigParser.ParseStoredConfig(connector.ConfigJson);
+        var targetUri = connector.ResourceUri;
+        Dictionary<string, string>? extraHeaders = null;
+        if ((httpCfg.QueryParams is { Count: > 0 } || httpCfg.Headers is { Count: > 0 }) && ConnectionSvc is { } bundleSvc)
+        {
+            var bundle = await bundleSvc.ResolveSecretBundleAsync(connector, ct).ConfigureAwait(false);
+            targetUri = McpConfigParser.BuildOutboundHttpUri(connector.ResourceUri, httpCfg, bundle);
+            extraHeaders = McpConfigParser.ResolveOutboundHeaders(httpCfg, bundle);
+        }
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, targetUri);
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        req.Headers.TryAddWithoutValidation("MCP-Protocol-Version", "2025-06-18");
+
+        if (extraHeaders is { Count: > 0 })
+        {
+            foreach (var (hk, hv) in extraHeaders)
+                req.Headers.TryAddWithoutValidation(hk, hv);
+        }
+
+        if (connector.AuthMode == "static_credential" && ConnectionSvc is { } connSvc)
+        {
+            var secret = await connSvc.ResolveStaticCredentialPlaintextAsync(connector, ct).ConfigureAwait(false);
+            if (!string.IsNullOrEmpty(secret))
+            {
+                var header = string.IsNullOrWhiteSpace(connector.CredentialHeader) ? "Authorization" : connector.CredentialHeader;
+                var val = (connector.CredentialPrefix ?? "Bearer ") + secret;
+                req.Headers.Remove(header);
+                req.Headers.TryAddWithoutValidation(header, val);
+            }
+        }
+
         req.Content = new ByteArrayContent(rpc);
         req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
 
         var reply = await Egress.FetchAsync(connector, req, 1024 * 1024, TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
         if (reply.Status == HttpStatusCode.Unauthorized && connector.AuthMode == "oauth_delegated")
         {
-            // OAuth 受保护资源未携带成员令牌时按 MCP 规范返回 401：校验 OAuth 元数据可达性并返回空候选供核验。
             var metaSvc = context.Plugin.Services.GetService<ConnectorMetadataService>();
             if (metaSvc is not null) _ = await metaSvc.GetAsync(connector, ct).ConfigureAwait(false);
             return ([], [], "oauth_metadata_verified");
@@ -789,13 +1088,12 @@ internal sealed partial class OrgConsoleService
         if ((int)reply.Status is < 200 or >= 300)
             throw IdentityAccountContext.Error(PlatformErrors.BadGateway);
 
-        return ParseRpcToolsResponse(reply.Body);
+        return ParseRpcToolsResponse(reply.Body, "live_rpc");
     }
 
-    private static (List<McpToolPolicyView> Tools, List<McpUiResourceView> UiResources, string Mode) ParseRpcToolsResponse(byte[] body)
+    private static (List<McpToolPolicyView> Tools, List<McpUiResourceView> UiResources, string Mode) ParseRpcToolsResponse(byte[] body, string mode)
     {
         var text = Encoding.UTF8.GetString(body);
-        // 兼容 Streamable HTTP 返回 SSE data: 行或直接 application/json。
         if (text.Contains("data:", StringComparison.Ordinal) && !text.TrimStart().StartsWith('{'))
         {
             var dataLine = text.Split('\n')
@@ -844,12 +1142,118 @@ internal sealed partial class OrgConsoleService
                 tools.Add(new McpToolPolicyView(name, desc, schema, uiUri, visibility, ModelEnabled: !onlyApp, AppAllowed: onlyApp, ConfirmRequired: false));
             }
         }
-        return (tools, uiResources, "live_rpc");
+        return (tools, uiResources, mode);
 
         static string[] ReadStrings(JsonElement obj, string prop) =>
             obj.TryGetProperty(prop, out var arr) && arr.ValueKind == JsonValueKind.Array
                 ? [.. arr.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0)]
                 : [];
+    }
+
+    private static (List<string> Ips, ConnectorAddressPolicy Policy) ParseAllowedIps(IReadOnlyList<string>? rawList)
+    {
+        var allowedIps = new List<string>();
+        var parsedAddresses = new List<IPAddress>();
+        foreach (var rawIp in rawList ?? [])
+        {
+            var trimmed = rawIp?.Trim();
+            if (string.IsNullOrEmpty(trimmed)) continue;
+            if (!ConnectorAddressPolicy.TryParseSingle(trimmed, out var ip) || ConnectorAddressPolicy.AllowListProblem(ip) is not null)
+                throw Invalid();
+            var canonical = ip.ToString();
+            if (!allowedIps.Contains(canonical, StringComparer.OrdinalIgnoreCase))
+            {
+                allowedIps.Add(canonical);
+                parsedAddresses.Add(ip);
+            }
+        }
+        return (allowedIps, new ConnectorAddressPolicy(parsedAddresses));
+    }
+
+    private OrgConsoleMcpServices.StoredOAuthConfig ValidateOAuthInput(McpServiceInput input, ConnectorAddressPolicy addressPolicy)
+    {
+        var oauthIssuer = Required(input.OAuthIssuer, 2048);
+        if (!ConnectorRegistry.TryValidateManagedUrl(oauthIssuer, ConnectorReg.AllowLoopbackHttp, addressPolicy, out _))
+            throw Invalid();
+        var clientId = Required(input.OAuthClientId, 256);
+        if (clientId.Any(c => c is < '\x20' or > '\x7e')) throw Invalid();
+        var method = string.IsNullOrWhiteSpace(input.OAuthTokenEndpointAuthMethod) ? null : input.OAuthTokenEndpointAuthMethod.Trim();
+        if (method is not (null or "client_secret_basic" or "client_secret_post" or "none")) throw Invalid();
+        var scopes = (input.OAuthScopes ?? []).Select(s => s?.Trim() ?? "").Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
+        if (scopes.Length > 32 || scopes.Any(s => !ConnectorRegistry.IsScopeToken(s))) throw Invalid();
+        return new OrgConsoleMcpServices.StoredOAuthConfig(oauthIssuer, clientId, method, scopes);
+    }
+
+    private static string DeriveIdFromName(string displayName, string prefix)
+    {
+        var normalized = McpConfigParser.NormalizeConnectorId(displayName);
+        if (ConnectorRegistry.IsValidId(normalized) && normalized.Length >= 3)
+            return normalized;
+        return $"{prefix}-{Guid.NewGuid().ToString("N")[..8]}";
+    }
+
+    private async Task<Dictionary<string, string>> ReadSecretBundleFromRowAsync(McpManagedConnectorRow? row, CancellationToken ct)
+    {
+        if (row is null) return new Dictionary<string, string>(StringComparer.Ordinal);
+        string? rawJson = null;
+        if (!string.IsNullOrEmpty(row.SecretBundleRef) && ConnectionSvc?.Vault is { HasPlatformVault: true } vault)
+        {
+            using var secret = await vault.ResolvePlatformSecretAsync(row.SecretBundleRef, ct).ConfigureAwait(false);
+            if (secret is not null)
+                rawJson = Encoding.UTF8.GetString(secret.Bytes.Span);
+        }
+        else if (!string.IsNullOrEmpty(row.ProtectedSecretBundle) &&
+                 context.Plugin.Services.GetService<IDataProtectionProvider>() is { } protection)
+        {
+            try
+            {
+                rawJson = protection.CreateProtector("Kun.Identity.McpConnectorBundle." + row.Id).Unprotect(row.ProtectedSecretBundle);
+            }
+            catch (Exception)
+            {
+                rawJson = null;
+            }
+        }
+        if (string.IsNullOrWhiteSpace(rawJson))
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(rawJson, Json)
+                   ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+        catch (JsonException)
+        {
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+    }
+
+    private async Task WriteSecretBundleToRowAsync(McpManagedConnectorRow row, Dictionary<string, string> bundle, CancellationToken ct)
+    {
+        if (bundle.Count == 0)
+        {
+            if (!string.IsNullOrEmpty(row.SecretBundleRef) && ConnectionSvc?.Vault is { HasPlatformVault: true } cleanVault)
+                await cleanVault.DeletePlatformSecretAsync(row.SecretBundleRef, ct).ConfigureAwait(false);
+            row.SecretBundleRef = null;
+            row.ProtectedSecretBundle = null;
+            return;
+        }
+
+        var serialized = JsonSerializer.Serialize(bundle, Json);
+        if (ConnectionSvc?.Vault is { HasPlatformVault: true } vault)
+        {
+            var targetRef = ConnectionSecretVault.BuildPlatformConnectorSecretRef(row.Id, "secret-bundle");
+            row.SecretBundleRef = await vault.WritePlatformSecretAsync(targetRef, serialized, ct).ConfigureAwait(false);
+            row.ProtectedSecretBundle = null;
+        }
+        else if (context.Plugin.Services.GetService<IDataProtectionProvider>() is { } protection)
+        {
+            row.ProtectedSecretBundle = protection.CreateProtector("Kun.Identity.McpConnectorBundle." + row.Id).Protect(serialized);
+            row.SecretBundleRef = null;
+        }
+        else
+        {
+            throw IdentityAccountContext.Error(PlatformErrors.Unavailable);
+        }
     }
 
     private static List<McpToolPolicyView> SanitizeTools(IReadOnlyList<McpToolPolicyView> tools)
@@ -885,9 +1289,16 @@ internal sealed partial class OrgConsoleService
         };
         pkg.OriginBadge = connector.Origin;
         pkg.DisplayName = connector.DisplayName;
-        pkg.Summary = string.IsNullOrEmpty(connector.Summary) ? $"MCP 连接器 · {connector.ResourceUrl}" : connector.Summary;
+        var kindDesc = connector.InstallKind switch
+        {
+            "npx" => "npx 代码包 MCP 服务",
+            "uvx" => "uvx 代码包 MCP 服务",
+            "api_to_mcp" => $"HTTP API 转 MCP · {connector.ResourceUrl}",
+            _ => $"MCP 连接器 · {connector.ResourceUrl}"
+        };
+        pkg.Summary = string.IsNullOrEmpty(connector.Summary) ? kindDesc : connector.Summary;
         pkg.Description = pkg.Summary;
-        pkg.BrandColor = connector.Origin == "official" ? "#1664FF" : "#C2410C";
+        pkg.BrandColor = connector.Origin == "official" ? "#1664FF" : (connector.InstallKind == "api_to_mcp" ? "#6D28D9" : "#C2410C");
         pkg.ConnectorId = connector.Id;
         pkg.Verified = true;
         pkg.LatestVersion = "1.0.0";

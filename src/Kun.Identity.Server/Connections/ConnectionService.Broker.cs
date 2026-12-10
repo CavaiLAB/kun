@@ -1,10 +1,13 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Kun.Errors;
 using Kun.Identity.Abstractions;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Kun.Identity.Server;
@@ -37,6 +40,66 @@ internal sealed partial class ConnectionService
         throw IdentityAccountContext.Error(PlatformErrors.Unavailable);
     }
 
+    internal async Task<Dictionary<string, string>> ResolveSecretBundleAsync(ConnectorRegistration connector, CancellationToken ct)
+    {
+        string? rawJson = null;
+        if (!string.IsNullOrEmpty(connector.SecretBundleRef) && _vault.HasPlatformVault)
+        {
+            using var secret = await _vault.ResolvePlatformSecretAsync(connector.SecretBundleRef, ct).ConfigureAwait(false);
+            if (secret is null) throw IdentityAccountContext.Error(PlatformErrors.Unavailable);
+            rawJson = Encoding.UTF8.GetString(secret.Bytes.Span);
+        }
+        else if (!string.IsNullOrEmpty(connector.ProtectedSecretBundle) &&
+                 _context.Plugin.Services.GetService<IDataProtectionProvider>() is { } protection)
+        {
+            try
+            {
+                rawJson = protection.CreateProtector("Kun.Identity.McpConnectorBundle." + connector.Id).Unprotect(connector.ProtectedSecretBundle);
+            }
+            catch (Exception)
+            {
+                throw IdentityAccountContext.Error(PlatformErrors.Unavailable);
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(rawJson))
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+
+        try
+        {
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(rawJson, OrgConsoleService.Json)
+                   ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+        catch (JsonException)
+        {
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+    }
+
+    private async Task<IReadOnlyList<McpToolPolicyView>?> LoadApprovedToolsAsync(string connectorId, CancellationToken ct)
+    {
+        using var neutral = _context.TenantScope(null);
+        await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
+        var row = await session.Context.Set<McpManagedConnectorRow>().AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == connectorId, ct).ConfigureAwait(false);
+        if (row?.ApprovedSnapshotId is not { } snapId)
+            return null;
+        var snap = await session.Context.Set<McpToolSnapshotRow>().AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == snapId, ct).ConfigureAwait(false);
+        return snap is null ? null : OrgConsoleMcpServices.ParseTools(snap.ToolsJson);
+    }
+
+    private static HttpResponseMessage BuildJsonRpcHttpResponse(HttpStatusCode status, byte[] jsonBytes)
+    {
+        var msg = new HttpResponseMessage(status);
+        if (jsonBytes.Length > 0)
+        {
+            msg.Content = new ByteArrayContent(jsonBytes);
+            msg.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+        }
+        return msg;
+    }
+
     internal async Task BrokerAsync(GatewayMember member, string connectorId, HttpContext http)
     {
         var connector = _registry.Find(connectorId) ?? throw IdentityAccountContext.Error(PlatformErrors.NotFound);
@@ -52,7 +115,42 @@ internal sealed partial class ConnectionService
                 if (http.Request.Method is not ("POST" or "GET" or "DELETE")) throw IdentityAccountContext.Error(PlatformErrors.MethodNotAllowed);
                 slot = await ConnectionStreamLease.OpenAsync(_context, member, http.RequestAborted).ConfigureAwait(false);
                 body = await ConnectionBrokerTransport.ReadBodyAsync(http.Request, slot.Token).ConfigureAwait(false);
-                if (connector.AuthMode is "none" or "static_credential")
+
+                if (connector.InstallKind is "npx" or "uvx")
+                {
+                    if (!HttpMethods.IsPost(http.Request.Method))
+                        throw IdentityAccountContext.Error(PlatformErrors.MethodNotAllowed);
+                    if (await EnabledRevisionAsync(member.TenantId, connector.Id, slot.Token).ConfigureAwait(false) is null)
+                        throw IdentityAccountContext.Error(IdentityErrors.ConnectionNotEnabled);
+
+                    var storedCfg = McpConfigParser.ParseStoredConfig(connector.ConfigJson);
+                    var secretBundle = await ResolveSecretBundleAsync(connector, slot.Token).ConfigureAwait(false);
+                    var stdioEnv = McpConfigParser.ResolveStdioEnv(storedCfg, secretBundle);
+                    var runner = _context.Plugin.Services.GetRequiredService<McpStdioRunnerClient>();
+                    var (runnerStatus, runnerBody) = await runner.ForwardRpcAsync(
+                        connector.Id, connector.InstallKind, connector.DeploymentMode, storedCfg, stdioEnv, body, slot.Token).ConfigureAwait(false);
+                    reply = BuildJsonRpcHttpResponse(runnerStatus, runnerBody);
+                }
+                else if (connector.InstallKind == "api_to_mcp")
+                {
+                    if (!HttpMethods.IsPost(http.Request.Method))
+                        throw IdentityAccountContext.Error(PlatformErrors.MethodNotAllowed);
+                    if (await EnabledRevisionAsync(member.TenantId, connector.Id, slot.Token).ConfigureAwait(false) is null)
+                        throw IdentityAccountContext.Error(IdentityErrors.ConnectionNotEnabled);
+
+                    var apiSpec = HttpApiToMcpEngine.ParseStoredSpec(connector.ApiSpecJson);
+                    var secretBundle = await ResolveSecretBundleAsync(connector, slot.Token).ConfigureAwait(false);
+                    secretBundle.TryGetValue("API_AUTH", out var downstreamSecret);
+                    if (string.IsNullOrEmpty(downstreamSecret) && connector.AuthMode == "static_credential")
+                        downstreamSecret = await ResolveStaticCredentialPlaintextAsync(connector, slot.Token).ConfigureAwait(false);
+
+                    var approvedTools = await LoadApprovedToolsAsync(connector.Id, slot.Token).ConfigureAwait(false);
+                    var egress = _context.Plugin.Services.GetRequiredService<ConnectorEgress>();
+                    var (rpcStatus, rpcBody) = await HttpApiToMcpEngine.ExecuteRpcAsync(
+                        connector, egress, apiSpec, downstreamSecret, approvedTools, body, slot.Token).ConfigureAwait(false);
+                    reply = BuildJsonRpcHttpResponse(rpcStatus, rpcBody);
+                }
+                else if (connector.AuthMode is "none" or "static_credential")
                 {
                     if (await EnabledRevisionAsync(member.TenantId, connector.Id, slot.Token).ConfigureAwait(false) is null)
                         throw IdentityAccountContext.Error(IdentityErrors.ConnectionNotEnabled);
@@ -64,8 +162,20 @@ internal sealed partial class ConnectionService
                         headerName = string.IsNullOrWhiteSpace(connector.CredentialHeader) ? "Authorization" : connector.CredentialHeader;
                         headerValue = (connector.CredentialPrefix ?? "Bearer ") + secret;
                     }
-                    reply = await ConnectionBrokerTransport.SendWithHeaderAsync(
-                        _context.Plugin.Services.GetRequiredService<ConnectorEgress>(), connector, http.Request, body, headerName, headerValue, slot.Token).ConfigureAwait(false);
+
+                    var storedCfg = McpConfigParser.ParseStoredConfig(connector.ConfigJson);
+                    Uri? overrideUri = null;
+                    Dictionary<string, string>? extraHeaders = null;
+                    if (storedCfg.QueryParams is { Count: > 0 } || storedCfg.Headers is { Count: > 0 })
+                    {
+                        var secretBundle = await ResolveSecretBundleAsync(connector, slot.Token).ConfigureAwait(false);
+                        overrideUri = McpConfigParser.BuildOutboundHttpUri(connector.ResourceUri, storedCfg, secretBundle);
+                        extraHeaders = McpConfigParser.ResolveOutboundHeaders(storedCfg, secretBundle);
+                    }
+
+                    reply = await ConnectionBrokerTransport.SendWithOptionsAsync(
+                        _context.Plugin.Services.GetRequiredService<ConnectorEgress>(), connector, http.Request, body,
+                        headerName, headerValue, overrideUri, extraHeaders, slot.Token).ConfigureAwait(false);
                     if (reply.StatusCode == HttpStatusCode.Unauthorized)
                     {
                         throw IdentityAccountContext.Error(PlatformErrors.BadGateway);

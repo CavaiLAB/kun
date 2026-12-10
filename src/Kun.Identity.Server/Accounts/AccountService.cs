@@ -62,6 +62,7 @@ internal sealed class AccountService : IIdentityAccounts
         string? hash = null;
         if (request.InitialPassword is not null)
         {
+            await _context.SystemSettings.ActiveAsync(cancellationToken).ConfigureAwait(false);
             using var secret = PasswordSecret.From(request.InitialPassword);
             _credentials.CheckPassword(secret); hash = _context.Hasher.Hash(secret.Bytes);
         }
@@ -220,6 +221,7 @@ internal sealed class AccountService : IIdentityAccounts
     public async ValueTask ChangePasswordAsync(Guid personId, PasswordChange change, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(change);
+        await _context.SystemSettings.ActiveAsync(cancellationToken).ConfigureAwait(false);
         using var current = PasswordSecret.From(change.Current); using var next = PasswordSecret.From(change.New);
         _credentials.CheckPassword(next);
         // 当前密码的校验与登录共用同一套限流：猜测当前密码也计入错误次数。
@@ -246,6 +248,7 @@ internal sealed class AccountService : IIdentityAccounts
     {
         ArgumentNullException.ThrowIfNull(reset);
         if (string.IsNullOrWhiteSpace(reset.Reason) || reset.Reason.Length > 200) throw IdentifierRules.Invalid("#/reason");
+        await _context.SystemSettings.ActiveAsync(cancellationToken).ConfigureAwait(false);
         using var next = PasswordSecret.From(reset.New);
         _credentials.CheckPassword(next);
         var now = _context.Now;
@@ -298,6 +301,7 @@ internal sealed class AccountService : IIdentityAccounts
         if (string.IsNullOrEmpty(name) || name.Length > 200 || name.Any(char.IsControl)) throw IdentifierRules.Invalid("#/display_name");
         if (IdentifierRules.Classify(claim.Identifier, _context.AccountOptions.DefaultPhoneCountryCode) is not { Kind: IdentifierKind.Phone or IdentifierKind.Email } identifier)
             throw IdentifierRules.Invalid("#/identifier");
+        await _context.SystemSettings.ActiveAsync(cancellationToken).ConfigureAwait(false);
         using var next = PasswordSecret.From(claim.Password);
         _credentials.CheckPassword(next);
         var now = _context.Now;

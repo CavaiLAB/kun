@@ -45,18 +45,20 @@ internal static class WorkspaceChat
         {
             throw CatalogRules.Invalid("body");
         }
-        var route = await catalog.ChatRouteAsync(tenant, logical, ct).ConfigureAwait(false);
-        var binding = catalog.GetApprovedBinding(route.UpstreamId);
+        var (route, target) = await catalog.ResolveChatTargetAsync(tenant, logical, ct).ConfigureAwait(false);
         input["model"] = route.RemoteName;
-        using var request = new HttpRequestMessage(HttpMethod.Post, binding.BaseUrl + "/chat/completions") { Content = JsonContent.Create(input) };
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var call = deadline.Token;
         try
         {
-            await catalog.AuthorizeUpstreamAsync(request, binding, call).ConfigureAwait(false);
             using var client = http.RequestServices.GetRequiredService<IHttpClientFactory>().CreateClient("kun-model-chat");
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, call).ConfigureAwait(false);
+            using var response = await catalog.SendToUpstreamAsync(
+                client,
+                target,
+                () => new HttpRequestMessage(HttpMethod.Post, target.Binding.BaseUrl + "/chat/completions") { Content = JsonContent.Create(input) },
+                HttpCompletionOption.ResponseHeadersRead,
+                call).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.TooManyRequests) throw Failure(PlatformErrors.RateLimited);
             if (!response.IsSuccessStatusCode) throw Failure(PlatformErrors.BadGateway);
             await using var body = await response.Content.ReadAsStreamAsync(call).ConfigureAwait(false);
@@ -86,7 +88,9 @@ internal static class WorkspaceChat
         {
             null => message["tool_calls"] is JsonArray,
             JsonValue v => v.TryGetValue<string>(out _),
-            JsonArray parts => parts.All(p => p is JsonObject obj && (string?)obj["type"] == "text" && obj["text"] is JsonValue t && t.TryGetValue<string>(out _)),
+            JsonArray parts => parts.All(p => p is JsonObject obj && (
+                ((string?)obj["type"] == "text" && obj["text"] is JsonValue t && t.TryGetValue<string>(out _)) ||
+                ((string?)obj["type"] == "image_url" && obj["image_url"] is JsonObject img && (string?)img["url"] is { Length: > 0 and <= 3 * 1024 * 1024 } url && url.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)))),
             _ => false
         };
 

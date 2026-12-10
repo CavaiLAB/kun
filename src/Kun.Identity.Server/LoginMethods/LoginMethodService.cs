@@ -69,13 +69,15 @@ internal sealed class LoginMethodService : IDisposable
     internal sealed record SsoView(string? DefaultDomain, string? DomainSuffix, bool SearchEnabled, string DefaultDomainStatus, IReadOnlyList<string> EmailDomains);
     internal sealed record EmailPolicyView(bool EnterpriseOnly, IReadOnlyList<string> AllowedDomains);
     internal sealed record WechatView(bool Enabled, string? AppId, bool HasAppSecret, string EnvironmentVersion, bool QuickLoginEnabled, bool FromDeployment);
+    internal sealed record RegistrationView(bool Enabled, bool Available, string? Reason);
     internal sealed record SettingsView(
         long Revision,
         IReadOnlyList<MethodView> Methods,
         SsoView Sso,
         TermsSetting Terms,
         EmailPolicyView Email,
-        WechatView Wechat);
+        WechatView Wechat,
+        RegistrationView Registration);
 
     private IDataProtector? WechatProtector =>
         _context.Plugin.Services.GetService<IDataProtectionProvider>()?.CreateProtector(WechatSecretPurpose);
@@ -102,7 +104,8 @@ internal sealed class LoginMethodService : IDisposable
             input,
             currentDoc.Wechat,
             protector is null ? null : protector.Protect,
-            DeploymentWechat);
+            DeploymentWechat,
+            currentDoc.RegistrationEnabled);
         if (currentRevision != input.Revision)
             throw new ErrorException(new Error(PlatformErrors.Conflict) { Pointer = "#/revision" });
         var serialized = LoginMethodDocument.Serialize(document);
@@ -123,13 +126,22 @@ internal sealed class LoginMethodService : IDisposable
             var state = method.Id == LoginMethodIds.Sso ? sso.State : await StateAsync(method.Id, document, ct).ConfigureAwait(false);
             methods.Add(new(method.Id, method.Web, method.Desktop, state.Available, state.Reason));
         }
+        var regCodeState = await _signIn.CodeAvailabilityAsync("email", "register", ct).ConfigureAwait(false);
+        var regAvailable = regCodeState == SignInPipelineService.CodeAvailability.Available;
+        var regReason = regCodeState switch
+        {
+            SignInPipelineService.CodeAvailability.Available => null,
+            SignInPipelineService.CodeAvailability.CacheUnavailable => CacheUnavailable,
+            _ => DeliveryNotBound
+        };
         return new(
             revision,
             methods,
             new SsoView(document.Sso.DefaultDomain, document.Sso.DomainSuffix, document.Sso.SearchEnabled, sso.DefaultDomainStatus, document.Sso.EmailDomains ?? []),
             document.Terms,
             new EmailPolicyView(document.Email.EnterpriseOnly, document.Email.AllowedDomains ?? []),
-            BuildWechatView(document.Wechat));
+            BuildWechatView(document.Wechat),
+            new RegistrationView(document.RegistrationEnabled ?? _signIn.SelfRegistrationEnabled, regAvailable, regReason));
     }
 
     private WechatView BuildWechatView(WechatStoredSetting stored)

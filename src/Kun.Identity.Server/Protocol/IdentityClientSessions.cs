@@ -67,12 +67,12 @@ internal static class IdentityClientSessions
     /// （即时生效，原因 logout；授权族与其余令牌、登出事件由会话中心的旁路照现有通路收尾），再由协议库吊销这枚令牌本身。
     /// 令牌指向的不是这个客户端自己的会话（升级前签出、还挂在浏览器会话上的令牌），或者客户端带密钥：不动任何会话，照旧只吊销令牌本身。
     /// </summary>
-    internal static async ValueTask EndOnRevocationAsync(OpenIddictServerEvents.HandleRevocationRequestContext context, IdentityServerOptions options)
+    internal static async ValueTask EndOnRevocationAsync(OpenIddictServerEvents.HandleRevocationRequestContext context, IdentityClientCatalog catalog)
     {
         if (context.Transaction.GetHttpRequest()?.HttpContext is not { } http || http.RequestServices.GetRequiredService<IdentityAccountGate>().Service is not { } accounts) return;
         var principal = context.GenericTokenPrincipal;
         if (principal is null || !principal.HasTokenType(TokenTypeIdentifiers.RefreshToken) || principal.GetClaim("principal_kind") != "user") return;
-        var client = options.Clients.SingleOrDefault(candidate => candidate.Application.ClientId == context.Request.ClientId);
+        var client = catalog.Find(context.Request.ClientId);
         if (client is null || client.Application.ClientType != ClientTypes.Public) return;
         if (!Guid.TryParseExact(principal.GetClaim("sub"), "D", out var person) || !Guid.TryParseExact(principal.GetClaim("sid"), "D", out var sid)) return;
         await accounts.Sessions.EndClientSessionAsync(person, sid, client.Application.ClientId!, http.RequestAborted).ConfigureAwait(false);

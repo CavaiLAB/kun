@@ -85,7 +85,7 @@ public sealed record SignInResult(bool Succeeded, Principal? Principal, Error? E
     public AccountSession? Session { get; init; }
     /// <summary>SelectionRequired 或 PasswordChangeRequired 时的一次性票据。</summary>
     public LoginTicket? Ticket { get; init; }
-    /// <summary>SelectionRequired 时的可选身份。</summary>
+    /// <summary>SelectionRequired 或 PendingApproval 时显示的身份与审批中工作区。</summary>
     public IReadOnlyList<TenantChoice> Choices { get; init; } = [];
     /// <summary>被锁定或延时拒绝时，建议等待多久后重试；宿主据此写 Retry-After 头。</summary>
     public TimeSpan? RetryAfter { get; init; }

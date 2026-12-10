@@ -135,6 +135,11 @@ internal sealed partial class ConnectionService : IDisposable
         {
             if (!enabled.Contains(connector.Id)) continue;
             var reference = new ConnectorRefView(connector.Id, connector.DisplayName);
+            if (connector.AuthMode is "none" or "static_credential")
+            {
+                items.Add(new MemberConnectionView(reference, "connected", null, null, null));
+                continue;
+            }
             if (grants.TryGetValue(connector.Id, out var grant))
             {
                 if (IsRegistrationChanged(grant, connector))
@@ -162,6 +167,8 @@ internal sealed partial class ConnectionService : IDisposable
             return new(null, null, null, SignInPipelineService.Field(PlatformErrors.ValueNotAllowed, "#/return_url"), null);
         if (_registry.Find(connectorId) is not { } connector)
             return new(null, null, null, new Error(PlatformErrors.NotFound), null);
+        if (connector.AuthMode != "oauth_delegated")
+            return new(null, null, null, new Error(PlatformErrors.InputInvalid), null);
         if (caller.TenantId is not { } tenantId || caller.MembershipId is not { } membershipId)
             return new(null, null, null, new Error(IdentityErrors.ConnectionNotEnabled), null);
         var settingRevision = await EnabledRevisionAsync(tenantId, connector.Id, ct).ConfigureAwait(false);

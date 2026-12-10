@@ -92,6 +92,11 @@
                         "environmentVersion": "release",
                         "quickLoginEnabled": true,
                         "fromDeployment": false
+                      },
+                      "registration": {
+                        "enabled": false,
+                        "available": false,
+                        "reason": "delivery_not_bound"
                       }
                     }
                   },
@@ -162,6 +167,11 @@
                         "environmentVersion": "release",
                         "quickLoginEnabled": true,
                         "fromDeployment": false
+                      },
+                      "registration": {
+                        "enabled": true,
+                        "available": true,
+                        "reason": null
                       }
                     }
                   }
@@ -837,6 +847,9 @@
           },
           "wechat": {
             "$ref": "#/components/schemas/WechatState"
+          },
+          "registration": {
+            "$ref": "#/components/schemas/RegistrationState"
           }
         },
         "required": [
@@ -845,7 +858,36 @@
           "sso",
           "terms",
           "email",
-          "wechat"
+          "wechat",
+          "registration"
+        ],
+        "additionalProperties": false
+      },
+      "RegistrationState": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "delivery_not_bound",
+              "cache_unavailable",
+              null
+            ]
+          }
+        },
+        "required": [
+          "enabled",
+          "available",
+          "reason"
         ],
         "additionalProperties": false
       },
@@ -888,6 +930,12 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "registrationEnabled": {
+            "type": [
+              "boolean",
+              "null"
             ]
           }
         },

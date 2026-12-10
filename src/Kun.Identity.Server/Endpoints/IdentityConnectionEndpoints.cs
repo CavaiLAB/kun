@@ -142,7 +142,9 @@ internal static class IdentityConnectionEndpoints
         if (result.Flow is not { } flow)
             return KunResults.Error(result.Error ?? new Error(PlatformErrors.NotFound));
         var landing = accounts.Connections.LandingPath
-            ?? throw new InvalidOperationException("已登记连接器但缺少回调落点配置。");
+            ?? (http.RequestServices.GetService<ConnectorRegistry>()?.Find(connectorId)?.SourceKind == "managed"
+                ? "/login/account/connections"
+                : throw new InvalidOperationException("已登记连接器但缺少回调落点配置。"));
         return Results.Redirect(http.Request.PathBase + landing + "?flow=" + flow.ToString("D"));
     }
 

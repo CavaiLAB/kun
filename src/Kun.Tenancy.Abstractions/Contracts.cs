@@ -18,6 +18,10 @@ public static class TenancyDefinition
 /// <summary>身份及开户组件消费的主档目录；不包含管理员、联系方式、数据库凭据。</summary>
 public interface ITenantDirectory
 {
+    /// <summary>为已授权的企业组织控制面确保主档存在。独立目录可返回空。</summary>
+    ValueTask<TenantDescriptor?> EnsureOrganizationSpaceAsync(string code, string name, string actor, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult<TenantDescriptor?>(null);
+
     /// <summary>按不可变的小写字母数字租户号读取；未知返回 null。</summary>
     ValueTask<TenantDescriptor?> GetAsync(string code, CancellationToken cancellationToken = default);
     /// <summary>按已验证主体的租户 ID 读取主档；此内部服务端口不构成匿名 HTTP 查询。</summary>

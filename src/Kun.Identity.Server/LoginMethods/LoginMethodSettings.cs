@@ -75,7 +75,8 @@ internal sealed record LoginMethodsInput(
     SsoSetting? Sso,
     TermsSetting? Terms,
     EmailLoginSetting? Email = null,
-    WechatSettingInput? Wechat = null)
+    WechatSettingInput? Wechat = null,
+    bool? RegistrationEnabled = null)
 {
     public override string ToString() => nameof(LoginMethodsInput);
 }
@@ -86,7 +87,8 @@ internal sealed record LoginMethodDocument(
     SsoSetting Sso,
     TermsSetting Terms,
     EmailLoginSetting Email,
-    WechatStoredSetting Wechat)
+    WechatStoredSetting Wechat,
+    bool? RegistrationEnabled = null)
 {
     internal const int MaxDomains = 32;
     private static readonly JsonSerializerOptions Storage = new(JsonSerializerDefaults.Web);
@@ -108,10 +110,11 @@ internal sealed record LoginMethodDocument(
         SsoSetting? Sso,
         TermsSetting? Terms,
         EmailLoginSetting? Email = null,
-        WechatStoredSetting? Wechat = null);
+        WechatStoredSetting? Wechat = null,
+        bool? RegistrationEnabled = null);
 
     internal static string Serialize(LoginMethodDocument document) =>
-        JsonSerializer.Serialize(new Stored([.. document.Methods], document.Sso, document.Terms, document.Email, document.Wechat), Storage);
+        JsonSerializer.Serialize(new Stored([.. document.Methods], document.Sso, document.Terms, document.Email, document.Wechat, document.RegistrationEnabled), Storage);
 
     // 读回存着的文档：不认识或重复的方式丢掉，缺了的按缺省值补在后面；老文档没有 Email / Wechat 字段时按缺省值补齐。
     internal static LoginMethodDocument Parse(string json)
@@ -131,7 +134,7 @@ internal sealed record LoginMethodDocument(
         var wechat = stored?.Wechat is { } rawWechat
             ? rawWechat with { EnvironmentVersion = rawWechat.EnvironmentVersion is "release" or "trial" or "develop" ? rawWechat.EnvironmentVersion : "release" }
             : Default.Wechat;
-        return new(methods, sso, stored?.Terms ?? new TermsSetting(), email, wechat);
+        return new(methods, sso, stored?.Terms ?? new TermsSetting(), email, wechat, stored?.RegistrationEnabled);
     }
 
     /// <summary>核对并规整管理接口写入的设置；不合规时抛 INPUT_INVALID，pointer 指到出错的字段。</summary>
@@ -139,7 +142,8 @@ internal sealed record LoginMethodDocument(
         LoginMethodsInput input,
         WechatStoredSetting? existingWechat = null,
         Func<string, string>? protectSecret = null,
-        WechatChannelOptions? deploymentWechat = null)
+        WechatChannelOptions? deploymentWechat = null,
+        bool? existingRegistrationEnabled = null)
     {
         ArgumentNullException.ThrowIfNull(input);
         var methods = input.Methods;
@@ -194,7 +198,8 @@ internal sealed record LoginMethodDocument(
             new SsoSetting(domain, suffix, sso.SearchEnabled, ssoEmailDomains),
             new TermsSetting(service, privacy),
             normalizedEmail,
-            normalizedWechat);
+            normalizedWechat,
+            input.RegistrationEnabled ?? existingRegistrationEnabled);
     }
 
     internal static ErrorException Invalid(string field) => new(new Error(PlatformErrors.InputInvalid) { Pointer = "#/" + field });

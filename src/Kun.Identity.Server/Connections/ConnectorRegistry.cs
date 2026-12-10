@@ -1,8 +1,10 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 using Kun.Configuration;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 
@@ -36,6 +38,22 @@ internal sealed class ConnectorRegistration
     internal ImmutableArray<string> Scopes { get; init; } = [];
     /// <summary>这个连接器的地址规则，含它自己的放行名单。</summary>
     internal required ConnectorAddressPolicy Addresses { get; init; }
+    /// <summary>认证模式：<c>oauth_delegated</c>（缺省）、<c>static_credential</c>、<c>none</c> 或 <c>auto_connect</c>。</summary>
+    internal string AuthMode { get; init; } = "oauth_delegated";
+    /// <summary>登记来源：<c>config_seed</c>（配置文件只读种子）或 <c>managed</c>（后台在线登记）。</summary>
+    internal string SourceKind { get; init; } = "config_seed";
+    /// <summary>统一凭据注入的请求头名称（如 <c>Authorization</c> 或 <c>X-Api-Key</c>）。</summary>
+    internal string? CredentialHeader { get; init; }
+    /// <summary>统一凭据前缀（如 <c>Bearer </c>）。</summary>
+    internal string? CredentialPrefix { get; init; }
+    /// <summary>平台密钥库中的统一凭据引用（<c>secretRef://platform/mcp-connectors/…</c>）。</summary>
+    internal string? StaticSecretRef { get; init; }
+    /// <summary>未挂载平台密钥库时，由 DataProtection 加密保存的凭据密文（绝不回显或入日志）。</summary>
+    internal string? ProtectedSecret { get; init; }
+    /// <summary>一句话能力摘要。</summary>
+    internal string? Summary { get; init; }
+    /// <summary>来源分类标识：<c>official</c>、<c>enterprise</c> 或 <c>community</c>。</summary>
+    internal string Origin { get; init; } = "enterprise";
 
     /// <inheritdoc />
     public override string ToString() => "ConnectorRegistration(" + Id + ")";
@@ -58,19 +76,25 @@ internal sealed partial class ConnectorRegistry
         "Id", "DisplayName", "Resource", "Issuer", "ClientId", "ClientSecretRef", "TokenEndpointAuthMethod", "Scopes", "AllowedInternalAddresses"
     };
 
+    private readonly IReadOnlyList<ConnectorRegistration> _seeds;
     private readonly Dictionary<string, ConnectorRegistration> _byId;
+    private readonly ConcurrentDictionary<string, ConnectorRegistration> _managed = new(StringComparer.Ordinal);
 
     internal ConnectorRegistry(IReadOnlyList<ConnectorRegistration> connectors, bool allowLoopbackHttp, Uri? egressProxy = null, string? landingPath = null)
     {
-        All = connectors;
+        _seeds = connectors;
         EgressProxy = egressProxy;
         AllowLoopbackHttp = allowLoopbackHttp;
         LandingPath = landingPath;
         _byId = connectors.ToDictionary(connector => connector.Id, StringComparer.Ordinal);
     }
 
-    /// <summary>全部登记，按配置里的顺序。</summary>
-    internal IReadOnlyList<ConnectorRegistration> All { get; }
+    /// <summary>配置文件中的静态种子登记。</summary>
+    internal IReadOnlyList<ConnectorRegistration> Seeds => _seeds;
+
+    /// <summary>全部登记：静态种子按配置顺序在前，后台动态登记按编号在后。</summary>
+    internal IReadOnlyList<ConnectorRegistration> All =>
+        _managed.IsEmpty ? _seeds : [.. _seeds, .. _managed.Values.OrderBy(item => item.Id, StringComparer.Ordinal)];
 
     /// <summary>
     /// 是否放行回环地址上的 HTTP，照身份服务现有的 <see cref="IdentityServerOptions.AllowLoopbackHttp"/>：只有开发环境、issuer 是回环地址时它才可能为 true。
@@ -87,8 +111,124 @@ internal sealed partial class ConnectorRegistry
     /// <summary>编号是否符合连接器编号规则（小写字母开头，小写字母、数字与连字符，至多 40 字，且不是保留字 <c>admin</c>）。</summary>
     internal static bool IsValidId(string? id) => id is not null && id != "admin" && IdPattern().IsMatch(id);
 
-    /// <summary>按编号找登记；没登记的返回 null。</summary>
-    internal ConnectorRegistration? Find(string? id) => id is not null && _byId.TryGetValue(id, out var connector) ? connector : null;
+    /// <summary>编号是否属于静态配置种子（静态种子不可被在线登记覆盖或删除）。</summary>
+    internal bool IsSeed(string? id) => id is not null && _byId.ContainsKey(id);
+
+    /// <summary>按编号找登记；静态种子优先，其次后台在线登记，没登记的返回 null。</summary>
+    internal ConnectorRegistration? Find(string? id)
+    {
+        if (id is null) return null;
+        if (_byId.TryGetValue(id, out var seed)) return seed;
+        return _managed.TryGetValue(id, out var managed) ? managed : null;
+    }
+
+    internal void UpsertManaged(ConnectorRegistration connector)
+    {
+        if (IsSeed(connector.Id)) throw new InvalidOperationException("静态配置连接器不可覆盖。");
+        _managed[connector.Id] = connector;
+    }
+
+    internal bool RemoveManaged(string id) => !IsSeed(id) && _managed.TryRemove(id, out _);
+
+    internal async Task LoadManagedFromDatabaseAsync(IdentityDbContext database, CancellationToken ct)
+    {
+        List<McpManagedConnectorRow> rows;
+        try
+        {
+            rows = await database.Set<McpManagedConnectorRow>().AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
+        }
+        catch (System.Data.Common.DbException ex) when (ex.SqlState == "42P01")
+        {
+            _managed.Clear();
+            return;
+        }
+        _managed.Clear();
+        foreach (var row in rows)
+        {
+            if (IsSeed(row.Id)) continue;
+            if (TryBuildManaged(row, AllowLoopbackHttp) is { } built) _managed[built.Id] = built;
+        }
+    }
+
+    internal static ConnectorRegistration? TryBuildManaged(McpManagedConnectorRow row, bool allowLoopbackHttp)
+    {
+        try { return BuildManaged(row, allowLoopbackHttp); }
+        catch (Exception) { return null; }
+    }
+
+    internal static ConnectorRegistration BuildManaged(McpManagedConnectorRow row, bool allowLoopbackHttp)
+    {
+        if (!IsValidId(row.Id)) throw new ArgumentException("连接器编号无效。", nameof(row));
+        var ips = OrgConsoleMcpServices.ParseStringArray(row.AllowedInternalIpsJson);
+        var allowed = new List<IPAddress>();
+        foreach (var ip in ips)
+        {
+            if (!ConnectorAddressPolicy.TryParseSingle(ip, out var address) || ConnectorAddressPolicy.AllowListProblem(address) is not null)
+                throw new ArgumentException("内网白名单地址不合规。", nameof(row));
+            if (!allowed.Contains(address)) allowed.Add(address);
+        }
+        var policy = new ConnectorAddressPolicy(allowed);
+        if (!TryValidateManagedUrl(row.ResourceUrl, allowLoopbackHttp, policy, out var resourceUri))
+            throw new ArgumentException("连接器资源地址不合规。", nameof(row));
+
+        var authMode = row.AuthMode is "none" or "static_credential" or "oauth_delegated" or "auto_connect" ? row.AuthMode : "oauth_delegated";
+        var oauth = OrgConsoleMcpServices.ParseOAuthConfig(row.OAuthConfigJson);
+        Uri issuerUri = resourceUri;
+        var issuer = row.ResourceUrl;
+        var clientId = "managed-" + row.Id;
+        string? authMethod = null;
+        ImmutableArray<string> scopes = [];
+        if (authMode == "oauth_delegated")
+        {
+            if (string.IsNullOrWhiteSpace(oauth.Issuer) || !TryValidateManagedUrl(oauth.Issuer, allowLoopbackHttp, policy, out issuerUri) ||
+                string.IsNullOrWhiteSpace(oauth.ClientId) || oauth.ClientId.Length > 256)
+                throw new ArgumentException("OAuth 配置不完整。", nameof(row));
+            issuer = oauth.Issuer;
+            clientId = oauth.ClientId;
+            authMethod = oauth.TokenEndpointAuthMethod;
+            scopes = [.. (oauth.Scopes ?? []).Where(IsScopeToken).Distinct(StringComparer.Ordinal)];
+        }
+
+        return new ConnectorRegistration
+        {
+            Id = row.Id,
+            DisplayName = row.DisplayName,
+            Summary = row.Summary,
+            Origin = row.Origin,
+            SourceKind = "managed",
+            AuthMode = authMode,
+            Resource = row.ResourceUrl,
+            ResourceUri = resourceUri,
+            Issuer = issuer,
+            IssuerUri = issuerUri,
+            ClientId = clientId,
+            ClientSecretRef = authMode == "oauth_delegated" ? row.SecretRef : null,
+            TokenEndpointAuthMethod = authMethod,
+            Scopes = scopes,
+            CredentialHeader = row.CredentialHeader,
+            CredentialPrefix = row.CredentialPrefix,
+            StaticSecretRef = authMode == "static_credential" ? row.SecretRef : null,
+            ProtectedSecret = row.ProtectedSecret,
+            Addresses = policy
+        };
+    }
+
+    internal static bool TryValidateManagedUrl(string? text, bool allowLoopbackHttp, ConnectorAddressPolicy policy, out Uri uri)
+    {
+        uri = null!;
+        if (string.IsNullOrEmpty(text) || text.Length > 2048 ||
+            text.Any(character => char.IsWhiteSpace(character) || char.IsControl(character) || character is '\\' or '?' or '#') ||
+            !Uri.TryCreate(text, UriKind.Absolute, out var parsed) || HasUserInfo(parsed) || parsed.Query.Length != 0 ||
+            parsed.Fragment.Length != 0 || !HasValidHost(parsed))
+            return false;
+        if (!(parsed.Scheme == Uri.UriSchemeHttps || allowLoopbackHttp && parsed.Scheme == Uri.UriSchemeHttp && IsLoopbackHost(parsed)))
+            return false;
+        if (parsed.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6 && IPAddress.TryParse(parsed.DnsSafeHost, out var literal) &&
+            policy.Judge(literal) != AddressVerdict.Allowed)
+            return false;
+        uri = parsed;
+        return true;
+    }
 
     /// <summary>
     /// 出网与端点地址的 scheme 与主机形状规则：HTTPS；只有 <see cref="AllowLoopbackHttp"/> 时，主机是回环的地址可以用 HTTP。

@@ -192,6 +192,10 @@ namespace Kun.ModelGateway.Migrations
                         .HasColumnType("text")
                         .HasColumnName("id");
 
+                    b.Property<string>("ApiKeysJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("api_keys");
+
                     b.Property<string>("BaseUrl")
                         .IsRequired()
                         .HasColumnType("text")
@@ -215,6 +219,13 @@ namespace Kun.ModelGateway.Migrations
                     b.Property<string>("CheckedBinding")
                         .HasColumnType("text")
                         .HasColumnName("checked_binding");
+
+                    b.Property<string>("ConnectionMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("public")
+                        .HasColumnName("connection_mode");
 
                     b.Property<string>("CredentialRef")
                         .HasColumnType("text")

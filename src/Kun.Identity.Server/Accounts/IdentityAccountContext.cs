@@ -24,9 +24,11 @@ internal sealed class IdentityAccountContext
         SessionIndex = plugin.Services.GetRequiredService<ISessionIndex>();
         SessionSignal = plugin.Services.GetRequiredService<SessionSignal>();
         ConnectionRevocationSignal = plugin.Services.GetRequiredService<ConnectionRevocationSignal>();
+        SystemSettings = new SystemSettingsService(this);
     }
 
     internal ConnectionAccessCache ConnectionTokens { get; } = new();
+    internal SystemSettingsService SystemSettings { get; }
     internal IPluginContext Plugin { get; }
     internal IdentityServerOptions Options { get; }
     internal IdentityAccountOptions AccountOptions => Options.Accounts;
@@ -48,6 +50,20 @@ internal sealed class IdentityAccountContext
     internal ValueTask<IDataSession<IdentityDbContext>> OpenAsync(CancellationToken ct) => Plugin.Data().OpenAsync<IdentityDbContext>(ct);
 
     internal ITenantDirectory Directory => Plugin.Tenancy();
+
+    internal async ValueTask<TenantDescriptor?> WorkspaceAsync(Guid id, CancellationToken ct, bool preferSpaceName = false)
+    {
+        var tenant = await Directory.GetByIdAsync(id, ct).ConfigureAwait(false);
+        if (tenant is not null && !preferSpaceName) return tenant;
+        using var neutral = TenantScope(null);
+        await using var session = await OpenAsync(ct).ConfigureAwait(false);
+        var key = id.ToString("D");
+        var space = await session.Context.Set<OrgSpaceRow>().AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == key, ct).ConfigureAwait(false);
+        if (space is null) return tenant;
+        if (tenant is not null) return tenant with { Code = space.Code, Name = space.Name };
+        return space.DirectoryBacked ? null : new TenantDescriptor(id, space.Code, space.Name, TenantIsolation.Row,
+            space.Status == "active" ? TenantStatus.Active : TenantStatus.Suspended);
+    }
 
     // 集成事件的来源：调用方（如租户运营接口）已打开的作用域优先，否则以本组件的服务主体发布。
     internal static IDisposable OpenOrigin(Guid? personId = null) => EventEnvelopeScope.Begin(new EventOrigin("qian.identity",

@@ -1,0 +1,461 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace Kun.Identity.Server;
+
+internal sealed class OrgSpaceRow
+{
+    public string TenantId { get; set; } = "";
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Status { get; set; } = "active";
+    public bool DirectoryBacked { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+internal sealed class OrgNodeMetaRow
+{
+    public Guid OrganizationId { get; set; }
+    public string TenantId { get; set; } = "";
+    public string Code { get; set; } = "";
+    public int SortOrder { get; set; }
+    public string Status { get; set; } = "active";
+}
+
+internal sealed class OrgPositionMetaRow
+{
+    public Guid PositionId { get; set; }
+    public string TenantId { get; set; } = "";
+    public string Code { get; set; } = "";
+    public int SortOrder { get; set; }
+    public string ConstraintsJson { get; set; } = "{}";
+}
+
+internal sealed class OrgRbacConfigRow
+{
+    public string TenantId { get; set; } = "";
+    public long Revision { get; set; }
+    public string Document { get; set; } = "{}";
+}
+
+internal sealed class OrgInvitationRow
+{
+    public Guid Id { get; set; }
+    public string TenantId { get; set; } = "";
+    public string Kind { get; set; } = "";
+    public string TokenHash { get; set; } = "";
+    public string InviteToken { get; set; } = "";
+    public string? TargetEmail { get; set; }
+    public Guid OrganizationId { get; set; }
+    public Guid? PositionId { get; set; }
+    public Guid? RoleId { get; set; }
+    public string Status { get; set; } = "active";
+    public bool EmailDelivered { get; set; }
+    public string? EmailError { get; set; }
+    public string? CustomMessage { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public string CreatedBy { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+internal sealed class OrgJoinApplicationRow
+{
+    public Guid Id { get; set; }
+    public Guid InvitationId { get; set; }
+    public string TenantId { get; set; } = "";
+    public Guid PersonId { get; set; }
+    public string Email { get; set; } = "";
+    public string DisplayName { get; set; } = "";
+    public Guid OrganizationId { get; set; }
+    public Guid? PositionId { get; set; }
+    public Guid? RoleId { get; set; }
+    public string? Remark { get; set; }
+    public string Status { get; set; } = "pending_approval";
+    public DateTimeOffset SubmittedAt { get; set; }
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public string? ReviewedBy { get; set; }
+    public string? ReviewNote { get; set; }
+}
+
+internal sealed class OperationAuditEntryRow
+{
+    public Guid Id { get; set; }
+    public long Sequence { get; set; }
+    public DateTimeOffset OccurredAt { get; set; }
+    public string Actor { get; set; } = "";
+    public string? TenantId { get; set; }
+    public string Category { get; set; } = "";
+    public string Action { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public string Status { get; set; } = "succeeded";
+    public string PreviousHash { get; set; } = "";
+    public string EntryHash { get; set; } = "";
+    public string PayloadJson { get; set; } = "{}";
+}
+
+internal sealed class NotificationMessageRow
+{
+    public Guid Id { get; set; }
+    public string? TenantId { get; set; }
+    public Guid? RecipientPersonId { get; set; }
+    public string Category { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Body { get; set; } = "";
+    public string? LinkRoute { get; set; }
+    public string? AuditRef { get; set; }
+    public bool IsRead { get; set; }
+    public string EmailStatus { get; set; } = "skipped";
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+internal sealed class NotificationRulesConfigRow
+{
+    public int Id { get; set; } = 1;
+    public long Revision { get; set; }
+    public string Document { get; set; } = "[]";
+}
+
+internal sealed class AgentServicesConfigRow
+{
+    public int Id { get; set; } = 1;
+    public long Revision { get; set; }
+    public string Document { get; set; } = "[]";
+}
+
+internal sealed class McpManagedConnectorRow
+{
+    public string Id { get; set; } = "";
+    public string? OwnerTenantId { get; set; }
+    public string DisplayName { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public string Origin { get; set; } = "enterprise";
+    public string ResourceUrl { get; set; } = "";
+    public string AuthMode { get; set; } = "oauth_delegated";
+    public string? CredentialHeader { get; set; }
+    public string? CredentialPrefix { get; set; }
+    public string? SecretRef { get; set; }
+    public string? ProtectedSecret { get; set; }
+    public bool HasSecret { get; set; }
+    public string OAuthConfigJson { get; set; } = "{}";
+    public string AllowedInternalIpsJson { get; set; } = "[]";
+    public string McpAppsPolicyJson { get; set; } = "{}";
+    public Guid? ApprovedSnapshotId { get; set; }
+    public string? ApprovedSchemaDigest { get; set; }
+    public string LatestProbeStatus { get; set; } = "unprobed";
+    public DateTimeOffset? LatestProbedAt { get; set; }
+    public long Revision { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+internal sealed class McpToolSnapshotRow
+{
+    public Guid Id { get; set; }
+    public string ConnectorId { get; set; } = "";
+    public string SchemaDigest { get; set; } = "";
+    public string ToolsJson { get; set; } = "[]";
+    public string UiResourcesJson { get; set; } = "[]";
+    public string Status { get; set; } = "probed";
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? ApprovedAt { get; set; }
+    public string? ApprovedBy { get; set; }
+}
+
+internal sealed class MarketplaceSourceRow
+{
+    public string Id { get; set; } = "";
+    public string DisplayName { get; set; } = "";
+    public string SourceType { get; set; } = "manual";
+    public string Location { get; set; } = "";
+    public string PublicKeysJson { get; set; } = "[]";
+    public string DefaultTrustLevel { get; set; } = "verified_enterprise";
+    public bool AllowCode { get; set; }
+    public bool Enabled { get; set; } = true;
+    public DateTimeOffset? LastSyncedAt { get; set; }
+    public long Revision { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+internal sealed class MarketplacePackageRow
+{
+    public string Id { get; set; } = "";
+    public string SourceId { get; set; } = "enterprise-private";
+    public string? OwnerTenantId { get; set; }
+    public string PrimaryKind { get; set; } = "skill";
+    public string OriginBadge { get; set; } = "enterprise";
+    public bool IsBuiltin { get; set; }
+    public string DisplayName { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string BrandColor { get; set; } = "#1664FF";
+    public bool Verified { get; set; } = true;
+    public string? ConnectorId { get; set; }
+    public string LatestVersion { get; set; } = "1.0.0";
+    public string Status { get; set; } = "listed";
+    public long Revision { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+internal sealed class MarketplaceReleaseRow
+{
+    public Guid Id { get; set; }
+    public string PackageId { get; set; } = "";
+    public string Version { get; set; } = "1.0.0";
+    public string ArtifactDigest { get; set; } = "";
+    public string TrustLevel { get; set; } = "verified_enterprise";
+    public string SurfacesJson { get; set; } = "{}";
+    public string ScanReportJson { get; set; } = "{}";
+    public string FilesJson { get; set; } = "[]";
+    public string CreatedBy { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+internal sealed class TenantPluginPolicyRow
+{
+    public string TenantId { get; set; } = "";
+    public string PackageId { get; set; } = "";
+    public bool Enabled { get; set; }
+    public string DeliveryMode { get; set; } = "catalog_optional";
+    public string? PinnedVersion { get; set; }
+    public string ScopeMode { get; set; } = "all_members";
+    public string AllowedOrgIdsJson { get; set; } = "[]";
+    public bool IncludeSubOrgs { get; set; } = true;
+    public string AllowedRoleIdsJson { get; set; } = "[]";
+    public long Revision { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+internal sealed class MarketplaceSubmissionRow
+{
+    public Guid Id { get; set; }
+    public string? TenantId { get; set; }
+    public Guid? SubmitterPersonId { get; set; }
+    public string SubmitterName { get; set; } = "";
+    public string PackageId { get; set; } = "";
+    public string DisplayName { get; set; } = "";
+    public string Version { get; set; } = "1.0.0";
+    public string PrimaryKind { get; set; } = "skill";
+    public string OriginBadge { get; set; } = "enterprise";
+    public string TargetScope { get; set; } = "enterprise_market";
+    public string Summary { get; set; } = "";
+    public string BrandColor { get; set; } = "#1664FF";
+    public string? ConnectorId { get; set; }
+    public string FilesJson { get; set; } = "[]";
+    public string SurfacesJson { get; set; } = "{}";
+    public string ScanReportJson { get; set; } = "{}";
+    public string ArtifactDigest { get; set; } = "";
+    public string Status { get; set; } = "pending_review";
+    public string? ReviewedBy { get; set; }
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public string? ReviewNote { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+internal sealed class MemberPluginInstallationRow
+{
+    public string TenantId { get; set; } = "";
+    public Guid MembershipId { get; set; }
+    public string PackageId { get; set; } = "";
+    public string InstalledVersion { get; set; } = "1.0.0";
+    public bool PinnedToSidebar { get; set; }
+    public DateTimeOffset InstalledAt { get; set; }
+}
+
+internal static class OrgConsoleModel
+{
+    internal static void Configure(ModelBuilder model)
+    {
+        model.Entity<OrgSpaceRow>(e =>
+        {
+            e.ToTable("org_spaces");
+            e.HasAnnotation("Qian:CrossTenantManagement", true);
+            e.HasKey(x => x.TenantId);
+            e.HasIndex(x => x.Code).IsUnique();
+        });
+        model.Entity<OrgNodeMetaRow>(e =>
+        {
+            e.ToTable("org_node_meta");
+            e.HasAnnotation("Qian:CrossTenantManagement", true);
+            e.HasKey(x => x.OrganizationId);
+            e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+        });
+        model.Entity<OrgPositionMetaRow>(e =>
+        {
+            e.ToTable("org_position_meta");
+            e.HasAnnotation("Qian:CrossTenantManagement", true);
+            e.HasKey(x => x.PositionId);
+            e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+            e.Property(x => x.ConstraintsJson).HasColumnType("jsonb");
+        });
+        model.Entity<OrgRbacConfigRow>(e =>
+        {
+            e.ToTable("org_rbac_config");
+            e.HasAnnotation("Qian:CrossTenantManagement", true);
+            e.HasKey(x => x.TenantId);
+            e.Property(x => x.Revision).IsConcurrencyToken();
+            e.Property(x => x.Document).HasColumnType("jsonb");
+        });
+        model.Entity<OrgInvitationRow>(e =>
+        {
+            e.ToTable("org_invitations");
+            e.HasAnnotation("Qian:CrossTenantManagement", true);
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.CreatedAt });
+        });
+        model.Entity<OrgJoinApplicationRow>(e =>
+        {
+            e.ToTable("org_join_applications");
+            e.HasAnnotation("Qian:CrossTenantManagement", true);
+            e.HasIndex(x => new { x.InvitationId, x.PersonId }).IsUnique();
+            e.HasIndex(x => new { x.PersonId, x.Status });
+            e.HasIndex(x => new { x.TenantId, x.Status });
+            e.HasOne<OrgInvitationRow>().WithMany().HasForeignKey(x => x.InvitationId);
+            e.HasOne<PersonRow>().WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<OperationAuditEntryRow>(e =>
+        {
+            e.ToTable("operation_audit_entries");
+            e.HasIndex(x => x.Sequence).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.Sequence });
+            e.Property(x => x.Sequence).ValueGeneratedNever();
+            e.Property(x => x.PayloadJson).HasColumnType("jsonb");
+        });
+        model.Entity<NotificationMessageRow>(e =>
+        {
+            e.ToTable("notification_messages");
+            e.HasIndex(x => new { x.TenantId, x.RecipientPersonId, x.CreatedAt });
+        });
+        model.Entity<NotificationRulesConfigRow>(e =>
+        {
+            e.ToTable("notification_rules_config");
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Revision).IsConcurrencyToken();
+            e.Property(x => x.Document).HasColumnType("jsonb");
+        });
+        model.Entity<AgentServicesConfigRow>(e =>
+        {
+            e.ToTable("agent_services_config");
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Revision).IsConcurrencyToken();
+            e.Property(x => x.Document).HasColumnType("jsonb");
+        });
+        model.Entity<McpManagedConnectorRow>(e =>
+        {
+            e.ToTable("mcp_managed_connectors");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasMaxLength(64);
+            e.Property(x => x.OwnerTenantId).HasMaxLength(36);
+            e.Property(x => x.DisplayName).HasMaxLength(128).IsRequired();
+            e.Property(x => x.Origin).HasMaxLength(32).IsRequired();
+            e.Property(x => x.AuthMode).HasMaxLength(32).IsRequired();
+            e.Property(x => x.ResourceUrl).HasMaxLength(2048).IsRequired();
+            e.Property(x => x.CredentialHeader).HasMaxLength(128);
+            e.Property(x => x.CredentialPrefix).HasMaxLength(64);
+            e.Property(x => x.SecretRef).HasMaxLength(512);
+            e.Property(x => x.OAuthConfigJson).HasColumnType("jsonb");
+            e.Property(x => x.AllowedInternalIpsJson).HasColumnType("jsonb");
+            e.Property(x => x.McpAppsPolicyJson).HasColumnType("jsonb");
+            e.Property(x => x.Revision).IsConcurrencyToken();
+        });
+        model.Entity<McpToolSnapshotRow>(e =>
+        {
+            e.ToTable("mcp_tool_snapshots");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.ConnectorId).HasMaxLength(64).IsRequired();
+            e.Property(x => x.SchemaDigest).HasMaxLength(128).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(24).IsRequired();
+            e.Property(x => x.ToolsJson).HasColumnType("jsonb");
+            e.Property(x => x.UiResourcesJson).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.ConnectorId, x.CreatedAt });
+        });
+        model.Entity<MarketplaceSourceRow>(e =>
+        {
+            e.ToTable("marketplace_sources");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasMaxLength(64);
+            e.Property(x => x.DisplayName).HasMaxLength(128).IsRequired();
+            e.Property(x => x.SourceType).HasMaxLength(32).IsRequired();
+            e.Property(x => x.Location).HasMaxLength(2048);
+            e.Property(x => x.PublicKeysJson).HasColumnType("jsonb");
+            e.Property(x => x.DefaultTrustLevel).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Revision).IsConcurrencyToken();
+        });
+        model.Entity<MarketplacePackageRow>(e =>
+        {
+            e.ToTable("marketplace_packages");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasMaxLength(80);
+            e.Property(x => x.SourceId).HasMaxLength(64).IsRequired();
+            e.Property(x => x.OwnerTenantId).HasMaxLength(36);
+            e.Property(x => x.PrimaryKind).HasMaxLength(24).IsRequired();
+            e.Property(x => x.OriginBadge).HasMaxLength(24).IsRequired();
+            e.Property(x => x.DisplayName).HasMaxLength(128).IsRequired();
+            e.Property(x => x.BrandColor).HasMaxLength(16).IsRequired();
+            e.Property(x => x.ConnectorId).HasMaxLength(64);
+            e.Property(x => x.LatestVersion).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(24).IsRequired();
+            e.Property(x => x.Revision).IsConcurrencyToken();
+            e.HasIndex(x => new { x.PrimaryKind, x.Status });
+        });
+        model.Entity<MarketplaceReleaseRow>(e =>
+        {
+            e.ToTable("marketplace_releases");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.PackageId).HasMaxLength(80).IsRequired();
+            e.Property(x => x.Version).HasMaxLength(40).IsRequired();
+            e.Property(x => x.ArtifactDigest).HasMaxLength(128).IsRequired();
+            e.Property(x => x.TrustLevel).HasMaxLength(40).IsRequired();
+            e.Property(x => x.SurfacesJson).HasColumnType("jsonb");
+            e.Property(x => x.ScanReportJson).HasColumnType("jsonb");
+            e.Property(x => x.FilesJson).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.PackageId, x.Version }).IsUnique();
+        });
+        model.Entity<TenantPluginPolicyRow>(e =>
+        {
+            e.ToTable("tenant_plugin_policies");
+            e.HasAnnotation("Qian:CrossTenantManagement", true);
+            e.HasKey(x => new { x.TenantId, x.PackageId });
+            e.Property(x => x.TenantId).HasMaxLength(36);
+            e.Property(x => x.PackageId).HasMaxLength(80);
+            e.Property(x => x.DeliveryMode).HasMaxLength(32).IsRequired();
+            e.Property(x => x.PinnedVersion).HasMaxLength(40);
+            e.Property(x => x.ScopeMode).HasMaxLength(24).IsRequired();
+            e.Property(x => x.AllowedOrgIdsJson).HasColumnType("jsonb");
+            e.Property(x => x.AllowedRoleIdsJson).HasColumnType("jsonb");
+            e.Property(x => x.Revision).IsConcurrencyToken();
+        });
+        model.Entity<MarketplaceSubmissionRow>(e =>
+        {
+            e.ToTable("marketplace_submissions");
+            e.HasAnnotation("Qian:CrossTenantManagement", true);
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.TenantId).HasMaxLength(36);
+            e.Property(x => x.PackageId).HasMaxLength(80).IsRequired();
+            e.Property(x => x.DisplayName).HasMaxLength(128).IsRequired();
+            e.Property(x => x.Version).HasMaxLength(40).IsRequired();
+            e.Property(x => x.PrimaryKind).HasMaxLength(24).IsRequired();
+            e.Property(x => x.OriginBadge).HasMaxLength(24).IsRequired();
+            e.Property(x => x.TargetScope).HasMaxLength(32).IsRequired();
+            e.Property(x => x.BrandColor).HasMaxLength(16).IsRequired();
+            e.Property(x => x.ConnectorId).HasMaxLength(64);
+            e.Property(x => x.FilesJson).HasColumnType("jsonb");
+            e.Property(x => x.SurfacesJson).HasColumnType("jsonb");
+            e.Property(x => x.ScanReportJson).HasColumnType("jsonb");
+            e.Property(x => x.ArtifactDigest).HasMaxLength(128).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(24).IsRequired();
+            e.HasIndex(x => new { x.Status, x.CreatedAt });
+        });
+        model.Entity<MemberPluginInstallationRow>(e =>
+        {
+            e.ToTable("member_plugin_installations");
+            e.HasAnnotation("Qian:CrossTenantManagement", true);
+            e.HasKey(x => new { x.TenantId, x.MembershipId, x.PackageId });
+            e.Property(x => x.TenantId).HasMaxLength(36);
+            e.Property(x => x.PackageId).HasMaxLength(80);
+            e.Property(x => x.InstalledVersion).HasMaxLength(40).IsRequired();
+        });
+    }
+}

@@ -90,14 +90,18 @@ internal sealed partial class SignInPipelineService
             {
                 member = await db.Memberships.AsNoTracking().SingleOrDefaultAsync(m => m.Id == originMembership && m.PersonId == person.Id, ct).ConfigureAwait(false);
                 if (member is null || member.Status != AccountStatuses.Active) throw IdentityAccountContext.Error(IdentityErrors.NoAvailableTenant);
-                var tenant = tenantId is { } id ? await _context.Directory.GetByIdAsync(id, ct).ConfigureAwait(false) : null;
+                var tenant = tenantId is { } id ? await _context.WorkspaceAsync(id, ct).ConfigureAwait(false) : null;
                 if (tenant is null || tenant.Status is not (TenantStatus.Active or TenantStatus.Trial)) throw IdentityAccountContext.Error(IdentityErrors.TenantNotActive);
             }
             else if (!person.PlatformAccess) throw IdentityAccountContext.Error(IdentityErrors.NoAvailableTenant);
             // 身份修订取此刻的：Person 修订与成员修订之和，与登录流水线建会话时相同。
             var revision = person.IdentityRevision + (member?.IdentityRevision ?? 0);
             // 绝对寿命从人点「允许」的时刻起算，不是从浏览器最初认证的时刻；认证时刻（令牌里的 auth_time）仍是浏览器那次认证的。
-            var expires = grant.ApprovedAt + _context.AccountOptions.Session.AbsoluteLifetime;
+            var activeSettings = await _context.SystemSettings.ActiveAsync(ct).ConfigureAwait(false);
+            var clientLifetime = activeSettings is { LoginPolicy: { SessionTimeoutMinutes: > 0 } dynSession }
+                ? TimeSpan.FromMinutes(dynSession.SessionTimeoutMinutes)
+                : _context.AccountOptions.Session.AbsoluteLifetime;
+            var expires = grant.ApprovedAt + clientLifetime;
             if (expires <= now) { refused = "session_invalid"; throw IdentityAccountContext.Error(IdentityErrors.LoginTicketInvalid); }
             db.Sessions.Add(new SessionRow
             {

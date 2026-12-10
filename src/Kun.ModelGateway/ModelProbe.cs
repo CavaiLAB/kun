@@ -14,40 +14,55 @@ internal sealed partial class ModelCatalog
     {
         var row = await db.Upstreams.FindAsync([id], ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
         CheckRevision(true, row.Revision, input.Revision);
-        var binding = CurrentBinding(row);
+        var target = RequireReviewedTarget(row);
         var remote = CatalogRules.Remote(input.RemoteName);
         if (input.Kind is not ("chat" or "embedding")) throw CatalogRules.Invalid("kind");
         bool chat = input.Kind == "chat";
-        using var request = new HttpRequestMessage(HttpMethod.Post, binding.BaseUrl + (chat ? "/chat/completions" : "/embeddings"));
-        if (chat)
+        var endpoint = target.Binding.BaseUrl + (chat ? "/chat/completions" : "/embeddings");
+        var endpointHost = new Uri(endpoint, UriKind.Absolute).Host;
+
+        HttpRequestMessage BuildProbeRequest()
         {
-            var payload = new Dictionary<string, object>
+            var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            if (chat)
             {
-                ["model"] = remote,
-                ["messages"] = new[] { new { role = "user", content = "Reply with only the number: 17 + 26." } },
-                ["stream"] = false
-            };
-            var host = request.RequestUri!.Host;
-            payload[host == "api.openai.com" ? "max_completion_tokens" : "max_tokens"] = 128;
-            if (host == "api.deepseek.com") payload["thinking"] = new { type = "disabled" };
-            request.Content = JsonContent.Create(payload);
+                var payload = new Dictionary<string, object>
+                {
+                    ["model"] = remote,
+                    ["messages"] = new[] { new { role = "user", content = "Reply with only the number: 17 + 26." } },
+                    ["stream"] = false,
+                    [endpointHost == "api.openai.com" ? "max_completion_tokens" : "max_tokens"] = 128
+                };
+                if (endpointHost == "api.deepseek.com") payload["thinking"] = new { type = "disabled" };
+                request.Content = JsonContent.Create(payload);
+            }
+            else
+            {
+                request.Content = JsonContent.Create(new { model = remote, input = "connection test" });
+            }
+            return request;
         }
-        else request.Content = JsonContent.Create(new { model = remote, input = "connection test" });
+
         var timer = Stopwatch.StartNew();
         string outcome;
         string? answer = null;
         try
         {
-            await AuthorizeUpstreamAsync(request, binding, ct).ConfigureAwait(false);
             using var client = clients.CreateClient("kun-model-probe");
-            using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
+            using var response = await SendToUpstreamAsync(client, target, BuildProbeRequest, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false);
             if (response.IsSuccessStatusCode)
             {
                 using var json = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false));
                 var root = json.RootElement;
                 if (chat)
                 {
-                    var content = root.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString()?.Trim();
+                    var message = root.GetProperty("choices")[0].GetProperty("message");
+                    var content = (message.TryGetProperty("content", out var text) && text.ValueKind == JsonValueKind.String ? text.GetString() : null)?.Trim();
+                    if (string.IsNullOrWhiteSpace(content))
+                    {
+                        content = (message.TryGetProperty("reasoning_content", out var reasoning) && reasoning.ValueKind == JsonValueKind.String ? reasoning.GetString()
+                            : message.TryGetProperty("reasoning", out var alt) && alt.ValueKind == JsonValueKind.String ? alt.GetString() : null)?.Trim();
+                    }
                     if (string.IsNullOrWhiteSpace(content)) throw new JsonException();
                     answer = content[..Math.Min(content.Length, 120)];
                 }
@@ -66,14 +81,7 @@ internal sealed partial class ModelCatalog
         { outcome = "unavailable"; }
         var result = new ProbeResult(remote, input.Kind, DateTimeOffset.UtcNow, timer.ElapsedMilliseconds, outcome, answer);
         row.ProbeJson = JsonSerializer.Serialize(result, JsonSerializerOptions.Web);
-        row.ProbeBinding = Digest(binding);
+        row.ProbeBinding = target.Digest;
         row.Revision++;
-    }
-
-    private ModelUpstreamBinding CurrentBinding(Upstream row)
-    {
-        if (!approved.TryGetValue(row.Id, out var binding) || binding != new ModelUpstreamBinding(row.Provider, row.BaseUrl, row.CredentialRef))
-            throw CatalogRules.Conflict("approval");
-        return binding;
     }
 }

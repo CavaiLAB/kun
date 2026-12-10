@@ -8,6 +8,10 @@
 
 ## [Unreleased]
 
+- `Kun.ModelGateway` 支持在管理端为模型供应商在线配置多把命名 API Key（经 DataProtection 加密存库、读取仅回传掩码，未绑定部署 `credentialRef` 时保存即生效，使用 `credentialRef` 时继续核对部署 `approvedUpstreams` 白名单），模型转发、目录同步与连通探测支持按上游多密钥自动轮询及 `401`/`402`/`403`/`429`/`5xx` 故障切换；同时新增 `POST /upstreams:configure` 与 `PUT /upstreams/{id}:configure` 同事务登记并启用所选具体模型，Credit 倍率支持最多 3 位小数。升级前先运行模型目录数据库迁移。[模型服务说明](src/Kun.ModelGateway/README.md)（S1-MGW-025）
+
+- `Kun.Identity.Server` 新增企业组织空间与成员目录、邮箱邀请和入组审批、操作审计链、实时通知、智能体服务目录、系统参数与安全策略、OIDC 应用接入管理，以及 MCP 服务在线探测核准和插件技能市场管理。待审申请在登录时显示为不可选择的工作区，审批通过后可登录。网关为通知流启用 SSE 转发。启动新版本前先迁移身份数据库。[企业组织控制台](src/Kun.Identity.Server/README.md#企业组织控制台)（S1-IDP-056）
+
 - `Kun.Identity.Server` 新增当前企业信息档案（`GET`/`PUT /api/integrations/enterprise`）与登录方式扩展策略：支持企业品牌摘要脱敏下发、邮箱验证码登录的企业邮箱域名白名单服务端拦截、企业 SSO 关联邮箱域名智能分流元数据，以及微信小程序凭据后台加密配置与已绑定微信一键快速登录（`wechat_bindings` 仅保存 `openid` 单向哈希）。升级前先运行身份库迁移。[身份服务说明](src/Kun.Identity.Server/README.md)（S1-IDP-055）
 
 - `Kun.Identity.Client` 在规范模式下新增 `{PathPrefix}/identity/*` 同源首次初始化与登录 BFF 端点。管理端无需跨源顶层跳转到身份服务即可完成首次超级管理员创建与登录渠道提交；认证通过后由网关在当次请求内走完 OIDC 授权码 + PKCE 换取并写入 `qian.sid` 会话，同时严格保留直连回环免安装密钥与非回环代理防绕过语义。[身份客户端说明](src/Kun.Identity.Client/README.md)（S1-IDP-054）

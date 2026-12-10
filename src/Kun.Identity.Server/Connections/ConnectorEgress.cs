@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using Kun.Errors;
@@ -61,7 +62,7 @@ internal sealed partial class ConnectorEgress : IDisposable
     private readonly ILogger _logger;
     private readonly Func<string, CancellationToken, Task<IPAddress[]>> _resolve;
     private readonly Func<IPEndPoint, CancellationToken, ValueTask<Stream>> _connect;
-    private readonly Dictionary<string, Channel> _channels;
+    private readonly ConcurrentDictionary<string, Channel> _channels;
 
     /// <param name="registry">连接器的登记。</param>
     /// <param name="logger">日志；只记连接器编号与原因类别。</param>
@@ -74,7 +75,9 @@ internal sealed partial class ConnectorEgress : IDisposable
         _logger = logger;
         _resolve = resolve ?? ((host, ct) => Dns.GetHostAddressesAsync(host, ct));
         _connect = connect ?? ConnectSocketAsync;
-        _channels = registry.All.ToDictionary(connector => connector.Id, Open, StringComparer.Ordinal);
+        _channels = new ConcurrentDictionary<string, Channel>(
+            registry.All.Select(connector => new KeyValuePair<string, Channel>(connector.Id, Open(connector))),
+            StringComparer.Ordinal);
     }
 
     private sealed record Channel(ConnectorRegistration Connector, SocketsHttpHandler Handler, HttpMessageInvoker Invoker, ConnectorProxy? Proxy);
@@ -101,9 +104,40 @@ internal sealed partial class ConnectorEgress : IDisposable
         return new Channel(connector, handler, new HttpMessageInvoker(handler, disposeHandler: true), proxy);
     }
 
+    private Channel EnsureChannel(ConnectorRegistration connector)
+    {
+        if (!ReferenceEquals(_registry.Find(connector.Id), connector))
+            throw new InvalidOperationException("连接器不在这份登记里。");
+        if (_channels.TryGetValue(connector.Id, out var current) && ReferenceEquals(current.Connector, connector))
+            return current;
+        var created = Open(connector);
+        while (true)
+        {
+            if (_channels.TryGetValue(connector.Id, out var existing))
+            {
+                if (ReferenceEquals(existing.Connector, connector))
+                {
+                    created.Invoker.Dispose();
+                    return existing;
+                }
+                if (_channels.TryUpdate(connector.Id, created, existing))
+                {
+                    existing.Invoker.Dispose();
+                    return created;
+                }
+            }
+            else if (_channels.TryAdd(connector.Id, created))
+            {
+                return created;
+            }
+        }
+    }
+
     /// <summary>测试用：这个连接器的连接池。</summary>
-    internal SocketsHttpHandler HandlerOf(string connectorId) => _channels[connectorId].Handler;
-    internal ConnectorProxy? ProxyOf(string connectorId) => _channels[connectorId].Proxy;
+    internal SocketsHttpHandler HandlerOf(string connectorId) =>
+        (_registry.Find(connectorId) is { } active ? EnsureChannel(active) : _channels[connectorId]).Handler;
+    internal ConnectorProxy? ProxyOf(string connectorId) =>
+        (_registry.Find(connectorId) is { } active ? EnsureChannel(active) : _channels[connectorId]).Proxy;
 
     /// <summary>
     /// 经这个连接器的连接池发请求，响应头到了就返回（响应体由调用方读，流式的代发也用它）。请求地址要合 <see cref="ConnectorRegistry.IsAllowedEndpoint"/>；
@@ -117,8 +151,7 @@ internal sealed partial class ConnectorEgress : IDisposable
     internal async Task<HttpResponseMessage> SendAsync(ConnectorRegistration connector, HttpRequestMessage request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connector); ArgumentNullException.ThrowIfNull(request);
-        if (!_channels.TryGetValue(connector.Id, out var channel) || !ReferenceEquals(channel.Connector, connector))
-            throw new InvalidOperationException("连接器不在这份登记里。");
+        var channel = EnsureChannel(connector);
         if (request.RequestUri is not { } uri || !_registry.IsAllowedEndpoint(uri)) throw Fail(PlatformErrors.BadGateway, EgressReasons.EndpointNotAllowed);
         request.Version = HttpVersion.Version11;
         request.VersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
@@ -186,8 +219,7 @@ internal sealed partial class ConnectorEgress : IDisposable
     internal async Task CheckHostAsync(ConnectorRegistration connector, Uri uri, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connector); ArgumentNullException.ThrowIfNull(uri);
-        if (!_channels.TryGetValue(connector.Id, out var channel) || !ReferenceEquals(channel.Connector, connector))
-            throw new InvalidOperationException("连接器不在这份登记里。");
+        _ = EnsureChannel(connector);
         if (!_registry.IsAllowedEndpoint(uri)) throw Fail(PlatformErrors.BadGateway, EgressReasons.EndpointNotAllowed);
         try
         {

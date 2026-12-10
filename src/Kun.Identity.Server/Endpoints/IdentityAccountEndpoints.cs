@@ -49,6 +49,7 @@ public static class IdentityAccountEndpoints
         IdentityRegistrationEndpoints.Map(endpoints);
         LoginMethodEndpoints.Map(endpoints);
         IdentityCodeEndpoints.Map(endpoints);
+        InvitationEndpoints.Map(endpoints);
         WechatSignInEndpoints.Map(endpoints);
         return endpoints;
     }
@@ -77,7 +78,12 @@ public static class IdentityAccountEndpoints
         [property: JsonPropertyName("membership_id")] Guid? MembershipId, [property: JsonPropertyName("tenant_id")] Guid? TenantId,
         [property: JsonPropertyName("tenant_code")] string? TenantCode, [property: JsonPropertyName("tenant_name")] string? TenantName,
         [property: JsonPropertyName("display_name")] string DisplayName, [property: JsonPropertyName("platform")] bool Platform,
-        [property: JsonPropertyName("tenant_admin")] bool TenantAdmin);
+        [property: JsonPropertyName("tenant_admin")] bool TenantAdmin,
+        [property: JsonPropertyName("organization_name")] string? OrganizationName,
+        [property: JsonPropertyName("position_name")] string? PositionName,
+        [property: JsonPropertyName("pending")] bool? Pending,
+        [property: JsonPropertyName("application_id")] Guid? ApplicationId,
+        [property: JsonPropertyName("submitted_at")] DateTimeOffset? SubmittedAt);
 
     private sealed record SignInView(
         [property: JsonPropertyName("status")] string Status, [property: JsonPropertyName("ticket")] string? Ticket = null,
@@ -250,8 +256,11 @@ public static class IdentityAccountEndpoints
                 await http.SignInAsync(options.SignInScheme, CookiePrincipal(session), new AuthenticationProperties { IsPersistent = false, ExpiresUtc = session.ExpiresAt }).ConfigureAwait(false);
                 return Results.Json(new SignInView("authenticated", TenantId: session.TenantId, MembershipId: session.MembershipId, Platform: session.TenantId is null), JsonOptions);
             case SignInStatus.SelectionRequired:
-                return Results.Json(new SignInView("selection_required", result.Ticket!.Token, result.Ticket.ExpiresAt,
-                    [.. result.Choices.Select(c => new ChoiceView(c.MembershipId, c.TenantId, c.TenantCode, c.TenantName, c.DisplayName, c.IsPlatform, c.IsTenantAdministrator))]), JsonOptions);
+            case SignInStatus.PendingApproval:
+                var status = result.Status == SignInStatus.PendingApproval ? "pending_approval" : "selection_required";
+                return Results.Json(new SignInView(status, result.Ticket?.Token, result.Ticket?.ExpiresAt,
+                    [.. result.Choices.Select(c => new ChoiceView(c.MembershipId, c.TenantId, c.TenantCode, c.TenantName, c.DisplayName, c.IsPlatform, c.IsTenantAdministrator,
+                        c.OrganizationName, c.PositionName, c.Pending ? true : null, c.ApplicationId, c.SubmittedAt))]), JsonOptions);
             case SignInStatus.PasswordChangeRequired:
                 return Results.Json(new SignInView("password_change_required", result.Ticket!.Token, result.Ticket.ExpiresAt), JsonOptions);
             default:

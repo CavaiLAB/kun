@@ -99,7 +99,12 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
         var amr = verified.Amr.Count == 0 ? [AccountCredentials.PasswordAmr] : verified.Amr.ToArray();
         // 认证所依据的身份修订取查找账号时读到的值（早于凭据验证）：此后修订一变，建立会话或兑现票据时就要求重新认证。
         var state = new AuthState(person.Id, client.Application.ClientId!, DeviceTypeOf(client, context), amr, verified.Acr, _context.Now, person.IdentityRevision);
-        if (person.MustChangePassword)
+        var activePwd = _context.SystemSettings.ActiveCached()?.PasswordPolicy;
+        var passwordExpired = activePwd is { PeriodicUpdateEnabled: true, UpdateCycleDays: > 0 } &&
+            (input.FactorId ?? AccountCredentials.PasswordFactorId) == AccountCredentials.PasswordFactorId &&
+            person.PasswordChangedAt is { } changedAt &&
+            (_context.Now - changedAt) >= TimeSpan.FromDays(activePwd.UpdateCycleDays);
+        if (person.MustChangePassword || passwordExpired)
             return await IssueAsync(subject, state, LoginTicketRow.PasswordChangePurpose, input.TenantId, [], null, null, cancellationToken).ConfigureAwait(false);
         return await ContinueAsync(subject, state, input.TenantId, null, null, false, cancellationToken).ConfigureAwait(false);
     }
@@ -117,9 +122,21 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
             return new(await RejectAsync(subject, Field(PlatformErrors.ValueNotAllowed, "#/client_id"), "client_unknown", null, cancellationToken).ConfigureAwait(false));
         if (input.Proof is null)
             return new(await RejectAsync(subject, Field(PlatformErrors.Required, "#/proof"), "invalid_request", null, cancellationToken).ConfigureAwait(false));
+        var active = await _context.SystemSettings.ActiveAsync(cancellationToken).ConfigureAwait(false);
+        if (active is { LoginPolicy: { IpWhitelistEnabled: true, IpWhitelist: { Count: > 0 } allowedIps } } &&
+            !SystemSettingsDocument.AllowsIp(allowedIps, subject.Context.RemoteAddress))
+        {
+            return new(await RejectAsync(subject, new Error(PlatformErrors.AuthzDenied), "ip_not_whitelisted", null, cancellationToken).ConfigureAwait(false));
+        }
         var login = _context.AccountOptions.Login;
+        var captchaMode = active is { LoginPolicy: { } dynLogin }
+            ? (!dynLogin.EnableCaptcha ? CaptchaMode.Off : dynLogin.CaptchaTrigger == "always" ? CaptchaMode.Always : CaptchaMode.AfterFailures)
+            : login.Captcha;
+        var captchaThreshold = active is { LoginPolicy: { MaxFailedAttempts: > 0 } dl }
+            ? Math.Min(login.CaptchaAfterFailures, dl.MaxFailedAttempts)
+            : login.CaptchaAfterFailures;
         // 「每次都要求」的验证码对存在与不存在的账号一视同仁，先于账号查找校验。
-        if (login.Captcha == CaptchaMode.Always && await CheckCaptchaAsync(input, subject, null, cancellationToken).ConfigureAwait(false) is { } captchaFailure) return new(captchaFailure);
+        if (captchaMode == CaptchaMode.Always && await CheckCaptchaAsync(input, subject, null, cancellationToken).ConfigureAwait(false) is { } captchaFailure) return new(captchaFailure);
         var classified = IdentifierRules.Classify(input.Identifier, _context.AccountOptions.DefaultPhoneCountryCode);
         var person = classified is null ? null : await FindForLoginAsync(classified.Value.Kind, classified.Value.Value, cancellationToken).ConfigureAwait(false);
         if (person is null)
@@ -129,7 +146,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
             return new(await RejectAsync(subject, new Error(IdentityErrors.InvalidCredentials), "unknown_account", null, cancellationToken).ConfigureAwait(false));
         }
         var now = _context.Now;
-        if (login.Captcha == CaptchaMode.AfterFailures && _credentials.RecentFailures(person, now) >= login.CaptchaAfterFailures &&
+        if (captchaMode == CaptchaMode.AfterFailures && _credentials.RecentFailures(person, now) >= captchaThreshold &&
             await CheckCaptchaAsync(input, subject, person.Id, cancellationToken).ConfigureAwait(false) is { } afterFailures) return new(afterFailures);
         // 先占用一次尝试再验证：并发猜测不会在计数落库前各自验证一遍。
         var correlation = Activity.Current?.TraceId.ToString() ?? Guid.NewGuid().ToString("N");
@@ -177,6 +194,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
         var ticket = hash is null ? null : await PeekTicketAsync(hash, LoginTicketRow.PasswordChangePurpose, cancellationToken).ConfigureAwait(false);
         if (hash is null || ticket is null) return await RejectAsync(subject, new Error(IdentityErrors.LoginTicketInvalid), "ticket_invalid", null, cancellationToken).ConfigureAwait(false);
         subject = subject with { ClientId = ticket.ClientId };
+        await _context.SystemSettings.ActiveAsync(cancellationToken).ConfigureAwait(false);
         using var next = PasswordSecret.From(change.NewPassword);
         try { _credentials.CheckPassword(next); }
         catch (ErrorException policy) { return await RejectAsync(subject, policy.Error, "password_policy", ticket.PersonId, cancellationToken).ConfigureAwait(false); }
@@ -288,8 +306,14 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
 
     // ---- 账号与客户端查找 ----
 
-    internal IdentityClientRegistration? FindClient(string? clientId) => string.IsNullOrWhiteSpace(clientId) ? null :
-        _context.Options.Clients.SingleOrDefault(c => c.Application.ClientId == clientId && c.Application.Permissions.Contains(Permissions.Endpoints.Authorization));
+    internal IdentityClientRegistration? FindClient(string? clientId)
+    {
+        if (string.IsNullOrWhiteSpace(clientId)) return null;
+        var catalog = (IdentityClientCatalog?)_context.Plugin.Services.GetService(typeof(IdentityClientCatalog));
+        var candidate = catalog?.Find(clientId)
+            ?? _context.Options.Clients.SingleOrDefault(c => c.Application.ClientId == clientId);
+        return candidate?.Application.Permissions.Contains(Permissions.Endpoints.Authorization) == true ? candidate : null;
+    }
 
     internal static string DeviceTypeOf(IdentityClientRegistration client, LoginContext context) =>
         context.DeviceType is { } requested && DeviceTypePattern.IsMatch(requested) ? requested : client.DeviceType;
@@ -332,12 +356,24 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
             await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
             var members = await session.Context.Memberships.AsNoTracking().Where(m => m.PersonId == personId && m.Status == AccountStatuses.Active).ToListAsync(ct).ConfigureAwait(false);
             if (members.Count == 0) continue;
-            var tenant = await _context.Directory.GetByIdAsync(tenantId, ct).ConfigureAwait(false);
+            var tenant = await _context.WorkspaceAsync(tenantId, ct, preferSpaceName: true).ConfigureAwait(false);
             if (tenant is null || tenant.Status is not (TenantStatus.Active or TenantStatus.Trial)) { blocked = true; continue; }
             foreach (var member in members)
-                choices.Add(new TenantChoice(member.Id, tenantId, tenant.Code, tenant.Name, member.DisplayName, false, member.IsTenantAdministrator));
+            {
+                var details = await OrgConsoleService.WorkspaceDetailsAsync(session.Context, member.Id, personId, false, ct).ConfigureAwait(false);
+                choices.Add(new TenantChoice(member.Id, tenantId, tenant.Code, tenant.Name, member.DisplayName, false, member.IsTenantAdministrator)
+                {
+                    OrganizationName = details.Organization,
+                    PositionName = details.Position
+                });
+            }
         }
         if (person.PlatformAccess && tenantFilter is null) choices.Add(new TenantChoice(null, null, null, null, person.DisplayName, true, false));
+        if (!person.PlatformAccess)
+        {
+            var pending = await OrgConsoleService.PendingChoicesAsync(_context, personId, tenantFilter, ct).ConfigureAwait(false);
+            choices.AddRange(pending.Where(item => !choices.Any(active => !active.Pending && active.TenantId == item.TenantId)));
+        }
         return new Resolution(choices, blocked);
     }
 
@@ -348,9 +384,15 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
         if (resolution.Choices.Count == 0)
             return await RejectAsync(subject, new Error(resolution.Blocked ? IdentityErrors.TenantNotActive : IdentityErrors.NoAvailableTenant),
                 resolution.Blocked ? "tenant_not_active" : "no_membership", state.PersonId, ct).ConfigureAwait(false);
-        if (resolution.Choices.Count == 1 && !alwaysSelect)
+        var selectable = resolution.Choices.Where(choice => !choice.Pending).ToArray();
+        if (selectable.Length == 0)
         {
-            var only = resolution.Choices[0];
+            await WriteAuditAsync(NewAudit(subject, "pending_approval", "pending_approval", _context.Now, state.PersonId, tenantId: tenantFilter), ct).ConfigureAwait(false);
+            return new SignInResult(false, null, null) { Status = SignInStatus.PendingApproval, Choices = resolution.Choices };
+        }
+        if (selectable.Length == 1 && !alwaysSelect)
+        {
+            var only = selectable[0];
             return await EstablishAsync(subject, state, (only.MembershipId, only.TenantId), null, null, null, reason, ct).ConfigureAwait(false);
         }
         return await IssueAsync(subject, state, LoginTicketRow.SelectionPurpose, tenantFilter, resolution.Choices, switchFrom, reason, ct).ConfigureAwait(false);
@@ -375,7 +417,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
             ClientId = state.ClientId,
             DeviceType = state.DeviceType,
             TenantId = tenantFilter?.ToString("D"),
-            Choices = [.. choices.Select(ChoiceKey)],
+            Choices = [.. choices.Where(choice => !choice.Pending).Select(ChoiceKey)],
             FromSessionId = fromSession,
             Amr = [.. state.Amr],
             Acr = state.Acr,
@@ -418,7 +460,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
             {
                 member = await db.Memberships.AsNoTracking().SingleOrDefaultAsync(m => m.Id == membershipId && m.PersonId == person.Id, ct).ConfigureAwait(false);
                 if (member is null || member.Status != AccountStatuses.Active) throw IdentityAccountContext.Error(IdentityErrors.NoAvailableTenant);
-                var tenant = await _context.Directory.GetByIdAsync(pick.Tenant!.Value, ct).ConfigureAwait(false);
+                var tenant = await _context.WorkspaceAsync(pick.Tenant!.Value, ct).ConfigureAwait(false);
                 if (tenant is null || tenant.Status is not (TenantStatus.Active or TenantStatus.Trial)) throw IdentityAccountContext.Error(IdentityErrors.TenantNotActive);
             }
             else if (!person.PlatformAccess) throw IdentityAccountContext.Error(IdentityErrors.NoAvailableTenant);
@@ -426,7 +468,10 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
             var revision = person.IdentityRevision + (member?.IdentityRevision ?? 0);
             var sid = Guid.NewGuid();
             // 绝对寿命从最初认证时刻算起：切换租户不会延长登录。
-            var expires = state.AuthenticatedAt + _context.AccountOptions.Session.AbsoluteLifetime;
+            var sessionLifetime = _context.SystemSettings.ActiveCached() is { LoginPolicy: { SessionTimeoutMinutes: > 0 } dynSession }
+                ? TimeSpan.FromMinutes(dynSession.SessionTimeoutMinutes)
+                : _context.AccountOptions.Session.AbsoluteLifetime;
+            var expires = state.AuthenticatedAt + sessionLifetime;
             if (expires <= now) throw IdentityAccountContext.Error(IdentityErrors.LoginTicketInvalid);
             db.Sessions.Add(new SessionRow
             {

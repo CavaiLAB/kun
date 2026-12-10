@@ -94,7 +94,7 @@ internal sealed partial record ModelCapabilities(
 
     private static void CheckMoney(decimal? value)
     {
-        if (value is < 0 or > 5000 || value is { } money && money != decimal.Round(money, 2)) throw CatalogRules.Invalid("capabilities");
+        if (value is < 0 or > 5000 || value is { } money && money != decimal.Round(money, 3)) throw CatalogRules.Invalid("capabilities");
     }
 
     private static void CheckList(string[]? items, string[] allowed)

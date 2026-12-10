@@ -6,3 +6,14 @@ static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionNotEnabled ->
 static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionReauthRequired -> Kun.Errors.ErrorCode!
 static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionRequired -> Kun.Errors.ErrorCode!
 static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionScopeInsufficient -> Kun.Errors.ErrorCode!
+Kun.Identity.Abstractions.SignInStatus.PendingApproval = 4 -> Kun.Identity.Abstractions.SignInStatus
+Kun.Identity.Abstractions.TenantChoice.OrganizationName.get -> string?
+Kun.Identity.Abstractions.TenantChoice.OrganizationName.init -> void
+Kun.Identity.Abstractions.TenantChoice.PositionName.get -> string?
+Kun.Identity.Abstractions.TenantChoice.PositionName.init -> void
+Kun.Identity.Abstractions.TenantChoice.Pending.get -> bool
+Kun.Identity.Abstractions.TenantChoice.Pending.init -> void
+Kun.Identity.Abstractions.TenantChoice.ApplicationId.get -> System.Guid?
+Kun.Identity.Abstractions.TenantChoice.ApplicationId.init -> void
+Kun.Identity.Abstractions.TenantChoice.SubmittedAt.get -> System.DateTimeOffset?
+Kun.Identity.Abstractions.TenantChoice.SubmittedAt.init -> void

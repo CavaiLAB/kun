@@ -93,10 +93,18 @@ public sealed class IntegrationMailTransportTests(PostgresFixture postgres, Redi
         Assert.False(unreachable.Ok);
         Assert.False(string.IsNullOrWhiteSpace(unreachable.Error));
         Assert.DoesNotContain("secret-should-not-leak", unreachable.Error!, StringComparison.Ordinal);
+
+        var sender = ConfiguredDelivery.ResolveSender("匠心工业智能体平台", "iclaw@emergen.cn");
+        Assert.Equal("匠心工业智能体平台", sender.Name);
+        Assert.Equal("iclaw@emergen.cn", sender.Address);
+
+        var mismatchHint = ConfiguredDelivery.DescribeAuthFailure(
+            new DeliveryConnection(Guid.NewGuid(), "smtp", "企业邮箱", "email", "", "smtp.163.com", 465, "SslOnConnect", "匠心工业智能体平台", "iclaw@emergen.cn"));
+        Assert.Contains("smtp.qiye.163.com", mismatchHint, StringComparison.Ordinal);
     }
 
     // 测试只开放回环 SMTP 收件端，客户端与 MIME 编码使用正式投递实现。
-    private static async Task<MimeMessage> ReceiveAsync(TcpListener listener, CancellationToken ct)
+    internal static async Task<MimeMessage> ReceiveAsync(TcpListener listener, CancellationToken ct)
     {
         using var connection = await listener.AcceptTcpClientAsync(ct);
         await using var stream = connection.GetStream();

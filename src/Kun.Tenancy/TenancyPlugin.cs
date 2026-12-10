@@ -34,6 +34,7 @@ public sealed class TenancyPlugin : IKunPlugin
         { settings.Invalidate(notification); return ValueTask.FromResult(JsonSerializer.SerializeToElement<object?>(null)); }));
         ctx.Effect(ctx.Services.GetRequiredService<ErrorCatalog>().Register(TenancyErrors.StateConflict));
         var lifecycle = new TenantStateMachine(ctx, directory);
+        directory.OrganizationLifecycle = lifecycle;
         ctx.Provide<ITenantLifecycle>(TenantLifecycle.Key, lifecycle);
         var scanner = new TenantExpiryCapability(ctx, lifecycle);
         ctx.Effect(scanner.Dispose);

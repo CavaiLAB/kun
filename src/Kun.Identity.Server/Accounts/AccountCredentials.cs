@@ -20,9 +20,21 @@ internal sealed class AccountCredentials
     internal void CheckPassword(PasswordSecret secret)
     {
         var policy = _context.AccountOptions.Password;
-        string? rule = secret.Length < policy.MinLength ? "minLength=" + policy.MinLength
+        var dyn = _context.SystemSettings.ActiveCached()?.PasswordPolicy;
+        var minLength = dyn is not null
+            ? (dyn.StrengthLimitEnabled && dyn.MinLengthEnabled ? Math.Max(8, dyn.MinLength) : 8)
+            : policy.MinLength;
+
+        string? rule = secret.Length < minLength ? "minLength=" + minLength
             : secret.Length > policy.MaxLength ? "maxLength=" + policy.MaxLength
-            : secret.HasControl ? "noControlCharacters" : secret.HasEdgeWhitespace ? "noEdgeWhitespace" : null;
+            : secret.HasControl ? "noControlCharacters"
+            : secret.HasEdgeWhitespace ? "noEdgeWhitespace"
+            : dyn is { StrengthLimitEnabled: true }
+                ? (dyn.RequireDigit && !secret.HasDigit ? "requireDigit"
+                    : dyn.RequireLowercase && !secret.HasLowercase ? "requireLowercase"
+                    : dyn.RequireUppercase && !secret.HasUppercase ? "requireUppercase"
+                    : dyn.RequireSymbol && !secret.HasSymbol ? "requireSymbol" : null)
+                : null;
         if (rule is not null)
             throw new ErrorException(new Error(IdentityErrors.PasswordPolicyViolation, new Dictionary<string, string> { ["rule"] = rule }) { Pointer = "#/new_password" });
     }
@@ -30,12 +42,15 @@ internal sealed class AccountCredentials
     // 新密码不得与当前密码或最近 HistorySize 个密码相同；比较的是哈希，历史里没有明文。
     internal async Task EnsureNotReusedAsync(IdentityDbContext db, PersonRow person, PasswordSecret next, CancellationToken ct)
     {
+        var dyn = (await _context.SystemSettings.ActiveAsync(ct).ConfigureAwait(false))?.PasswordPolicy;
+        if (dyn is { DisallowOldPasswords: false }) return;
+        var historySize = dyn is not null ? Math.Clamp(dyn.OldPasswordCount, 1, 24) : _context.AccountOptions.Password.HistorySize;
         var hashes = await db.PasswordHistory.AsNoTracking().Where(h => h.PersonId == person.Id).OrderByDescending(h => h.CreatedAt)
-            .Take(_context.AccountOptions.Password.HistorySize).Select(h => h.Hash).ToListAsync(ct).ConfigureAwait(false);
+            .Take(historySize).Select(h => h.Hash).ToListAsync(ct).ConfigureAwait(false);
         if (person.PasswordHash is not null && !hashes.Contains(person.PasswordHash)) hashes.Add(person.PasswordHash);
         foreach (var hash in hashes)
             if (Argon2idPasswordHasher.Verify(hash, next.Bytes))
-                throw new ErrorException(new Error(IdentityErrors.PasswordReused, new Dictionary<string, string> { ["count"] = _context.AccountOptions.Password.HistorySize.ToString(System.Globalization.CultureInfo.InvariantCulture) }) { Pointer = "#/new_password" });
+                throw new ErrorException(new Error(IdentityErrors.PasswordReused, new Dictionary<string, string> { ["count"] = historySize.ToString(System.Globalization.CultureInfo.InvariantCulture) }) { Pointer = "#/new_password" });
     }
 
     // 设置密码的唯一入口：写哈希与历史、清失败计数；mustChange 控制是否强制下次改密。
@@ -47,10 +62,12 @@ internal sealed class AccountCredentials
         db.PasswordHistory.Add(new PasswordHistoryRow { Id = Guid.CreateVersion7(), PersonId = person.Id, Hash = hash, CreatedAt = now });
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
         // 历史只留最近 HistorySize 条（含当前）。
+        var dyn = _context.SystemSettings.ActiveCached()?.PasswordPolicy;
+        var keep = dyn is not null ? Math.Clamp(dyn.OldPasswordCount, 1, 24) : _context.AccountOptions.Password.HistorySize;
         await IdentitySql.ExecuteAsync(db, $"""
             DELETE FROM {IdentitySql.PasswordHistory} WHERE person_id = @person AND id NOT IN
               (SELECT id FROM {IdentitySql.PasswordHistory} WHERE person_id = @person ORDER BY created_at DESC, id DESC LIMIT @keep)
-            """, ct, ("person", person.Id), ("keep", _context.AccountOptions.Password.HistorySize)).ConfigureAwait(false);
+            """, ct, ("person", person.Id), ("keep", keep)).ConfigureAwait(false);
     }
 
     // ---- 限流：占位在先，验证在后 ----
@@ -78,7 +95,9 @@ internal sealed class AccountCredentials
 
     private async Task<Gate> ReserveAttemptAsync(Guid personId, CancellationToken ct)
     {
-        var now = _context.Now; var policy = _context.AccountOptions.Login;
+        var now = _context.Now;
+        var policy = _context.AccountOptions.Login;
+        var dynLogin = (await _context.SystemSettings.ActiveAsync(ct).ConfigureAwait(false))?.LoginPolicy;
         using var neutral = _context.TenantScope(null); using var origin = IdentityAccountContext.OpenOrigin();
         await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
         var db = session.Context;
@@ -87,14 +106,40 @@ internal sealed class AccountCredentials
         // 管理员置为 locked 的账号只能由管理员解锁，不看计数。
         if (row.Status == AccountStatuses.Locked) return new Gate(true, false, null);
         if (row.LockoutUntil is { } until && until > now) return new Gate(true, false, until - now);
+        if (dynLogin is { MaxFailedAttempts: <= 0 }) return new Gate(false, false, null);
+
+        var maxFailed = dynLogin?.MaxFailedAttempts ?? policy.MaxFailedAttempts;
         var failed = (row.LastFailedAt is { } last && now - last <= policy.FailureWindow ? row.FailedAttempts : 0) + 1;
         row.FailedAttempts = failed; row.LastFailedAt = now;
-        var span = policy.LockoutFor(failed);
+
+        TimeSpan? span;
+        if (dynLogin is not null)
+        {
+            if (failed < maxFailed)
+            {
+                span = null;
+            }
+            else if (dynLogin.LockoutMode == "delay")
+            {
+                var doublings = Math.Min(failed - maxFailed, 10);
+                var minutes = dynLogin.LockoutMinutes * Math.Pow(2, doublings);
+                span = TimeSpan.FromMinutes(Math.Min(minutes, 1440));
+            }
+            else
+            {
+                span = TimeSpan.FromMinutes(dynLogin.LockoutMinutes);
+            }
+        }
+        else
+        {
+            span = policy.LockoutFor(failed);
+        }
+
         row.LockoutUntil = span is { } lockFor ? now + lockFor : null;
         await IdentityAccountStore.SaveAsync(session, row, null, ct).ConfigureAwait(false);
         await transaction.CommitAsync(ct).ConfigureAwait(false);
         // 只在越过阈值的那一次通知，后续的延时累加不重复；是否真的锁住要等验证结果，所以事件由调用方稍后发。
-        return new Gate(false, span is not null, span, span is not null && failed == policy.MaxFailedAttempts);
+        return new Gate(false, span is not null, span, span is not null && failed == maxFailed);
     }
 
     // 阈值那次尝试验证失败后补发锁定事件。重新加锁读取：期间若已被管理员解锁、或锁定已被清除，就不再通知。

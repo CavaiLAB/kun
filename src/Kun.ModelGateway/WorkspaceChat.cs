@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.IO.Pipelines;
 using System.Net;
 using System.Net.Http.Json;
@@ -23,13 +24,15 @@ internal static class WorkspaceChat
         "presence_penalty", "reasoning_effort", "response_format", "seed", "n", "logprobs", "top_logprobs", "store"
     };
 
-    internal static async Task ForwardAsync(HttpContext http, Guid tenant, ModelCatalog catalog)
+    internal static async Task ForwardAsync(HttpContext http, Guid tenant, string subject, ModelCatalog catalog)
     {
         var ct = http.RequestAborted;
         if (!http.Request.HasJsonContentType()) throw CatalogRules.Invalid("contentType");
         JsonObject input;
         string logical;
         bool streaming;
+        string? rawEffort;
+        long fallbackPromptTokens;
         try
         {
             input = await ReadObjectAsync(http.Request.Body, RequestLimit, ct).ConfigureAwait(false);
@@ -40,13 +43,17 @@ internal static class WorkspaceChat
                 throw CatalogRules.Invalid("tools");
             logical = CatalogRules.Id((string?)input["model"]);
             streaming = (bool?)input["stream"] ?? false;
+            rawEffort = (string?)input["reasoning_effort"];
+            fallbackPromptTokens = ModelUsageAndQuotas.EstimatePromptTokens(input);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException or ArgumentException)
         {
             throw CatalogRules.Invalid("body");
         }
-        var (route, target) = await catalog.ResolveChatTargetAsync(tenant, logical, ct).ConfigureAwait(false);
+        var (route, target, capabilities) = await catalog.ResolveChatTargetAsync(tenant, logical, ct).ConfigureAwait(false);
+        await ModelUsageAndQuotas.EnforceBeforeChatAsync(catalog.Data, tenant, subject, rawEffort, ct).ConfigureAwait(false);
         input["model"] = route.RemoteName;
+        var started = Stopwatch.StartNew();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var call = deadline.Token;
@@ -62,18 +69,51 @@ internal static class WorkspaceChat
             if (response.StatusCode == HttpStatusCode.TooManyRequests) throw Failure(PlatformErrors.RateLimited);
             if (!response.IsSuccessStatusCode) throw Failure(PlatformErrors.BadGateway);
             await using var body = await response.Content.ReadAsStreamAsync(call).ConfigureAwait(false);
+            JsonObject? usageNode;
+            long fallbackCompletionTokens;
+            bool observedReasoning;
             if (streaming)
             {
                 if (response.Content.Headers.ContentType?.MediaType != "text/event-stream") throw new JsonException();
                 http.Response.ContentType = "text/event-stream";
                 http.Response.Headers["X-Accel-Buffering"] = "no";
-                await StreamReplyAsync(body, http.Response, logical, call).ConfigureAwait(false);
+                (usageNode, fallbackCompletionTokens, observedReasoning) = await StreamReplyAsync(body, http.Response, logical, call).ConfigureAwait(false);
             }
             else
             {
                 var reply = await ReadObjectAsync(body, ResponseLimit, call).ConfigureAwait(false);
-                await http.Response.WriteAsJsonAsync(Project(reply, logical), call).ConfigureAwait(false);
+                var projected = Project(reply, logical);
+                (usageNode, fallbackCompletionTokens, observedReasoning) = InspectReplyPayload(reply);
+                await http.Response.WriteAsJsonAsync(projected, call).ConfigureAwait(false);
             }
+            started.Stop();
+            var occurredAt = DateTimeOffset.UtcNow;
+            var (promptTokens, completionTokens, cachedTokens, totalTokens, hasReasoning) = ModelUsageAndQuotas.ExtractUsage(
+                usageNode,
+                fallbackPromptTokens,
+                fallbackCompletionTokens,
+                observedReasoning);
+            var effort = ModelUsageAndQuotas.NormalizeEffort(rawEffort, hasReasoning, logical);
+            var fast = ModelUsageAndQuotas.IsFastMode(effort, logical);
+            var credits = ModelUsageAndQuotas.ComputeCredits(capabilities, promptTokens, completionTokens, cachedTokens, occurredAt);
+            await ModelUsageAndQuotas.RecordChatUsageAsync(
+                catalog.Data,
+                new ChatMeteringRecord(
+                    tenant,
+                    subject,
+                    logical,
+                    route.UpstreamId,
+                    streaming,
+                    effort,
+                    fast,
+                    promptTokens,
+                    completionTokens,
+                    cachedTokens,
+                    totalTokens,
+                    credits,
+                    Math.Max(1L, started.ElapsedMilliseconds),
+                    occurredAt),
+                CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or IOException or JsonException or FormatException or ArgumentException or OperationCanceledException)
         {
@@ -116,10 +156,43 @@ internal static class WorkspaceChat
         return result;
     }
 
-    private static async Task StreamReplyAsync(Stream body, HttpResponse response, string logical, CancellationToken ct)
+    private static (JsonObject? Usage, long EstimatedTokens, bool HasReasoning) InspectReplyPayload(JsonObject payload)
+    {
+        var usage = payload["usage"] as JsonObject;
+        long chars = 0;
+        var hasReasoning = false;
+        if (payload["choices"] is JsonArray choices)
+        {
+            foreach (var item in choices)
+            {
+                if (item is not JsonObject choice) continue;
+                var msg = (choice["message"] ?? choice["delta"]) as JsonObject;
+                if (msg is null) continue;
+                if ((string?)msg["content"] is { Length: > 0 } content)
+                    chars += ModelUsageAndQuotas.EstimateTextTokens(content);
+                if ((string?)msg["reasoning_content"] is { Length: > 0 } reasoning)
+                {
+                    hasReasoning = true;
+                    chars += ModelUsageAndQuotas.EstimateTextTokens(reasoning);
+                }
+                if (msg["tool_calls"] is JsonArray toolCalls && toolCalls.Count > 0)
+                    chars += ModelUsageAndQuotas.EstimateTextTokens(toolCalls.ToJsonString());
+            }
+        }
+        return (usage, chars, hasReasoning);
+    }
+
+    private static async Task<(JsonObject? Usage, long EstimatedTokens, bool HasReasoning)> StreamReplyAsync(
+        Stream body,
+        HttpResponse response,
+        string logical,
+        CancellationToken ct)
     {
         var reader = PipeReader.Create(body);
         var data = new StringBuilder();
+        JsonObject? lastUsage = null;
+        long estimatedTokens = 0;
+        var hasReasoning = false;
         try
         {
             while (true)
@@ -143,10 +216,18 @@ internal static class WorkspaceChat
                         var payload = data.ToString();
                         data.Clear();
                         var done = payload == "[DONE]";
-                        if (!done) payload = Project(JsonNode.Parse(payload) as JsonObject ?? throw new JsonException(), logical).ToJsonString();
+                        if (!done)
+                        {
+                            var node = JsonNode.Parse(payload) as JsonObject ?? throw new JsonException();
+                            var (u, est, reason) = InspectReplyPayload(node);
+                            if (u is not null) lastUsage = u.DeepClone() as JsonObject;
+                            estimatedTokens += est;
+                            if (reason) hasReasoning = true;
+                            payload = Project(node, logical).ToJsonString();
+                        }
                         await response.WriteAsync("data: " + payload + "\n\n", ct).ConfigureAwait(false);
                         await response.Body.FlushAsync(ct).ConfigureAwait(false);
-                        if (done) return;
+                        if (done) return (lastUsage, estimatedTokens, hasReasoning);
                     }
                 }
                 if (bytes.Length > EventLimit || item.IsCompleted) throw new JsonException();

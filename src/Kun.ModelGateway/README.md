@@ -29,11 +29,14 @@
 | 新增、修改逻辑模型 | `POST /api/model-gateway/models` 与 `PUT /api/model-gateway/models/{name}` |
 | 上线、下线 | `POST /api/model-gateway/models/{name}:enable` 与 `:disable` |
 | 移除 | `DELETE /api/model-gateway/models/{name}` 与 `DELETE /api/model-gateway/upstreams/{id}`，先下线模型并解除引用 |
-| 用户可选目录 | `GET /api/models/available`，平台受众，从已认证租户上下文选择已上线模型，仅返回名称、用途和容量 |
+| 额度档位与租户策略 | `GET /api/model-gateway/quotas`、`POST`/`PUT`/`DELETE /api/model-gateway/quotas/tiers*`、`PUT /api/model-gateway/quotas/policy` |
+| 成员额度指派与用量统计 | `PUT /api/model-gateway/quotas/users/{subject}`、`GET /api/model-gateway/usage/overview`（全员与个人汇总排行）、`GET /api/model-gateway/usage/users/{subject}`（单人 365 天明细） |
+| DSH 运行时版本与默认插件 | `GET`/`PUT /api/model-gateway/dsh-runtime`（管理端配置目标版本、灰度名单、Jx-Sandbox 策略及默认启用插件）、`GET /api/model-gateway/dsh-runtime/patch` |
+| 用户可选目录与个人账本 | `GET /api/models/available`、`GET /api/models/me/profile`（本人全年 Token/积分热力图、连续天数与当前额度）、`GET /api/models/dsh-runtime/effective`（实例拉取生效的运行时版本与 Cordis 补丁） |
 
 新增、修改上游时，平台超级管理员可在管理端直接填写一组或多组命名的在线 API Key（`apiKeys`，每项含名称与密钥明文，最多 16 组）并选择连接方式（`connectionMode`：`public` 公网直连或 `internal` 内网/自托管直连）。在线密钥由宿主 DataProtection 按上游编号隔离加密落库，读取接口只返回 `hasApiKey` 与带掩码摘要的 `apiKeys`（绝不返回明文），编辑时省略明文但保留密钥 `id` 可在不重填密钥的情况下改名或增删其他密钥，转发与探测时按轮询并在遇到鉴权、额度、限流或上游 5xx 错误时自动切换下一把密钥。在线直填密钥或免密直连的上游保存即生效（`reviewed = true`），同时兼容公网 HTTPS 与内网自托管 HTTP 地址；若显式指定部署挂载凭据引用 `credentialRef`（`secretRef://platform/models/...`），仍须命中部署 `approvedUpstreams` 白名单后才放行。`candidateModels` 可随连接保存最多 4096 个远端模型 ID，每项最长 200 个字符。返回值按首次选择的顺序去重。编辑时省略该字段会保留现有选择，传空数组会清空。升级已有数据库时先运行新版宿主的 `--migrate-only`。
 
-管理员从候选列表登记逻辑模型后，可以向全部租户或指定租户开放。模型可附带输入输出模态、Token 上限、工具调用和思考能力，以及积分倍率、TPM 和备用模型 ID。这些值随模型保存；积分结算、TPM 限流和失败后的自动切换不在本次调用入口执行。
+管理员从候选列表登记逻辑模型后，可以向全部租户或指定租户开放。模型可附带输入输出模态、Token 上限、工具调用和思考能力，以及积分倍率、TPM 和备用模型 ID。工作区对话在转发前按成员当前生效的额度档位（内置免费体验档、标准基础档、专业研发档、旗舰无限档、超管免限档 5 个预置档位，并支持管理员自定义档位、发放附加加油包或冻结额度）与自然日/周/月周期校验剩余 Token 与积分（`429 QUOTA_EXCEEDED`），调用完成后按模型统一或峰谷积分倍率自动结算双轨 Token + 积分账本并汇总至日表与明细表。TPM 限流和备用模型自动切换暂不在调用入口执行。
 
 同一事务可以写入供应商和它的模型配置：新建用 `POST /api/model-gateway/upstreams:configure`，修改用 `PUT /api/model-gateway/upstreams/{id}:configure`，正文为 `{ upstream, models }`（最多 256 个模型，模型项传 `enabled: true` 时在连接已生效的前提下同事务自动上线）。`POST /api/model-gateway/models:batch` 按模块覆盖已有模型，`modules` 取 `metadata`、`credits`、`tpm`、`access` 的组合；未列出的模块保持原值。积分倍率取值 0 到 5000，最多三位小数；TPM 单位是百万 Token / 分钟，0 或留空表示不限制。思考档位不能只选择 `none`。
 

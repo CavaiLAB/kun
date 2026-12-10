@@ -85,12 +85,44 @@ public static class ModelCatalogEndpoints
                 Write(h, "model." + verb, name, input, (db, ct) => Catalog().PublishAsync(db, name, input, enable, ct))).WithMetadata(new Operation("model:publish"));
         }
 
+        group.MapGet("/quotas", (HttpContext h, CancellationToken ct) =>
+            ModelUsageAndQuotas.ReadQuotasAsync(Catalog().Data, OptionalTenantQuery(h), ct)).WithMetadata(new Operation("model:read"));
+        group.MapPost("/quotas/tiers", (HttpContext h, QuotaTierInput input) =>
+            Write(h, "quota.tier.create", input.Id, input, (db, ct) => ModelUsageAndQuotas.SaveTierAsync(db, null, input, ct))).WithMetadata(new Operation("model:write"));
+        group.MapPut("/quotas/tiers/{id}", (HttpContext h, string id, QuotaTierInput input) =>
+            Write(h, "quota.tier.update", id, input, (db, ct) => ModelUsageAndQuotas.SaveTierAsync(db, id, input, ct))).WithMetadata(new Operation("model:write"));
+        group.MapDelete("/quotas/tiers/{id}", (HttpContext h, string id, [Microsoft.AspNetCore.Mvc.FromBody] RevisionInput input) =>
+            Write(h, "quota.tier.delete", id, input, (db, ct) => ModelUsageAndQuotas.DeleteTierAsync(db, id, input, ct))).WithMetadata(new Operation("model:write"));
+        group.MapPut("/quotas/policy", (HttpContext h, QuotaPolicyInput input) =>
+            WriteResource(h, "quota.policy.save", input.TenantId?.ToString("D") ?? "platform", input, (db, ct) => ModelUsageAndQuotas.SaveQuotaPolicyAsync(db, input, ct))).WithMetadata(new Operation("model:write"));
+        group.MapPut("/quotas/users/{subject}", (HttpContext h, string subject, UserQuotaInput input) =>
+            WriteResource(h, "quota.user.save", subject, input, (db, ct) => ModelUsageAndQuotas.SaveUserQuotaAsync(db, subject, input, ct))).WithMetadata(new Operation("model:write"));
+
+        group.MapGet("/usage/overview", (HttpContext h, CancellationToken ct) =>
+            ModelUsageAndQuotas.UsageOverviewAsync(Catalog().Data, OptionalTenantQuery(h), OptionalIntQuery(h, "days", 30), ct)).WithMetadata(new Operation("model:read"));
+        group.MapGet("/usage/users/{subject}", (HttpContext h, string subject, CancellationToken ct) =>
+            ModelUsageAndQuotas.UserUsageProfileAsync(Catalog().Data, OptionalTenantQuery(h), subject, OptionalNullableIntQuery(h, "year"), ct)).WithMetadata(new Operation("model:read"));
+
+        group.MapGet("/dsh-runtime", (HttpContext h, CancellationToken ct) =>
+            DshRuntimeGovernance.ReadPolicyAsync(Catalog().Data, OptionalTenantQuery(h), ct)).WithMetadata(new Operation("model:read"));
+        group.MapGet("/dsh-runtime/patch", async (HttpContext h, CancellationToken ct) =>
+        {
+            var yaml = await DshRuntimeGovernance.ReadPatchYamlAsync(Catalog().Data, OptionalTenantQuery(h), ct).ConfigureAwait(false);
+            return Results.Text(yaml, "text/yaml; charset=utf-8");
+        }).WithMetadata(new Operation("model:read"));
+        group.MapPut("/dsh-runtime", (HttpContext h, DshRuntimePolicyInput input) =>
+            WriteResource(h, "dsh-runtime.save", input.TenantId?.ToString("D") ?? "platform", input, (db, ct) => DshRuntimeGovernance.SavePolicyAsync(db, input, ct))).WithMetadata(new Operation("model:write"));
+
         ModelCatalog Catalog() => source().Inject<ModelCatalog>(ModelGatewayComponent.CatalogKey);
-        async Task<IResult> Write<T>(HttpContext http, string action, string name, T input, Func<ModelCatalogDbContext, CancellationToken, Task> change)
+        Task<IResult> Write<T>(HttpContext http, string action, string name, T input, Func<ModelCatalogDbContext, CancellationToken, Task> change) =>
+            WriteResource(http, action, CatalogRules.Id(name), input, change);
+        async Task<IResult> WriteResource<T>(HttpContext http, string action, string resource, T input, Func<ModelCatalogDbContext, CancellationToken, Task> change)
         {
             if (!Guid.TryParseExact(http.Request.Headers["Idempotency-Key"], "D", out var key) || key == Guid.Empty)
                 throw CatalogRules.Invalid("idempotencyKey");
-            await Catalog().WriteAsync(User(http).Subject, key, action, CatalogRules.Id(name), input, change, http.RequestAborted).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(resource) || resource.Length > 128 || resource.Any(char.IsControl))
+                throw CatalogRules.Invalid("resource");
+            await Catalog().WriteAsync(User(http).Subject, key, action, resource.Trim(), input, change, http.RequestAborted).ConfigureAwait(false);
             return Results.NoContent();
         }
     }
@@ -103,6 +135,10 @@ public static class ModelCatalogEndpoints
         ModelCatalog Catalog() => source().Inject<ModelCatalog>(ModelGatewayComponent.CatalogKey);
         var group = endpoints.MapGroup("/api/models").RequireAuthorization();
         group.MapGet("/available", (HttpContext http, CancellationToken ct) => source().ModelCatalog().VisibleAsync(WorkspaceTenant(http), ct));
+        group.MapGet("/me/profile", (HttpContext http, CancellationToken ct) =>
+            ModelUsageAndQuotas.UserUsageProfileAsync(Catalog().Data, WorkspaceTenant(http), User(http).Subject, OptionalNullableIntQuery(http, "year"), ct));
+        group.MapGet("/dsh-runtime/effective", (HttpContext http, CancellationToken ct) =>
+            DshRuntimeGovernance.ResolveEffectiveForMemberAsync(Catalog().Data, WorkspaceTenant(http), User(http).Subject, ct));
         group.MapGet("/v1/models", async (HttpContext http, CancellationToken ct) =>
         {
             var models = await source().ModelCatalog().VisibleAsync(WorkspaceTenant(http), ct).ConfigureAwait(false);
@@ -114,7 +150,29 @@ public static class ModelCatalogEndpoints
             });
         });
         group.MapPost("/v1/chat/completions", (HttpContext http) =>
-            WorkspaceChat.ForwardAsync(http, WorkspaceTenant(http), Catalog()));
+            WorkspaceChat.ForwardAsync(http, WorkspaceTenant(http), User(http).Subject, Catalog()));
+    }
+
+    private static Guid? OptionalTenantQuery(HttpContext http)
+    {
+        var raw = (string?)http.Request.Query["tenantId"];
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        if (!Guid.TryParse(raw, out var id) || id == Guid.Empty) throw CatalogRules.Invalid("tenantId");
+        return id;
+    }
+
+    private static int OptionalIntQuery(HttpContext http, string name, int fallback)
+    {
+        var raw = (string?)http.Request.Query[name];
+        if (string.IsNullOrWhiteSpace(raw)) return fallback;
+        return int.TryParse(raw, out var v) ? v : throw CatalogRules.Invalid(name);
+    }
+
+    private static int? OptionalNullableIntQuery(HttpContext http, string name)
+    {
+        var raw = (string?)http.Request.Query[name];
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        return int.TryParse(raw, out var v) ? v : throw CatalogRules.Invalid(name);
     }
 
     private static Guid WorkspaceTenant(HttpContext http)

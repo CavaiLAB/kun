@@ -20,6 +20,7 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
     private static readonly IDataProtectionProvider EphemeralProtection = new EphemeralDataProtectionProvider();
     private int _keyCursor;
 
+    internal IDataService Data => data;
     internal ProviderDirectory Directory { get; } = directory;
     internal IDataProtectionProvider Protection { get; } = context.Services.GetService<IDataProtectionProvider>() ?? EphemeralProtection;
 
@@ -115,22 +116,25 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
 
     public async Task<ModelRoute> ChatRouteAsync(Guid tenant, string name, CancellationToken ct)
     {
-        var (route, _) = await ResolveChatTargetAsync(tenant, name, ct).ConfigureAwait(false);
+        var (route, _, _) = await ResolveChatTargetAsync(tenant, name, ct).ConfigureAwait(false);
         return route;
     }
 
-    internal async Task<(ModelRoute Route, ResolvedUpstreamTarget Target)> ResolveChatTargetAsync(Guid tenant, string name, CancellationToken ct)
+    internal async Task<(ModelRoute Route, ResolvedUpstreamTarget Target, ModelCapabilities? Capabilities)> ResolveChatTargetAsync(Guid tenant, string name, CancellationToken ct)
     {
         RequireTenant(tenant);
         await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
         var model = await session.Context.Models.AsNoTracking()
             .Where(x => x.Enabled && x.Kind == "chat" && x.Name == name && (x.AllTenants || x.Tenants.Contains(tenant)))
-            .Select(x => new { x.UpstreamId, x.RemoteName })
+            .Select(x => new { x.UpstreamId, x.RemoteName, x.CapabilityJson })
             .SingleOrDefaultAsync(ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
         var upstream = await session.Context.Upstreams.AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == model.UpstreamId, ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
         if (!IsReviewed(upstream)) throw CatalogRules.Missing();
-        return (new ModelRoute(model.UpstreamId, model.RemoteName), RequireReviewedTarget(upstream));
+        var capabilities = string.IsNullOrWhiteSpace(model.CapabilityJson)
+            ? null
+            : JsonSerializer.Deserialize<ModelCapabilities>(model.CapabilityJson, JsonSerializerOptions.Web);
+        return (new ModelRoute(model.UpstreamId, model.RemoteName), RequireReviewedTarget(upstream), capabilities);
     }
 
     public ModelUpstreamBinding GetApprovedBinding(string upstreamId) =>

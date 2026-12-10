@@ -186,6 +186,289 @@ namespace Kun.ModelGateway.Migrations
                     b.ToTable("models", "plugin_qian_model_gateway");
                 });
 
+            modelBuilder.Entity("Kun.ModelGateway.DshRuntimePolicyRow", b =>
+                {
+                    b.Property<string>("ScopeKey")
+                        .HasColumnType("text")
+                        .HasColumnName("scope_key");
+
+                    b.Property<string>("DocumentJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("document");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("ScopeKey")
+                        .HasName("pk_dsh_runtime_policies");
+
+                    b.ToTable("dsh_runtime_policies", "plugin_qian_model_gateway");
+                });
+
+            modelBuilder.Entity("Kun.ModelGateway.ModelUsageDailyRow", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Subject")
+                        .HasColumnType("text")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("Day")
+                        .HasColumnType("text")
+                        .HasColumnName("day");
+
+                    b.Property<long>("CachedTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("cached_tokens");
+
+                    b.Property<long>("CompletionTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("completion_tokens");
+
+                    b.Property<decimal>("Credits")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("credits");
+
+                    b.Property<string>("EffortBreakdownJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("effort_breakdown");
+
+                    b.Property<int>("FastRequests")
+                        .HasColumnType("integer")
+                        .HasColumnName("fast_requests");
+
+                    b.Property<long>("MaxDurationMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("max_duration_ms");
+
+                    b.Property<string>("ModelBreakdownJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("model_breakdown");
+
+                    b.Property<long>("PromptTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("prompt_tokens");
+
+                    b.Property<int>("Requests")
+                        .HasColumnType("integer")
+                        .HasColumnName("requests");
+
+                    b.Property<long>("TotalDurationMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("total_duration_ms");
+
+                    b.Property<long>("TotalTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("total_tokens");
+
+                    b.HasKey("TenantId", "Subject", "Day")
+                        .HasName("pk_model_usage_daily");
+
+                    b.HasIndex("Day")
+                        .HasDatabaseName("ix_model_usage_daily_day");
+
+                    b.HasIndex("Subject", "Day")
+                        .HasDatabaseName("ix_model_usage_daily_subject_day");
+
+                    b.ToTable("model_usage_daily", "plugin_qian_model_gateway");
+
+                    b.HasAnnotation("Qian:CrossTenantManagement", true);
+                });
+
+            modelBuilder.Entity("Kun.ModelGateway.ModelUsageEventRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("CachedTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("cached_tokens");
+
+                    b.Property<long>("CompletionTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("completion_tokens");
+
+                    b.Property<decimal>("Credits")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("credits");
+
+                    b.Property<string>("Day")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("day");
+
+                    b.Property<long>("DurationMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<bool>("FastMode")
+                        .HasColumnType("boolean")
+                        .HasColumnName("fast_mode");
+
+                    b.Property<string>("LogicalModel")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("logical_model");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<long>("PromptTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("prompt_tokens");
+
+                    b.Property<string>("ReasoningEffort")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reasoning_effort");
+
+                    b.Property<bool>("Streaming")
+                        .HasColumnType("boolean")
+                        .HasColumnName("streaming");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("subject");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<long>("TotalTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("total_tokens");
+
+                    b.Property<string>("UpstreamId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("upstream_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_model_usage_events");
+
+                    b.HasIndex("OccurredAt")
+                        .HasDatabaseName("ix_model_usage_events_occurred_at");
+
+                    b.HasIndex("TenantId", "Subject", "OccurredAt")
+                        .HasDatabaseName("ix_model_usage_events_tenant_id_subject_occurred_at");
+
+                    b.ToTable("model_usage_events", "plugin_qian_model_gateway");
+
+                    b.HasAnnotation("Qian:CrossTenantManagement", true);
+                });
+
+            modelBuilder.Entity("Kun.ModelGateway.QuotaTierRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<int>("AlertPercent")
+                        .HasColumnType("integer")
+                        .HasColumnName("alert_percent");
+
+                    b.Property<decimal?>("CreditLimit")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("credit_limit");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsBuiltin")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_builtin");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_default");
+
+                    b.Property<string>("MaxReasoningEffort")
+                        .HasColumnType("text")
+                        .HasColumnName("max_reasoning_effort");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Period")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("period");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<long?>("TokenLimit")
+                        .HasColumnType("bigint")
+                        .HasColumnName("token_limit");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_quota_tiers");
+
+                    b.ToTable("quota_tiers", "plugin_qian_model_gateway");
+                });
+
+            modelBuilder.Entity("Kun.ModelGateway.TenantQuotaPolicyRow", b =>
+                {
+                    b.Property<string>("ScopeKey")
+                        .HasColumnType("text")
+                        .HasColumnName("scope_key");
+
+                    b.Property<string>("DefaultTierId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("default_tier_id");
+
+                    b.Property<bool>("EnforceQuota")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enforce_quota");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("ScopeKey")
+                        .HasName("pk_tenant_quota_policies");
+
+                    b.ToTable("tenant_quota_policies", "plugin_qian_model_gateway");
+                });
+
             modelBuilder.Entity("Kun.ModelGateway.Upstream", b =>
                 {
                     b.Property<string>("Id")
@@ -268,6 +551,75 @@ namespace Kun.ModelGateway.Migrations
                         .HasName("pk_upstreams");
 
                     b.ToTable("upstreams", "plugin_qian_model_gateway");
+                });
+
+            modelBuilder.Entity("Kun.ModelGateway.UserQuotaRow", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Subject")
+                        .HasColumnType("text")
+                        .HasColumnName("subject");
+
+                    b.Property<decimal>("BonusCredits")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("bonus_credits");
+
+                    b.Property<long>("BonusTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("bonus_tokens");
+
+                    b.Property<decimal?>("CustomCreditLimit")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("custom_credit_limit");
+
+                    b.Property<long?>("CustomTokenLimit")
+                        .HasColumnType("bigint")
+                        .HasColumnName("custom_token_limit");
+
+                    b.Property<DateTimeOffset?>("CycleResetAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cycle_reset_at");
+
+                    b.Property<string>("DisplayName")
+                        .HasColumnType("text")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("Handle")
+                        .HasColumnType("text")
+                        .HasColumnName("handle");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.Property<bool>("Suspended")
+                        .HasColumnType("boolean")
+                        .HasColumnName("suspended");
+
+                    b.Property<string>("TierId")
+                        .HasColumnType("text")
+                        .HasColumnName("tier_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("TenantId", "Subject")
+                        .HasName("pk_user_quotas");
+
+                    b.ToTable("user_quotas", "plugin_qian_model_gateway");
+
+                    b.HasAnnotation("Qian:CrossTenantManagement", true);
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.CatalogModel", b =>

@@ -1,5 +1,7 @@
 # Kun.Authorization.Rbac.Abstractions
 
+平台运营使用 `IPlatformRoleAccess` 判定已登记的权限点，平台超管仍可兜底。此端口仅用于无租户上下文的平台用户，放行时写平台审计链。
+
 Authz seam 的 Definition，承接 ADR-006、ADR-019 与 S1-AZ-001。文件夹包含权限元数据、服务键、Kun 端口引用、错误码与命令注册桥接，不包含授权数据库或 RBAC 求值引擎。
 
 ## 装配与组件边界

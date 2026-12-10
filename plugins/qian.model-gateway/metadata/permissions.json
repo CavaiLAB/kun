@@ -22,5 +22,64 @@
       "write": "high",
       "publish": "high"
     }
+  },
+  {
+    "resource": "deployment",
+    "actions": [
+      "read",
+      "write",
+      "retire",
+      "logs"
+    ],
+    "risk": {
+      "write": "high",
+      "retire": "critical",
+      "logs": "medium"
+    }
+  },
+  {
+    "resource": "usage",
+    "actions": [
+      "read"
+    ]
+  },
+  {
+    "resource": "compute",
+    "actions": [
+      "read",
+      "manage"
+    ],
+    "risk": {
+      "manage": "high"
+    }
+  },
+  {
+    "resource": "model-file",
+    "actions": [
+      "read",
+      "write"
+    ],
+    "risk": {
+      "write": "high"
+    }
+  },
+  {
+    "resource": "trace",
+    "actions": [
+      "read"
+    ],
+    "risk": {
+      "read": "medium"
+    }
+  },
+  {
+    "resource": "limit",
+    "actions": ["read", "write", "assign"],
+    "risk": { "write": "high", "assign": "medium" }
+  },
+  {
+    "resource": "platform-role",
+    "actions": ["manage"],
+    "risk": { "manage": "critical" }
   }
 ]

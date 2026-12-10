@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Kun.ModelGateway;
 
 /// <summary>模型管理面与用户可见的只读投影，均由网关提供已验证的主体。</summary>
-public static class ModelCatalogEndpoints
+public static partial class ModelCatalogEndpoints
 {
     /// <summary>仅在运营受众的路由组内挂载。</summary>
     public static void MapModelOperations(this IEndpointRouteBuilder endpoints, Func<IPluginContext> source)
@@ -29,18 +29,36 @@ public static class ModelCatalogEndpoints
                 http.User.FindAll("tenant_id").Any(x => !string.IsNullOrEmpty(x.Value))) throw Denied();
             var ctx = source();
             var access = http.GetEndpoint()!.Metadata.GetRequiredMetadata<Operation>();
-            var subject = new AuthorizationSubject(principal.Subject, null, "user");
-            var allowed = await ctx.Inject<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey)
-                .AuthorizeAsync(new SuperadminAccess(subject, "qian.model-gateway:" + access.Permission, null, http.Request.Path, "api"), http.RequestAborted).ConfigureAwait(false);
-            if (!allowed.Allow) throw Denied();
             http.Response.Headers.CacheControl = "no-store";
+            if (access.Permission is null) return await next(call).ConfigureAwait(false);
+            var subject = new AuthorizationSubject(principal.Subject, null, "user");
+            var authorization = new SuperadminAccess(subject, PermissionName(access.Permission), null, http.Request.Path, "api");
+            var roles = ctx.TryInject<IPlatformRoleAccess>(AuthzDefinition.PlatformRoleAccessKey);
+            var allowed = !access.SuperadminOnly && roles is not null
+                ? await roles.AuthorizeAsync(authorization, http.RequestAborted).ConfigureAwait(false)
+                : await ctx.Inject<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey)
+                    .AuthorizeAsync(authorization, http.RequestAborted).ConfigureAwait(false);
+            if (!allowed.Allow) throw new ErrorException(new Error(PlatformErrors.AuthzDenied) { Pointer = "#/permissions/" + PermissionName(access.Permission) });
             return await next(call).ConfigureAwait(false);
         });
 
+        MapInferenceOperations(group, source, Catalog);
+        group.MapGet("/limits", (CancellationToken ct) => Catalog().ReadLimitsAsync(ct)).WithMetadata(new Operation("limit:read"));
+        group.MapPut("/limits/{scope}", (HttpContext h, string scope, ModelLimitInput input) =>
+        {
+            var tenant = ModelCatalog.LimitScope(scope);
+            var resource = tenant == Guid.Empty ? "platform" : tenant.ToString("D");
+            return Write(h, "limit.update", resource, input, (db, ct) => ModelCatalog.SaveLimitAsync(db, tenant, input, ct), tenant);
+        }).WithMetadata(new Operation("limit:write"));
         group.MapGet("/upstreams", (CancellationToken ct) => Catalog().UpstreamsAsync(ct)).WithMetadata(new Operation("upstream:read"));
         group.MapGet("/provider-catalog/{provider}", (string provider) => Catalog().Directory.Read(provider)).WithMetadata(new Operation("model:read"));
         group.MapPost("/upstreams/{id}:test-model", (HttpContext h, string id, ProbeInput input) =>
             Write(h, "upstream.test-model", id, input, (db, ct) => Catalog().ProbeAsync(db, id, input, ct))).WithMetadata(new Operation("upstream:test"));
+        group.MapGet("/upstreams/{id}/deployments", async (string id, CancellationToken ct) =>
+            await (await Catalog().RequireGpuWorksAsync(id, ct).ConfigureAwait(false)).ListDeploymentsAsync(ct).ConfigureAwait(false))
+            .WithMetadata(new Operation("deployment:read"));
+        group.MapGet("/upstreams/{id}/usage", (string id, DateOnly day, CancellationToken ct) =>
+            Catalog().ReconcileGpuWorksUsageAsync(id, day, ct)).WithMetadata(new Operation("usage:read"));
         group.MapGet("/models", (CancellationToken ct) => Catalog().ModelsAsync(ct)).WithMetadata(new Operation("model:read"));
         group.MapPost("/upstreams", (HttpContext h, UpstreamInput input) =>
             Write(h, "upstream.create", input.Id, input, (db, ct) =>
@@ -86,11 +104,10 @@ public static class ModelCatalogEndpoints
         }
 
         ModelCatalog Catalog() => source().Inject<ModelCatalog>(ModelGatewayComponent.CatalogKey);
-        async Task<IResult> Write<T>(HttpContext http, string action, string name, T input, Func<ModelCatalogDbContext, CancellationToken, Task> change)
+        async Task<IResult> Write<T>(HttpContext http, string action, string name, T input, Func<ModelCatalogDbContext, CancellationToken, Task> change,
+            Guid? creditScope = null)
         {
-            if (!Guid.TryParseExact(http.Request.Headers["Idempotency-Key"], "D", out var key) || key == Guid.Empty)
-                throw CatalogRules.Invalid("idempotencyKey");
-            await Catalog().WriteAsync(User(http).Subject, key, action, CatalogRules.Id(name), input, change, http.RequestAborted).ConfigureAwait(false);
+            await Catalog().WriteAsync(User(http).Subject, WriteKey(http), action, CatalogRules.Id(name), input, change, http.RequestAborted, creditScope).ConfigureAwait(false);
             return Results.NoContent();
         }
     }
@@ -114,27 +131,71 @@ public static class ModelCatalogEndpoints
             });
         });
         group.MapPost("/v1/chat/completions", (HttpContext http) =>
-            WorkspaceChat.ForwardAsync(http, WorkspaceTenant(http), Catalog()));
+            WorkspaceChat.ForwardAsync(http, WorkspaceTenant(http), MeterSubject(http), Catalog()));
+        group.MapPost("/v1/embeddings", (HttpContext http) =>
+            WorkspaceChat.ForwardAsync(http, WorkspaceTenant(http), MeterSubject(http), Catalog(), embedding: true));
+        group.MapGet("/me/quota", Quota);
+        endpoints.MapGet("/me/quota", Quota).RequireAuthorization();
+        group.MapGet("/limits", async (HttpContext http, CancellationToken ct) =>
+            await Catalog().ReadLimitsAsync(ct, await QuotaAllocator(http, ct).ConfigureAwait(false)).ConfigureAwait(false));
+        group.MapPut("/limits", async (HttpContext http, ModelLimitInput input, CancellationToken ct) =>
+        {
+            var tenant = await QuotaAllocator(http, ct).ConfigureAwait(false);
+            var scope = tenant.ToString("D");
+            await Catalog().WriteAsync(scope + "/" + User(http).Subject, WriteKey(http), "limit.allocate", scope, input,
+                (db, token) => ModelCatalog.SaveLimitAsync(db, tenant, input, token, allocationOnly: true), ct, tenant).ConfigureAwait(false);
+            return Results.NoContent();
+        });
+
+        Task<object> Quota(HttpContext http, CancellationToken ct) =>
+            Catalog().ReadMyQuotaAsync(WorkspaceTenant(http), MeterSubject(http), ct);
+
+        static async Task<Guid> QuotaAllocator(HttpContext http, CancellationToken ct)
+        {
+            var principal = User(http);
+            var tenant = WorkspaceTenant(http);
+            var checker = http.RequestServices.GetService<IPermissionChecker>();
+            var permission = PermissionName("limit:assign");
+            var subject = new AuthorizationSubject(principal.Subject, tenant.ToString("D"), "user");
+            if (checker is null || !(await checker.CheckAsync(new PermissionRequest(subject, permission), ct).ConfigureAwait(false)).Allow)
+                throw new ErrorException(new Error(PlatformErrors.AuthzDenied) { Pointer = "#/permissions/" + permission });
+            return tenant;
+        }
     }
 
     private static Guid WorkspaceTenant(HttpContext http)
     {
-        var principal = User(http);
+        var principal = Caller(http);
         if (!Guid.TryParse(principal.TenantId, out var tenant) || tenant == Guid.Empty ||
             http.RequestServices.GetRequiredService<ITenantContext>().TenantId != tenant) throw Denied();
         http.Response.Headers.CacheControl = "no-store";
         return tenant;
     }
 
-    private sealed record Operation(string Permission);
+    private sealed record Operation(string? Permission, bool SuperadminOnly = false);
+    private static Guid WriteKey(HttpContext http) =>
+        Guid.TryParseExact(http.Request.Headers["Idempotency-Key"], "D", out var key) && key != Guid.Empty
+            ? key : throw CatalogRules.Invalid("idempotencyKey");
+
+    private static string MeterSubject(HttpContext http)
+    {
+        var principal = Caller(http);
+        return principal.Kind == PrincipalKind.Service ? "service/" + principal.Subject : principal.Subject;
+    }
     private static ErrorException Denied() => new(new Error(PlatformErrors.AuthzDenied));
     private static Principal User(HttpContext http)
+    {
+        var principal = Caller(http);
+        return principal.Kind == PrincipalKind.User ? principal : throw Denied();
+    }
+
+    private static Principal Caller(HttpContext http)
     {
         var current = http.RequestServices.GetRequiredService<ICurrentUser>();
         if (http.User.Identity?.IsAuthenticated != true || !current.IsAuthenticated || current.Principal is not { } principal ||
             principal.Subject != http.User.FindFirst("sub")?.Value || current.UserId != principal.Subject)
             throw new ErrorException(new Error(PlatformErrors.Unauthenticated));
-        if (principal.Kind != PrincipalKind.User || principal.Actor != null) throw Denied();
+        if (principal.Kind is not (PrincipalKind.User or PrincipalKind.Service) || principal.Actor != null) throw Denied();
         return principal;
     }
 }

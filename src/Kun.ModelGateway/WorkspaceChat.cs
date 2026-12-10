@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Data.Common;
 using System.IO.Pipelines;
 using System.Net;
 using System.Net.Http.Json;
@@ -8,10 +9,11 @@ using System.Text.Json.Nodes;
 using Kun.Errors;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Kun.ModelGateway;
 
-internal static class WorkspaceChat
+internal static partial class WorkspaceChat
 {
     private const int RequestLimit = 4 * 1024 * 1024;
     private const int ResponseLimit = 8 * 1024 * 1024;
@@ -22,8 +24,9 @@ internal static class WorkspaceChat
         "temperature", "top_p", "max_tokens", "max_completion_tokens", "stop", "frequency_penalty",
         "presence_penalty", "reasoning_effort", "response_format", "seed", "n", "logprobs", "top_logprobs", "store"
     };
+    private static readonly HashSet<string> EmbeddingFields = new(StringComparer.Ordinal) { "model", "input", "dimensions", "encoding_format" };
 
-    internal static async Task ForwardAsync(HttpContext http, Guid tenant, ModelCatalog catalog)
+    internal static async Task ForwardAsync(HttpContext http, Guid tenant, string actor, ModelCatalog catalog, bool embedding = false)
     {
         var ct = http.RequestAborted;
         if (!http.Request.HasJsonContentType()) throw CatalogRules.Invalid("contentType");
@@ -33,11 +36,19 @@ internal static class WorkspaceChat
         try
         {
             input = await ReadObjectAsync(http.Request.Body, RequestLimit, ct).ConfigureAwait(false);
-            if (input.Any(x => !RequestFields.Contains(x.Key)) || input["messages"] is not JsonArray { Count: > 0 } messages ||
-                messages.Any(x => !TextMessage(x))) throw CatalogRules.Invalid("messages");
-            if (input["tools"] is { } tools && (tools is not JsonArray definitions ||
-                definitions.Any(x => x is not JsonObject tool || (string?)tool["type"] != "function" || tool["function"] is not JsonObject)))
-                throw CatalogRules.Invalid("tools");
+            if (embedding)
+            {
+                if (input.Any(x => !EmbeddingFields.Contains(x.Key)) || !EmbeddingInput(input["input"]))
+                    throw CatalogRules.Invalid("input");
+            }
+            else
+            {
+                if (input.Any(x => !RequestFields.Contains(x.Key)) || input["messages"] is not JsonArray { Count: > 0 } messages ||
+                    messages.Any(x => !TextMessage(x))) throw CatalogRules.Invalid("messages");
+                if (input["tools"] is { } tools && (tools is not JsonArray definitions ||
+                    definitions.Any(x => x is not JsonObject tool || (string?)tool["type"] != "function" || tool["function"] is not JsonObject)))
+                    throw CatalogRules.Invalid("tools");
+            }
             logical = CatalogRules.Id((string?)input["model"]);
             streaming = (bool?)input["stream"] ?? false;
         }
@@ -45,8 +56,48 @@ internal static class WorkspaceChat
         {
             throw CatalogRules.Invalid("body");
         }
-        var (route, target) = await catalog.ResolveChatTargetAsync(tenant, logical, ct).ConfigureAwait(false);
+        var (model, route, target) = await catalog.ResolveWorkspaceTargetAsync(tenant, logical, embedding ? "embedding" : "chat", ct).ConfigureAwait(false);
+        var estimatedInput = ModelCreditCalculation.EstimateTokens(
+            embedding ? input["input"]?.ToJsonString() : input["messages"]?.ToJsonString());
+        var requestedOutput = ModelCreditCalculation.TokenValue(input["max_completion_tokens"]) ??
+            ModelCreditCalculation.TokenValue(input["max_tokens"]) ?? 0;
+        CallMeter meter;
+        try
+        {
+            meter = await catalog.BeginMeterAsync(http, tenant, actor, model, estimatedInput, requestedOutput, ct).ConfigureAwait(false);
+        }
+        catch (ErrorException error) when (error.Error.Pointer is "#/quota/insufficient_quota" or "#/quota/rate_limit_exceeded")
+        {
+            var exhausted = error.Error.Pointer == "#/quota/insufficient_quota";
+            http.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            await http.Response.WriteAsJsonAsync(new
+            {
+                error = new
+                {
+                    message = exhausted ? "当前模型组的积分额度已用尽。" : "超过每分钟 Token 限额。",
+                    type = "rate_limit_error",
+                    code = exhausted ? "insufficient_quota" : "rate_limit_exceeded"
+                }
+            }, ct).ConfigureAwait(false);
+            return;
+        }
+        var sample = new UsageSample();
+        GpuWorksUsageReceipt? receipt = null;
+        var finished = false;
         input["model"] = route.RemoteName;
+        bool gpuWorks = target.Binding.Provider == "gpuworks";
+        bool includeUsage = true;
+        if (gpuWorks && streaming && (input["stream_options"] is null or JsonObject))
+        {
+            if (input["stream_options"] is not JsonObject options)
+            {
+                options = [];
+                input["stream_options"] = options;
+            }
+            includeUsage = options["include_usage"] is JsonValue requested &&
+                requested.TryGetValue<bool>(out bool include) && include;
+            options["include_usage"] = true;
+        }
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
         var call = deadline.Token;
@@ -56,23 +107,36 @@ internal static class WorkspaceChat
             using var response = await catalog.SendToUpstreamAsync(
                 client,
                 target,
-                () => new HttpRequestMessage(HttpMethod.Post, target.Binding.BaseUrl + "/chat/completions") { Content = JsonContent.Create(input) },
+                () => new HttpRequestMessage(HttpMethod.Post, target.Binding.BaseUrl + (embedding ? "/embeddings" : "/chat/completions")) { Content = JsonContent.Create(input) },
                 HttpCompletionOption.ResponseHeadersRead,
                 call).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.TooManyRequests) throw Failure(PlatformErrors.RateLimited);
             if (!response.IsSuccessStatusCode) throw Failure(PlatformErrors.BadGateway);
+            receipt = gpuWorks ? new()
+            {
+                Id = meter.Id,
+                At = meter.At,
+                UpstreamId = route.UpstreamId,
+                ServedName = route.RemoteName,
+                RequestId = RequestId(response),
+                TenantId = tenant,
+                Actor = actor
+            } : null;
             await using var body = await response.Content.ReadAsStreamAsync(call).ConfigureAwait(false);
             if (streaming)
             {
                 if (response.Content.Headers.ContentType?.MediaType != "text/event-stream") throw new JsonException();
                 http.Response.ContentType = "text/event-stream";
                 http.Response.Headers["X-Accel-Buffering"] = "no";
-                await StreamReplyAsync(body, http.Response, logical, call).ConfigureAwait(false);
+                await StreamReplyAsync(body, http.Response, logical, includeUsage, sample, () => FinishAsync(call, charge: true), call).ConfigureAwait(false);
             }
             else
             {
                 var reply = await ReadObjectAsync(body, ResponseLimit, call).ConfigureAwait(false);
-                await http.Response.WriteAsJsonAsync(Project(reply, logical), call).ConfigureAwait(false);
+                var projected = Project(reply, logical, embedding);
+                sample.Observe(reply, embedding);
+                await FinishAsync(call, charge: true).ConfigureAwait(false);
+                await http.Response.WriteAsJsonAsync(projected, call).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or IOException or JsonException or FormatException or ArgumentException or OperationCanceledException)
@@ -80,7 +144,78 @@ internal static class WorkspaceChat
             if (http.Response.HasStarted) { http.Abort(); return; }
             throw Failure(ex is OperationCanceledException ? PlatformErrors.GatewayTimeout : PlatformErrors.BadGateway);
         }
+        finally
+        {
+            if (!finished)
+            {
+                // 流中断后结算已经交付的部分，未交付则释放预留。
+                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                try { await FinishAsync(cleanup.Token, sample.Delivered).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is DbException or OperationCanceledException or Microsoft.EntityFrameworkCore.DbUpdateException)
+                {
+                    SettlementPending(http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Kun.ModelGateway.WorkspaceChat"), meter.Id);
+                }
+            }
+        }
+
+        async Task FinishAsync(CancellationToken cancellation, bool charge)
+        {
+            if (receipt is not null)
+            {
+                receipt.InputTokens = sample.Input;
+                receipt.OutputTokens = sample.Output ?? (embedding && sample.Input is not null ? 0 : null);
+            }
+            await catalog.FinishMeterAsync(meter, sample.Input, sample.Output ?? (embedding && sample.Input is not null ? 0 : null),
+                sample.Cached, sample.EstimatedOutput, charge, receipt, cancellation).ConfigureAwait(false);
+            finished = true;
+        }
     }
+
+    private static string? RequestId(HttpResponseMessage response)
+    {
+        if (!response.Headers.TryGetValues("X-Request-ID", out var values)) return null;
+        var first = values.FirstOrDefault();
+        return first is { Length: > 0 and <= 128 } && first.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') ? first : null;
+    }
+
+    private sealed class UsageSample
+    {
+        internal long? Input { get; private set; }
+        internal long? Output { get; private set; }
+        internal long Cached { get; private set; }
+        internal long EstimatedOutput { get; private set; }
+        internal bool Delivered { get; set; }
+        internal void Observe(JsonObject reply, bool embedding = false)
+        {
+            if (reply["usage"] is JsonObject usage)
+            {
+                Input = ModelCreditCalculation.TokenValue(usage["prompt_tokens"]) ?? Input;
+                Output = ModelCreditCalculation.TokenValue(usage["completion_tokens"]) ?? Output;
+                if (usage["prompt_tokens_details"] is JsonObject details)
+                    Cached = ModelCreditCalculation.TokenValue(details["cached_tokens"]) ?? Cached;
+            }
+            if (embedding || reply["choices"] is not JsonArray choices) return;
+            foreach (var choice in choices.OfType<JsonObject>())
+            {
+                var message = choice["delta"] as JsonObject ?? choice["message"] as JsonObject;
+                if (message is not null)
+                    EstimatedOutput += Estimate(message["content"]) + Estimate(message["reasoning_content"]) + Estimate(message["tool_calls"]);
+            }
+        }
+    }
+
+    private static long Estimate(JsonNode? node) =>
+        ModelCreditCalculation.EstimateTokens(node is JsonValue value && value.TryGetValue<string>(out var text) ? text : node?.ToJsonString());
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Request {MeterId} did not settle during cleanup.")]
+    private static partial void SettlementPending(ILogger logger, Guid meterId);
+
+    private static bool EmbeddingInput(JsonNode? value) =>
+        value is JsonValue scalar && scalar.TryGetValue<string>(out _) ||
+        value is JsonArray { Count: > 0 } list &&
+            (list.All(item => item is JsonValue text && text.TryGetValue<string>(out _)) ||
+             list.All(item => ModelCreditCalculation.TokenValue(item) is not null) ||
+             list.All(item => item is JsonArray { Count: > 0 } tokens && tokens.All(token => ModelCreditCalculation.TokenValue(token) is not null)));
 
     // 当前入口接文字和函数调用。多模态地址要通过附件策略接入。
     private static bool TextMessage(JsonNode? item) => item is JsonObject message && message["role"] is JsonValue &&
@@ -107,16 +242,18 @@ internal static class WorkspaceChat
         return JsonNode.Parse(buffer.GetBuffer().AsSpan(0, (int)buffer.Length)) as JsonObject ?? throw new JsonException();
     }
 
-    private static JsonObject Project(JsonObject reply, string logical)
+    private static JsonObject Project(JsonObject reply, string logical, bool embedding = false)
     {
-        if (reply["choices"] is not JsonArray || reply.ContainsKey("error")) throw new JsonException();
+        var resultKey = embedding ? "data" : "choices";
+        if (reply[resultKey] is not JsonArray || reply.ContainsKey("error")) throw new JsonException();
         var result = new JsonObject { ["model"] = logical };
-        foreach (var key in new[] { "id", "object", "created", "choices", "usage" })
+        foreach (var key in new[] { "id", "object", "created", resultKey, "usage" })
             if (reply.TryGetPropertyValue(key, out var value)) result[key] = value?.DeepClone();
         return result;
     }
 
-    private static async Task StreamReplyAsync(Stream body, HttpResponse response, string logical, CancellationToken ct)
+    private static async Task StreamReplyAsync(Stream body, HttpResponse response, string logical, bool includeUsage,
+        UsageSample usage, Func<Task> complete, CancellationToken ct)
     {
         var reader = PipeReader.Create(body);
         var data = new StringBuilder();
@@ -143,8 +280,19 @@ internal static class WorkspaceChat
                         var payload = data.ToString();
                         data.Clear();
                         var done = payload == "[DONE]";
-                        if (!done) payload = Project(JsonNode.Parse(payload) as JsonObject ?? throw new JsonException(), logical).ToJsonString();
+                        if (done)
+                        {
+                            await complete().ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            var frame = JsonNode.Parse(payload) as JsonObject ?? throw new JsonException();
+                            usage.Observe(frame);
+                            if (!includeUsage && frame.Remove("usage") && frame["choices"] is JsonArray { Count: 0 }) continue;
+                            payload = Project(frame, logical).ToJsonString();
+                        }
                         await response.WriteAsync("data: " + payload + "\n\n", ct).ConfigureAwait(false);
+                        if (!done) usage.Delivered = true;
                         await response.Body.FlushAsync(ct).ConfigureAwait(false);
                         if (done) return;
                     }

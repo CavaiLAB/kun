@@ -745,7 +745,7 @@ public sealed record ModelUpstreamUsage(DateOnly Day, string UpstreamModel, long
 | 能力 | 多数留空，靠适配自带的静态表和人填 | 类别和少数开关能自动得到，其余留空 |
 | 健康 | 用列模型做轻量的探测；认得出凭据被拒、限流中；其余靠模型入口的失败计数 | 调管理 API 检查连通和鉴权。从部署详情读取实例状态和 `ready_replicas`。缩到零记为 `degraded` |
 | 怎么调 | 上游填的地址，OpenAI 兼容，Bearer 或自定义请求头 | 推理端点，OpenAI 兼容，Bearer；模型名填它那边路由的名字 |
-| 部署、扩缩、下线 | 没有 | 管理端看清单与健康、管平台目录上下线。GPUWorks 的部署、扩缩、停止和删除经其管理 API 提供，Kun 管理端第一版纳入哪些操作由 S1-DEC-056 裁定 |
+| 部署、扩缩、下线 | 没有 | 管理端看清单与健康、管平台目录上下线；第一版就经 Kun 的管理面发起部署、改副本数、停止与删除，看实例、事件与日志（已定，2026-12-11，[S1-DEC-056](../../../pm/tasks/S1-DEC-056.md)；实现在 [S1-MGW-026](../../../pm/tasks/S1-MGW-026.md)） |
 | 对账 | 没有接口，拿提供方的账单人工比 | 按日读取 GPUWorks 的管理统计，与平台记录对账。推理响应的 `X-Request-ID` 写入平台用量记录 |
 | 出网 | 名单里的主机 | 推理服务所在的地址 |
 | 归属 | 只有平台级的上游（已定，ADR-024 D24.8） | 只有平台级的上游 |
@@ -795,6 +795,12 @@ public sealed record ModelUpstreamUsage(DateOnly Day, string UpstreamModel, long
 | 部署 | `GET /upstreams/{id}/deployments` | 推理服务上的部署与状态 | 读 |
 | 部署 | `POST /upstreams/{id}/deployments`，`POST /upstreams/{id}/deployments/{dep}:scale` | 发起部署，调副本 | 对外 |
 | 部署 | `POST /upstreams/{id}/deployments/{dep}:retire` | 下线并释放资源 | 破坏性 |
+| 部署 | `GET /upstreams/{id}/deployments/{dep}/instances`，`GET /upstreams/{id}/deployments/{dep}/logs` | 实例、事件与日志（2026-12-11 加，S1-DEC-056） | 读 |
+| 部署 | `POST /upstreams/{id}/deployments/{dep}:publish` | 把就绪的部署登记成目录里的候选模型，不开放（2026-12-11 加，S1-DEC-056） | 写 |
+| 算力 | `GET /upstreams/{id}/nodes`，`GET /upstreams/{id}/accelerators` | 推理服务的节点与加速卡：在线状态、显存、利用率、外部占用（2026-12-11 加，S1-DEC-056） | 读 |
+| 算力 | `POST /upstreams/{id}/nodes/{node}:cordon`，`POST /upstreams/{id}/nodes/{node}:uncordon` | 节点停止调度与恢复（2026-12-11 加，S1-DEC-056） | 对外 |
+| 算力 | `GET /upstreams/{id}/overview`，`GET /upstreams/{id}/metrics` | 概览与监控的读数：延迟、请求分布、并发、KV Cache、GPU 指标（2026-12-11 加，S1-DEC-056） | 读 |
+| 算力 | `GET /upstreams/{id}/templates` | 部署向导里可选的推理模板，只读（2026-12-11 加，S1-DEC-056） | 读 |
 | 调用方凭据 | `GET /keys`，`POST /keys`，`POST /keys/{id}:revoke` | 列出、签发、吊销应用级的密钥。密钥的值只在签发的那一次返回 | 读，写 |
 | 调用方凭据 | `POST /keys:issue-on-behalf` | 服务代登录的人申请一把短期的，绑这个人的会话 | 写 |
 | 积分与限流 | `GET /limits`，`PUT /limits/{scope}` | 积分的开关按租户设（已定）；周期、每个人的额度、各模型的系数（输入与输出分开）与每分钟的限流，按平台缺省、租户、主体、凭据分层 | 读，写 |
@@ -827,6 +833,9 @@ public sealed record ModelUpstreamUsage(DateOnly Day, string UpstreamModel, long
 | `qian.model-gateway:deployment:read` | 看部署 | |
 | `qian.model-gateway:deployment:write` | 发起部署，调副本 | 高 |
 | `qian.model-gateway:deployment:retire` | 下线部署 | 极高 |
+| `qian.model-gateway:deployment:logs` | 看部署的实例、事件与日志（2026-12-11 加，S1-DEC-056） | 中 |
+| `qian.model-gateway:compute:read` | 看推理服务的节点、加速卡、概览与监控（2026-12-11 加，S1-DEC-056） | |
+| `qian.model-gateway:compute:manage` | 节点停止调度与恢复（2026-12-11 加，S1-DEC-056） | 高 |
 | `qian.model-gateway:key:read` | 看调用方凭据的清单，不含值 | |
 | `qian.model-gateway:key:issue` | 给本租户登记过的应用签发应用级的密钥 | 高 |
 | `qian.model-gateway:key:issue-on-behalf` | 代别人签发。只给服务主体 | 极高 |

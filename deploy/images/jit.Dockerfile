@@ -2,9 +2,9 @@
 # 统一入口是 scripts/images.py build：由它传入项目、程序集名和构建证据，不要绕开它直接 docker build。
 # 多阶段构建；运行镜像是 chiseled（无 shell、无包管理器），以非 root 用户运行，部署时根文件系统只读，
 # 只有 io.qian.writable-paths 列出的目录挂临时卷。基础镜像按多架构索引摘要钉定，升级时标签与摘要一起改。
-# 当前钉定 .NET 10.0.15（SDK 10.0.404）。2026-11-11 从 10.0.13 升级：GHSA-p3jp-9v83-76w9（Brotli 解码越界写）影响 10.0.14 以前的运行时。
-ARG SDK_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:fe0fd4e93bd2fbb47c883b7a6369e5c8d3db8bf01cdc5981f6ee35fbdf3ff4fb
-ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra@sha256:cae5b962bfb786606def03d250c6a645cc98839095c89e806e4bd8978a68115b
+# 当前钉定 .NET 10.0.16（SDK 10.0.405），与 global.json 的安全补丁同步。
+ARG SDK_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0.405-noble@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd
+ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra@sha256:ec3eec864c197dc642d95cb0c5439cf4c8b8b2d12a1de3d93438580f3dace63e
 
 # 前端构建产物（S1-DEP-011）：scripts/images.py build 总以 --build-context web=<目录> 覆盖这个空阶段（没给 --web 时是空目录），产物落在 /app/web。
 # 平台镜像带认证页族与开通申请公开页（/app/web/identity、/app/web/signup），网关镜像带外壳与已部署组件的远程（/app/web/shell、/app/web/remotes/<组件>）。

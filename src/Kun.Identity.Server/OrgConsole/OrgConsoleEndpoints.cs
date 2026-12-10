@@ -19,6 +19,42 @@ internal static class OrgConsoleEndpoints
 
     internal static void Map(IEndpointRouteBuilder endpoints, Func<IPluginContext> source)
     {
+        var selfRoutes = endpoints.MapGroup("/api/integrations").RequireAuthorization();
+        selfRoutes.MapGet("/console-access", async (HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            var current = http.RequestServices.GetRequiredService<ICurrentUser>();
+            if (http.User.Identity?.IsAuthenticated != true || !current.IsAuthenticated || current.Principal is not { } principal ||
+                current.UserId != principal.Subject || http.User.FindFirst("sub")?.Value != principal.Subject)
+                throw IdentityAccountContext.Error(PlatformErrors.Unauthenticated);
+            if (principal.Kind != PrincipalKind.User || principal.Actor is not null)
+                throw Denied();
+
+            var scope = http.RequestServices.GetRequiredService<ITenantContext>().TenantId;
+            if (principal.TenantId is { } raw)
+            {
+                if (!Guid.TryParse(principal.Subject, out var actor) || !Guid.TryParseExact(raw, "D", out var tenantId) ||
+                    tenantId == Guid.Empty || scope != tenantId)
+                    throw Denied();
+                return Results.Json(await Service(http).EvaluateConsoleAccessAsync(tenantId, actor, ct).ConfigureAwait(false), OrgConsoleService.Json);
+            }
+
+            if (scope is not null || http.User.FindAll("tenant_id").Any(c => c.Value.Length != 0))
+                throw Denied();
+            var decision = await source().Inject<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey)
+                .AuthorizeAsync(new SuperadminAccess(new AuthorizationSubject(principal.Subject, null, "user"),
+                    "qian.identity.server:integration:read", null, http.Request.Path, "api"), ct).ConfigureAwait(false);
+            return Results.Json(new
+            {
+                allowed = decision.Allow,
+                isPlatform = true,
+                isAdministrator = decision.Allow,
+                workspaceName = "平台管理",
+                consoleMenuIds = Array.Empty<string>(),
+                authorizedApps = Array.Empty<object>()
+            }, OrgConsoleService.Json);
+        });
+
         var routes = endpoints.MapGroup("/api/integrations").RequireAuthorization();
         routes.AddEndpointFilter(async (call, next) =>
         {
@@ -140,6 +176,15 @@ internal static class OrgConsoleEndpoints
             Service(http).CommitImportAsync(tenantId, Caller(http).Subject, input, ct));
         org.MapGet("/export/{type}", (HttpContext http, Guid tenantId, string type, string? fields, int? offset, int? limit, CancellationToken ct) =>
             Service(http).ExportDataAsync(tenantId, type, fields, offset, limit, ct));
+
+        org.MapGet("/apps", (HttpContext http, Guid tenantId, CancellationToken ct) =>
+            Service(http).AppsAsync(tenantId, ct));
+        org.MapPost("/apps", (HttpContext http, Guid tenantId, OrgApplicationInput input, CancellationToken ct) =>
+            Service(http).SaveAppAsync(tenantId, Caller(http).Subject, Caller(http).Tenant is null, null, input, ct));
+        org.MapPut("/apps/{code}", (HttpContext http, Guid tenantId, string code, OrgApplicationInput input, CancellationToken ct) =>
+            Service(http).SaveAppAsync(tenantId, Caller(http).Subject, Caller(http).Tenant is null, code, input, ct));
+        org.MapDelete("/apps/{code}", (HttpContext http, Guid tenantId, string code, CancellationToken ct) =>
+            NoContent(Service(http).DeleteAppAsync(tenantId, Caller(http).Subject, Caller(http).Tenant is null, code, ct)));
 
         MapRbac(org.MapGroup("/rbac"));
 

@@ -33,15 +33,17 @@ internal sealed partial class OrgConsoleService
             new(Guid.CreateVersion7(), name, code, order, true, true, "");
 
         OrgMenuItem SysDir(string id, string name, string code, string icon, int order) =>
-            new(id, null, "system", "mainSystem", "平台管理端", "Web", name, code, icon, "#1664FF", 1, "", "", "_self", null, order, true, false, true, "", [], [], [], []);
+            new(id, null, "system", "mainSystem", "平台管理后台", "Web", name, code, icon, "#1664FF", 1, "", "", "_self", null, order, true, false, true, "", [], [], [], []);
 
         OrgMenuItem SysPage(string id, string parentId, string name, string code, string icon, string url, int order, params OrgMenuButton[] buttons) =>
-            new(id, parentId, "system", "mainSystem", "平台管理端", "Web", name, code, icon, "#1664FF", 2, url, "pages/" + id, "_self", null, order, true, false, true, "", [.. buttons], [], [], []);
+            new(id, parentId, "system", "mainSystem", "平台管理后台", "Web", name, code, icon, "#1664FF", 2, url, "pages/" + id, "_self", null, order, true, false, true, "", [.. buttons], [], [], []);
 
         doc.Menus.AddRange([
             SysDir("dir-workbench", "工作台", "workbench", "LayoutDashboard", 1),
             SysPage("home", "dir-workbench", "概览", "home", "House", "admin/?section=home", 1,
                 Btn("btn_refresh", "刷新", 1)),
+            SysPage("app-center", "dir-workbench", "应用中心", "app-center", "AppWindow", "admin/?section=app-center", 2,
+                Btn("btn_add", "新建应用", 1), Btn("btn_edit", "编辑应用", 2), Btn("btn_remove", "删除应用", 3)),
 
             SysDir("dir-intelligence", "智能中心", "intelligence", "Bot", 10),
             SysPage("agent-services", "dir-intelligence", "智能服务", "agent-services", "Bot", "admin/?section=agent-services", 1,
@@ -143,7 +145,324 @@ internal sealed partial class OrgConsoleService
                 "pages/apply/dynamicModel/index?id=form.daily_report", "pages/apply/dynamicModel/index?id=form.daily_report", "_self", "form.daily_report", 1, true, false, false, "车间班组移动端快速报工",
                 [Btn("btn_add", "提交报工", 1)], [], [], [])
         ]);
+
+        EnsureBuiltinConsoleMenus(doc);
+        EnsureDshClientMenus(doc);
+        EnsureOtaMarketMenus(doc);
     }
+
+    private static void EnsureBuiltinConsoleMenus(OrgRbacDocument doc)
+    {
+        if (doc.Menus.All(m => m.Id != "app-center" && !(m.AppCode == "mainSystem" && m.Code == "app-center")))
+        {
+            var parentId = doc.Menus.Any(m => m.Id == "dir-workbench") ? "dir-workbench" : null;
+            doc.Menus.Add(new(
+                "app-center", parentId, "system", "mainSystem", "平台管理后台", "Web",
+                "应用中心", "app-center", "AppWindow", "#1664FF", 2,
+                "admin/?section=app-center", "pages/app-center", "_self", null, 2, true, false, true, "多端应用注册、企业空间开通与权限入口治理",
+                [
+                    new(Guid.CreateVersion7(), "新建应用", "btn_add", 1, true, true, ""),
+                    new(Guid.CreateVersion7(), "编辑应用", "btn_edit", 2, true, true, ""),
+                    new(Guid.CreateVersion7(), "删除应用", "btn_remove", 3, true, true, "")
+                ], [], [], []));
+        }
+    }
+
+    private static void EnsureDshClientMenus(OrgRbacDocument doc)
+    {
+        if (doc.Menus.Any(m => string.Equals(m.AppCode, "dsh_client", StringComparison.OrdinalIgnoreCase))) return;
+        static OrgMenuButton DshBtn(string code, string name, int order) =>
+            new(Guid.CreateVersion7(), name, code, order, true, true, "");
+
+        doc.Menus.AddRange([
+            new("dsh-dir-workspace", null, "app", "dsh_client", "DSH 客户端", "Web", "客户端工作区", "dsh.workspace", "bi:grid-1x2-fill", "#1664FF", 1,
+                "", "", "_self", null, 1, true, false, true, "DSH 客户端核心工作区能力目录", [], [], [], []),
+            new("dsh-chat", "dsh-dir-workspace", "app", "dsh_client", "DSH 客户端", "Web", "智能对话与协同", "dsh.chat", "bi:chat-dots-fill", "#1664FF", 2,
+                "dsh/chat", "views/dsh/chat", "_self", null, 1, true, false, true, "多轮智能对话、文件上传与工作流会话",
+                [DshBtn("dsh.session.create", "新建会话", 1), DshBtn("dsh.file.upload", "附件上传", 2)], [], [], []),
+            new("dsh-agents", "dsh-dir-workspace", "app", "dsh_client", "DSH 客户端", "Web", "智能体服务调用", "dsh.agents", "bi:robot", "#1664FF", 2,
+                "dsh/agents", "views/dsh/agents", "_self", null, 2, true, false, true, "企业已授权智能体与快捷流程调用",
+                [DshBtn("dsh.agent.invoke", "调用智能体", 1)], [], [], []),
+            new("dsh-mcp-tools", "dsh-dir-workspace", "app", "dsh_client", "DSH 客户端", "Web", "工具与连接器执行", "dsh.tools", "bi:plug-fill", "#1664FF", 2,
+                "dsh/tools", "views/dsh/tools", "_self", null, 3, true, false, true, "受控连接器与外部工具能力调用",
+                [DshBtn("dsh.tool.execute", "执行连接器工具", 1)], [], [], [])
+        ]);
+    }
+
+    internal static void EnsureOtaMarketMenus(OrgRbacDocument doc)
+    {
+        var specs = new (string Id, string Name, string Code, string Icon, int Order, string Desc, (string Code, string Name)[] Buttons)[]
+        {
+            ("ota-overview", "总览", "ota.overview", "bi:speedometer2", 1, "OTA 分发态势与设备升级总览", []),
+            ("ota-apps", "应用与版本", "ota.apps", "bi:box-seam-fill", 2, "安装包制品、版本发布、渠道灰度与签名管理", [
+                ("app.manage", "应用与分发设置"),
+                ("release.publish", "上传与发布版本"),
+                ("release.revoke", "撤回与渠道灰度控制"),
+                ("release.sign", "签名密钥与信任模式")
+            ]),
+            ("ota-bundles", "发布单", "ota.bundles", "bi:layers-fill", 3, "组合版本发布单编排、发布与撤回", [
+                ("bundle.manage", "发布单增改发布与撤回")
+            ]),
+            ("ota-groups", "分组与部署", "ota.groups", "bi:diagram-3-fill", 4, "设备分组策略、维护时间窗与离线包导出", [
+                ("fleet.deploy", "分组部署与维护时间窗"),
+                ("offline.export", "导出与管理离线包")
+            ]),
+            ("ota-devices", "设备管理", "ota.devices", "bi:hdd-stack-fill", 5, "终端设备准入审批、远程控制、回滚与参数覆盖", [
+                ("device.enroll", "设备接入令牌审批与吊销"),
+                ("device.operate", "远程控制回滚与参数覆盖")
+            ]),
+            ("ota-operations", "操作记录", "ota.operations", "bi:journal-text", 6, "设备升级回执与运维操作记录查询导出", [
+                ("operations.export", "导出操作记录")
+            ]),
+            ("ota-settings", "系统与审计", "ota.settings", "bi:shield-check", 7, "发布 API 密钥、通知目标与安全审计归档", [
+                ("apikey.manage", "发布 API 密钥管理"),
+                ("notify.manage", "通知目标管理"),
+                ("audit.read", "审计日志核验归档与导出")
+            ])
+        };
+
+        foreach (var spec in specs)
+        {
+            var existing = doc.Menus.FirstOrDefault(m =>
+                m.Id == spec.Id ||
+                (string.Equals(m.AppCode, "ota_market", StringComparison.OrdinalIgnoreCase) &&
+                 string.Equals(m.Code, spec.Code, StringComparison.OrdinalIgnoreCase)));
+
+            if (existing is null)
+            {
+                var buttons = spec.Buttons
+                    .Select((b, idx) => new OrgMenuButton(Guid.CreateVersion7(), b.Name, b.Code, idx + 1, true, true, ""))
+                    .ToList();
+                doc.Menus.Add(new(
+                    spec.Id, null, "app", "ota_market", "OTA 软件市场", "Web",
+                    spec.Name, spec.Code, spec.Icon, "#1664FF", 2,
+                    spec.Code.Replace('.', '/'), "views/" + spec.Code.Replace('.', '/'), "_self", null,
+                    spec.Order, true, false, true, spec.Desc, buttons, [], [], []));
+            }
+            else
+            {
+                for (var i = 0; i < spec.Buttons.Length; i++)
+                {
+                    var (bCode, bName) = spec.Buttons[i];
+                    if (existing.Buttons.All(b => !string.Equals(b.Code, bCode, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        existing.Buttons.Add(new(Guid.CreateVersion7(), bName, bCode, i + 1, true, true, ""));
+                    }
+                }
+            }
+        }
+    }
+
+    private static void EnsureStandardApplications(OrgRbacDocument doc)
+    {
+        void UpsertBuiltin(OrgApplication seed)
+        {
+            var idx = doc.Applications.FindIndex(a => string.Equals(a.Code, seed.Code, StringComparison.OrdinalIgnoreCase));
+            if (idx < 0)
+            {
+                doc.Applications.Add(seed);
+            }
+            else
+            {
+                var cur = doc.Applications[idx];
+                var lockedEnabled = seed.Code is "mainSystem" or "dsh_client" ? true : cur.Enabled;
+                doc.Applications[idx] = cur with
+                {
+                    Code = seed.Code,
+                    Kind = seed.Kind,
+                    IsBuiltin = true,
+                    OperatorControlled = seed.OperatorControlled,
+                    AccessPolicy = seed.AccessPolicy,
+                    Enabled = lockedEnabled,
+                    OidcClientId = string.IsNullOrWhiteSpace(cur.OidcClientId) ? seed.OidcClientId : cur.OidcClientId,
+                    Icon = string.IsNullOrWhiteSpace(cur.Icon) ? seed.Icon : cur.Icon
+                };
+            }
+        }
+
+        UpsertBuiltin(new(
+            "mainSystem", "平台管理后台", "console", "bi:shield-lock-fill",
+            "qian-gateway", "/admin/", "admin_only", true, true, true, 1,
+            "企业组织架构、多应用权限矩阵、智能体连接器与全局安全策略管理后台（仅限管理员访问）。"));
+        UpsertBuiltin(new(
+            "dsh_client", "DSH 客户端", "client", "bi:terminal-fill",
+            "jiangxin-desktop", null, "all_members_default", true, true, true, 2,
+            "面向企业全员默认开放的智能体工作台与桌面协同客户端。"));
+        UpsertBuiltin(new(
+            "ota_market", "OTA 软件市场", "official", "bi:cloud-arrow-up-fill",
+            "ota-market", "https://ota.deepsingularity.cn", "role_granted", false, true, true, 3,
+            "官方应用版本分发、渠道灰度、离线包与终端设备远程运维中心（按企业空间独立开通，不在 DSH 客户端展示）。"));
+
+        var order = 10;
+        foreach (var grp in doc.Menus.Where(m => m.SystemScope == "app").GroupBy(m => m.AppCode, StringComparer.OrdinalIgnoreCase))
+        {
+            if (doc.Applications.Any(a => string.Equals(a.Code, grp.Key, StringComparison.OrdinalIgnoreCase))) continue;
+            var first = grp.First();
+            var kind = string.Equals(grp.Key, "prod_collab", StringComparison.OrdinalIgnoreCase) ? "lowcode" : "external";
+            doc.Applications.Add(new(
+                grp.Key,
+                string.IsNullOrWhiteSpace(first.AppName) ? grp.Key : first.AppName,
+                kind,
+                "bi:boxes",
+                null,
+                null,
+                "role_granted",
+                true,
+                false,
+                false,
+                order++,
+                kind == "lowcode" ? "智搭业务应用菜单与数据权限配置" : "外部独立业务应用"));
+        }
+    }
+
+    private static object ToApplicationView(OrgRbacDocument doc, OrgApplication app)
+    {
+        var appMenus = doc.Menus.Where(m => string.Equals(m.AppCode, app.Code, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var pageCount = appMenus.Count(m => m.Type != 1);
+        var buttonCount = appMenus.Sum(m => m.Buttons.Count);
+        return new
+        {
+            code = app.Code,
+            name = app.Name,
+            kind = app.Kind,
+            icon = app.Icon,
+            oidcClientId = app.OidcClientId,
+            entryUrl = app.EntryUrl,
+            accessPolicy = app.AccessPolicy,
+            enabled = app.Enabled,
+            isBuiltin = app.IsBuiltin,
+            operatorControlled = app.OperatorControlled,
+            sortOrder = app.SortOrder,
+            description = app.Description,
+            systemScope = string.Equals(app.Code, "mainSystem", StringComparison.OrdinalIgnoreCase) ? "system" : "app",
+            menuCount = pageCount,
+            totalNodeCount = appMenus.Length,
+            buttonCount
+        };
+    }
+
+    internal Task<object> AppsAsync(Guid tenant, CancellationToken ct) =>
+        ReadAsync<object>(tenant, async db =>
+        {
+            var doc = ParseRbac(await db.Set<OrgRbacConfigRow>().FindAsync([tenant.ToString("D")], ct).ConfigureAwait(false));
+            return new
+            {
+                items = doc.Applications
+                    .OrderBy(a => a.SortOrder)
+                    .ThenBy(a => a.Code, StringComparer.Ordinal)
+                    .Select(a => ToApplicationView(doc, a))
+                    .ToArray()
+            };
+        }, ct);
+
+    internal Task<object> SaveAppAsync(Guid tenant, string actor, bool isPlatformOperator, string? routeCode, OrgApplicationInput input, CancellationToken ct) =>
+        EditRbacAsync<object>(tenant, actor, routeCode is null ? "app.created" : "app.updated", (_, doc) =>
+        {
+            var old = string.IsNullOrWhiteSpace(routeCode)
+                ? null
+                : doc.Applications.SingleOrDefault(a => string.Equals(a.Code, routeCode.Trim(), StringComparison.OrdinalIgnoreCase)) ?? throw Missing();
+
+            var code = old is not null ? old.Code : Code(input.Code);
+            if (old is null && doc.Applications.Any(a => string.Equals(a.Code, code, StringComparison.OrdinalIgnoreCase)))
+                throw Conflict();
+
+            var name = Required(input.Name ?? old?.Name, 50);
+            if (doc.Applications.Any(a => !string.Equals(a.Code, code, StringComparison.OrdinalIgnoreCase) && string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase)))
+                throw Conflict();
+
+            if (old is { OperatorControlled: true } && !isPlatformOperator)
+            {
+                if (input.Enabled is { } reqEnabled && reqEnabled != old.Enabled ||
+                    input.OidcClientId is not null && !string.Equals(input.OidcClientId.Trim(), old.OidcClientId ?? "", StringComparison.Ordinal) ||
+                    input.EntryUrl is not null && !string.Equals(input.EntryUrl.Trim(), old.EntryUrl ?? "", StringComparison.Ordinal))
+                {
+                    throw IdentityAccountContext.Error(PlatformErrors.AuthzDenied);
+                }
+            }
+
+            var kind = old is { IsBuiltin: true }
+                ? old.Kind
+                : (input.Kind ?? old?.Kind ?? "external").Trim().ToLowerInvariant();
+            if (old is null && kind is not ("external" or "lowcode")) throw Invalid();
+            if (kind is not ("console" or "client" or "official" or "external" or "lowcode")) throw Invalid();
+
+            var accessPolicy = old is { IsBuiltin: true }
+                ? old.AccessPolicy
+                : (input.AccessPolicy ?? old?.AccessPolicy ?? "role_granted").Trim().ToLowerInvariant();
+            if (accessPolicy is not ("admin_only" or "all_members_default" or "role_granted")) throw Invalid();
+
+            string? entryUrl = input.EntryUrl is null ? old?.EntryUrl : OptionalText(input.EntryUrl, 500);
+            if (string.IsNullOrWhiteSpace(entryUrl)) entryUrl = null;
+            if (entryUrl is not null &&
+                !entryUrl.StartsWith('/') &&
+                !entryUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                !entryUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                throw Invalid();
+            }
+
+            string? oidcClientId = old is { Code: "mainSystem" or "dsh_client" }
+                ? old.OidcClientId
+                : (input.OidcClientId is null ? old?.OidcClientId : OptionalText(input.OidcClientId, 64));
+            if (string.IsNullOrWhiteSpace(oidcClientId)) oidcClientId = null;
+
+            var enabled = old is { Code: "mainSystem" or "dsh_client" }
+                ? true
+                : (input.Enabled ?? old?.Enabled ?? true);
+
+            var saved = new OrgApplication(
+                code,
+                name,
+                kind,
+                OptionalText(input.Icon, 80) ?? old?.Icon ?? (kind == "lowcode" ? "bi:grid-1x2-fill" : "bi:box-arrow-up-right"),
+                oidcClientId,
+                entryUrl,
+                accessPolicy,
+                enabled,
+                old?.IsBuiltin ?? false,
+                old?.OperatorControlled ?? false,
+                Math.Clamp(input.SortOrder ?? old?.SortOrder ?? 20, 0, 999999),
+                input.Description is null ? (old?.Description ?? "") : (OptionalText(input.Description, 500) ?? ""));
+
+            if (old is null) doc.Applications.Add(saved);
+            else doc.Applications[doc.Applications.IndexOf(old)] = saved;
+
+            if (string.Equals(saved.Code, "ota_market", StringComparison.OrdinalIgnoreCase))
+                EnsureOtaMarketMenus(doc);
+
+            for (var i = 0; i < doc.Menus.Count; i++)
+            {
+                if (string.Equals(doc.Menus[i].AppCode, saved.Code, StringComparison.OrdinalIgnoreCase) &&
+                    doc.Menus[i].AppName != saved.Name)
+                {
+                    doc.Menus[i] = doc.Menus[i] with { AppName = saved.Name };
+                }
+            }
+
+            return Task.FromResult(ToApplicationView(doc, saved));
+        }, ct);
+
+    internal Task<bool> DeleteAppAsync(Guid tenant, string actor, bool isPlatformOperator, string routeCode, CancellationToken ct) =>
+        EditRbacAsync(tenant, actor, "app.deleted", (_, doc) =>
+        {
+            var app = doc.Applications.SingleOrDefault(a => string.Equals(a.Code, routeCode.Trim(), StringComparison.OrdinalIgnoreCase)) ?? throw Missing();
+            if (app.IsBuiltin || (app.OperatorControlled && !isPlatformOperator)) throw Invalid();
+            if (doc.Menus.Any(m => string.Equals(m.AppCode, app.Code, StringComparison.OrdinalIgnoreCase)))
+                throw Conflict();
+
+            foreach (var key in doc.Grants.Keys.ToArray())
+            {
+                var g = doc.Grants[key];
+                if (g.AppCodes is { Length: > 0 })
+                {
+                    doc.Grants[key] = g with
+                    {
+                        AppCodes = g.AppCodes.Where(c => !string.Equals(c, app.Code, StringComparison.OrdinalIgnoreCase)).ToArray()
+                    };
+                }
+            }
+            return Task.FromResult(doc.Applications.Remove(app));
+        }, ct);
 
     internal Task<object> MenusAsync(Guid tenant, string? systemScope, string? appCode, string? category, string? enabled, string? q, CancellationToken ct) =>
         ReadAsync<object>(tenant, async db =>
@@ -169,13 +488,22 @@ internal sealed partial class OrgConsoleService
             };
             var kw = q?.Trim();
 
+            var appsSummary = doc.Applications
+                .OrderBy(a => a.SortOrder)
+                .ThenBy(a => a.Code, StringComparer.Ordinal)
+                .Select(a => new
+                {
+                    appCode = a.Code,
+                    appName = a.Name,
+                    kind = a.Kind,
+                    enabled = a.Enabled,
+                    systemScope = string.Equals(a.Code, "mainSystem", StringComparison.OrdinalIgnoreCase) ? "system" : "app"
+                })
+                .ToArray();
+
             if (enabledFilter is null && string.IsNullOrEmpty(kw))
             {
-                var apps = doc.Menus.Where(m => m.SystemScope == "app")
-                    .GroupBy(m => m.AppCode)
-                    .Select(g => new { appCode = g.Key, appName = g.First().AppName })
-                    .ToArray();
-                return new { items = scopedList, apps };
+                return new { items = scopedList, apps = appsSummary };
             }
 
             // 树形过滤：命中节点自动保留其上级目录链，保证树结构不断链
@@ -199,10 +527,6 @@ internal sealed partial class OrgConsoleService
                 }
             }
 
-            var appsSummary = doc.Menus.Where(m => m.SystemScope == "app")
-                .GroupBy(m => m.AppCode)
-                .Select(g => new { appCode = g.Key, appName = g.First().AppName })
-                .ToArray();
             return new
             {
                 items = scopedList.Where(m => keepIds.Contains(m.Id)).ToArray(),
@@ -219,8 +543,15 @@ internal sealed partial class OrgConsoleService
             var category = scope == "system" ? "Web" : (input.Category ?? old?.Category ?? "Web");
             if (category is not ("Web" or "App")) throw Invalid();
 
-            var appCode = scope == "system" ? "mainSystem" : Code(input.AppCode ?? old?.AppCode ?? "prod_collab");
-            var appName = scope == "system" ? "平台管理端" : Required(input.AppName ?? old?.AppName ?? "业务应用", 50);
+            var appCode = scope == "system" ? "mainSystem" : Code(input.AppCode ?? old?.AppCode ?? "dsh_client");
+            var registeredApp = doc.Applications.FirstOrDefault(a => string.Equals(a.Code, appCode, StringComparison.OrdinalIgnoreCase));
+            var appName = scope == "system"
+                ? "平台管理后台"
+                : Required(input.AppName ?? registeredApp?.Name ?? old?.AppName ?? "业务应用", 50);
+            if (scope == "app" && registeredApp is null)
+            {
+                doc.Applications.Add(new(appCode, appName, "external", "bi:boxes", null, null, "role_granted", true, false, false, 30, ""));
+            }
             var parentId = string.IsNullOrWhiteSpace(input.ParentId) || input.ParentId == "-1" ? null : input.ParentId.Trim();
 
             if (parentId is not null)
@@ -232,11 +563,11 @@ internal sealed partial class OrgConsoleService
 
             var type = input.Type;
             if (scope == "system" && type is not (1 or 2 or 7)) throw Invalid();
-            if (scope == "app" && category == "Web" && type is not (1 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 10 or 11)) throw Invalid();
+            if (scope == "app" && category == "Web" && type is not (1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 10 or 11)) throw Invalid();
             if (category == "App")
             {
                 if (parentId is null && type != 1) throw Invalid();
-                if (type is not (1 or 3 or 5 or 7 or 8 or 9 or 10 or 11)) throw Invalid();
+                if (type is not (1 or 2 or 3 or 5 or 7 or 8 or 9 or 10 or 11)) throw Invalid();
             }
 
             if (old is not null && old.Type == 1 && type != 1 && doc.Menus.Any(m => m.ParentId == old.Id))
@@ -246,7 +577,7 @@ internal sealed partial class OrgConsoleService
             var code = Code(input.Code);
             if (doc.Menus.Any(m => m.Id != old?.Id && m.AppCode == appCode && m.Category == category && m.ParentId == parentId && m.Name == name))
                 throw Conflict();
-            if (doc.Menus.Any(m => m.Id != old?.Id && m.Category == category && string.Equals(m.Code, code, StringComparison.OrdinalIgnoreCase)))
+            if (doc.Menus.Any(m => m.Id != old?.Id && m.AppCode == appCode && m.Category == category && string.Equals(m.Code, code, StringComparison.OrdinalIgnoreCase)))
                 throw Conflict();
 
             var linkTarget = input.LinkTarget is "_blank" ? "_blank" : "_self";
@@ -347,7 +678,8 @@ internal sealed partial class OrgConsoleService
                     g.ColumnIds.Where(x => !colIds.Contains(x)).ToArray(),
                     g.FormIds.Where(x => !formIds.Contains(x)).ToArray(),
                     g.DataSchemeIds.Where(x => !schemeIds.Contains(x)).ToArray(),
-                    g.AgentServiceIds);
+                    g.AgentServiceIds,
+                    g.AppCodes);
             }
 
             return Task.FromResult(doc.Menus.Remove(menu));

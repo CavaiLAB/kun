@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Kun.Identity.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kun.Identity.Server;
@@ -9,7 +10,21 @@ internal sealed record SubjectAuthorizeInput(
     string[]? ColumnIds,
     string[]? FormIds,
     string[]? DataSchemeIds,
-    string[]? AgentServiceIds);
+    string[]? AgentServiceIds,
+    string[]? AppCodes = null);
+
+internal sealed record AppPermissionsSnapshotView(
+    string AppCode,
+    string Subject,
+    string Account,
+    string DisplayName,
+    string? TenantId,
+    string? TenantName,
+    string? MembershipId,
+    long IdentityRevision,
+    bool IsAdministrator,
+    string[] Menus,
+    string[] Buttons);
 
 internal sealed partial class OrgConsoleService
 {
@@ -110,6 +125,7 @@ internal sealed partial class OrgConsoleService
 
     private async Task<OrgGrantSet> FullUniverseAsync(IdentityDbContext db, OrgRbacDocument doc, CancellationToken ct)
     {
+        var enabledApps = doc.Applications.Where(a => a.Enabled).Select(a => a.Code).ToArray();
         var enabledMenus = doc.Menus.Where(m => m.Enabled).ToArray();
         var menuIds = enabledMenus.Select(m => m.Id).ToArray();
         var buttonIds = enabledMenus.SelectMany(m => m.Buttons).Where(b => b.Enabled).Select(b => b.Id.ToString("D")).ToArray();
@@ -118,7 +134,7 @@ internal sealed partial class OrgConsoleService
         var schemeIds = enabledMenus.SelectMany(m => m.DataSchemes).Select(s => s.Id.ToString("D")).ToArray();
         var agentRow = await db.Set<AgentServicesConfigRow>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct).ConfigureAwait(false);
         var agents = agentRow is null ? BuiltinServices() : AgentServices(agentRow);
-        return new OrgGrantSet(menuIds, buttonIds, columnIds, formIds, schemeIds, agents.Select(a => a.Id).ToArray());
+        return new OrgGrantSet(menuIds, buttonIds, columnIds, formIds, schemeIds, agents.Select(a => a.Id).ToArray(), enabledApps);
     }
 
     private static OrgGrantSet UnionGrants(IEnumerable<OrgGrantSet> sets)
@@ -129,6 +145,7 @@ internal sealed partial class OrgConsoleService
         var forms = new HashSet<string>(StringComparer.Ordinal);
         var schemes = new HashSet<string>(StringComparer.Ordinal);
         var agents = new HashSet<string>(StringComparer.Ordinal);
+        var apps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var s in sets)
         {
             menus.UnionWith(s.MenuIds ?? []);
@@ -137,8 +154,9 @@ internal sealed partial class OrgConsoleService
             forms.UnionWith(s.FormIds ?? []);
             schemes.UnionWith(s.DataSchemeIds ?? []);
             agents.UnionWith(s.AgentServiceIds ?? []);
+            apps.UnionWith(s.AppCodes ?? []);
         }
-        return new([.. menus], [.. buttons], [.. columns], [.. forms], [.. schemes], [.. agents]);
+        return new([.. menus], [.. buttons], [.. columns], [.. forms], [.. schemes], [.. agents], [.. apps]);
     }
 
     private static OrgGrantSet IntersectGrants(OrgGrantSet target, OrgGrantSet ceiling) =>
@@ -148,7 +166,10 @@ internal sealed partial class OrgConsoleService
             (target.ColumnIds ?? []).Intersect(ceiling.ColumnIds, StringComparer.Ordinal).ToArray(),
             (target.FormIds ?? []).Intersect(ceiling.FormIds, StringComparer.Ordinal).ToArray(),
             (target.DataSchemeIds ?? []).Intersect(ceiling.DataSchemeIds, StringComparer.Ordinal).ToArray(),
-            (target.AgentServiceIds ?? []).Intersect(ceiling.AgentServiceIds, StringComparer.Ordinal).ToArray());
+            (target.AgentServiceIds ?? []).Intersect(ceiling.AgentServiceIds, StringComparer.Ordinal).ToArray(),
+            ceiling.AppCodes is null
+                ? (target.AppCodes ?? [])
+                : (target.AppCodes ?? []).Intersect(ceiling.AppCodes, StringComparer.OrdinalIgnoreCase).ToArray());
 
     private static OrgGrantSet NormalizeGrantHierarchy(OrgRbacDocument doc, OrgGrantSet raw)
     {
@@ -170,14 +191,25 @@ internal sealed partial class OrgConsoleService
         var validColumns = new HashSet<string>(StringComparer.Ordinal);
         var validForms = new HashSet<string>(StringComparer.Ordinal);
         var validSchemes = new HashSet<string>(StringComparer.Ordinal);
+        var derivedApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var mid in selectedMenus)
         {
             var m = menuById[mid];
+            if (!string.IsNullOrWhiteSpace(m.AppCode)) derivedApps.Add(m.AppCode);
             foreach (var b in m.Buttons.Where(x => x.Enabled)) validButtons.Add(b.Id.ToString("D"));
             foreach (var c in m.Columns.Where(x => x.Enabled)) validColumns.Add(c.Id.ToString("D"));
             foreach (var f in m.Forms.Where(x => x.Enabled)) validForms.Add(f.Id.ToString("D"));
             foreach (var s in m.DataSchemes) validSchemes.Add(s.Id.ToString("D"));
         }
+
+        var validApps = doc.Applications.Select(a => a.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        validApps.Add("mainSystem");
+        validApps.Add("dsh_client");
+        var normalizedApps = (raw.AppCodes ?? [])
+            .Where(validApps.Contains)
+            .Union(derivedApps, StringComparer.OrdinalIgnoreCase)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
 
         return new OrgGrantSet(
             [.. selectedMenus],
@@ -185,7 +217,8 @@ internal sealed partial class OrgConsoleService
             (raw.ColumnIds ?? []).Where(validColumns.Contains).Distinct(StringComparer.Ordinal).ToArray(),
             (raw.FormIds ?? []).Where(validForms.Contains).Distinct(StringComparer.Ordinal).ToArray(),
             (raw.DataSchemeIds ?? []).Where(validSchemes.Contains).Distinct(StringComparer.Ordinal).ToArray(),
-            (raw.AgentServiceIds ?? []).Distinct(StringComparer.Ordinal).ToArray());
+            (raw.AgentServiceIds ?? []).Distinct(StringComparer.Ordinal).ToArray(),
+            normalizedApps);
     }
 
     private static OrgGrantSet EffectiveOrgAvailable(
@@ -314,6 +347,7 @@ internal sealed partial class OrgConsoleService
                 grant = current,
                 ceiling,
                 maxPermissions,
+                applications = doc.Applications.OrderBy(a => a.SortOrder).ThenBy(a => a.Code, StringComparer.Ordinal).ToArray(),
                 menus = doc.Menus.Where(m => m.Enabled).OrderBy(m => m.SortOrder).ThenBy(m => m.Name).ToArray(),
                 agentServices = agents
             };
@@ -333,7 +367,8 @@ internal sealed partial class OrgConsoleService
                 input.ColumnIds ?? [],
                 input.FormIds ?? [],
                 input.DataSchemeIds ?? [],
-                input.AgentServiceIds ?? []);
+                input.AgentServiceIds ?? [],
+                input.AppCodes);
 
             var normalized = NormalizeGrantHierarchy(doc, IntersectGrants(NormalizeGrantHierarchy(doc, requested), ceiling));
             var maxPermissions = await SubjectMaxPermissionsAsync(db, doc, tenantKey, subjectType, subjectId, ct).ConfigureAwait(false);
@@ -829,6 +864,337 @@ internal sealed partial class OrgConsoleService
                 agentServices = agents,
                 dataScopePlans = dataPlans
             };
+        }, ct).ConfigureAwait(false);
+    }
+
+    // ─────────────── 控制台访问门禁、OIDC 应用空间开通校验与外部应用权限快照 ───────────────
+
+    private async Task<(bool IsSpaceAdmin, OrgGrantSet Effective)> ComputeMemberConvergedGrantAsync(
+        IdentityDbContext db,
+        OrgRbacDocument doc,
+        MembershipRow member,
+        PersonRow person,
+        MemberRelationRow[] relations,
+        bool standingEnabled,
+        CancellationToken ct)
+    {
+        var adminRole = doc.Roles.SingleOrDefault(x => x.IsSystem && x.Code == "role.space_admin");
+        var isSpaceAdmin = member.IsTenantAdministrator ||
+                           person.FirstOperator ||
+                           (adminRole?.Bindings.Count > 0 && RoleApplies(adminRole, member.Id, relations));
+        if (isSpaceAdmin)
+        {
+            return (true, await FullUniverseAsync(db, doc, ct).ConfigureAwait(false));
+        }
+
+        var allPositions = await db.Set<PositionRow>().AsNoTracking().ToDictionaryAsync(x => x.Id, ct).ConfigureAwait(false);
+        var heldPositionIds = relations
+            .Where(r => r.PositionId != null && allPositions.ContainsKey(r.PositionId.Value))
+            .Select(r => r.PositionId!.Value)
+            .Distinct()
+            .ToArray();
+
+        var directUserRoles = doc.Roles
+            .Where(r => r.Category == "user" && r.Bindings.Any(b => b.TargetType == "member" && b.TargetId == member.Id))
+            .ToArray();
+        var heldUserRoleIds = directUserRoles.Select(r => r.Id).ToHashSet();
+        var heldPosSet = heldPositionIds.ToHashSet();
+
+        // 若该成员尚未显式绑定任何用户角色，默认视为持有预置「使用者」角色（仅 DSH 客户端权限）
+        if (heldUserRoleIds.Count == 0 && doc.Roles.FirstOrDefault(r => r.IsSystem && r.Code == "role.space_member") is { } fallbackMemberRole)
+        {
+            heldUserRoleIds.Add(fallbackMemberRole.Id);
+        }
+
+        var profile = await db.Set<UserProfileRow>().AsNoTracking().SingleOrDefaultAsync(x => x.MembershipId == member.Id, ct).ConfigureAwait(false);
+        var ext = ParseProfileExtensions(profile?.Extensions);
+        var defaultStandingId = doc.Identities.FirstOrDefault(x => x.Code == "standing.user")?.Id;
+        var pcStanding = ext.StandingId ?? defaultStandingId;
+
+        var userIdentities = doc.Identities
+            .Where(idn => idn.RoleIds.Any(heldUserRoleIds.Contains) || idn.PositionIds.Any(heldPosSet.Contains))
+            .ToArray();
+
+        var effectiveSubjects = new List<(string Type, Guid Id)>();
+        void AddSubjects(IEnumerable<Guid> posIds, IEnumerable<Guid> roleIds)
+        {
+            foreach (var pid in posIds.Distinct())
+            {
+                if (allPositions.ContainsKey(pid)) effectiveSubjects.Add(("position", pid));
+                foreach (var posRole in doc.Roles.Where(r => r.Category == "position" && r.Bindings.Any(b => b.TargetType == "position" && b.TargetId == pid)))
+                    effectiveSubjects.Add(("role", posRole.Id));
+            }
+            foreach (var rid in roleIds.Distinct())
+            {
+                if (doc.Roles.Any(x => x.Id == rid)) effectiveSubjects.Add(("role", rid));
+            }
+        }
+
+        var activeIdn = standingEnabled && pcStanding is { } sid
+            ? userIdentities.FirstOrDefault(x => x.Id == sid) ?? userIdentities.FirstOrDefault()
+            : null;
+        if (activeIdn is not null)
+            AddSubjects(heldPositionIds.Intersect(activeIdn.PositionIds), heldUserRoleIds.Intersect(activeIdn.RoleIds));
+        else
+            AddSubjects(heldPositionIds, heldUserRoleIds);
+
+        var grants = effectiveSubjects
+            .Distinct()
+            .Select(s => doc.Grants.GetValueOrDefault(GrantKey(s.Type, s.Id)) ?? OrgGrantSet.Empty)
+            .ToArray();
+
+        return (false, NormalizeGrantHierarchy(doc, UnionGrants(grants)));
+    }
+
+    internal async Task<bool> HasConsoleAccessAsync(Guid tenant, Guid personId, CancellationToken ct)
+    {
+        if (!await WorkspaceIsActiveAsync(tenant, ct).ConfigureAwait(false)) return false;
+        var settings = await context.SystemSettings.ActiveAsync(ct).ConfigureAwait(false);
+        var standingEnabled = settings?.Basic.StandingSwitch ?? true;
+
+        return await ReadAsync(tenant, async db =>
+        {
+            var pair = await (from row in db.Memberships.AsNoTracking()
+                              join account in db.Persons.AsNoTracking() on row.PersonId equals account.Id
+                              where row.PersonId == personId && row.Status == AccountStatuses.Active && !row.DirectoryDeleted &&
+                                    account.Status == AccountStatuses.Active
+                              select new { Member = row, Person = account }).SingleOrDefaultAsync(ct).ConfigureAwait(false);
+            if (pair is null) return false;
+            if (pair.Member.IsTenantAdministrator || pair.Person.FirstOperator) return true;
+
+            var doc = ParseRbac(await db.Set<OrgRbacConfigRow>().FindAsync([tenant.ToString("D")], ct).ConfigureAwait(false));
+            var relations = await db.Set<MemberRelationRow>().AsNoTracking().Where(r => r.MembershipId == pair.Member.Id).ToArrayAsync(ct).ConfigureAwait(false);
+            var (isSpaceAdmin, effective) = await ComputeMemberConvergedGrantAsync(db, doc, pair.Member, pair.Person, relations, standingEnabled, ct).ConfigureAwait(false);
+            if (isSpaceAdmin) return true;
+
+            return doc.Menus.Any(m => m.Enabled && m.SystemScope == "system" && m.Type != 1 && effective.MenuIds.Contains(m.Id)) ||
+                   (effective.AppCodes ?? []).Contains("mainSystem", StringComparer.OrdinalIgnoreCase);
+        }, ct).ConfigureAwait(false);
+    }
+
+    internal async Task<object> EvaluateConsoleAccessAsync(Guid tenant, Guid personId, CancellationToken ct)
+    {
+        var workspace = await context.WorkspaceAsync(tenant, ct, preferSpaceName: true).ConfigureAwait(false);
+        if (workspace is not { Status: Kun.Tenancy.TenantStatus.Active or Kun.Tenancy.TenantStatus.Trial })
+        {
+            return new { allowed = false, isPlatform = false, isAdministrator = false, workspaceName = workspace?.Name, consoleMenuIds = Array.Empty<string>(), authorizedApps = Array.Empty<object>() };
+        }
+        var settings = await context.SystemSettings.ActiveAsync(ct).ConfigureAwait(false);
+        var standingEnabled = settings?.Basic.StandingSwitch ?? true;
+
+        return await ReadAsync<object>(tenant, async db =>
+        {
+            var pair = await (from row in db.Memberships.AsNoTracking()
+                              join account in db.Persons.AsNoTracking() on row.PersonId equals account.Id
+                              where row.PersonId == personId && row.Status == AccountStatuses.Active && !row.DirectoryDeleted &&
+                                    account.Status == AccountStatuses.Active
+                              select new { Member = row, Person = account }).SingleOrDefaultAsync(ct).ConfigureAwait(false);
+            if (pair is null)
+            {
+                return new { allowed = false, isPlatform = false, isAdministrator = false, workspaceName = workspace.Name, consoleMenuIds = Array.Empty<string>(), authorizedApps = Array.Empty<object>() };
+            }
+
+            var doc = ParseRbac(await db.Set<OrgRbacConfigRow>().FindAsync([tenant.ToString("D")], ct).ConfigureAwait(false));
+            var relations = await db.Set<MemberRelationRow>().AsNoTracking().Where(r => r.MembershipId == pair.Member.Id).ToArrayAsync(ct).ConfigureAwait(false);
+            var (isSpaceAdmin, effective) = await ComputeMemberConvergedGrantAsync(db, doc, pair.Member, pair.Person, relations, standingEnabled, ct).ConfigureAwait(false);
+
+            var consoleMenuIds = doc.Menus
+                .Where(m => m.Enabled && m.SystemScope == "system" && m.Type != 1 && (isSpaceAdmin || effective.MenuIds.Contains(m.Id)))
+                .Select(m => m.Code)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+
+            var allowed = isSpaceAdmin || consoleMenuIds.Length > 0 || (effective.AppCodes ?? []).Contains("mainSystem", StringComparer.OrdinalIgnoreCase);
+
+            var authorizedApps = doc.Applications
+                .Where(a => a.Enabled && !string.Equals(a.Code, "mainSystem", StringComparison.OrdinalIgnoreCase))
+                .Where(a =>
+                {
+                    if (isSpaceAdmin || a.AccessPolicy == "all_members_default") return true;
+                    if ((effective.AppCodes ?? []).Contains(a.Code, StringComparer.OrdinalIgnoreCase)) return true;
+                    return doc.Menus.Any(m => m.Enabled && m.Type != 1 && string.Equals(m.AppCode, a.Code, StringComparison.OrdinalIgnoreCase) && effective.MenuIds.Contains(m.Id));
+                })
+                .OrderBy(a => a.SortOrder)
+                .Select(a => new
+                {
+                    code = a.Code,
+                    name = a.Name,
+                    kind = a.Kind,
+                    icon = a.Icon,
+                    entryUrl = a.EntryUrl,
+                    description = a.Description
+                })
+                .ToArray();
+
+            return new
+            {
+                allowed,
+                isPlatform = false,
+                isAdministrator = isSpaceAdmin,
+                workspaceName = workspace.Name,
+                consoleMenuIds,
+                authorizedApps
+            };
+        }, ct).ConfigureAwait(false);
+    }
+
+    internal async Task<bool> IsOidcClientAllowedForTenantAsync(Guid tenant, string? clientId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(clientId) ||
+            string.Equals(clientId, "qian-gateway", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(clientId, "jiangxin-desktop", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        if (!await WorkspaceIsActiveAsync(tenant, ct).ConfigureAwait(false)) return false;
+
+        return await ReadAsync(tenant, async db =>
+        {
+            var doc = ParseRbac(await db.Set<OrgRbacConfigRow>().FindAsync([tenant.ToString("D")], ct).ConfigureAwait(false));
+            var bound = doc.Applications.Where(a => !string.IsNullOrWhiteSpace(a.OidcClientId) &&
+                string.Equals(a.OidcClientId, clientId, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (bound.Length == 0) return true;
+            return bound.Any(a => a.Enabled);
+        }, ct).ConfigureAwait(false);
+    }
+
+    internal async Task<(AppPermissionsSnapshotView? Snapshot, string? ErrorKind)> GetAppPermissionsSnapshotAsync(
+        string? rawAppCode,
+        Guid personId,
+        Guid? tenantId,
+        Guid? membershipId,
+        string? sessionDisplayName,
+        long identityRevision,
+        CancellationToken ct)
+    {
+        string appCode;
+        try { appCode = Code(rawAppCode); }
+        catch { return (null, "not_found"); }
+
+        if (tenantId is null)
+        {
+            return await ReadAsync<(AppPermissionsSnapshotView?, string?)>(null, async db =>
+            {
+                var person = await db.Persons.AsNoTracking().SingleOrDefaultAsync(
+                    p => p.Id == personId && p.Status == AccountStatuses.Active, ct).ConfigureAwait(false);
+                if (person is null) return (null, "unauthenticated");
+                if (!person.PlatformAccess) return (null, "app_access_denied");
+
+                var identifiers = await db.Set<PersonIdentifierRow>().AsNoTracking()
+                    .Where(i => i.PersonId == personId && !i.IsDeleted)
+                    .ToArrayAsync(ct).ConfigureAwait(false);
+                var account = identifiers
+                    .OrderBy(i => i.Kind == "username" ? 0 : i.Kind == "email" ? 1 : 2)
+                    .Select(i => i.Value)
+                    .FirstOrDefault() ?? (string.IsNullOrWhiteSpace(person.DisplayName) ? personId.ToString("D") : person.DisplayName);
+
+                var templateDoc = DefaultRbac();
+                var app = templateDoc.Applications.FirstOrDefault(a => string.Equals(a.Code, appCode, StringComparison.OrdinalIgnoreCase));
+                if (app is null)
+                {
+                    var anyRows = await db.Set<OrgRbacConfigRow>().AsNoTracking().Take(20).ToArrayAsync(ct).ConfigureAwait(false);
+                    foreach (var row in anyRows)
+                    {
+                        var candidate = ParseRbac(row);
+                        var found = candidate.Applications.FirstOrDefault(a => string.Equals(a.Code, appCode, StringComparison.OrdinalIgnoreCase));
+                        if (found is not null) { templateDoc = candidate; app = found; break; }
+                    }
+                }
+                if (app is null) return (null, "not_found");
+
+                var appMenus = templateDoc.Menus
+                    .Where(m => m.Enabled && string.Equals(m.AppCode, app.Code, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(m => m.SortOrder)
+                    .ToArray();
+                var menuCodes = appMenus.Where(m => m.Type != 1).Select(m => m.Code).Distinct(StringComparer.Ordinal).ToArray();
+                var buttonCodes = appMenus.SelectMany(m => m.Buttons).Where(b => b.Enabled).Select(b => b.Code).Distinct(StringComparer.Ordinal).ToArray();
+
+                return (new AppPermissionsSnapshotView(
+                    app.Code,
+                    personId.ToString("D"),
+                    account,
+                    string.IsNullOrWhiteSpace(sessionDisplayName) ? person.DisplayName : sessionDisplayName,
+                    null,
+                    null,
+                    null,
+                    identityRevision,
+                    true,
+                    menuCodes,
+                    buttonCodes), null);
+            }, ct).ConfigureAwait(false);
+        }
+
+        var tid = tenantId.Value;
+        var workspace = await context.WorkspaceAsync(tid, ct, preferSpaceName: true).ConfigureAwait(false);
+        if (workspace is not { Status: Kun.Tenancy.TenantStatus.Active or Kun.Tenancy.TenantStatus.Trial })
+        {
+            return (null, "app_not_enabled");
+        }
+
+        var settings = await context.SystemSettings.ActiveAsync(ct).ConfigureAwait(false);
+        var standingEnabled = settings?.Basic.StandingSwitch ?? true;
+
+        return await ReadAsync<(AppPermissionsSnapshotView?, string?)>(tid, async db =>
+        {
+            var doc = ParseRbac(await db.Set<OrgRbacConfigRow>().FindAsync([tid.ToString("D")], ct).ConfigureAwait(false));
+            var app = doc.Applications.FirstOrDefault(a => string.Equals(a.Code, appCode, StringComparison.OrdinalIgnoreCase));
+            if (app is null) return (null, "not_found");
+            if (!app.Enabled) return (null, "app_not_enabled");
+
+            var pair = await (from row in db.Memberships.AsNoTracking()
+                              join account in db.Persons.AsNoTracking() on row.PersonId equals account.Id
+                              where row.PersonId == personId &&
+                                    (membershipId == null || row.Id == membershipId.Value) &&
+                                    row.Status == AccountStatuses.Active && !row.DirectoryDeleted &&
+                                    account.Status == AccountStatuses.Active
+                              select new { Member = row, Person = account }).SingleOrDefaultAsync(ct).ConfigureAwait(false);
+            if (pair is null) return (null, "unauthenticated");
+
+            var relations = await db.Set<MemberRelationRow>().AsNoTracking().Where(r => r.MembershipId == pair.Member.Id).ToArrayAsync(ct).ConfigureAwait(false);
+            var (isSpaceAdmin, effective) = await ComputeMemberConvergedGrantAsync(db, doc, pair.Member, pair.Person, relations, standingEnabled, ct).ConfigureAwait(false);
+
+            var appMenus = doc.Menus
+                .Where(m => m.Enabled && string.Equals(m.AppCode, app.Code, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(m => m.SortOrder)
+                .ToArray();
+
+            string[] menuCodes;
+            string[] buttonCodes;
+            if (isSpaceAdmin)
+            {
+                menuCodes = appMenus.Where(m => m.Type != 1).Select(m => m.Code).Distinct(StringComparer.Ordinal).ToArray();
+                buttonCodes = appMenus.SelectMany(m => m.Buttons).Where(b => b.Enabled).Select(b => b.Code).Distinct(StringComparer.Ordinal).ToArray();
+            }
+            else
+            {
+                var matchedMenus = appMenus.Where(m => effective.MenuIds.Contains(m.Id)).ToArray();
+                menuCodes = matchedMenus.Where(m => m.Type != 1).Select(m => m.Code).Distinct(StringComparer.Ordinal).ToArray();
+                var hasAppGrant = (effective.AppCodes ?? []).Contains(app.Code, StringComparer.OrdinalIgnoreCase) ||
+                                  (app.AccessPolicy == "all_members_default" && menuCodes.Length > 0);
+                if (!hasAppGrant && menuCodes.Length == 0)
+                {
+                    return (null, "app_access_denied");
+                }
+                buttonCodes = matchedMenus
+                    .SelectMany(m => m.Buttons)
+                    .Where(b => b.Enabled && effective.ButtonIds.Contains(b.Id.ToString("D")))
+                    .Select(b => b.Code)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray();
+            }
+
+            return (new AppPermissionsSnapshotView(
+                app.Code,
+                personId.ToString("D"),
+                string.IsNullOrWhiteSpace(pair.Member.Account) ? pair.Member.DisplayName : pair.Member.Account,
+                string.IsNullOrWhiteSpace(sessionDisplayName) ? pair.Member.DisplayName : sessionDisplayName,
+                tid.ToString("D"),
+                workspace.Name,
+                pair.Member.Id.ToString("D"),
+                identityRevision,
+                isSpaceAdmin,
+                menuCodes,
+                buttonCodes), null);
         }, ct).ConfigureAwait(false);
     }
 }

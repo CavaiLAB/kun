@@ -118,22 +118,21 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
 
     public async Task<ModelRoute> ChatRouteAsync(Guid tenant, string name, CancellationToken ct)
     {
-        var (route, _) = await ResolveChatTargetAsync(tenant, name, ct).ConfigureAwait(false);
+        var (_, route, _) = await ResolveWorkspaceTargetAsync(tenant, name, "chat", ct).ConfigureAwait(false);
         return route;
     }
 
-    internal async Task<(ModelRoute Route, ResolvedUpstreamTarget Target)> ResolveChatTargetAsync(Guid tenant, string name, CancellationToken ct)
+    internal async Task<(CatalogModel Model, ModelRoute Route, ResolvedUpstreamTarget Target)> ResolveWorkspaceTargetAsync(Guid tenant, string name, string kind, CancellationToken ct)
     {
         RequireTenant(tenant);
         await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
         var model = await session.Context.Models.AsNoTracking()
-            .Where(x => x.Enabled && x.Kind == "chat" && x.Name == name && (x.AllTenants || x.Tenants.Contains(tenant)))
-            .Select(x => new { x.UpstreamId, x.RemoteName })
+            .Where(x => x.Enabled && x.Kind == kind && x.Name == name && (x.AllTenants || x.Tenants.Contains(tenant)))
             .SingleOrDefaultAsync(ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
         var upstream = await session.Context.Upstreams.AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == model.UpstreamId, ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
         if (!IsReviewed(upstream)) throw CatalogRules.Missing();
-        return (new ModelRoute(model.UpstreamId, model.RemoteName), RequireReviewedTarget(upstream));
+        return (model, new ModelRoute(model.UpstreamId, model.RemoteName), RequireReviewedTarget(upstream));
     }
 
     public ModelUpstreamBinding GetApprovedBinding(string upstreamId) =>

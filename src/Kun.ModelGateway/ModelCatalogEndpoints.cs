@@ -39,6 +39,9 @@ public static partial class ModelCatalogEndpoints
         });
 
         MapInferenceOperations(group, source, Catalog);
+        group.MapGet("/limits", (CancellationToken ct) => Catalog().ReadLimitsAsync(ct)).WithMetadata(new Operation("limit:read"));
+        group.MapPut("/limits/{scope}", (HttpContext h, string scope, ModelLimitInput input) =>
+            Write(h, "limit.update", scope, input, (db, ct) => ModelCatalog.SaveLimitAsync(db, scope, input, ct))).WithMetadata(new Operation("limit:write"));
         group.MapGet("/upstreams", (CancellationToken ct) => Catalog().UpstreamsAsync(ct)).WithMetadata(new Operation("upstream:read"));
         group.MapGet("/provider-catalog/{provider}", (string provider) => Catalog().Directory.Read(provider)).WithMetadata(new Operation("model:read"));
         group.MapPost("/upstreams/{id}:test-model", (HttpContext h, string id, ProbeInput input) =>
@@ -121,12 +124,19 @@ public static partial class ModelCatalogEndpoints
             });
         });
         group.MapPost("/v1/chat/completions", (HttpContext http) =>
-            WorkspaceChat.ForwardAsync(http, WorkspaceTenant(http), User(http).Subject, Catalog()));
+            WorkspaceChat.ForwardAsync(http, WorkspaceTenant(http), Caller(http).Subject, Catalog()));
+        group.MapPost("/v1/embeddings", (HttpContext http) =>
+            WorkspaceChat.ForwardAsync(http, WorkspaceTenant(http), Caller(http).Subject, Catalog(), embedding: true));
+        group.MapGet("/me/quota", Quota);
+        endpoints.MapGet("/me/quota", Quota).RequireAuthorization();
+
+        Task<object> Quota(HttpContext http, CancellationToken ct) =>
+            Catalog().ReadMyQuotaAsync(WorkspaceTenant(http), Caller(http).Subject, ct);
     }
 
     private static Guid WorkspaceTenant(HttpContext http)
     {
-        var principal = User(http);
+        var principal = Caller(http);
         if (!Guid.TryParse(principal.TenantId, out var tenant) || tenant == Guid.Empty ||
             http.RequestServices.GetRequiredService<ITenantContext>().TenantId != tenant) throw Denied();
         http.Response.Headers.CacheControl = "no-store";
@@ -137,11 +147,17 @@ public static partial class ModelCatalogEndpoints
     private static ErrorException Denied() => new(new Error(PlatformErrors.AuthzDenied));
     private static Principal User(HttpContext http)
     {
+        var principal = Caller(http);
+        return principal.Kind == PrincipalKind.User ? principal : throw Denied();
+    }
+
+    private static Principal Caller(HttpContext http)
+    {
         var current = http.RequestServices.GetRequiredService<ICurrentUser>();
         if (http.User.Identity?.IsAuthenticated != true || !current.IsAuthenticated || current.Principal is not { } principal ||
             principal.Subject != http.User.FindFirst("sub")?.Value || current.UserId != principal.Subject)
             throw new ErrorException(new Error(PlatformErrors.Unauthenticated));
-        if (principal.Kind != PrincipalKind.User || principal.Actor != null) throw Denied();
+        if (principal.Kind is not (PrincipalKind.User or PrincipalKind.Service) || principal.Actor != null) throw Denied();
         return principal;
     }
 }

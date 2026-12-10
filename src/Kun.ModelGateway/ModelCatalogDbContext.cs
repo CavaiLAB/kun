@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Kun.ModelGateway;
 
 /// <summary>全平台模型目录及与写操作同事务保存的变更记录。</summary>
-public sealed class ModelCatalogDbContext(DbContextOptions<ModelCatalogDbContext> options, ITenantContext tenant) : KunStrictDbContext(options, tenant)
+public sealed partial class ModelCatalogDbContext(DbContextOptions<ModelCatalogDbContext> options, ITenantContext tenant) : KunStrictDbContext(options, tenant)
 {
     /// <summary>模型服务独立的数据库 schema。</summary>
     public const string Schema = "plugin_qian_model_gateway";
@@ -20,6 +20,7 @@ public sealed class ModelCatalogDbContext(DbContextOptions<ModelCatalogDbContext
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        MapMetering(modelBuilder);
         var upstream = modelBuilder.Entity<Upstream>();
         upstream.ToTable("upstreams").HasKey(x => x.Id);
         upstream.Property(x => x.CatalogId).HasColumnName("catalog_id");

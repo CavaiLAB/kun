@@ -284,6 +284,10 @@ namespace Kun.ModelGateway.Migrations
                         .HasColumnType("text")
                         .HasColumnName("credential_ref");
 
+                    b.Property<string>("DeploymentSourcesJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("deployment_sources");
+
                     b.PrimitiveCollection<string[]>("Discovered")
                         .IsRequired()
                         .HasColumnType("text[]")

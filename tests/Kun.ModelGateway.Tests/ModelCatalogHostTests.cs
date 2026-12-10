@@ -54,7 +54,7 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
         var directory = Directory.CreateTempSubdirectory("kun-model-host-");
         try
         {
-            var fixture = await ModelGatewayHost.CreateAsync(postgres, directory.FullName, new Uri(new Uri(jwks.Urls.Single()), ".well-known/jwks.json"), address, Ct);
+            var fixture = await ModelGatewayHost.CreateAsync(postgres, directory.FullName, new Uri(new Uri(jwks.Urls.Single()), ".well-known/jwks.json"), address, Ct, gpuWorks: true);
             Assert.Equal(0, await fixture.MigrateAsync());
             await using var platform = fixture.Build();
             await platform.StartAsync(Ct);
@@ -65,6 +65,10 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
             const string Prefix = "/api/model-gateway", Visible = "/api/models/available";
             platform.Services.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>().Get("kun-provider-directory")
                 .HttpClientActions.Add(_ => throw new HttpRequestException("公开目录离线"));
+            var managed = new GpuWorksFixtureHandler();
+            platform.Services.GetRequiredService<IOptionsMonitor<HttpClientFactoryOptions>>().Get("kun-gpuworks-management")
+                .HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = managed);
+
             var reference = JsonNode.Parse(await PlatformText(client, Prefix + "/provider-catalog/deepseek", root))!;
             Assert.True((bool)reference["stale"]!);
             Assert.Equal("https://api.deepseek.com", (string?)reference["baseUrl"]);
@@ -381,6 +385,65 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
             await Send("models/chat", new { revision = 3 }, key: deletion, method: HttpMethod.Delete);
             await Send("models/priced", new { revision = 2 }, method: HttpMethod.Delete);
             await Send("upstreams/fixture", new { revision = 3 }, method: HttpMethod.Delete);
+
+            var managedId = GpuWorksFixtureHandler.Upstream;
+            await Send("upstreams", provider with
+            {
+                id = managedId,
+                provider = "gpuworks",
+                baseUrl = GpuWorksFixtureHandler.InferenceUrl,
+                credentialRef = GpuWorksFixtureHandler.InferenceReference
+            });
+            var access = JsonNode.Parse(await PlatformText(client, Prefix + "/inference/access", root))!;
+            Assert.Contains(access["permissions"]!.AsArray(), permission => (string?)permission == "qian.model-gateway:compute:read");
+            var path = "upstreams/" + managedId;
+            using var blocked = await PlatformGet(client, Prefix + "/" + path + "/nodes", Operations("unprivileged"));
+            Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
+            Assert.Contains("#/permissions/qian.model-gateway:compute:read", await blocked.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+            Assert.Contains("fixture-node", await PlatformText(client, Prefix + "/" + path + "/nodes", root), StringComparison.Ordinal);
+            Assert.Contains("fixture-gpu", await PlatformText(client, Prefix + "/" + path + "/accelerators", root), StringComparison.Ordinal);
+            Assert.Contains("fixture-node", await PlatformText(client, Prefix + "/" + path + "/overview", root), StringComparison.Ordinal);
+            await PlatformText(client, Prefix + "/" + path + "/metrics?range=15m", root);
+            var input = new GpuWorksDeployInput("托管测试", "managed-route", 6, 7, "upstream", "cuda", "vllm",
+                GpuWorksFixtureHandler.NodeId, [0], 1);
+            await Send(path + "/deployments:evaluate", input, HttpStatusCode.OK);
+            var deploymentKey = Guid.NewGuid();
+            await Send(path + "/deployments", input, HttpStatusCode.OK, key: deploymentKey);
+            await Send(path + "/deployments", input, HttpStatusCode.OK, key: deploymentKey);
+            Assert.Equal(1, managed.Creates);
+            var managedPath = path + "/deployments/11";
+            Assert.Contains("fixture-instance", await PlatformText(client, Prefix + "/" + managedPath + "/instances", root), StringComparison.Ordinal);
+            Assert.Contains("启动完成", await PlatformText(client, Prefix + "/" + managedPath + "/logs", root), StringComparison.Ordinal);
+            await Send(managedPath + ":publish", new { });
+            var candidate = await ManagedSource();
+            Assert.Equal(("managed-route", "healthy"), ((string?)candidate["servedName"], (string?)candidate["health"]));
+            await Send(managedPath + ":scale", new { replicas = 0 });
+            Assert.Equal("degraded", (string?)(await ManagedSource())["health"]);
+            await Send(managedPath + ":scale", new { replicas = 1 });
+            Assert.Equal("healthy", (string?)(await ManagedSource())["health"]);
+            await Send(managedPath + ":retire", new { operation = "stop" });
+            await Send(managedPath + ":retire", new { operation = "delete" });
+            Assert.Equal("degraded", (string?)(await ManagedSource())["health"]);
+            await Send(path + "/nodes/" + GpuWorksFixtureHandler.NodeId + ":cordon", new { });
+            await Send(path + "/nodes/" + GpuWorksFixtureHandler.NodeId + ":uncordon", new { });
+            await using (var auditDb = new NpgsqlConnection(postgres.AppConnectionString))
+            {
+                await auditDb.OpenAsync(Ct);
+                await using var query = new NpgsqlCommand("""
+                    SELECT count(*) FROM plugin_qian_model_gateway.changes
+                    WHERE (resource='11' OR resource='0906d17d2e0d42fc89481b5a7dfbb450')
+                      AND (action LIKE 'deployment.%' OR action LIKE 'node.%')
+                    """, auditDb);
+                Assert.Equal(8L, await query.ExecuteScalarAsync(Ct));
+            }
+
+            async Task<JsonNode> ManagedSource()
+            {
+                var upstreams = JsonNode.Parse(await PlatformText(client, Prefix + "/upstreams", root))!.AsArray();
+                var row = upstreams.Single(value => (string?)value!["id"] == managedId)!;
+                Assert.Equal("managed-route", (string?)Assert.Single(row["candidateModels"]!.AsArray()));
+                return Assert.Single(row["deploymentSources"]!.AsArray())!;
+            }
 
             async Task<HttpResponseMessage> Chat(string tenant, string name, bool stream = false)
             {

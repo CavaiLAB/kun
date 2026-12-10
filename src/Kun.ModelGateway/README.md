@@ -42,6 +42,14 @@ GPUWorks 管理适配固定为 v26.12。需要读部署和用量时，在同一�
 
 同一事务可以写入供应商和它的模型配置：新建用 `POST /api/model-gateway/upstreams:configure`，修改用 `PUT /api/model-gateway/upstreams/{id}:configure`，正文为 `{ upstream, models }`（最多 256 个模型，模型项传 `enabled: true` 时在连接已生效的前提下同事务自动上线）。`POST /api/model-gateway/models:batch` 按模块覆盖已有模型，`modules` 取 `metadata`、`credits`、`tpm`、`access` 的组合；未列出的模块保持原值。积分倍率取值 0 到 5000，最多三位小数；TPM 单位是百万 Token / 分钟，0 或留空表示不限制。思考档位不能只选择 `none`。
 
+## 推理管理
+
+管理接口使用 v26.12 管理令牌。需要写入时，运维为该平台令牌配置写权限。页面用 \`GET /api/model-gateway/inference/access\` 查询平台权限点和已绑定的推理上游。管理接口再次核对权限，写请求使用 \`Idempotency-Key\` 并保存操作与资源编号。
+
+在 \`/api/model-gateway/upstreams/{id}\` 下，\`/nodes\` 与 \`/accelerators\` 提供算力清单，\`/overview\` 和 \`/metrics\` 提供监控读数。部署向导用 \`/deployment-models\`、\`/templates\` 与 \`/deployments:evaluate\` 选择和检查资源，再发起部署。调整副本数为 0 时停止底层部署并保留配置，恢复正数时重新启动。停止或删除后已发布的同名候选仍保留，目录实时读取该部署的健康状态。
+
+\`/api/model-gateway/inference/usage\` 提供按日、工作空间、成员和模型聚合的请求数与 Token 数。积分由计量组件提供，未计量时返回空值。
+
 ## 工作区对话
 
 普通成员使用同一个网关上的 `/api/models/v1`。目录 `GET /models` 返回当前租户可选的对话模型，`POST /chat/completions` 接受逻辑模型名、文本消息和函数工具，支持普通回复和 SSE。每次发送时重新检查发布状态、租户范围和部署审批。工作区只获得逻辑模型名和回复；平台按照批准的路由解析凭据、转发请求。

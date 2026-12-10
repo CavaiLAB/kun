@@ -136,10 +136,12 @@ internal sealed partial class GpuWorksAdapter(
             if (payload is { } json) request.Content = JsonContent.Create(json);
             if (authenticated) await authorize(request, management, ct).ConfigureAwait(false);
             using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
-            if (response.StatusCode == HttpStatusCode.NotFound && method != HttpMethod.Get)
+            if (response.StatusCode == HttpStatusCode.NotFound)
                 throw CatalogRules.Missing();
             if (response.StatusCode == HttpStatusCode.Conflict && method != HttpMethod.Get)
                 throw CatalogRules.Conflict("deployment");
+            if (response.StatusCode == HttpStatusCode.BadRequest && method != HttpMethod.Get)
+                throw CatalogRules.Invalid("deployment");
             if (!response.IsSuccessStatusCode)
                 throw Unavailable();
             if (response.StatusCode == HttpStatusCode.NoContent || response.Content.Headers.ContentLength == 0)

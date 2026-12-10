@@ -1,7 +1,7 @@
 {
   "$schema": "https://qian.dev/schemas/plugin/v2",
   "id": "qian.model-gateway",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "管理模型上游、经评审的出口与已开放的模型目录。",
   "author": {
     "name": "Qian"

@@ -180,7 +180,7 @@ public sealed class OrgConsoleTests(PostgresFixture postgres) : IClassFixture<Po
 
     internal static string Token(JsonElement invite) => new Uri(invite.GetProperty("inviteUrl").GetString()!).Query["?token=".Length..];
 
-    private static void Authenticate(HttpClient client, Principal principal) => client.DefaultRequestHeaders.Add(TestGatewayAuthHandler.HeaderName,
+    internal static void Authenticate(HttpClient client, Principal principal) => client.DefaultRequestHeaders.Add(TestGatewayAuthHandler.HeaderName,
         Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(new TestGatewayEnvelope(principal, []))));
 
     internal static async Task<(HttpStatusCode Status, JsonElement Body)> RequestAsync(HttpClient client, HttpMethod method, string path, object? body = null)

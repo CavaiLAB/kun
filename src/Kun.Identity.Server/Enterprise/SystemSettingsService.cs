@@ -6,9 +6,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Kun.Identity.Server;
 
 internal sealed record SystemBasicParams(
-    string SystemName = "匠心工业智能体平台",
+    string SystemName = "匠心工业平台",
     string SystemVersion = "v1.0.0",
-    string Copyright = "© 2026 匠心工业智能体平台",
+    string Copyright = "© 2026 匠心工业平台",
     string? CompanyAddress = null,
     string? SystemDescription = null,
     bool StandingSwitch = true,

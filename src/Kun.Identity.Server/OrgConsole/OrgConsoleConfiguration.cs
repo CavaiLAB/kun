@@ -165,15 +165,42 @@ internal sealed record OrgMenuInput(
     bool? Hidden,
     string? Description);
 
+internal sealed record OrgApplication(
+    string Code,
+    string Name,
+    string Kind,
+    string Icon,
+    string? OidcClientId,
+    string? EntryUrl,
+    string AccessPolicy,
+    bool Enabled,
+    bool IsBuiltin,
+    bool OperatorControlled,
+    int SortOrder,
+    string Description);
+
+internal sealed record OrgApplicationInput(
+    string? Code,
+    string? Name,
+    string? Kind,
+    string? Icon,
+    string? OidcClientId,
+    string? EntryUrl,
+    string? AccessPolicy,
+    bool? Enabled,
+    int? SortOrder,
+    string? Description);
+
 internal sealed record OrgGrantSet(
     string[] MenuIds,
     string[] ButtonIds,
     string[] ColumnIds,
     string[] FormIds,
     string[] DataSchemeIds,
-    string[] AgentServiceIds)
+    string[] AgentServiceIds,
+    string[]? AppCodes = null)
 {
-    internal static readonly OrgGrantSet Empty = new([], [], [], [], [], []);
+    internal static readonly OrgGrantSet Empty = new([], [], [], [], [], [], []);
 }
 
 internal sealed record PermissionGroupTarget(string TargetType, Guid TargetId, string TargetName);
@@ -205,6 +232,7 @@ internal sealed record OrgWorkHandoverRecord(
 
 internal sealed class OrgRbacDocument
 {
+    public List<OrgApplication> Applications { get; set; } = [];
     public List<OrgRole> Roles { get; set; } = [];
     public List<OrgIdentity> Identities { get; set; } = [];
     public Dictionary<string, string> OrgNotes { get; set; } = [];
@@ -227,6 +255,10 @@ internal sealed partial class OrgConsoleService
     private static string FlexibleCode(string? value, string autoPrefix) =>
         string.IsNullOrWhiteSpace(value) ? AutoCode(autoPrefix) : Code(value);
 
+    private static readonly string[] LegacyMemberStarterMenus = ["home", "agent-services", "dir-workbench", "dir-intelligence"];
+    private static readonly string[] DshClientDefaultMenus = ["dsh-dir-workspace", "dsh-chat", "dsh-agents", "dsh-mcp-tools"];
+    private static readonly string[] DshClientDefaultActions = ["dsh.session.create", "dsh.file.upload", "dsh.agent.invoke", "dsh.tool.execute"];
+
     private static OrgRbacDocument DefaultRbac()
     {
         var doc = new OrgRbacDocument
@@ -234,28 +266,28 @@ internal sealed partial class OrgConsoleService
             Roles =
             [
                 new(Guid.CreateVersion7(), "role.space_admin", "管理员", "user", true, "all",
-                    ["home", "agent-services", "models", "mcp-services", "plugins", "org-directory", "users", "roles", "identities", "permissions", "permission-groups", "actions", "menus", "system-params", "system-strategy", "auth-apps", "integrations", "audit-notify"],
-                    ["org.create", "org.edit", "member.invite", "member.approve", "role.assign", "audit.export"], [],
-                    "管理当前企业空间的组织架构、成员邀请审批与权限策略", 1),
+                    ["home", "app-center", "agent-services", "models", "mcp-services", "plugins", "org-directory", "users", "roles", "identities", "permissions", "permission-groups", "actions", "menus", "system-params", "system-strategy", "auth-apps", "integrations", "audit-notify", .. DshClientDefaultMenus],
+                    ["org.create", "org.edit", "member.invite", "member.approve", "role.assign", "audit.export", .. DshClientDefaultActions], [],
+                    "管理当前企业空间的组织架构、成员邀请审批、应用中心与权限策略", 1),
                 new(Guid.CreateVersion7(), "role.developer", "开发者", "user", true, "dept_and_sub",
-                    ["home", "agent-services", "models", "mcp-services", "plugins", "menus"],
-                    [], [],
-                    "负责企业智能体服务、连接器、插件应用及业务菜单资源开发配置", 2),
+                    ["home", "app-center", "agent-services", "models", "mcp-services", "plugins", "menus", .. DshClientDefaultMenus],
+                    [.. DshClientDefaultActions], [],
+                    "负责企业智能体服务、连接器、插件应用及多应用菜单资源开发配置", 2),
                 new(Guid.CreateVersion7(), "role.space_member", "使用者", "user", true, "self",
-                    ["home", "agent-services"], [], [],
-                    "访问已授权的企业工作区与智能体服务", 3),
+                    [.. DshClientDefaultMenus], [.. DshClientDefaultActions], [],
+                    "默认仅授予 DSH 客户端工作区与智能体服务使用权限，无平台管理后台访问权限", 3),
                 new(Guid.CreateVersion7(), "role.org_collaborator", "部门协同权限", "org", true, "dept_and_sub",
-                    ["home", "agent-services", "models"], [], [],
+                    [.. DshClientDefaultMenus], [.. DshClientDefaultActions], [],
                     "授予当前组织及下级部门成员跨团队智能体与模型协同访问权限", 10),
                 new(Guid.CreateVersion7(), "role.org_auditor", "组织数据审阅", "org", true, "dept",
                     ["home", "audit-notify"], ["audit.export"], [],
                     "授予当前组织节点成员审阅本部门运行与审计记录权限", 11),
                 new(Guid.CreateVersion7(), "role.pos_supervisor", "岗位主管权限", "position", true, "dept_and_sub",
-                    ["home", "agent-services", "org-directory", "users"], ["member.invite", "member.approve"], [],
+                    ["home", "org-directory", "users", .. DshClientDefaultMenus], ["member.invite", "member.approve", .. DshClientDefaultActions], [],
                     "授予当前岗位节点成员发起部门邀请与入组审批附加权限", 20),
                 new(Guid.CreateVersion7(), "role.pos_operator", "岗位作业权限", "position", true, "self",
-                    ["home", "agent-services"], [], [],
-                    "授予当前岗位节点标准工艺与智能体作业附加权限", 21)
+                    [.. DshClientDefaultMenus], ["dsh.session.create", "dsh.agent.invoke"], [],
+                    "授予当前岗位节点 DSH 客户端标准工艺与智能体作业附加权限", 21)
             ]
         };
         return UpgradeDocument(doc);
@@ -263,6 +295,7 @@ internal sealed partial class OrgConsoleService
 
     private static OrgRbacDocument UpgradeDocument(OrgRbacDocument doc)
     {
+        doc.Applications ??= [];
         doc.Roles ??= [];
         doc.Identities ??= [];
         doc.OrgNotes ??= [];
@@ -276,28 +309,28 @@ internal sealed partial class OrgConsoleService
         var starterRoles = new (string Code, string Name, string Category, string Scope, string[] Menus, string[] Actions, string Desc, int Order)[]
         {
             ("role.space_admin", "管理员", "user", "all",
-                ["home", "agent-services", "models", "mcp-services", "plugins", "org-directory", "users", "roles", "identities", "permissions", "permission-groups", "actions", "menus", "system-params", "system-strategy", "auth-apps", "integrations", "audit-notify"],
-                ["org.create", "org.edit", "member.invite", "member.approve", "role.assign", "audit.export"],
-                "管理当前企业空间的组织架构、成员邀请审批与权限策略", 1),
+                ["home", "app-center", "agent-services", "models", "mcp-services", "plugins", "org-directory", "users", "roles", "identities", "permissions", "permission-groups", "actions", "menus", "system-params", "system-strategy", "auth-apps", "integrations", "audit-notify", .. DshClientDefaultMenus],
+                ["org.create", "org.edit", "member.invite", "member.approve", "role.assign", "audit.export", .. DshClientDefaultActions],
+                "管理当前企业空间的组织架构、成员邀请审批、应用中心与权限策略", 1),
             ("role.developer", "开发者", "user", "dept_and_sub",
-                ["home", "agent-services", "models", "mcp-services", "plugins", "menus"],
-                [],
-                "负责企业智能体服务、连接器、插件应用及业务菜单资源开发配置", 2),
+                ["home", "app-center", "agent-services", "models", "mcp-services", "plugins", "menus", .. DshClientDefaultMenus],
+                [.. DshClientDefaultActions],
+                "负责企业智能体服务、连接器、插件应用及多应用菜单资源开发配置", 2),
             ("role.space_member", "使用者", "user", "self",
-                ["home", "agent-services"], [],
-                "访问已授权的企业工作区与智能体服务", 3),
+                [.. DshClientDefaultMenus], [.. DshClientDefaultActions],
+                "默认仅授予 DSH 客户端工作区与智能体服务使用权限，无平台管理后台访问权限", 3),
             ("role.org_collaborator", "部门协同权限", "org", "dept_and_sub",
-                ["home", "agent-services", "models"], [],
+                [.. DshClientDefaultMenus], [.. DshClientDefaultActions],
                 "授予当前组织及下级部门成员跨团队智能体与模型协同访问权限", 10),
             ("role.org_auditor", "组织数据审阅", "org", "dept",
                 ["home", "audit-notify"], ["audit.export"],
                 "授予当前组织节点成员审阅本部门运行与审计记录权限", 11),
             ("role.pos_supervisor", "岗位主管权限", "position", "dept_and_sub",
-                ["home", "agent-services", "org-directory", "users"], ["member.invite", "member.approve"],
+                ["home", "org-directory", "users", .. DshClientDefaultMenus], ["member.invite", "member.approve", .. DshClientDefaultActions],
                 "授予当前岗位节点成员发起部门邀请与入组审批附加权限", 20),
             ("role.pos_operator", "岗位作业权限", "position", "self",
-                ["home", "agent-services"], [],
-                "授予当前岗位节点标准工艺与智能体作业附加权限", 21)
+                [.. DshClientDefaultMenus], ["dsh.session.create", "dsh.agent.invoke"],
+                "授予当前岗位节点 DSH 客户端标准工艺与智能体作业附加权限", 21)
         };
 
         foreach (var sr in starterRoles)
@@ -356,6 +389,52 @@ internal sealed partial class OrgConsoleService
 
         if (doc.Actions.Count == 0) SeedStandardActions(doc);
         if (doc.Menus.Count == 0) SeedStandardMenus(doc);
+        EnsureBuiltinConsoleMenus(doc);
+        EnsureDshClientMenus(doc);
+        EnsureOtaMarketMenus(doc);
+        EnsureStandardApplications(doc);
+
+        var menuById = doc.Menus.ToDictionary(m => m.Id, StringComparer.Ordinal);
+        string[] DeriveAppCodes(IEnumerable<string> mids) =>
+            mids.Select(id => menuById.GetValueOrDefault(id)?.AppCode)
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Select(c => c!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+        // 将旧版未定制的普通成员角色（仅含旧 home / agent-services）平滑迁移为仅授予 DSH 客户端权限
+        for (var i = 0; i < doc.Roles.Count; i++)
+        {
+            var r = doc.Roles[i];
+            if (r.IsSystem && r.Code is "role.space_member" or "role.pos_operator" or "role.org_collaborator" &&
+                r.MenuIds.Length > 0 && r.MenuIds.All(m => LegacyMemberStarterMenus.Contains(m, StringComparer.Ordinal)))
+            {
+                var nextActions = r.Code == "role.pos_operator" ? new[] { "dsh.session.create", "dsh.agent.invoke" } : DshClientDefaultActions;
+                doc.Roles[i] = r with
+                {
+                    MenuIds = [.. DshClientDefaultMenus],
+                    ActionCodes = nextActions,
+                    Description = r.Code == "role.space_member"
+                        ? "默认仅授予 DSH 客户端工作区与智能体服务使用权限，无平台管理后台访问权限"
+                        : r.Description
+                };
+                doc.Grants.Remove(GrantKey("role", r.Id));
+            }
+            else if (r.IsSystem && r.Code == "role.space_admin" && !r.MenuIds.Contains("app-center", StringComparer.Ordinal))
+            {
+                var updatedMenus = r.MenuIds.Concat(["app-center", .. DshClientDefaultMenus]).Distinct(StringComparer.Ordinal).ToArray();
+                doc.Roles[i] = r with { MenuIds = updatedMenus };
+                if (doc.Grants.TryGetValue(GrantKey("role", r.Id), out var adminGrant))
+                {
+                    var resolved = ResolveSeedMenuIds(doc.Menus, updatedMenus);
+                    doc.Grants[GrantKey("role", r.Id)] = adminGrant with
+                    {
+                        MenuIds = adminGrant.MenuIds.Union(resolved, StringComparer.Ordinal).ToArray(),
+                        AppCodes = (adminGrant.AppCodes ?? []).Union(["mainSystem", "dsh_client"], StringComparer.OrdinalIgnoreCase).ToArray()
+                    };
+                }
+            }
+        }
 
         foreach (var role in doc.Roles)
         {
@@ -370,8 +449,19 @@ internal sealed partial class OrgConsoleService
                     .Distinct()
                     .ToArray();
                 var resolvedMenuIds = ResolveSeedMenuIds(doc.Menus, role.MenuIds);
+                var appCodes = DeriveAppCodes(resolvedMenuIds);
                 doc.Grants[key] = new OrgGrantSet(resolvedMenuIds, btnIds, [], [], [],
-                    role.Code is "role.space_admin" or "role.developer" or "role.space_member" ? ["mainWorkspace", "createProcessForm"] : []);
+                    role.Code is "role.space_admin" or "role.developer" or "role.space_member" ? ["mainWorkspace", "createProcessForm"] : [],
+                    appCodes);
+            }
+        }
+
+        foreach (var key in doc.Grants.Keys.ToArray())
+        {
+            var g = doc.Grants[key];
+            if (g.AppCodes is null)
+            {
+                doc.Grants[key] = g with { AppCodes = DeriveAppCodes(g.MenuIds ?? []) };
             }
         }
 
@@ -417,6 +507,7 @@ internal sealed partial class OrgConsoleService
         var doc = ParseRbac(row ?? await WriteAsync(null, db => RbacRowAsync(db, key, ct), ct).ConfigureAwait(false));
         return new
         {
+            applications = doc.Applications.OrderBy(x => x.SortOrder).ThenBy(x => x.Code).ToArray(),
             roles = doc.Roles.OrderBy(x => x.SortOrder).ThenBy(x => x.Name).ToArray(),
             identities = doc.Identities.OrderByDescending(x => x.IsSystem).ThenBy(x => x.SortOrder).ThenBy(x => x.Name).ToArray(),
             actions = doc.Actions.OrderByDescending(x => x.IsSystem).ThenBy(x => x.SortOrder).ThenBy(x => x.Code).ToArray(),

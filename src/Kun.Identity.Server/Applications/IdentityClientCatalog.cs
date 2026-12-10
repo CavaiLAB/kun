@@ -107,7 +107,8 @@ internal sealed class IdentityClientCatalog
 
         if (path.StartsWithSegments("/connect/token") ||
             path.StartsWithSegments("/connect/userinfo") ||
-            path.StartsWithSegments("/connect/revocation"))
+            path.StartsWithSegments("/connect/revocation") ||
+            path.StartsWithSegments("/api/identity/apps"))
         {
             foreach (var (_, metadata) in _dynamic.Values)
             {

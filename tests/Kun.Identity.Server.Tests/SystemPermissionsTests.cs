@@ -400,4 +400,80 @@ public sealed class SystemPermissionsTests(PostgresFixture postgres) : IClassFix
         Assert.Contains("或", expr, StringComparison.Ordinal);
         Assert.Contains("日报填报员角色", expr, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task 应用中心注册_官方OTA空间级隔离_普通成员默认仅客户端权限与控制台访问门禁()
+    {
+        await using var host = await OrgConsoleTests.Start(postgres);
+        var (tenant, _, admin) = await OrgConsoleTests.AdminAsync(host);
+        var root = await OrgConsoleTests.RootAsync(admin, tenant);
+
+        // 1. 应用中心默认包含 mainSystem、dsh_client 与默认未开通的官方应用 ota_market（含 7 菜单 + 13 按钮）
+        var appsRes = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Get, $"api/integrations/org-console/{tenant}/apps");
+        Assert.Equal(HttpStatusCode.OK, appsRes.Status);
+        var apps = appsRes.Body.GetProperty("items").EnumerateArray().ToArray();
+        var otaApp = apps.Single(a => a.GetProperty("code").GetString() == "ota_market");
+        Assert.False(otaApp.GetProperty("enabled").GetBoolean());
+        Assert.True(otaApp.GetProperty("operatorControlled").GetBoolean());
+        Assert.Equal(7, otaApp.GetProperty("menuCount").GetInt32());
+        Assert.Equal(13, otaApp.GetProperty("buttonCount").GetInt32());
+
+        // 租户空间管理员禁止自行开启平台运营管控的官方应用 ota_market
+        var illegalEnable = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Put,
+            $"api/integrations/org-console/{tenant}/apps/ota_market",
+            new { name = "OTA 软件市场", enabled = true });
+        Assert.Equal(HttpStatusCode.Forbidden, illegalEnable.Status);
+        Assert.Equal("AUTHZ_DENIED", illegalEnable.Body.GetProperty("code").GetString());
+
+        // 2. 新建外部业务应用 mes_prod，并在该应用下创建 Web 页面类型（type=2）菜单
+        var mesApp = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Post,
+            $"api/integrations/org-console/{tenant}/apps",
+            new { code = "mes_prod", name = "MES 制造执行系统", kind = "external", entryUrl = "https://mes.example.test", accessPolicy = "role_granted" });
+        Assert.Equal(HttpStatusCode.OK, mesApp.Status);
+
+        var mesPage = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Post,
+            $"api/integrations/org-console/{tenant}/rbac/menus",
+            new { systemScope = "app", appCode = "mes_prod", appName = "MES 制造执行系统", category = "Web", name = "工单执行看板", code = "mes.workorder", icon = "bi:grid-fill", type = 2, urlAddress = "mes/workorder", pageAddress = "views/mes/workorder" });
+        Assert.Equal(HttpStatusCode.OK, mesPage.Status);
+
+        // 3. 预置「使用者」角色默认仅拥有 DSH 客户端权限，不含任何平台管理后台（mainSystem）菜单
+        var rbac = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Get, $"api/integrations/org-console/{tenant}/rbac");
+        var memberRole = rbac.Body.GetProperty("roles").EnumerateArray().Single(r => r.GetProperty("code").GetString() == "role.space_member");
+        var memberMenus = memberRole.GetProperty("menuIds").EnumerateArray().Select(x => x.GetString()!).ToArray();
+        Assert.Contains("dsh-chat", memberMenus);
+        Assert.DoesNotContain("home", memberMenus);
+        Assert.DoesNotContain("agent-services", memberMenus);
+
+        // 4. 新建普通员工（默认绑定「使用者」权限）：console-access 返回 allowed=false 且列出 dsh_client，管理接口返回 403
+        var empCreated = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Post,
+            $"api/integrations/org-console/{tenant}/members",
+            new { account = "worker_dsh_01", displayName = "王操作员", organizationId = root });
+        Assert.Equal(HttpStatusCode.OK, empCreated.Status);
+        var empPersonId = empCreated.Body.GetProperty("personId").GetGuid();
+        var empMemberId = empCreated.Body.GetProperty("membershipId").GetGuid();
+
+        var empBrowser = host.NewBrowser();
+        OrgConsoleTests.Authenticate(empBrowser.Http, ConnectionHarness.MakePrincipal(
+            empPersonId.ToString("D"), tenant.ToString("D"),
+            Kun.Security.PrincipalKind.User, empMemberId.ToString("D"), Guid.NewGuid()));
+
+        var adminAccess = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Get, "api/integrations/console-access");
+        Assert.Equal(HttpStatusCode.OK, adminAccess.Status);
+        Assert.True(adminAccess.Body.GetProperty("allowed").GetBoolean());
+
+        var empAccess = await OrgConsoleTests.RequestAsync(empBrowser.Http, HttpMethod.Get, "api/integrations/console-access");
+        Assert.Equal(HttpStatusCode.OK, empAccess.Status);
+        Assert.False(empAccess.Body.GetProperty("allowed").GetBoolean());
+        var empApps = empAccess.Body.GetProperty("authorizedApps").EnumerateArray().Select(a => a.GetProperty("code").GetString()).ToArray();
+        Assert.Contains("dsh_client", empApps);
+        Assert.DoesNotContain("ota_market", empApps);
+
+        var empForbiddenDir = await OrgConsoleTests.RequestAsync(empBrowser.Http, HttpMethod.Get, $"api/integrations/org-console/{tenant}/directory");
+        Assert.Equal(HttpStatusCode.Forbidden, empForbiddenDir.Status);
+
+        // 5. 外部应用实时权限快照接口未带 Bearer 令牌时返回 401 UNAUTHENTICATED
+        var unauthSnap = await OrgConsoleTests.RequestAsync(host.NewBrowser().Http, HttpMethod.Get, "api/identity/apps/ota_market/me/permissions");
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthSnap.Status);
+        Assert.Equal("UNAUTHENTICATED", unauthSnap.Body.GetProperty("code").GetString());
+    }
 }

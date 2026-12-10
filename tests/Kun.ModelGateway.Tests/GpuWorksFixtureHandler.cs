@@ -70,8 +70,12 @@ internal sealed class GpuWorksFixtureHandler : HttpMessageHandler
 
     private object Status() => new
     {
-        id = 11, name = "托管测试", served_name = "managed-route", replicas = _replicas,
-        ready_replicas = _enabled ? _replicas : 0, state = _enabled ? "running" : "stopped",
+        id = 11,
+        name = "托管测试",
+        served_name = "managed-route",
+        replicas = _replicas,
+        ready_replicas = _enabled ? _replicas : 0,
+        state = _enabled ? "running" : "stopped",
         instances = _enabled ? new[] { new { uuid = NodeId, node_uuid = NodeId, state = "fixture-instance" } } : []
     };
 

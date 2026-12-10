@@ -111,8 +111,12 @@ public sealed class GpuWorksAdapterTests
             if (request.Method == HttpMethod.Get)
                 return deleted ? new HttpResponseMessage(HttpStatusCode.NotFound) : Api(new
                 {
-                    id = 7, name = "fixture", served_name = "fixture-route", state = stopped ? "stopped" : "running",
-                    replicas, ready_replicas = stopped ? 0 : replicas
+                    id = 7,
+                    name = "fixture",
+                    served_name = "fixture-route",
+                    state = stopped ? "stopped" : "running",
+                    replicas,
+                    ready_replicas = stopped ? 0 : replicas
                 });
             writes.Add(request.Method.Method + " " + path);
             switch (path)

@@ -389,7 +389,9 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
             var managedId = GpuWorksFixtureHandler.Upstream;
             await Send("upstreams", provider with
             {
-                id = managedId, provider = "gpuworks", baseUrl = GpuWorksFixtureHandler.InferenceUrl,
+                id = managedId,
+                provider = "gpuworks",
+                baseUrl = GpuWorksFixtureHandler.InferenceUrl,
                 credentialRef = GpuWorksFixtureHandler.InferenceReference
             });
             var access = JsonNode.Parse(await PlatformText(client, Prefix + "/inference/access", root))!;

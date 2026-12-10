@@ -92,7 +92,11 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
                 await PlatformMigrations.RunAsync(job, Ct);
                 foreach (var schema in legacySchemas)
                 {
-                    Assert.Single(await Strings($"SELECT \"MigrationId\" FROM {schema}.\"__EFMigrationsHistory\""));
+                    var applied = await Strings($"SELECT \"MigrationId\" FROM {schema}.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\"");
+                    if (schema == "plugin_qian_authz")
+                        Assert.Equal(["20261130151156_InitialAuthz", "20261210223500_PlatformRolePermissions"], applied);
+                    else
+                        Assert.Single(applied);
                     Assert.Empty(await Strings($"SELECT tablename FROM pg_tables WHERE schemaname = '{schema}' AND tableowner <> '{Migrator}'"));
                     Assert.Equal(["true|false"], await Strings($"SELECT has_table_privilege('qian_app', '{schema}.\"__EFMigrationsHistory\"', 'SELECT')::text || '|' || has_table_privilege('qian_app', '{schema}.\"__EFMigrationsHistory\"', 'UPDATE')::text"));
                 }

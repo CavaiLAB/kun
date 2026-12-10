@@ -11,7 +11,7 @@ namespace Kun.ModelGateway;
 public static partial class ModelCatalogEndpoints
 {
     private static readonly string[] InferencePermissions =
-        ["compute:read", "compute:manage", "usage:read", "deployment:read", "deployment:write", "deployment:retire", "deployment:logs", "model:write"];
+        ["compute:read", "compute:manage", "usage:read", "deployment:read", "deployment:write", "deployment:retire", "deployment:logs", "model:write", "model-file:read", "model-file:write", "trace:read"];
 
     private static void MapInferenceOperations(RouteGroupBuilder group, Func<IPluginContext> context, Func<ModelCatalog> catalog)
     {
@@ -23,6 +23,31 @@ public static partial class ModelCatalogEndpoints
                 InferencePermissions.Select(PermissionName).ToArray(), ct).ConfigureAwait(false);
             return new { Permissions = allowed, Upstreams = allowed.Count == 0 ? Array.Empty<object>() : await catalog().InferenceConnectionsAsync(ct).ConfigureAwait(false) };
         }).WithMetadata(new Operation(null));
+
+        group.MapGet("/inference/usage/requests", (DateOnly day, string? upstream, CancellationToken ct) =>
+            catalog().InferenceReceiptsAsync(day, upstream, ct)).WithMetadata(new Operation("usage:read"));
+        group.MapGet("/inference/usage/requests/{receipt:guid}/trace", (Guid receipt, CancellationToken ct) =>
+            catalog().InferenceTraceAsync(receipt, ct)).WithMetadata(new Operation("trace:read"));
+        group.MapGet("/upstreams/{id}/model-files/nodes", (string id, CancellationToken ct) =>
+            Read(id, (adapter, token) => adapter.NodesAsync(token), ct)).WithMetadata(new Operation("model-file:read"));
+        group.MapGet("/upstreams/{id}/model-files", (string id, long? modelId, CancellationToken ct) =>
+            Read(id, (adapter, token) => adapter.ModelFilesAsync(modelId, token), ct)).WithMetadata(new Operation("model-file:read"));
+        group.MapPost("/upstreams/{id}/model-files:download", async (HttpContext http, string id, DownloadModelInput input) =>
+        {
+            var model = await Write(http, id, "model-file.download", input, async (adapter, _, token) =>
+                Id(await adapter.DownloadModelAsync(input, token).ConfigureAwait(false))).ConfigureAwait(false);
+            return Results.Ok(new { ModelId = long.Parse(model, CultureInfo.InvariantCulture) });
+        }).WithMetadata(new Operation("model-file:write"));
+        group.MapPost("/upstreams/{id}/model-files:register", async (HttpContext http, string id, RegisterModelPathInput input) =>
+        {
+            var model = await Write(http, id, "model-file.register", input, async (adapter, _, token) =>
+                Id(await adapter.RegisterModelPathAsync(input, token).ConfigureAwait(false))).ConfigureAwait(false);
+            return Results.Ok(new { ModelId = long.Parse(model, CultureInfo.InvariantCulture) });
+        }).WithMetadata(new Operation("model-file:write"));
+        group.MapGet("/upstreams/{id}/accelerators/{gpu}/scheduling", (string id, string gpu, CancellationToken ct) =>
+            Read(id, (adapter, token) => adapter.CardAllocationAsync(gpu, token), ct)).WithMetadata(new Operation("compute:read"));
+        group.MapGet("/upstreams/{id}/deployments/{dep:long}/scheduling", (string id, long dep, CancellationToken ct) =>
+            Read(id, (adapter, token) => adapter.DeploymentPlacementAsync(dep, token), ct)).WithMetadata(new Operation("deployment:read"));
 
         group.MapGet("/inference/usage", (string groupBy, DateOnly day, CancellationToken ct) =>
             catalog().InferenceUsageAsync(groupBy, day, ct)).WithMetadata(new Operation("usage:read"));

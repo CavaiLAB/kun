@@ -38,6 +38,9 @@ internal sealed class GpuWorksFixtureHandler : HttpMessageHandler
                 Deployment => _exists ? Json(Status()) : new HttpResponseMessage(HttpStatusCode.NotFound),
                 Deployment + "/events" => Json(new { items = new[] { new { code = "STARTED" } } }),
                 "/api/v1/logs/search" => Json(new { items = new[] { new { line = "启动完成", level = "info" } } }),
+                "/api/v1/models" => Json(new { items = new[] { new { id = 27, source = "huggingface", source_id = "fixture/model", name = "测试模型文件", nodes = Array.Empty<object>() } } }),
+                Deployment + "/candidates" => Json(new { items = new[] { new { uuid = NodeId, name = "fixture-node", status = "room" } } }),
+                "/api/v1/monitor/requests/lookup" => Json(new { requests = new[] { new { id = "r-fixture-trace", ttft_ms = 12 } } }),
                 "/api/v1/monitor/overview" => Json(new { stale = false }),
                 "/api/v1/monitor/distributions" or "/api/v1/monitor/series" => Json(new { items = Array.Empty<object>() }),
                 _ => throw new InvalidOperationException(path)
@@ -56,6 +59,14 @@ internal sealed class GpuWorksFixtureHandler : HttpMessageHandler
                 _exists = _enabled = true;
                 Creates++;
                 return Json(Status());
+            case "/api/v1/models/27/download":
+                Assert.Equal(NodeId, body.GetProperty("node_uuid").GetString());
+                break;
+            case "/api/v1/models/local/preview":
+            case "/api/v1/models/local":
+                Assert.Equal(NodeId, body.GetProperty("node_uuid").GetString());
+                Assert.Equal("/data/models/test", body.GetProperty("path").GetString());
+                return Json(new { id = 28 });
             case Deployment + "/stop": _enabled = false; break;
             case Deployment + "/start": _enabled = true; break;
             case Deployment + "/replicas": _replicas = body.GetProperty("replicas").GetInt32(); break;

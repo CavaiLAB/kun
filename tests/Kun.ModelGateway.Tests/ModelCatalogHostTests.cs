@@ -414,6 +414,30 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
             var managedPath = path + "/deployments/11";
             Assert.Contains("fixture-instance", await PlatformText(client, Prefix + "/" + managedPath + "/instances", root), StringComparison.Ordinal);
             Assert.Contains("启动完成", await PlatformText(client, Prefix + "/" + managedPath + "/logs", root), StringComparison.Ordinal);
+            Assert.Contains("fixture-node", await PlatformText(client, Prefix + "/" + managedPath + "/scheduling", root), StringComparison.Ordinal);
+            Assert.Contains("测试模型文件", await PlatformText(client, Prefix + "/" + path + "/model-files", root), StringComparison.Ordinal);
+            await Send(path + "/model-files:download", new DownloadModelInput("huggingface", "fixture/model", "测试下载", GpuWorksFixtureHandler.NodeId), HttpStatusCode.OK);
+            await Send(path + "/model-files:register", new RegisterModelPathInput("测试登记", "fixture/local", GpuWorksFixtureHandler.NodeId, "/data/models/test"), HttpStatusCode.OK);
+            var receiptId = Guid.NewGuid();
+            await using (var usageDb = new NpgsqlConnection(postgres.AppConnectionString))
+            {
+                await usageDb.OpenAsync(Ct);
+                await using var insert = new NpgsqlCommand("""
+                    INSERT INTO plugin_qian_model_gateway.gpuworks_usage
+                        (id, at, upstream_id, served_name, request_id, tenant_id, actor, input_tokens, output_tokens)
+                    VALUES (@id, now(), 'managed-gpuworks', 'managed-route', 'r-fixture-trace', @tenant, 'member', 11, 5)
+                    """, usageDb);
+                insert.Parameters.AddWithValue("id", receiptId);
+                insert.Parameters.AddWithValue("tenant", Guid.Parse(A));
+                await insert.ExecuteNonQueryAsync(Ct);
+            }
+            var receiptPath = Prefix + "/inference/usage/requests";
+            var day = DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var receiptList = await PlatformText(client, receiptPath + "?day=" + day, root);
+            Assert.Contains(receiptId.ToString("D"), receiptList, StringComparison.Ordinal);
+            Assert.Contains("r-fixture-sync", receiptList, StringComparison.Ordinal);
+            Assert.Contains("r-fixture-stream", receiptList, StringComparison.Ordinal);
+            Assert.Contains("ttft_ms", await PlatformText(client, receiptPath + "/" + receiptId.ToString("D") + "/trace", root), StringComparison.Ordinal);
             await Send(managedPath + ":publish", new { });
             var candidate = await ManagedSource();
             Assert.Equal(("managed-route", "healthy"), ((string?)candidate["servedName"], (string?)candidate["health"]));

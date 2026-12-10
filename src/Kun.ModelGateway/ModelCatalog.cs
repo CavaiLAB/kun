@@ -56,6 +56,7 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         foreach (var row in rows)
         {
             var keys = ParseKeys(row.ApiKeysJson);
+            var onlineManagement = ReadOnlineManagement(row);
             var reviewed = IsReviewed(row);
             var deployed = approved.GetValueOrDefault(row.Id);
             var active = reviewed ? new ModelUpstreamBinding(row.Provider, row.BaseUrl, row.CredentialRef) : deployed;
@@ -72,6 +73,8 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
                 ConnectionMode = string.IsNullOrEmpty(row.ConnectionMode) ? "public" : row.ConnectionMode,
                 HasApiKey = keys.Length > 0 || row.CredentialRef is not null,
                 ApiKeys = keys.Select(x => new UpstreamApiKeyView(x.Id, x.Name, x.MaskedKey)).ToArray(),
+                ManagementBaseUrl = onlineManagement?.BaseUrl,
+                ManagementTokenMask = onlineManagement?.MaskedToken,
                 row.CandidateModels,
                 DeploymentSources = await ReadDeploymentSourcesAsync(row, ct).ConfigureAwait(false),
                 row.Revision,
@@ -223,6 +226,7 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         if (input.CatalogId is not null) row.CatalogId = CatalogRules.Id(input.CatalogId);
         if (input.CandidateModels is not null) row.CandidateModels = CatalogRules.Candidates(input.CandidateModels);
         row.ConnectionMode = CatalogRules.ConnectionMode(input.ConnectionMode, binding.Provider, isNew ? null : row.ConnectionMode);
+        ConfigureOnlineManagement(row, input, protection ?? EphemeralProtection);
         if (binding.CredentialRef is not null)
         {
             row.ApiKeysJson = null;

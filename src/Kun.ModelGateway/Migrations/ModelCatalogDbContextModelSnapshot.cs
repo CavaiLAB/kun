@@ -303,6 +303,10 @@ namespace Kun.ModelGateway.Migrations
                         .HasColumnType("text")
                         .HasColumnName("label");
 
+                    b.Property<string>("ManagementJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("management");
+
                     b.Property<string>("ProbeBinding")
                         .HasColumnType("text")
                         .HasColumnName("probe_binding");

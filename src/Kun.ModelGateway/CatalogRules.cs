@@ -20,7 +20,9 @@ internal sealed record UpstreamInput(
     string? CatalogId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? CandidateModels = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ConnectionMode = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UpstreamApiKeyInput[]? ApiKeys = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UpstreamApiKeyInput[]? ApiKeys = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ManagementBaseUrl = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ManagementToken = null);
 
 internal sealed record ModelInput(
     string Name,
@@ -53,7 +55,7 @@ internal static partial class CatalogRules
 
     internal static string ConnectionMode(string? mode, string provider, string? existing) => mode switch
     {
-        null => !string.IsNullOrEmpty(existing) ? existing : (provider == "gpustack" ? "internal" : "public"),
+        null => !string.IsNullOrEmpty(existing) ? existing : (provider is "gpustack" or "gpuworks" ? "internal" : "public"),
         "public" or "internal" => mode,
         _ => throw Invalid("connectionMode")
     };
@@ -97,12 +99,12 @@ internal static partial class CatalogRules
     private static string KeyId(string? value) => IsId(value) ? value! : throw Invalid("apiKeys");
     private static string KeyLabel(string? value) => value?.Trim() is { Length: > 0 and <= 64 } label && !label.Any(char.IsControl) ? label : throw Invalid("apiKeys");
 
-    internal static ModelUpstreamBinding Binding(string? provider, string? url, string? credential)
+    internal static ModelUpstreamBinding Binding(string? provider, string? url, string? credential, string urlField = "baseUrl")
     {
         if (provider is not ("openai-compatible" or "gpustack" or "gpuworks")) throw Invalid("provider");
         if (url is not { Length: > 0 and <= 1024 } || !Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
             uri.Scheme is not ("https" or "http") || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 ||
-            url.Contains('\\', StringComparison.Ordinal) || !string.Equals(url.Trim(), url, StringComparison.Ordinal)) throw Invalid("baseUrl");
+            url.Contains('\\', StringComparison.Ordinal) || !string.Equals(url.Trim(), url, StringComparison.Ordinal)) throw Invalid(urlField);
         if (credential is not null && (!SecretReference.IsValid(credential) || !credential.StartsWith("secretRef://platform/models/", StringComparison.Ordinal) ||
             credential.Length > 200 || uri.Scheme != "https" || SecretReference.Parse(credential).ToString() != credential)) throw Invalid("credentialRef");
         return new ModelUpstreamBinding(provider, uri.AbsoluteUri.TrimEnd('/'), credential);

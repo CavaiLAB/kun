@@ -121,22 +121,21 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
 
     public async Task<ModelRoute> ChatRouteAsync(Guid tenant, string name, CancellationToken ct)
     {
-        var (route, _) = await ResolveChatTargetAsync(tenant, name, ct).ConfigureAwait(false);
+        var (_, route, _) = await ResolveWorkspaceTargetAsync(tenant, name, "chat", ct).ConfigureAwait(false);
         return route;
     }
 
-    internal async Task<(ModelRoute Route, ResolvedUpstreamTarget Target)> ResolveChatTargetAsync(Guid tenant, string name, CancellationToken ct)
+    internal async Task<(CatalogModel Model, ModelRoute Route, ResolvedUpstreamTarget Target)> ResolveWorkspaceTargetAsync(Guid tenant, string name, string kind, CancellationToken ct)
     {
         RequireTenant(tenant);
         await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
         var model = await session.Context.Models.AsNoTracking()
-            .Where(x => x.Enabled && x.Kind == "chat" && x.Name == name && (x.AllTenants || x.Tenants.Contains(tenant)))
-            .Select(x => new { x.UpstreamId, x.RemoteName })
+            .Where(x => x.Enabled && x.Kind == kind && x.Name == name && (x.AllTenants || x.Tenants.Contains(tenant)))
             .SingleOrDefaultAsync(ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
         var upstream = await session.Context.Upstreams.AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == model.UpstreamId, ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
         if (!IsReviewed(upstream)) throw CatalogRules.Missing();
-        return (new ModelRoute(model.UpstreamId, model.RemoteName), RequireReviewedTarget(upstream));
+        return (model, new ModelRoute(model.UpstreamId, model.RemoteName), RequireReviewedTarget(upstream));
     }
 
     public ModelUpstreamBinding GetApprovedBinding(string upstreamId) =>
@@ -455,11 +454,13 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
 
     // 版本与幂等键是两道独立的保护：重放已成功的请求仍成功，旧表单与复用键的不同请求返回冲突。
     internal async Task WriteAsync<T>(string actor, Guid key, string action, string resource, T input,
-        Func<ModelCatalogDbContext, CancellationToken, Task> edit, CancellationToken ct)
+        Func<ModelCatalogDbContext, CancellationToken, Task> edit, CancellationToken ct, Guid? creditScope = null)
     {
         var digest = Digest(new { action, resource, input });
         await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
         var db = session.Context;
+        await using var transaction = creditScope.HasValue ? await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false) : null;
+        if (creditScope is { } scope) await MeterLockAsync(db, scope, ct).ConfigureAwait(false);
         async Task<bool> ReplayedAsync()
         {
             var saved = await db.Changes.AsNoTracking().SingleOrDefaultAsync(x => x.Actor == actor && x.Key == key, ct).ConfigureAwait(false);
@@ -472,10 +473,12 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
             await edit(db, ct).ConfigureAwait(false);
             db.Changes.Add(new CatalogChange { Actor = actor, Key = key, Action = action, Resource = resource, Digest = digest, At = DateTimeOffset.UtcNow });
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            if (transaction is not null) await transaction.CommitAsync(ct).ConfigureAwait(false);
         }
         catch (Exception e) when (e is DbUpdateConcurrencyException or DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.ForeignKeyViolation } }
             || e is ErrorException protocol && (protocol.Error.Code.Equals(PlatformErrors.Conflict) || protocol.Error.Code.Equals(PlatformErrors.NotFound)))
         {
+            if (transaction is not null) await transaction.RollbackAsync(ct).ConfigureAwait(false);
             if (await ReplayedAsync().ConfigureAwait(false)) return;
             if (e is ErrorException) throw;
             throw CatalogRules.Conflict("revision");

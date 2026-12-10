@@ -17,7 +17,7 @@ internal sealed partial record ModelCapabilities(
     int? MaxInputTokens = null, int? MaxOutputTokens = null, bool? Streaming = null,
     bool? ToolCalling = null, bool? Reasoning = null, bool? StructuredOutput = null,
     bool? Gui = null, string[]? Efforts = null, CreditPolicy? Credits = null,
-    decimal? Tpm = null, string? Fallback = null)
+    decimal? Tpm = null, string? Fallback = null, string? QuotaGroup = null)
 {
     private static readonly string[] Modalities = ["text", "image", "audio", "video", "pdf", "embedding"];
     private static readonly string[] ReasoningLevels = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
@@ -53,6 +53,7 @@ internal sealed partial record ModelCapabilities(
             throw CatalogRules.Invalid("capabilities");
         CheckCredits();
         CheckTpm();
+        if (QuotaGroup is not null && !CatalogRules.IsId(QuotaGroup)) throw CatalogRules.Invalid("capabilities");
     }
 
     private void CheckCredits()

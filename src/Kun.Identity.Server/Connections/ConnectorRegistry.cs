@@ -54,6 +54,18 @@ internal sealed class ConnectorRegistration
     internal string? Summary { get; init; }
     /// <summary>来源分类标识：<c>official</c>、<c>enterprise</c> 或 <c>community</c>。</summary>
     internal string Origin { get; init; } = "enterprise";
+    /// <summary>接入形态：<c>http</c>（缺省）、<c>npx</c>、<c>uvx</c> 或 <c>api_to_mcp</c>。</summary>
+    internal string InstallKind { get; init; } = "http";
+    /// <summary>沙箱调度模式：<c>direct</c>（缺省）、<c>on_demand</c> 或 <c>warm</c>。</summary>
+    internal string DeploymentMode { get; init; } = "direct";
+    /// <summary>脱敏后的 <c>mcpServers</c> 配置 JSON。</summary>
+    internal string ConfigJson { get; init; } = "{}";
+    /// <summary><c>api_to_mcp</c> 模式的接口与工具映射定义 JSON。</summary>
+    internal string ApiSpecJson { get; init; } = "{}";
+    /// <summary>平台密钥库中的多键值凭据包引用。</summary>
+    internal string? SecretBundleRef { get; init; }
+    /// <summary>未挂载平台密钥库时由 DataProtection 加密保存的多键值凭据包密文。</summary>
+    internal string? ProtectedSecretBundle { get; init; }
 
     /// <inheritdoc />
     public override string ToString() => "ConnectorRegistration(" + Id + ")";
@@ -189,6 +201,9 @@ internal sealed partial class ConnectorRegistry
             scopes = [.. (oauth.Scopes ?? []).Where(IsScopeToken).Distinct(StringComparer.Ordinal)];
         }
 
+        var installKind = row.InstallKind is "http" or "npx" or "uvx" or "api_to_mcp" ? row.InstallKind : "http";
+        var deploymentMode = row.DeploymentMode is "direct" or "on_demand" or "warm" ? row.DeploymentMode : "direct";
+
         return new ConnectorRegistration
         {
             Id = row.Id,
@@ -196,6 +211,12 @@ internal sealed partial class ConnectorRegistry
             Summary = row.Summary,
             Origin = row.Origin,
             SourceKind = "managed",
+            InstallKind = installKind,
+            DeploymentMode = deploymentMode,
+            ConfigJson = row.ConfigJson ?? "{}",
+            ApiSpecJson = row.ApiSpecJson ?? "{}",
+            SecretBundleRef = row.SecretBundleRef,
+            ProtectedSecretBundle = row.ProtectedSecretBundle,
             AuthMode = authMode,
             Resource = row.ResourceUrl,
             ResourceUri = resourceUri,

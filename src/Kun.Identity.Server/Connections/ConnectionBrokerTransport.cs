@@ -43,10 +43,14 @@ internal static class ConnectionBrokerTransport
         byte[] body, string bearer, CancellationToken ct) =>
         SendWithHeaderAsync(egress, connector, input, body, "Authorization", "Bearer " + bearer, ct);
 
-    internal static async Task<HttpResponseMessage> SendWithHeaderAsync(ConnectorEgress egress, ConnectorRegistration connector, HttpRequest input,
-        byte[] body, string? authHeaderName, string? authHeaderValue, CancellationToken ct)
+    internal static Task<HttpResponseMessage> SendWithHeaderAsync(ConnectorEgress egress, ConnectorRegistration connector, HttpRequest input,
+        byte[] body, string? authHeaderName, string? authHeaderValue, CancellationToken ct) =>
+        SendWithOptionsAsync(egress, connector, input, body, authHeaderName, authHeaderValue, overrideUri: null, extraHeaders: null, ct);
+
+    internal static async Task<HttpResponseMessage> SendWithOptionsAsync(ConnectorEgress egress, ConnectorRegistration connector, HttpRequest input,
+        byte[] body, string? authHeaderName, string? authHeaderValue, Uri? overrideUri, IReadOnlyDictionary<string, string>? extraHeaders, CancellationToken ct)
     {
-        using var outgoing = new HttpRequestMessage(new HttpMethod(input.Method), connector.ResourceUri);
+        using var outgoing = new HttpRequestMessage(new HttpMethod(input.Method), overrideUri ?? connector.ResourceUri);
         var hop = input.Headers.Connection.ToString().Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (body.Length > 0 || HttpMethods.IsPost(input.Method) || input.ContentType is not null)
         {
@@ -57,6 +61,22 @@ internal static class ConnectionBrokerTransport
         {
             if (!hop.Contains(name) && (RequestHeaders.Contains(name) || name.StartsWith("Mcp-Param-", StringComparison.OrdinalIgnoreCase) && name.Length > 10))
                 outgoing.Headers.TryAddWithoutValidation(name, values.ToArray());
+        }
+        if (extraHeaders is { Count: > 0 })
+        {
+            foreach (var (hk, hv) in extraHeaders)
+            {
+                if (hk.Equals("Authorization", StringComparison.OrdinalIgnoreCase) &&
+                    hv.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                {
+                    outgoing.Headers.Authorization = new AuthenticationHeaderValue("Bearer", hv["Bearer ".Length..]);
+                }
+                else
+                {
+                    outgoing.Headers.Remove(hk);
+                    outgoing.Headers.TryAddWithoutValidation(hk, hv);
+                }
+            }
         }
         if (!string.IsNullOrEmpty(authHeaderName) && authHeaderValue is not null)
         {

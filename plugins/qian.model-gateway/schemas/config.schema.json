@@ -21,7 +21,8 @@
           "provider": {
             "enum": [
               "openai-compatible",
-              "gpustack"
+              "gpustack",
+              "gpuworks"
             ]
           },
           "baseUrl": {

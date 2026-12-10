@@ -12,11 +12,13 @@ public sealed class CatalogRulesTests
         Assert.Equal("#/candidateModels", Assert.Throws<ErrorException>(() => CatalogRules.Candidates(new string[4097])).Error.Pointer);
     }
 
-    [Fact]
-    public void 凭据绑定要求平台模型范围和加密传输()
+    [Theory]
+    [InlineData("gpustack")]
+    [InlineData("gpuworks")]
+    public void 凭据绑定要求平台模型范围和加密传输(string provider)
     {
         const string secret = "secretRef://platform/models/key";
-        Assert.Equal(new ModelUpstreamBinding("gpustack", "https://models.example/v1", secret), CatalogRules.Binding("gpustack", "https://models.example/v1/", secret));
-        Assert.Equal("#/credentialRef", Assert.Throws<ErrorException>(() => CatalogRules.Binding("gpustack", "http://models.example", secret)).Error.Pointer);
+        Assert.Equal(new ModelUpstreamBinding(provider, "https://models.example/v1", secret), CatalogRules.Binding(provider, "https://models.example/v1/", secret));
+        Assert.Equal("#/credentialRef", Assert.Throws<ErrorException>(() => CatalogRules.Binding(provider, "http://models.example", secret)).Error.Pointer);
     }
 }

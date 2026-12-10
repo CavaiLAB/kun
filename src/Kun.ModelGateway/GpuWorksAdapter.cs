@@ -66,7 +66,7 @@ internal sealed partial class GpuWorksAdapter(
         return deployments.Values.ToArray();
     }
 
-    internal async Task<GpuWorksDayUsage> ReadUsageAsync(DateOnly day, string keyPrefix, CancellationToken ct)
+    internal async Task<GpuWorksDayUsage> ReadUsageAsync(DateOnly day, IReadOnlySet<string> keyPrefixes, CancellationToken ct)
     {
         await CheckVersionAsync(ct).ConfigureAwait(false);
         var retention = await ReadAsync("/api/v1/data-retention", ct).ConfigureAwait(false);
@@ -85,7 +85,7 @@ internal sealed partial class GpuWorksAdapter(
             var range = FormattableString.Invariant($"from={from.ToUnixTimeMilliseconds()}&to={Math.Min(to.ToUnixTimeMilliseconds() - 1, now.ToUnixTimeMilliseconds())}");
             var result = await ReadAsync($"/api/v1/analytics/usage?{range}&granularity=day&source=api", ct).ConfigureAwait(false);
             var rows = result.GetProperty("rows").EnumerateArray()
-                .Where(x => x.GetProperty("api_key_prefix").GetString() == keyPrefix)
+                .Where(x => x.GetProperty("api_key_prefix").GetString() is { } prefix && keyPrefixes.Contains(prefix))
                 .Select(x => new
                 {
                     Name = x.GetProperty("served_name").GetString(),

@@ -17,12 +17,14 @@
 
 需要凭据时，在平台宿主设置 `ModelGateway:SecretKeys` 为批准的键名数组，凭据文件以只读方式挂至 `<Secrets:MountRoot>/qian/model-upstreams/<键名>`。凭据只在发往已批准 HTTPS 地址时由 Kun 解析。无凭据的内网上游也可使用 HTTP。GPUWorks 的 OpenAI 兼容地址使用 `provider: gpuworks`，基地址以 GPUWorks 的 `/v1` 结尾，凭据引用指向限定部署范围的推理 key。GPUStack 的供应商取值为 `gpustack`。
 
-GPUWorks 管理适配固定为 v26.12。需要读部署和用量时，在同一个已评审的上游条目追加 \`managementBaseUrl\`（管理 HTTPS 根地址）与 \`managementCredentialRef\`（平台令牌引用）。两个凭据引用分别放在 \`ModelGateway:SecretKeys\` 白名单中，推理端凭据只签给需要的部署。管理地址与令牌只从部署配置装配。
+GPUWorks 管理适配固定为 v26.12。管理端创建或编辑 `gpuworks` 上游时，可一并保存 `managementBaseUrl`、`managementToken` 和推理 `apiKeys`。内网模式允许 HTTP，公网模式的管理地址须使用 HTTPS。Kun 用 DataProtection 加密管理令牌，读取只返回地址和 `managementTokenMask`。编辑时省略令牌可继续使用同一地址的已保存凭据，更换地址时提供该地址的令牌。空字符串地址清除在线管理绑定。
+
+已有部署也可继续通过批准条目的 `managementBaseUrl` 与 `managementCredentialRef` 装配管理连接。部署绑定的管理地址使用 HTTPS，管理与推理凭据引用分开列入 `ModelGateway:SecretKeys`。在线管理绑定优先使用，推理请求只使用推理凭据。
 
 - \`GET /api/model-gateway/upstreams/{id}/deployments\` 以 \`servedName\` 匹配路由，使用 GPUWorks 的就绪副本数判断健康。
 - \`GET /api/model-gateway/upstreams/{id}/usage?day=YYYY-MM-DD\` 按 GPUWorks 统计时区对账当前推理 key 的请求与 Token 数。Kun 的推理用量记录保存响应中的 \`X-Request-ID\`。缺少上游 Token 数的请求在 \`noUsage\` 单列。
 
-首次启用时先运行平台宿主的 `--migrate-only` 和签名修订安装。模型目录的 EF 迁移随本包发布。升级原先离线建表的数据库时，迁移任务使用已配置的 `ConnectionFiles:MigrationAdmin` 比对历史表结构、登记对应版本并将表交给迁移属主。其余版本由迁移属主顺序执行。浏览器经网关调用 `/api/model-gateway`，该前缀应签给 `qian-operations`。所有写入携带 GUID 格式的 `Idempotency-Key`，修改已有记录还需带当前 `revision`。重复请求、版本冲突和发布操作均由服务器处理，成功变更与其审计记录在同一事务保存。每次管理操作还须通过 Kun 的平台超管旁路。
+首次启用时先运行平台宿主的 `--migrate-only` 和签名修订安装。模型目录的 EF 迁移随本包发布。升级原先离线建表的数据库时，迁移任务使用已配置的 `ConnectionFiles:MigrationAdmin` 比对历史表结构、登记对应版本并将表交给迁移属主。其余版本由迁移属主顺序执行。浏览器经网关调用 `/api/model-gateway`，该前缀应签给 `qian-operations`。所有写入携带 GUID 格式的 `Idempotency-Key`，修改已有记录还需带当前 `revision`。重复请求、版本冲突和发布操作均由服务器处理，成功变更与其审计记录在同一事务保存。管理操作按 Kun 的平台角色授予对应权限点，平台超管保留兜底权限。
 
 | 用途 | 接口 |
 |---|---|
@@ -44,7 +46,7 @@ GPUWorks 管理适配固定为 v26.12。需要读部署和用量时，在同一�
 
 ## 推理管理
 
-管理接口使用 v26.12 管理令牌。需要写入时，运维为该平台令牌配置写权限。页面用 \`GET /api/model-gateway/inference/access\` 查询平台权限点和已绑定的推理上游。管理接口再次核对权限，写请求使用 \`Idempotency-Key\` 并保存操作与资源编号。
+管理接口使用 v26.12 管理令牌。需要写入时，运维为该平台令牌配置写权限。页面用 \`GET /api/model-gateway/inference/access\` 查询平台角色授予的权限点和已绑定的推理上游。每个管理操作再次核对同一授权来源并记录审计。平台超管经 `GET /api/model-gateway/platform-roles` 和 `PUT /api/model-gateway/platform-roles/{code}` 配置模型管理的平台角色权限与成员，租户角色仍只管理租户范围。写请求使用 \`Idempotency-Key\` 并保存操作与资源编号。
 
 在 \`/api/model-gateway/upstreams/{id}\` 下，\`/nodes\` 与 \`/accelerators\` 提供算力清单，\`/overview\` 和 \`/metrics\` 提供监控读数。部署向导用 \`/deployment-models\`、\`/templates\` 与 \`/deployments:evaluate\` 选择和检查资源，再发起部署。调整副本数为 0 时停止底层部署并保留配置，恢复正数时重新启动。停止或删除后已发布的同名候选仍保留，目录实时读取该部署的健康状态。
 

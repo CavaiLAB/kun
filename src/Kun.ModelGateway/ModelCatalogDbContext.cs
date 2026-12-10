@@ -26,6 +26,7 @@ public sealed partial class ModelCatalogDbContext(DbContextOptions<ModelCatalogD
         upstream.Property(x => x.CatalogId).HasColumnName("catalog_id");
         upstream.Property(x => x.ConnectionMode).HasColumnName("connection_mode").HasDefaultValue("public");
         upstream.Property(x => x.ApiKeysJson).HasColumnName("api_keys").HasColumnType("jsonb");
+        upstream.Property(x => x.ManagementJson).HasColumnName("management").HasColumnType("jsonb");
         upstream.Property(x => x.DeploymentSourcesJson).HasColumnName("deployment_sources").HasColumnType("jsonb");
         upstream.Property(x => x.CandidateModels).HasColumnName("candidate_models").HasDefaultValueSql("'{}'::text[]");
         upstream.Property(x => x.ProbeJson).HasColumnName("probe").HasColumnType("jsonb");
@@ -52,6 +53,7 @@ internal sealed class Upstream
     public string? CatalogId { get; set; }
     public string ConnectionMode { get; set; } = "public";
     public string? ApiKeysJson { get; set; }
+    public string? ManagementJson { get; set; }
     public string[] CandidateModels { get; set; } = [];
     public string? DeploymentSourcesJson { get; set; }
     public string? ProbeJson { get; set; }

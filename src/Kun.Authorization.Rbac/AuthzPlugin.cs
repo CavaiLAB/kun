@@ -101,6 +101,7 @@ public sealed class AuthzPlugin : IKunPlugin
         ctx.Provide<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey, bypass);
         // 平台控制台的只读判定（S1-YUE-018）与旁路同一套条件、同一份平台角色存储，但不写审计、不放行；外壳目录据此决定给平台身份哪些页面。
         ctx.Provide<ISuperadminCheck>(AuthzDefinition.SuperadminCheckKey, new SuperadminCheck(bypass));
+        ctx.Provide<IPlatformRoleAccess>(AuthzDefinition.PlatformRoleAccessKey, new PlatformRoleAccess(bypass, platform, tenant));
         ctx.Provide<IAuthzEnforcement>(AuthzEnforcement.Key, enforcement);
         ctx.Provide(AuthzDefinition.PermissionsKey, registry);
         ctx.Provide<IResourceTypeRegistry>(AuthzDefinition.ResourceTypesKey, registry);

@@ -32,8 +32,12 @@ public static partial class ModelCatalogEndpoints
             http.Response.Headers.CacheControl = "no-store";
             if (access.Permission is null) return await next(call).ConfigureAwait(false);
             var subject = new AuthorizationSubject(principal.Subject, null, "user");
-            var allowed = await ctx.Inject<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey)
-                .AuthorizeAsync(new SuperadminAccess(subject, PermissionName(access.Permission), null, http.Request.Path, "api"), http.RequestAborted).ConfigureAwait(false);
+            var authorization = new SuperadminAccess(subject, PermissionName(access.Permission), null, http.Request.Path, "api");
+            var roles = ctx.TryInject<IPlatformRoleAccess>(AuthzDefinition.PlatformRoleAccessKey);
+            var allowed = !access.SuperadminOnly && roles is not null
+                ? await roles.AuthorizeAsync(authorization, http.RequestAborted).ConfigureAwait(false)
+                : await ctx.Inject<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey)
+                    .AuthorizeAsync(authorization, http.RequestAborted).ConfigureAwait(false);
             if (!allowed.Allow) throw new ErrorException(new Error(PlatformErrors.AuthzDenied) { Pointer = "#/permissions/" + PermissionName(access.Permission) });
             return await next(call).ConfigureAwait(false);
         });
@@ -143,7 +147,7 @@ public static partial class ModelCatalogEndpoints
         return tenant;
     }
 
-    private sealed record Operation(string? Permission);
+    private sealed record Operation(string? Permission, bool SuperadminOnly = false);
     private static ErrorException Denied() => new(new Error(PlatformErrors.AuthzDenied));
     private static Principal User(HttpContext http)
     {

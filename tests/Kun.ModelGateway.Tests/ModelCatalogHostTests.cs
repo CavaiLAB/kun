@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kun.Authorization.Rbac;
+using Kun.Authorization.Rbac.Abstractions;
 using Kun.Platform.Host;
 using Kun.Testing.Containers;
 using Microsoft.AspNetCore.Builder;
@@ -351,7 +352,10 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
 
             var gpuWorksBundle = new
             {
-                upstream = onlineBundle.upstream with { id = "gpuworks-fixture", provider = "gpuworks" },
+                upstream = new UpstreamInput("gpuworks-fixture", "在线 GPUWorks", "gpuworks", authedAddress, null, 0,
+                    CandidateModels: ["online-reasoner"], ConnectionMode: "internal",
+                    ApiKeys: [new(Name: "推理凭据", ApiKey: "sk-valid-online-2222")],
+                    ManagementBaseUrl: "http://management.example.test:18800", ManagementToken: managed.OnlineToken),
                 models = new[] { onlineBundle.models[0] with { name = "gpuworks-chat", upstreamId = "gpuworks-fixture" } }
             };
             await Send("upstreams:configure", gpuWorksBundle);
@@ -361,9 +365,33 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
             var gpuWorksEvents = await gpuWorksStream.Content.ReadAsStringAsync(Ct);
             Assert.Contains("data: [DONE]", gpuWorksEvents, StringComparison.Ordinal);
             Assert.DoesNotContain("prompt_tokens", gpuWorksEvents, StringComparison.Ordinal);
+            const string onlineGpuPath = "upstreams/gpuworks-fixture";
+            Assert.Contains("fixture-node", await PlatformText(client, Prefix + "/" + onlineGpuPath + "/nodes", root), StringComparison.Ordinal);
+            var nowDay = DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var compared = JsonNode.Parse(await PlatformText(client, Prefix + "/" + onlineGpuPath + "/usage?day=" + nowDay, root))!;
+            var comparedRow = Assert.Single(compared["rows"]!.AsArray())!;
+            Assert.Equal(22, (int?)comparedRow["kun"]!["inputTokens"]);
+            Assert.Equal(22, (int?)comparedRow["gpuWorks"]!["inputTokens"]);
+            var onlineGpuUpstreams = await PlatformText(client, Prefix + "/upstreams", root);
+            Assert.DoesNotContain(managed.OnlineToken, onlineGpuUpstreams, StringComparison.Ordinal);
+            var onlineGpu = JsonNode.Parse(onlineGpuUpstreams)!.AsArray().Single(row => (string?)row!["id"] == "gpuworks-fixture")!;
+            Assert.Equal("http://management.example.test:18800", (string?)onlineGpu["managementBaseUrl"]);
+            Assert.Contains("••••", (string?)onlineGpu["managementTokenMask"], StringComparison.Ordinal);
+            var keepManagement = gpuWorksBundle.upstream with { Revision = 1, ManagementToken = null, ApiKeys = null };
+            await Send(onlineGpuPath, keepManagement with { ManagementBaseUrl = "http://another.example.test:18800" }, HttpStatusCode.BadRequest, method: HttpMethod.Put);
+            await Send(onlineGpuPath, keepManagement with { ConnectionMode = "public" }, HttpStatusCode.BadRequest, method: HttpMethod.Put);
+            await Send(onlineGpuPath, keepManagement, method: HttpMethod.Put);
+            Assert.Contains("fixture-node", await PlatformText(client, Prefix + "/" + onlineGpuPath + "/nodes", root), StringComparison.Ordinal);
+            const string rotated = "gwp_fixture-online-rotated";
+            await Send(onlineGpuPath, keepManagement with { Revision = 2, ManagementToken = rotated }, method: HttpMethod.Put);
+            managed.OnlineToken = rotated;
+            Assert.Contains("fixture-node", await PlatformText(client, Prefix + "/" + onlineGpuPath + "/nodes", root), StringComparison.Ordinal);
             await using (var usageDb = new NpgsqlConnection(postgres.AppConnectionString))
             {
                 await usageDb.OpenAsync(Ct);
+                await using var stored = new NpgsqlCommand("SELECT management::text FROM plugin_qian_model_gateway.upstreams WHERE id='gpuworks-fixture'", usageDb);
+                var storedManagement = Assert.IsType<string>(await stored.ExecuteScalarAsync(Ct));
+                Assert.DoesNotContain(rotated, storedManagement, StringComparison.Ordinal);
                 await using var receipts = new NpgsqlCommand("""
                     SELECT request_id, prompt_and_completion
                     FROM (
@@ -400,6 +428,23 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
             using var blocked = await PlatformGet(client, Prefix + "/" + path + "/nodes", Operations("unprivileged"));
             Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
             Assert.Contains("#/permissions/qian.model-gateway:compute:read", await blocked.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+            const string roleCode = "platform.inference-observer";
+            const string observerId = "inference-observer";
+            var grant = new PlatformRoleGrant(roleCode, ["qian.model-gateway:compute:read"], [observerId]);
+            var observer = Operations(observerId);
+            await Send("platform-roles/" + roleCode, grant, method: HttpMethod.Put);
+            var visibleToObserver = JsonNode.Parse(await PlatformText(client, Prefix + "/inference/access", observer))!;
+            Assert.Equal("qian.model-gateway:compute:read", (string?)Assert.Single(visibleToObserver["permissions"]!.AsArray()));
+            Assert.Contains("fixture-node", await PlatformText(client, Prefix + "/" + path + "/nodes", observer), StringComparison.Ordinal);
+            using var observerDenied = await PlatformGet(client, Prefix + "/" + path + "/deployments", observer);
+            Assert.Equal(HttpStatusCode.Forbidden, observerDenied.StatusCode);
+            await Send("platform-roles/" + roleCode, grant, HttpStatusCode.Forbidden, token: observer, method: HttpMethod.Put);
+            await Send("platform-roles/" + roleCode, grant, HttpStatusCode.Forbidden, token: Operations(observerId, A), method: HttpMethod.Put);
+            using var tenantAccess = await PlatformGet(client, Prefix + "/inference/access", Operations(observerId, A));
+            Assert.Equal(HttpStatusCode.Forbidden, tenantAccess.StatusCode);
+            await Send("platform-roles/" + roleCode, grant with { Members = [] }, method: HttpMethod.Put);
+            using var revokedRole = await PlatformGet(client, Prefix + "/" + path + "/nodes", observer);
+            Assert.Equal(HttpStatusCode.Forbidden, revokedRole.StatusCode);
             Assert.Contains("fixture-node", await PlatformText(client, Prefix + "/" + path + "/nodes", root), StringComparison.Ordinal);
             Assert.Contains("fixture-gpu", await PlatformText(client, Prefix + "/" + path + "/accelerators", root), StringComparison.Ordinal);
             Assert.Contains("fixture-node", await PlatformText(client, Prefix + "/" + path + "/overview", root), StringComparison.Ordinal);

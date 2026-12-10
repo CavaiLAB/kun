@@ -15,6 +15,7 @@ internal sealed class GpuWorksFixtureHandler : HttpMessageHandler
     private bool _exists;
     private int _replicas = 1;
     internal int Creates { get; private set; }
+    internal string OnlineToken { get; set; } = "gwp_fixture-online-management";
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
@@ -25,7 +26,7 @@ internal sealed class GpuWorksFixtureHandler : HttpMessageHandler
             Assert.Null(request.Headers.Authorization);
             return Json(new { version = "v26.12.0" });
         }
-        Assert.Equal("gwp_fixture-management", request.Headers.Authorization?.Parameter);
+        Assert.Equal(request.RequestUri.Scheme == "http" ? OnlineToken : "gwp_fixture-management", request.Headers.Authorization?.Parameter);
         Assert.False(request.Headers.Contains("X-Tenant-ID"));
 
         if (request.Method == HttpMethod.Get)
@@ -50,6 +51,11 @@ internal sealed class GpuWorksFixtureHandler : HttpMessageHandler
                     items = new[] { new { uuid = NodeId, name = "fixture-node", status = "unmet", detail = "node does not satisfy the placement labels" } }
                 }),
                 "/api/v1/monitor/requests/lookup" => Json(new { requests = new[] { new { id = "r-fixture-trace", ttft_ms = 12 } } }),
+                "/api/v1/data-retention" => Json(new { value = new { time_zone = "UTC" } }),
+                "/api/v1/analytics/usage" => Json(new
+                {
+                    rows = new[] { new { api_key_prefix = "sk-valid-onl", served_name = "online-reasoner", requests = 2, prompt_tokens = 22, completion_tokens = 10, no_usage = 0 } }
+                }),
                 "/api/v1/monitor/overview" => Json(new { stale = false }),
                 "/api/v1/monitor/distributions" or "/api/v1/monitor/series" => Json(new { items = Array.Empty<object>() }),
                 _ => throw new InvalidOperationException(path)

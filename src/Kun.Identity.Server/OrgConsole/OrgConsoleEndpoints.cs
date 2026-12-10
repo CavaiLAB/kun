@@ -184,6 +184,10 @@ internal static class OrgConsoleEndpoints
             Service(http).McpServicesAsync(Caller(http).Tenant, AuditTenant(http, tenantId), ct));
         group.MapPost("", (HttpContext http, McpServiceInput input, CancellationToken ct) =>
             Service(http).SaveMcpServiceAsync(Caller(http).Tenant, Caller(http).Subject, null, input, ct));
+        group.MapPost("/api-preview/parse", (ApiMcpParseInput input) =>
+            OrgConsoleService.ParseApiMcpDefinition(input));
+        group.MapPost("/api-preview/test-call", (HttpContext http, string? connectorId, ApiMcpTestCallInput input, CancellationToken ct) =>
+            Service(http).TestApiMcpToolAsync(Caller(http).Tenant, connectorId, input, ct));
         group.MapPut("/{id}", (HttpContext http, string id, McpServiceInput input, CancellationToken ct) =>
             Service(http).SaveMcpServiceAsync(Caller(http).Tenant, Caller(http).Subject, id, input, ct));
         group.MapDelete("/{id}", (HttpContext http, string id, CancellationToken ct) =>

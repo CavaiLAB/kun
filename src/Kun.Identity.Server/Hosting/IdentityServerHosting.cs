@@ -161,6 +161,7 @@ public static class IdentityServerHosting
             sp.GetRequiredService<ILoggerFactory>().CreateLogger(ConnectorEgress.LogCategory)));
         services.AddSingleton(sp => new ConnectorMetadataService(sp.GetRequiredService<ConnectorRegistry>(), sp.GetRequiredService<ConnectorEgress>(),
             sp.GetRequiredService<ILoggerFactory>().CreateLogger(ConnectorEgress.LogCategory), sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        services.AddSingleton(sp => new McpStdioRunnerClient(sp.GetService<IConfiguration>()));
         services.AddSingleton<ConnectionRevocationSignal>();
         services.AddHostedService<ConnectionRevocationWorker>();
     }

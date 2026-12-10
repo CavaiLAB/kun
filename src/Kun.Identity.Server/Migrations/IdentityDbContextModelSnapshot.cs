@@ -1594,6 +1594,13 @@ namespace Kun.Identity.Server.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("allowed_internal_ips_json");
 
+                    b.Property<string>("ApiSpecJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("{}")
+                        .HasColumnName("api_spec_json");
+
                     b.Property<string>("ApprovedSchemaDigest")
                         .HasColumnType("text")
                         .HasColumnName("approved_schema_digest");
@@ -1607,6 +1614,13 @@ namespace Kun.Identity.Server.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasColumnName("auth_mode");
+
+                    b.Property<string>("ConfigJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("{}")
+                        .HasColumnName("config_json");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -1622,6 +1636,14 @@ namespace Kun.Identity.Server.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("credential_prefix");
 
+                    b.Property<string>("DeploymentMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasDefaultValue("direct")
+                        .HasColumnName("deployment_mode");
+
                     b.Property<string>("DisplayName")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -1631,6 +1653,14 @@ namespace Kun.Identity.Server.Migrations
                     b.Property<bool>("HasSecret")
                         .HasColumnType("boolean")
                         .HasColumnName("has_secret");
+
+                    b.Property<string>("InstallKind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasDefaultValue("http")
+                        .HasColumnName("install_kind");
 
                     b.Property<string>("LatestProbeStatus")
                         .IsRequired()
@@ -1666,6 +1696,10 @@ namespace Kun.Identity.Server.Migrations
                         .HasColumnType("text")
                         .HasColumnName("protected_secret");
 
+                    b.Property<string>("ProtectedSecretBundle")
+                        .HasColumnType("text")
+                        .HasColumnName("protected_secret_bundle");
+
                     b.Property<string>("ResourceUrl")
                         .IsRequired()
                         .HasMaxLength(2048)
@@ -1676,6 +1710,11 @@ namespace Kun.Identity.Server.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("bigint")
                         .HasColumnName("revision");
+
+                    b.Property<string>("SecretBundleRef")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("secret_bundle_ref");
 
                     b.Property<string>("SecretRef")
                         .HasMaxLength(512)

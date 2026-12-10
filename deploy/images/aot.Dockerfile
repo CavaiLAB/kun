@@ -1,9 +1,9 @@
 # profile 镜像的 NativeAOT 构建模板（S1-DEP-003 / R106），供 qian-gateway 与 AOT 自检镜像使用。
 # 统一入口是 scripts/images.py build。构建阶段用带原生工具链的 SDK 镜像，按目标架构发布 Linux NativeAOT；
 # 运行镜像是 distroless 的 runtime-deps chiseled，只含原生可执行文件，以非 root 用户运行，部署时根文件系统只读。
-# 当前钉定 .NET 10.0.15（SDK 10.0.404）。2026-11-11 从 10.0.13 升级：GHSA-p3jp-9v83-76w9 影响 10.0.14 以前的 ILCompiler 与运行时，NuGet 审计在 AOT 发布时报 NU1903。
-ARG SDK_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0-noble-aot@sha256:7d223c2b945173edb8c73e5f5d48a64e7cd0ca632ccf95170b857e8eea78913c
-ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled@sha256:40eba5db69594d517c3a61e96bdacc2e3d6f8c99a44b52d55edee844d33518d0
+# 当前钉定 .NET 10.0.16（SDK 10.0.405），与 global.json 的安全补丁同步。
+ARG SDK_IMAGE=mcr.microsoft.com/dotnet/sdk:10.0.405-noble-aot@sha256:4dc7c1facbf2dac7a39f38eb8517d32632b4caf4aae97b8647b75c2ac015b9d5
+ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/runtime-deps:10.0.16-noble-chiseled@sha256:2a1a9082e490c69c4b0700970a78f1a1435eedaa3671fb2046b788046690485a
 
 # 前端构建产物（S1-DEP-011）：scripts/images.py build 总以 --build-context web=<目录> 覆盖这个空阶段（没给 --web 时是空目录），产物落在 /app/web。
 # 平台镜像带认证页族与开通申请公开页（/app/web/identity、/app/web/signup），网关镜像带外壳与已部署组件的远程（/app/web/shell、/app/web/remotes/<组件>）。

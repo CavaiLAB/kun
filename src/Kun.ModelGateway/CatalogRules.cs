@@ -23,7 +23,7 @@ internal static partial class CatalogRules
     internal static string Label(string? value) => value?.Trim() is { Length: > 0 and <= 100 } label && !label.Any(char.IsControl) ? label : throw Invalid("label");
     internal static ModelUpstreamBinding Binding(string? provider, string? url, string? credential)
     {
-        if (provider is not ("openai-compatible" or "gpustack")) throw Invalid("provider");
+        if (provider is not ("openai-compatible" or "gpustack" or "gpuworks")) throw Invalid("provider");
         if (url is not { Length: > 0 and <= 1024 } || !Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
             uri.Scheme is not ("https" or "http") || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 ||
             url.Contains('\\', StringComparison.Ordinal) || !string.Equals(url.Trim(), url, StringComparison.Ordinal)) throw Invalid("baseUrl");

@@ -177,7 +177,9 @@ internal sealed record OrgApplication(
     bool IsBuiltin,
     bool OperatorControlled,
     int SortOrder,
-    string Description);
+    string Description,
+    string[]? Tags = null,
+    bool Pinned = false);
 
 internal sealed record OrgApplicationInput(
     string? Code,
@@ -189,7 +191,9 @@ internal sealed record OrgApplicationInput(
     string? AccessPolicy,
     bool? Enabled,
     int? SortOrder,
-    string? Description);
+    string? Description,
+    string[]? Tags = null,
+    bool? Pinned = null);
 
 internal sealed record OrgGrantSet(
     string[] MenuIds,

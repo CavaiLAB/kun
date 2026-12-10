@@ -36,6 +36,7 @@ public class AuthzDbContext : KunStrictDbContext
             entity.ToTable("roles"); entity.HasKey(row => row.Id);
             entity.Property(row => row.TenantId).HasMaxLength(200).IsRequired(false);
             entity.Property(row => row.Code).HasMaxLength(128).IsRequired(); entity.Property(row => row.SourcePack).HasMaxLength(384);
+            entity.Property(row => row.PlatformPermissions).HasDefaultValueSql("'{}'::text[]");
             // 平台角色的 tenant_id 为 null，唯一性须把 null 视为同一值，否则平台角色可重复建出。
             entity.HasIndex(row => new { row.TenantId, row.Code }).IsUnique().AreNullsDistinct(false);
             entity.HasAnnotation("Qian:MultiTenant", true);
@@ -157,6 +158,7 @@ internal sealed class AuthzRoleRow
     public string Code { get; set; } = "";
     public bool Builtin { get; set; }
     public string? SourcePack { get; set; }
+    public string[] PlatformPermissions { get; set; } = [];
 }
 internal sealed class RoleAssignmentRow
 {

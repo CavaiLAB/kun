@@ -11,18 +11,41 @@ namespace Kun.ModelGateway;
 public static partial class ModelCatalogEndpoints
 {
     private static readonly string[] InferencePermissions =
-        ["compute:read", "compute:manage", "usage:read", "deployment:read", "deployment:write", "deployment:retire", "deployment:logs", "model:write", "model-file:read", "model-file:write", "trace:read"];
+        ["compute:read", "compute:manage", "usage:read", "deployment:read", "deployment:write", "deployment:retire", "deployment:logs", "model:write", "model-file:read", "model-file:write", "trace:read", "limit:read", "limit:write"];
+    private static readonly string[] GrantableModelPermissions = InferencePermissions
+        .Concat(["model:read", "model:publish", "upstream:read", "upstream:write", "upstream:test"])
+        .Select(PermissionName).ToArray();
 
     private static void MapInferenceOperations(RouteGroupBuilder group, Func<IPluginContext> context, Func<ModelCatalog> catalog)
     {
         group.MapGet("/inference/access", async (HttpContext http, CancellationToken ct) =>
         {
+            var subject = new AuthorizationSubject(User(http).Subject, null, "user");
+            var permissions = InferencePermissions.Select(PermissionName).ToArray();
+            var roles = context().TryInject<IPlatformRoleAccess>(AuthzDefinition.PlatformRoleAccessKey);
             var check = context().TryInject<ISuperadminCheck>(AuthzDefinition.SuperadminCheckKey);
-            IReadOnlyList<string> allowed = check is null ? [] : await check.AllowedAsync(
-                new AuthorizationSubject(User(http).Subject, null, "user"),
-                InferencePermissions.Select(PermissionName).ToArray(), ct).ConfigureAwait(false);
+            IReadOnlyList<string> allowed = roles is not null ? await roles.AllowedAsync(subject, permissions, ct).ConfigureAwait(false)
+                : check is null ? [] : await check.AllowedAsync(subject, permissions, ct).ConfigureAwait(false);
             return new { Permissions = allowed, Upstreams = allowed.Count == 0 ? Array.Empty<object>() : await catalog().InferenceConnectionsAsync(ct).ConfigureAwait(false) };
         }).WithMetadata(new Operation(null));
+
+        group.MapGet("/platform-roles", async (HttpContext http, CancellationToken ct) =>
+        {
+            var roles = context().Inject<IPlatformRoleAccess>(AuthzDefinition.PlatformRoleAccessKey);
+            var actor = new AuthorizationSubject(User(http).Subject, null, "user");
+            return new { Permissions = GrantableModelPermissions, Roles = await roles.ListAsync(actor, ct).ConfigureAwait(false) };
+        }).WithMetadata(new Operation("platform-role:manage", SuperadminOnly: true));
+        group.MapPut("/platform-roles/{code}", async (HttpContext http, string code, PlatformRoleGrant input, CancellationToken ct) =>
+        {
+            if (code != input.Code || input.Permissions is null ||
+                input.Permissions.Any(permission => !GrantableModelPermissions.Contains(permission, StringComparer.Ordinal)))
+                throw CatalogRules.Invalid("permissions");
+            if (!Guid.TryParseExact(http.Request.Headers["Idempotency-Key"], "D", out var key) || key == Guid.Empty)
+                throw CatalogRules.Invalid("idempotencyKey");
+            var roles = context().Inject<IPlatformRoleAccess>(AuthzDefinition.PlatformRoleAccessKey);
+            await roles.SaveAsync(new AuthorizationSubject(User(http).Subject, null, "user"), input, ct).ConfigureAwait(false);
+            return Results.NoContent();
+        }).WithMetadata(new Operation("platform-role:manage", SuperadminOnly: true));
 
         group.MapGet("/inference/usage/requests", (DateOnly day, string? upstream, CancellationToken ct) =>
             catalog().InferenceReceiptsAsync(day, upstream, ct)).WithMetadata(new Operation("usage:read"));

@@ -24,7 +24,7 @@ GPUWorks 管理适配固定为 v26.12。管理端创建或编辑 `gpuworks` 上�
 - \`GET /api/model-gateway/upstreams/{id}/deployments\` 以 \`servedName\` 匹配路由，使用 GPUWorks 的就绪副本数判断健康。
 - \`GET /api/model-gateway/upstreams/{id}/usage?day=YYYY-MM-DD\` 按 GPUWorks 统计时区对账当前推理 key 的请求与 Token 数。Kun 的推理用量记录保存响应中的 \`X-Request-ID\`。缺少上游 Token 数的请求在 \`noUsage\` 单列。
 
-首次启用时先运行平台宿主的 `--migrate-only` 和签名修订安装。模型目录的 EF 迁移随本包发布。升级原先离线建表的数据库时，迁移任务使用已配置的 `ConnectionFiles:MigrationAdmin` 比对历史表结构、登记对应版本并将表交给迁移属主。其余版本由迁移属主顺序执行。浏览器经网关调用 `/api/model-gateway`，该前缀应签给 `qian-operations`。所有写入携带 GUID 格式的 `Idempotency-Key`，修改已有记录还需带当前 `revision`。重复请求、版本冲突和发布操作均由服务器处理，成功变更与其审计记录在同一事务保存。每次管理操作还须通过 Kun 的平台超管旁路。
+首次启用时先运行平台宿主的 `--migrate-only` 和签名修订安装。模型目录的 EF 迁移随本包发布。升级原先离线建表的数据库时，迁移任务使用已配置的 `ConnectionFiles:MigrationAdmin` 比对历史表结构、登记对应版本并将表交给迁移属主。其余版本由迁移属主顺序执行。浏览器经网关调用 `/api/model-gateway`，该前缀应签给 `qian-operations`。所有写入携带 GUID 格式的 `Idempotency-Key`，修改已有记录还需带当前 `revision`。重复请求、版本冲突和发布操作均由服务器处理，成功变更与其审计记录在同一事务保存。管理操作按 Kun 的平台角色授予对应权限点，平台超管保留兜底权限。
 
 | 用途 | 接口 |
 |---|---|
@@ -46,7 +46,7 @@ GPUWorks 管理适配固定为 v26.12。管理端创建或编辑 `gpuworks` 上�
 
 ## 推理管理
 
-管理接口使用 v26.12 管理令牌。需要写入时，运维为该平台令牌配置写权限。页面用 \`GET /api/model-gateway/inference/access\` 查询平台权限点和已绑定的推理上游。管理接口再次核对权限，写请求使用 \`Idempotency-Key\` 并保存操作与资源编号。
+管理接口使用 v26.12 管理令牌。需要写入时，运维为该平台令牌配置写权限。页面用 \`GET /api/model-gateway/inference/access\` 查询平台角色授予的权限点和已绑定的推理上游。每个管理操作再次核对同一授权来源并记录审计。平台超管经 `GET /api/model-gateway/platform-roles` 和 `PUT /api/model-gateway/platform-roles/{code}` 配置模型管理的平台角色权限与成员，租户角色仍只管理租户范围。写请求使用 \`Idempotency-Key\` 并保存操作与资源编号。
 
 在 \`/api/model-gateway/upstreams/{id}\` 下，\`/nodes\` 与 \`/accelerators\` 提供算力清单，\`/overview\` 和 \`/metrics\` 提供监控读数。部署向导用 \`/deployment-models\`、\`/templates\` 与 \`/deployments:evaluate\` 选择和检查资源，再发起部署。调整副本数为 0 时停止底层部署并保留配置，恢复正数时重新启动。停止或删除后已发布的同名候选仍保留，目录实时读取该部署的健康状态。
 

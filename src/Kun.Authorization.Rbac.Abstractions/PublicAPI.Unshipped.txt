@@ -1,1 +1,23 @@
 #nullable enable
+Kun.Authorization.Rbac.Abstractions.IPlatformRoleAccess
+Kun.Authorization.Rbac.Abstractions.IPlatformRoleAccess.AllowedAsync(Kun.Authorization.AuthorizationSubject! subject, System.Collections.Generic.IReadOnlyCollection<string!>! permissions, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<string!>!>
+Kun.Authorization.Rbac.Abstractions.IPlatformRoleAccess.AuthorizeAsync(Kun.Authorization.Rbac.Abstractions.SuperadminAccess! access, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Authorization.PermissionDecision!>
+Kun.Authorization.Rbac.Abstractions.IPlatformRoleAccess.ListAsync(Kun.Authorization.AuthorizationSubject! actor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant!>!>!
+Kun.Authorization.Rbac.Abstractions.IPlatformRoleAccess.SaveAsync(Kun.Authorization.AuthorizationSubject! actor, Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant! role, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant
+Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant.<Clone>$() -> Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant!
+Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant.Code.get -> string!
+Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant.Code.init -> void
+Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant.Deconstruct(out string! Code, out string![]! Permissions, out string![]! Members) -> void
+Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant.Equals(Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant? other) -> bool
+Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant.Members.get -> string![]!
+Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant.Members.init -> void
+Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant.Permissions.get -> string![]!
+Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant.Permissions.init -> void
+Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant.PlatformRoleGrant(string! Code, string![]! Permissions, string![]! Members) -> void
+override Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant.Equals(object? obj) -> bool
+override Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant.GetHashCode() -> int
+override Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant.ToString() -> string!
+static readonly Kun.Authorization.Rbac.Abstractions.AuthzDefinition.PlatformRoleAccessKey -> Kun.Runtime.ServiceKey
+static Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant.operator !=(Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant? left, Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant? right) -> bool
+static Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant.operator ==(Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant? left, Kun.Authorization.Rbac.Abstractions.PlatformRoleGrant? right) -> bool

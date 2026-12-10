@@ -15,7 +15,6 @@ namespace Kun.Identity.Server;
 internal static class OrgConsoleEndpoints
 {
     private sealed record Admin(string Subject, Guid? PersonId, Guid? Tenant);
-    private sealed record GroupInput(string? Name);
     private static readonly object CallerKey = new();
 
     internal static void Map(IEndpointRouteBuilder endpoints, Func<IPluginContext> source)
@@ -82,26 +81,68 @@ internal static class OrgConsoleEndpoints
             Service(http).SaveOrganizationAsync(tenantId, Caller(http).Subject, orgId, input, ct));
         org.MapDelete("/orgs/{orgId:guid}", (HttpContext http, Guid tenantId, Guid orgId, CancellationToken ct) =>
             NoContent(Service(http).DeleteOrganizationAsync(tenantId, Caller(http).Subject, orgId, ct)));
+
         org.MapPost("/positions", (HttpContext http, Guid tenantId, PositionInputView input, CancellationToken ct) =>
             Service(http).SavePositionAsync(tenantId, Caller(http).Subject, null, input, ct));
         org.MapPut("/positions/{positionId:guid}", (HttpContext http, Guid tenantId, Guid positionId, PositionInputView input, CancellationToken ct) =>
             Service(http).SavePositionAsync(tenantId, Caller(http).Subject, positionId, input, ct));
         org.MapDelete("/positions/{positionId:guid}", (HttpContext http, Guid tenantId, Guid positionId, CancellationToken ct) =>
             NoContent(Service(http).DeletePositionAsync(tenantId, Caller(http).Subject, positionId, ct)));
-        org.MapPost("/groups", (HttpContext http, Guid tenantId, GroupInput input, CancellationToken ct) =>
-            Service(http).EditGroupAsync(tenantId, Caller(http).Subject, null, input.Name, ct));
+        org.MapPost("/positions/{positionId:guid}/duty", (HttpContext http, Guid tenantId, Guid positionId, CancellationToken ct) =>
+            Service(http).SetDutyPositionAsync(tenantId, Caller(http).Subject, positionId, ct));
+        org.MapPost("/positions/{positionId:guid}/duty-user", (HttpContext http, Guid tenantId, Guid positionId, DutyUserInput input, CancellationToken ct) =>
+            Service(http).SetPositionDutyUserAsync(tenantId, Caller(http).Subject, positionId, input, ct));
+
+        org.MapPost("/groups", (HttpContext http, Guid tenantId, GroupSaveInput input, CancellationToken ct) =>
+            Service(http).SaveGroupAsync(tenantId, Caller(http).Subject, null, input, ct));
+        org.MapPut("/groups/{groupId:guid}", (HttpContext http, Guid tenantId, Guid groupId, GroupSaveInput input, CancellationToken ct) =>
+            Service(http).SaveGroupAsync(tenantId, Caller(http).Subject, groupId, input, ct));
         org.MapDelete("/groups/{groupId:guid}", (HttpContext http, Guid tenantId, Guid groupId, CancellationToken ct) =>
-            NoContent(Service(http).EditGroupAsync(tenantId, Caller(http).Subject, groupId, null, ct)));
+            NoContent(Service(http).DeleteGroupAsync(tenantId, Caller(http).Subject, groupId, ct)));
+        org.MapPost("/groups/{groupId:guid}/members", (HttpContext http, Guid tenantId, Guid groupId, GroupMembersInput input, CancellationToken ct) =>
+            Service(http).ModifyGroupMembersAsync(tenantId, Caller(http).Subject, groupId, input, false, ct));
+        org.MapPost("/groups/{groupId:guid}/members/remove", (HttpContext http, Guid tenantId, Guid groupId, GroupMembersInput input, CancellationToken ct) =>
+            Service(http).ModifyGroupMembersAsync(tenantId, Caller(http).Subject, groupId, input, true, ct));
+
         org.MapGet("/members", (HttpContext http, Guid tenantId, Guid? orgId, Guid? positionId, Guid? groupId, bool? descendants,
-            string? status, string? q, int? offset, int? limit, CancellationToken ct) =>
-            Service(http).MembersAsync(tenantId, orgId, positionId, groupId, descendants ?? true, status, q, offset ?? 0, limit ?? 50, ct));
+            string? status, string? gender, string? q, int? offset, int? limit, CancellationToken ct) =>
+            Service(http).MembersAsync(tenantId, orgId, positionId, groupId, descendants ?? true, status, q, offset ?? 0, limit ?? 50, ct, gender));
         org.MapPost("/members", (HttpContext http, Guid tenantId, NewOrgMember input, CancellationToken ct) =>
             Service(http).CreateMemberAsync(tenantId, Caller(http).Subject, input, ct));
+        org.MapGet("/members/{membershipId:guid}", (HttpContext http, Guid tenantId, Guid membershipId, CancellationToken ct) =>
+            Service(http).MemberDetailAsync(tenantId, membershipId, ct));
+        org.MapPut("/members/{membershipId:guid}", (HttpContext http, Guid tenantId, Guid membershipId, UpdateOrgMemberInput input, CancellationToken ct) =>
+            Service(http).UpdateMemberAsync(tenantId, Caller(http).Subject, membershipId, input, ct));
+        org.MapDelete("/members/{membershipId:guid}", (HttpContext http, Guid tenantId, Guid membershipId, CancellationToken ct) =>
+            NoContent(Service(http).DeleteMemberAsync(tenantId, Caller(http).Subject, membershipId, ct)));
         org.MapPut("/members/{membershipId:guid}/assignment", (HttpContext http, Guid tenantId, Guid membershipId, OrgAssignment input, CancellationToken ct) =>
             Service(http).AssignMemberAsync(tenantId, Caller(http).Subject, membershipId, input, ct));
         org.MapPost("/members/batch", (HttpContext http, Guid tenantId, OrgMemberBatch input, CancellationToken ct) =>
             Service(http).BatchMembersAsync(tenantId, Caller(http).Subject, input, ct));
+        org.MapPost("/members/{membershipId:guid}/reset-password", (HttpContext http, Guid tenantId, Guid membershipId, AdminResetPasswordInput input, CancellationToken ct) =>
+            NoContent(Service(http).ResetMemberPasswordAsync(tenantId, Caller(http).Subject, membershipId, input, ct)));
+        org.MapPost("/members/{membershipId:guid}/unlock", (HttpContext http, Guid tenantId, Guid membershipId, CancellationToken ct) =>
+            Service(http).UnlockMemberAsync(tenantId, Caller(http).Subject, membershipId, ct));
+        org.MapGet("/members/{membershipId:guid}/socials", (HttpContext http, Guid tenantId, Guid membershipId, CancellationToken ct) =>
+            Service(http).MemberSocialsAsync(tenantId, membershipId, ct));
+        org.MapDelete("/members/{membershipId:guid}/socials/{bindingId:guid}", (HttpContext http, Guid tenantId, Guid membershipId, Guid bindingId, CancellationToken ct) =>
+            NoContent(Service(http).UnbindMemberSocialAsync(tenantId, Caller(http).Subject, membershipId, bindingId, ct)));
+        org.MapGet("/members/{membershipId:guid}/handover", (HttpContext http, Guid tenantId, Guid membershipId, CancellationToken ct) =>
+            Service(http).HandoverPreviewAsync(tenantId, membershipId, ct));
+        org.MapPost("/members/{membershipId:guid}/handover", (HttpContext http, Guid tenantId, Guid membershipId, WorkHandoverInput input, CancellationToken ct) =>
+            Service(http).ExecuteHandoverAsync(tenantId, Caller(http).Subject, membershipId, input, ct));
+        org.MapGet("/members/{membershipId:guid}/permissions", (HttpContext http, Guid tenantId, Guid membershipId, string? scopeType, Guid? scopeId, CancellationToken ct) =>
+            Service(http).MemberPermissionsAsync(tenantId, membershipId, scopeType, scopeId, ct));
+
+        org.MapPost("/import/preview", (BatchImportRequest input) =>
+            OrgConsoleService.PreviewImport(input));
+        org.MapPost("/import/commit", (HttpContext http, Guid tenantId, BatchImportRequest input, CancellationToken ct) =>
+            Service(http).CommitImportAsync(tenantId, Caller(http).Subject, input, ct));
+        org.MapGet("/export/{type}", (HttpContext http, Guid tenantId, string type, string? fields, int? offset, int? limit, CancellationToken ct) =>
+            Service(http).ExportDataAsync(tenantId, type, fields, offset, limit, ct));
+
         MapRbac(org.MapGroup("/rbac"));
+
         org.MapGet("/invitations", (HttpContext http, Guid tenantId, CancellationToken ct) => Service(http).InvitationsAsync(tenantId, ct));
         org.MapPost("/invitations", (HttpContext http, Guid tenantId, InvitationInput input, CancellationToken ct) =>
             Service(http).CreateInvitationsAsync(tenantId, Caller(http).Subject, input, ct));
@@ -124,14 +165,104 @@ internal static class OrgConsoleEndpoints
             NoContent(Service(http).DeleteRoleAsync(tenantId, Caller(http).Subject, roleId, ct)));
         routes.MapPost("/roles/{roleId:guid}/bindings", (HttpContext http, Guid tenantId, Guid roleId, OrgBindingInput input, CancellationToken ct) =>
             Service(http).SaveBindingAsync(tenantId, Caller(http).Subject, roleId, input, ct));
+        routes.MapPost("/roles/{roleId:guid}/bindings/batch", (HttpContext http, Guid tenantId, Guid roleId, OrgBatchBindingInput input, CancellationToken ct) =>
+            Service(http).SaveBindingsBatchAsync(tenantId, Caller(http).Subject, roleId, input, ct));
+        routes.MapPost("/roles/{roleId:guid}/bindings/remove", (HttpContext http, Guid tenantId, Guid roleId, OrgBatchBindingRemoveInput input, CancellationToken ct) =>
+            Service(http).DeleteBindingsBatchAsync(tenantId, Caller(http).Subject, roleId, input, ct));
         routes.MapDelete("/roles/{roleId:guid}/bindings/{bindingId:guid}", (HttpContext http, Guid tenantId, Guid roleId, Guid bindingId, CancellationToken ct) =>
             NoContent(Service(http).DeleteBindingAsync(tenantId, Caller(http).Subject, roleId, bindingId, ct)));
+
         routes.MapPost("/identities", (HttpContext http, Guid tenantId, OrgIdentityInput input, CancellationToken ct) =>
             Service(http).SaveIdentityAsync(tenantId, Caller(http).Subject, null, input, ct));
         routes.MapPut("/identities/{identityId:guid}", (HttpContext http, Guid tenantId, Guid identityId, OrgIdentityInput input, CancellationToken ct) =>
             Service(http).SaveIdentityAsync(tenantId, Caller(http).Subject, identityId, input, ct));
         routes.MapDelete("/identities/{identityId:guid}", (HttpContext http, Guid tenantId, Guid identityId, CancellationToken ct) =>
             NoContent(Service(http).DeleteIdentityAsync(tenantId, Caller(http).Subject, identityId, ct)));
+        routes.MapPost("/identities/{identityId:guid}/objects", (HttpContext http, Guid tenantId, Guid identityId, OrgIdentityObjectsInput input, CancellationToken ct) =>
+            Service(http).ModifyIdentityObjectsAsync(tenantId, Caller(http).Subject, identityId, input, false, ct));
+        routes.MapPost("/identities/{identityId:guid}/objects/remove", (HttpContext http, Guid tenantId, Guid identityId, OrgIdentityObjectsInput input, CancellationToken ct) =>
+            Service(http).ModifyIdentityObjectsAsync(tenantId, Caller(http).Subject, identityId, input, true, ct));
+
+        routes.MapGet("/authorize/{subjectType}/{subjectId:guid}", (HttpContext http, Guid tenantId, string subjectType, Guid subjectId, CancellationToken ct) =>
+            Service(http).GetSubjectAuthorizeAsync(tenantId, subjectType, subjectId, ct));
+        routes.MapPut("/authorize/{subjectType}/{subjectId:guid}", (HttpContext http, Guid tenantId, string subjectType, Guid subjectId, SubjectAuthorizeInput input, CancellationToken ct) =>
+            Service(http).SaveSubjectAuthorizeAsync(tenantId, Caller(http).Subject, subjectType, subjectId, input, ct));
+
+        routes.MapGet("/permission-groups", (HttpContext http, Guid tenantId, string? q, CancellationToken ct) =>
+            Service(http).PermissionGroupsAsync(tenantId, q, ct));
+        routes.MapPost("/permission-groups", (HttpContext http, Guid tenantId, OrgPermissionGroupInput input, CancellationToken ct) =>
+            Service(http).SavePermissionGroupAsync(tenantId, Caller(http).Subject, null, input, ct));
+        routes.MapPut("/permission-groups/{groupId:guid}", (HttpContext http, Guid tenantId, Guid groupId, OrgPermissionGroupInput input, CancellationToken ct) =>
+            Service(http).SavePermissionGroupAsync(tenantId, Caller(http).Subject, groupId, input, ct));
+        routes.MapDelete("/permission-groups/{groupId:guid}", (HttpContext http, Guid tenantId, Guid groupId, CancellationToken ct) =>
+            NoContent(Service(http).DeletePermissionGroupAsync(tenantId, Caller(http).Subject, groupId, ct)));
+        routes.MapPost("/permission-groups/{groupId:guid}/copy", (HttpContext http, Guid tenantId, Guid groupId, CancellationToken ct) =>
+            Service(http).CopyPermissionGroupAsync(tenantId, Caller(http).Subject, groupId, ct));
+        routes.MapPut("/permission-groups/{groupId:guid}/targets", (HttpContext http, Guid tenantId, Guid groupId, OrgPermissionGroupTargetsInput input, CancellationToken ct) =>
+            Service(http).AuthorizePermissionGroupTargetsAsync(tenantId, Caller(http).Subject, groupId, input, ct));
+
+        routes.MapGet("/actions", (HttpContext http, Guid tenantId, string? q, string? type, int? offset, int? limit, CancellationToken ct) =>
+            Service(http).ActionsAsync(tenantId, q, type, offset ?? 0, limit ?? 100, ct));
+        routes.MapPost("/actions", (HttpContext http, Guid tenantId, OrgActionInput input, CancellationToken ct) =>
+            Service(http).SaveActionAsync(tenantId, Caller(http).Subject, null, input, ct));
+        routes.MapPut("/actions/{actionId:guid}", (HttpContext http, Guid tenantId, Guid actionId, OrgActionInput input, CancellationToken ct) =>
+            Service(http).SaveActionAsync(tenantId, Caller(http).Subject, actionId, input, ct));
+        routes.MapDelete("/actions/{actionId:guid}", (HttpContext http, Guid tenantId, Guid actionId, CancellationToken ct) =>
+            NoContent(Service(http).DeleteActionAsync(tenantId, Caller(http).Subject, actionId, ct)));
+
+        MapMenus(routes.MapGroup("/menus"));
+    }
+
+    private static void MapMenus(RouteGroupBuilder menus)
+    {
+        menus.MapGet("", (HttpContext http, Guid tenantId, string? systemScope, string? appCode, string? category, string? enabled, string? q, CancellationToken ct) =>
+            Service(http).MenusAsync(tenantId, systemScope, appCode, category, enabled, q, ct));
+        menus.MapPost("", (HttpContext http, Guid tenantId, OrgMenuInput input, CancellationToken ct) =>
+            Service(http).SaveMenuAsync(tenantId, Caller(http).Subject, null, input, ct));
+        menus.MapPut("/{menuId}", (HttpContext http, Guid tenantId, string menuId, OrgMenuInput input, CancellationToken ct) =>
+            Service(http).SaveMenuAsync(tenantId, Caller(http).Subject, menuId, input, ct));
+        menus.MapDelete("/{menuId}", (HttpContext http, Guid tenantId, string menuId, CancellationToken ct) =>
+            NoContent(Service(http).DeleteMenuAsync(tenantId, Caller(http).Subject, menuId, ct)));
+        menus.MapGet("/{menuId}/export", (HttpContext http, Guid tenantId, string menuId, CancellationToken ct) =>
+            Service(http).ExportMenuTemplateAsync(tenantId, menuId, ct));
+        menus.MapPost("/import", (HttpContext http, Guid tenantId, MenuTemplateImportInput input, CancellationToken ct) =>
+            Service(http).ImportMenuTemplateAsync(tenantId, Caller(http).Subject, input, ct));
+
+        menus.MapPost("/{menuId}/buttons", (HttpContext http, Guid tenantId, string menuId, OrgMenuButtonInput input, CancellationToken ct) =>
+            Service(http).SaveMenuButtonAsync(tenantId, Caller(http).Subject, menuId, null, input, ct));
+        menus.MapPut("/{menuId}/buttons/{buttonId:guid}", (HttpContext http, Guid tenantId, string menuId, Guid buttonId, OrgMenuButtonInput input, CancellationToken ct) =>
+            Service(http).SaveMenuButtonAsync(tenantId, Caller(http).Subject, menuId, buttonId, input, ct));
+        menus.MapDelete("/{menuId}/buttons/{buttonId:guid}", (HttpContext http, Guid tenantId, string menuId, Guid buttonId, CancellationToken ct) =>
+            NoContent(Service(http).DeleteMenuButtonAsync(tenantId, Caller(http).Subject, menuId, buttonId, ct)));
+        menus.MapPost("/{menuId}/buttons/import-actions", (HttpContext http, Guid tenantId, string menuId, MenuImportActionsInput input, CancellationToken ct) =>
+            Service(http).ImportMenuButtonsFromActionsAsync(tenantId, Caller(http).Subject, menuId, input, ct));
+
+        menus.MapPost("/{menuId}/forms", (HttpContext http, Guid tenantId, string menuId, OrgMenuFieldInput input, CancellationToken ct) =>
+            Service(http).SaveMenuFieldAsync(tenantId, Caller(http).Subject, menuId, "form", null, input, ct));
+        menus.MapPut("/{menuId}/forms/{fieldId:guid}", (HttpContext http, Guid tenantId, string menuId, Guid fieldId, OrgMenuFieldInput input, CancellationToken ct) =>
+            Service(http).SaveMenuFieldAsync(tenantId, Caller(http).Subject, menuId, "form", fieldId, input, ct));
+        menus.MapDelete("/{menuId}/forms/{fieldId:guid}", (HttpContext http, Guid tenantId, string menuId, Guid fieldId, CancellationToken ct) =>
+            NoContent(Service(http).DeleteMenuFieldAsync(tenantId, Caller(http).Subject, menuId, "form", fieldId, ct)));
+        menus.MapPost("/{menuId}/forms/batch", (HttpContext http, Guid tenantId, string menuId, MenuBatchFieldsInput input, CancellationToken ct) =>
+            Service(http).BatchSaveMenuFieldsAsync(tenantId, Caller(http).Subject, menuId, "form", input, ct));
+
+        menus.MapPost("/{menuId}/columns", (HttpContext http, Guid tenantId, string menuId, OrgMenuFieldInput input, CancellationToken ct) =>
+            Service(http).SaveMenuFieldAsync(tenantId, Caller(http).Subject, menuId, "column", null, input, ct));
+        menus.MapPut("/{menuId}/columns/{fieldId:guid}", (HttpContext http, Guid tenantId, string menuId, Guid fieldId, OrgMenuFieldInput input, CancellationToken ct) =>
+            Service(http).SaveMenuFieldAsync(tenantId, Caller(http).Subject, menuId, "column", fieldId, input, ct));
+        menus.MapDelete("/{menuId}/columns/{fieldId:guid}", (HttpContext http, Guid tenantId, string menuId, Guid fieldId, CancellationToken ct) =>
+            NoContent(Service(http).DeleteMenuFieldAsync(tenantId, Caller(http).Subject, menuId, "column", fieldId, ct)));
+        menus.MapPost("/{menuId}/columns/batch", (HttpContext http, Guid tenantId, string menuId, MenuBatchFieldsInput input, CancellationToken ct) =>
+            Service(http).BatchSaveMenuFieldsAsync(tenantId, Caller(http).Subject, menuId, "column", input, ct));
+
+        menus.MapPost("/{menuId}/data-schemes", (HttpContext http, Guid tenantId, string menuId, OrgMenuDataSchemeInput input, CancellationToken ct) =>
+            Service(http).SaveMenuDataSchemeAsync(tenantId, Caller(http).Subject, menuId, null, input, ct));
+        menus.MapPut("/{menuId}/data-schemes/{schemeId:guid}", (HttpContext http, Guid tenantId, string menuId, Guid schemeId, OrgMenuDataSchemeInput input, CancellationToken ct) =>
+            Service(http).SaveMenuDataSchemeAsync(tenantId, Caller(http).Subject, menuId, schemeId, input, ct));
+        menus.MapDelete("/{menuId}/data-schemes/{schemeId:guid}", (HttpContext http, Guid tenantId, string menuId, Guid schemeId, CancellationToken ct) =>
+            NoContent(Service(http).DeleteMenuDataSchemeAsync(tenantId, Caller(http).Subject, menuId, schemeId, ct)));
+        menus.MapPost("/{menuId}/data-schemes/preset-all", (HttpContext http, Guid tenantId, string menuId, CancellationToken ct) =>
+            Service(http).CreatePresetAllDataSchemeAsync(tenantId, Caller(http).Subject, menuId, ct));
     }
 
     private static void MapAudit(RouteGroupBuilder routes)

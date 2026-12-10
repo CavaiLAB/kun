@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+- `Kun.ModelGateway` 新增多档位个人额度管控、全员与单人 365 天用量统计及 DSH 运行时与默认插件策略治理接口：支持内置 5 个预置额度档位与自定义档位 CRUD、成员档位指派、附加加油包与周期重置，提供全员汇总大盘、单人全年热力图与连续天数统计（`/api/model-gateway/quotas*`、`/api/model-gateway/usage/*` 与 `/api/models/me/profile`），以及面向客户端、托管实例与 `Jx-Sandbox` 的 DSH 版本升级灰度策略和免用户配置默认插件 Cordis 补丁下发（`/api/model-gateway/dsh-runtime*` 与 `/api/models/dsh-runtime/effective`）。升级前先运行模型目录数据库迁移。[模型服务说明](src/Kun.ModelGateway/README.md)（[S1-MGW-030](pm/tasks/S1-MGW-030.md)）
+
 - 模型调用按输入、输出、缓存及峰谷倍率结算积分，支持租户开关、日周月额度、TPM 和调用方余额查询。升级前运行模型目录迁移。[S1-MGW-002](pm/tasks/S1-MGW-002.md)。
 
 - 模型管理按平台角色授予的权限点开放菜单和操作，平台超管可配置角色成员。升级前运行授权库迁移。[S1-MGW-029](pm/tasks/S1-MGW-029.md)。

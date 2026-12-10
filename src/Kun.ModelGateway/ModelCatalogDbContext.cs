@@ -16,6 +16,12 @@ public sealed partial class ModelCatalogDbContext(DbContextOptions<ModelCatalogD
     internal DbSet<CatalogModel> Models => Set<CatalogModel>();
     internal DbSet<CatalogChange> Changes => Set<CatalogChange>();
     internal DbSet<GpuWorksUsageReceipt> GpuWorksUsage => Set<GpuWorksUsageReceipt>();
+    internal DbSet<QuotaTierRow> QuotaTiers => Set<QuotaTierRow>();
+    internal DbSet<TenantQuotaPolicyRow> QuotaPolicies => Set<TenantQuotaPolicyRow>();
+    internal DbSet<UserQuotaRow> UserQuotas => Set<UserQuotaRow>();
+    internal DbSet<ModelUsageDailyRow> UsageDaily => Set<ModelUsageDailyRow>();
+    internal DbSet<ModelUsageEventRow> UsageEvents => Set<ModelUsageEventRow>();
+    internal DbSet<DshRuntimePolicyRow> DshRuntimePolicies => Set<DshRuntimePolicyRow>();
 
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -43,7 +49,134 @@ public sealed partial class ModelCatalogDbContext(DbContextOptions<ModelCatalogD
         usage.HasAnnotation("Qian:CrossTenantManagement", true);
         usage.ToTable("gpuworks_usage").HasKey(x => x.Id);
         usage.HasIndex(x => new { x.UpstreamId, x.At });
+
+        var tier = modelBuilder.Entity<QuotaTierRow>();
+        tier.ToTable("quota_tiers").HasKey(x => x.Id);
+        tier.Property(x => x.CreditLimit).HasPrecision(18, 4);
+        tier.Property(x => x.Revision).IsConcurrencyToken();
+
+        var policy = modelBuilder.Entity<TenantQuotaPolicyRow>();
+        policy.ToTable("tenant_quota_policies").HasKey(x => x.ScopeKey);
+        policy.Property(x => x.Revision).IsConcurrencyToken();
+
+        var userQuota = modelBuilder.Entity<UserQuotaRow>();
+        userQuota.ToTable("user_quotas").HasKey(x => new { x.TenantId, x.Subject });
+        userQuota.HasAnnotation("Qian:CrossTenantManagement", true);
+        userQuota.Property(x => x.BonusCredits).HasPrecision(18, 4);
+        userQuota.Property(x => x.CustomCreditLimit).HasPrecision(18, 4);
+        userQuota.Property(x => x.Revision).IsConcurrencyToken();
+
+        var daily = modelBuilder.Entity<ModelUsageDailyRow>();
+        daily.ToTable("model_usage_daily").HasKey(x => new { x.TenantId, x.Subject, x.Day });
+        daily.HasAnnotation("Qian:CrossTenantManagement", true);
+        daily.Property(x => x.Credits).HasPrecision(18, 6);
+        daily.Property(x => x.ModelBreakdownJson).HasColumnName("model_breakdown").HasColumnType("jsonb");
+        daily.Property(x => x.EffortBreakdownJson).HasColumnName("effort_breakdown").HasColumnType("jsonb");
+        daily.HasIndex(x => x.Day);
+        daily.HasIndex(x => new { x.Subject, x.Day });
+
+        var ev = modelBuilder.Entity<ModelUsageEventRow>();
+        ev.ToTable("model_usage_events").HasKey(x => x.Id);
+        ev.HasAnnotation("Qian:CrossTenantManagement", true);
+        ev.Property(x => x.Credits).HasPrecision(18, 6);
+        ev.HasIndex(x => x.OccurredAt);
+        ev.HasIndex(x => new { x.TenantId, x.Subject, x.OccurredAt });
+
+        var dshPolicy = modelBuilder.Entity<DshRuntimePolicyRow>();
+        dshPolicy.ToTable("dsh_runtime_policies").HasKey(x => x.ScopeKey);
+        dshPolicy.Property(x => x.DocumentJson).HasColumnName("document").HasColumnType("jsonb");
+        dshPolicy.Property(x => x.Revision).IsConcurrencyToken();
     }
+}
+
+internal sealed class QuotaTierRow
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Period { get; set; } = "monthly";
+    public long? TokenLimit { get; set; }
+    public decimal? CreditLimit { get; set; }
+    public int AlertPercent { get; set; } = 80;
+    public string? MaxReasoningEffort { get; set; }
+    public bool IsDefault { get; set; }
+    public bool IsBuiltin { get; set; }
+    public int SortOrder { get; set; }
+    public int Revision { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+internal sealed class TenantQuotaPolicyRow
+{
+    public string ScopeKey { get; set; } = "platform";
+    public string DefaultTierId { get; set; } = "standard";
+    public bool EnforceQuota { get; set; } = true;
+    public int Revision { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+internal sealed class UserQuotaRow
+{
+    public Guid TenantId { get; set; }
+    public string Subject { get; set; } = "";
+    public string? DisplayName { get; set; }
+    public string? Handle { get; set; }
+    public string? TierId { get; set; }
+    public long BonusTokens { get; set; }
+    public decimal BonusCredits { get; set; }
+    public long? CustomTokenLimit { get; set; }
+    public decimal? CustomCreditLimit { get; set; }
+    public bool Suspended { get; set; }
+    public string? Note { get; set; }
+    public DateTimeOffset? CycleResetAt { get; set; }
+    public int Revision { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+internal sealed class ModelUsageDailyRow
+{
+    public Guid TenantId { get; set; }
+    public string Subject { get; set; } = "";
+    public string Day { get; set; } = "";
+    public int Requests { get; set; }
+    public long PromptTokens { get; set; }
+    public long CompletionTokens { get; set; }
+    public long CachedTokens { get; set; }
+    public long TotalTokens { get; set; }
+    public decimal Credits { get; set; }
+    public long MaxDurationMs { get; set; }
+    public long TotalDurationMs { get; set; }
+    public int FastRequests { get; set; }
+    public string ModelBreakdownJson { get; set; } = "{}";
+    public string EffortBreakdownJson { get; set; } = "{}";
+}
+
+internal sealed class ModelUsageEventRow
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public string Subject { get; set; } = "";
+    public DateTimeOffset OccurredAt { get; set; }
+    public string Day { get; set; } = "";
+    public string LogicalModel { get; set; } = "";
+    public string UpstreamId { get; set; } = "";
+    public bool Streaming { get; set; }
+    public string ReasoningEffort { get; set; } = "none";
+    public bool FastMode { get; set; }
+    public long PromptTokens { get; set; }
+    public long CompletionTokens { get; set; }
+    public long CachedTokens { get; set; }
+    public long TotalTokens { get; set; }
+    public decimal Credits { get; set; }
+    public long DurationMs { get; set; }
+}
+
+internal sealed class DshRuntimePolicyRow
+{
+    public string ScopeKey { get; set; } = "platform";
+    public string DocumentJson { get; set; } = "{}";
+    public int Revision { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
 }
 
 internal sealed class Upstream

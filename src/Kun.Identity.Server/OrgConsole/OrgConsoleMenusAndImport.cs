@@ -275,7 +275,8 @@ internal sealed partial class OrgConsoleService
                     AccessPolicy = seed.AccessPolicy,
                     Enabled = lockedEnabled,
                     OidcClientId = string.IsNullOrWhiteSpace(cur.OidcClientId) ? seed.OidcClientId : cur.OidcClientId,
-                    Icon = string.IsNullOrWhiteSpace(cur.Icon) ? seed.Icon : cur.Icon
+                    Icon = string.IsNullOrWhiteSpace(cur.Icon) ? seed.Icon : cur.Icon,
+                    Tags = cur.Tags ?? seed.Tags
                 };
             }
         }
@@ -283,15 +284,18 @@ internal sealed partial class OrgConsoleService
         UpsertBuiltin(new(
             "mainSystem", "平台管理后台", "console", "bi:shield-lock-fill",
             "qian-gateway", "/admin/", "admin_only", true, true, true, 1,
-            "企业组织架构、多应用权限矩阵、智能体连接器与全局安全策略管理后台（仅限管理员访问）。"));
+            "企业组织架构、多应用权限矩阵、智能体连接器与全局安全策略管理后台（仅限管理员访问）。",
+            ["综合协同"], false));
         UpsertBuiltin(new(
             "dsh_client", "DSH 客户端", "client", "bi:terminal-fill",
             "jiangxin-desktop", null, "all_members_default", true, true, true, 2,
-            "面向企业全员默认开放的智能体工作台与桌面协同客户端。"));
+            "面向企业全员默认开放的智能体工作台与桌面协同客户端。",
+            ["综合协同", "制造业"], false));
         UpsertBuiltin(new(
             "ota_market", "OTA 软件市场", "official", "bi:cloud-arrow-up-fill",
             "ota-market", "https://ota.deepsingularity.cn", "role_granted", false, true, true, 3,
-            "官方应用版本分发、渠道灰度、离线包与终端设备远程运维中心（按企业空间独立开通，不在 DSH 客户端展示）。"));
+            "官方应用版本分发、渠道灰度、离线包与终端设备远程运维中心（按企业空间独立开通，不在 DSH 客户端展示）。",
+            ["设备运维", "制造业"], false));
 
         var order = 10;
         foreach (var grp in doc.Menus.Where(m => m.SystemScope == "app").GroupBy(m => m.AppCode, StringComparer.OrdinalIgnoreCase))
@@ -311,7 +315,9 @@ internal sealed partial class OrgConsoleService
                 false,
                 false,
                 order++,
-                kind == "lowcode" ? "智搭业务应用菜单与数据权限配置" : "外部独立业务应用"));
+                kind == "lowcode" ? "智搭业务应用菜单与数据权限配置" : "外部独立业务应用",
+                kind == "lowcode" ? ["制造业"] : [],
+                false));
         }
     }
 
@@ -334,6 +340,8 @@ internal sealed partial class OrgConsoleService
             operatorControlled = app.OperatorControlled,
             sortOrder = app.SortOrder,
             description = app.Description,
+            tags = app.Tags ?? [],
+            pinned = app.Pinned,
             systemScope = string.Equals(app.Code, "mainSystem", StringComparison.OrdinalIgnoreCase) ? "system" : "app",
             menuCount = pageCount,
             totalNodeCount = appMenus.Length,
@@ -348,12 +356,36 @@ internal sealed partial class OrgConsoleService
             return new
             {
                 items = doc.Applications
-                    .OrderBy(a => a.SortOrder)
+                    .OrderByDescending(a => a.Pinned)
+                    .ThenBy(a => a.SortOrder)
                     .ThenBy(a => a.Code, StringComparer.Ordinal)
                     .Select(a => ToApplicationView(doc, a))
                     .ToArray()
             };
         }, ct);
+
+    internal Task<bool> IsAllowedSsoTargetUrlAsync(Uri targetUri, Guid? sessionTenantId, CancellationToken ct)
+    {
+        var authority = targetUri.GetLeftPart(UriPartial.Authority);
+        static bool MatchesAny(IEnumerable<OrgApplication> apps, string auth) =>
+            apps.Any(a => !string.IsNullOrWhiteSpace(a.EntryUrl) &&
+                Uri.TryCreate(a.EntryUrl, UriKind.Absolute, out var entry) &&
+                string.Equals(entry.GetLeftPart(UriPartial.Authority), auth, StringComparison.OrdinalIgnoreCase));
+
+        if (MatchesAny(DefaultRbac().Applications, authority))
+            return Task.FromResult(true);
+
+        return ReadAsync(null, async db =>
+        {
+            if (sessionTenantId is { } tid)
+            {
+                var doc = ParseRbac(await db.Set<OrgRbacConfigRow>().FindAsync([tid.ToString("D")], ct).ConfigureAwait(false));
+                if (MatchesAny(doc.Applications, authority)) return true;
+            }
+            var rows = await db.Set<OrgRbacConfigRow>().AsNoTracking().ToArrayAsync(ct).ConfigureAwait(false);
+            return rows.Any(r => MatchesAny(ParseRbac(r).Applications, authority));
+        }, ct);
+    }
 
     internal Task<object> SaveAppAsync(Guid tenant, string actor, bool isPlatformOperator, string? routeCode, OrgApplicationInput input, CancellationToken ct) =>
         EditRbacAsync<object>(tenant, actor, routeCode is null ? "app.created" : "app.updated", (_, doc) =>
@@ -362,7 +394,7 @@ internal sealed partial class OrgConsoleService
                 ? null
                 : doc.Applications.SingleOrDefault(a => string.Equals(a.Code, routeCode.Trim(), StringComparison.OrdinalIgnoreCase)) ?? throw Missing();
 
-            var code = old is not null ? old.Code : Code(input.Code);
+            var code = old is not null ? old.Code : FlexibleCode(input.Code, "app");
             if (old is null && doc.Applications.Any(a => string.Equals(a.Code, code, StringComparison.OrdinalIgnoreCase)))
                 throw Conflict();
 
@@ -410,6 +442,18 @@ internal sealed partial class OrgConsoleService
                 ? true
                 : (input.Enabled ?? old?.Enabled ?? true);
 
+            var tags = input.Tags is null
+                ? (old?.Tags ?? [])
+                : input.Tags
+                    .Where(t => !string.IsNullOrWhiteSpace(t))
+                    .Select(t => OptionalText(t, 24))
+                    .Where(t => !string.IsNullOrWhiteSpace(t))
+                    .Select(t => t!)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Take(8)
+                    .ToArray();
+            var pinned = input.Pinned ?? old?.Pinned ?? false;
+
             var saved = new OrgApplication(
                 code,
                 name,
@@ -422,7 +466,9 @@ internal sealed partial class OrgConsoleService
                 old?.IsBuiltin ?? false,
                 old?.OperatorControlled ?? false,
                 Math.Clamp(input.SortOrder ?? old?.SortOrder ?? 20, 0, 999999),
-                input.Description is null ? (old?.Description ?? "") : (OptionalText(input.Description, 500) ?? ""));
+                input.Description is null ? (old?.Description ?? "") : (OptionalText(input.Description, 500) ?? ""),
+                tags,
+                pinned);
 
             if (old is null) doc.Applications.Add(saved);
             else doc.Applications[doc.Applications.IndexOf(old)] = saved;

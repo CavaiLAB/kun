@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+- 模型服务管理面加入 GPUWorks 的算力、监控、部署生命周期与候选模型发布。升级时须先运行模型目录迁移。见 [S1-MGW-026](pm/tasks/S1-MGW-026.md)。
+
 - 模型服务支持 GPUWorks v26.12 的部署发现、就绪副本和按日用量对账。运行模型目录迁移后，平台推理记录保留 GPUWorks 请求编号。[S1-MGW-007](pm/tasks/S1-MGW-007.md)。
 - `Kun.Identity.Server` 升级 MCP 服务管理与连接器网关代发：支持直接粘贴标准 `mcpServers` JSON 配置接入 `http`、`npx` 与 `uvx` 服务（自动剥离 `env`、`headers` 及 URL 查询参数中的敏感凭据写入加密密钥库并以 `******` 掩码回显，严格执行命令与包名白名单防注入并桥接受控隔离沙箱池），同时新增进程内零容器开销的 `API转MCP` 虚拟协议引擎（支持导入 OpenAPI 3.x / Swagger 2.0 或 `curl` 命令、写操作默认开启人工确认保护、在线试调及 `/api/connections/{id}/mcp` 统一代发）；同步将预装组件 `qian.model-gateway` 修订号升至 `1.3.0` 以匹配最新配置 Schema 摘要。升级前先运行身份库迁移。[企业组织控制台](src/Kun.Identity.Server/README.md#企业组织控制台)（S1-IDP-057）
 

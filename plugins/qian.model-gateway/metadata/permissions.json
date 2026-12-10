@@ -26,13 +26,31 @@
   {
     "resource": "deployment",
     "actions": [
-      "read"
-    ]
+      "read",
+      "write",
+      "retire",
+      "logs"
+    ],
+    "risk": {
+      "write": "high",
+      "retire": "critical",
+      "logs": "medium"
+    }
   },
   {
     "resource": "usage",
     "actions": [
       "read"
     ]
+  },
+  {
+    "resource": "compute",
+    "actions": [
+      "read",
+      "manage"
+    ],
+    "risk": {
+      "manage": "high"
+    }
   }
 ]

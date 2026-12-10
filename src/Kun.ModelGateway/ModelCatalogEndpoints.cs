@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Kun.ModelGateway;
 
 /// <summary>模型管理面与用户可见的只读投影，均由网关提供已验证的主体。</summary>
-public static class ModelCatalogEndpoints
+public static partial class ModelCatalogEndpoints
 {
     /// <summary>仅在运营受众的路由组内挂载。</summary>
     public static void MapModelOperations(this IEndpointRouteBuilder endpoints, Func<IPluginContext> source)
@@ -29,14 +29,16 @@ public static class ModelCatalogEndpoints
                 http.User.FindAll("tenant_id").Any(x => !string.IsNullOrEmpty(x.Value))) throw Denied();
             var ctx = source();
             var access = http.GetEndpoint()!.Metadata.GetRequiredMetadata<Operation>();
+            http.Response.Headers.CacheControl = "no-store";
+            if (access.Permission is null) return await next(call).ConfigureAwait(false);
             var subject = new AuthorizationSubject(principal.Subject, null, "user");
             var allowed = await ctx.Inject<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey)
-                .AuthorizeAsync(new SuperadminAccess(subject, "qian.model-gateway:" + access.Permission, null, http.Request.Path, "api"), http.RequestAborted).ConfigureAwait(false);
-            if (!allowed.Allow) throw Denied();
-            http.Response.Headers.CacheControl = "no-store";
+                .AuthorizeAsync(new SuperadminAccess(subject, PermissionName(access.Permission), null, http.Request.Path, "api"), http.RequestAborted).ConfigureAwait(false);
+            if (!allowed.Allow) throw new ErrorException(new Error(PlatformErrors.AuthzDenied) { Pointer = "#/permissions/" + PermissionName(access.Permission) });
             return await next(call).ConfigureAwait(false);
         });
 
+        MapInferenceOperations(group, source, Catalog);
         group.MapGet("/upstreams", (CancellationToken ct) => Catalog().UpstreamsAsync(ct)).WithMetadata(new Operation("upstream:read"));
         group.MapGet("/provider-catalog/{provider}", (string provider) => Catalog().Directory.Read(provider)).WithMetadata(new Operation("model:read"));
         group.MapPost("/upstreams/{id}:test-model", (HttpContext h, string id, ProbeInput input) =>
@@ -131,7 +133,7 @@ public static class ModelCatalogEndpoints
         return tenant;
     }
 
-    private sealed record Operation(string Permission);
+    private sealed record Operation(string? Permission);
     private static ErrorException Denied() => new(new Error(PlatformErrors.AuthzDenied));
     private static Principal User(HttpContext http)
     {

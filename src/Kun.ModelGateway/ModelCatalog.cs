@@ -52,7 +52,8 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
     {
         await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
         var rows = await session.Context.Upstreams.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct).ConfigureAwait(false);
-        return rows.Select(row =>
+        var projected = new List<object>(rows.Count);
+        foreach (var row in rows)
         {
             var keys = ParseKeys(row.ApiKeysJson);
             var reviewed = IsReviewed(row);
@@ -60,7 +61,7 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
             var active = reviewed ? new ModelUpstreamBinding(row.Provider, row.BaseUrl, row.CredentialRef) : deployed;
             var digest = BindingDigest(row, keys);
             var currentCheck = reviewed && digest == row.CheckedBinding;
-            return new
+            projected.Add(new
             {
                 row.Id,
                 row.Label,
@@ -72,6 +73,7 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
                 HasApiKey = keys.Length > 0 || row.CredentialRef is not null,
                 ApiKeys = keys.Select(x => new UpstreamApiKeyView(x.Id, x.Name, x.MaskedKey)).ToArray(),
                 row.CandidateModels,
+                DeploymentSources = await ReadDeploymentSourcesAsync(row, ct).ConfigureAwait(false),
                 row.Revision,
                 Probe = reviewed && digest == row.ProbeBinding && row.ProbeJson != null
                     ? JsonSerializer.Deserialize<ProbeResult>(row.ProbeJson, JsonSerializerOptions.Web) : null,
@@ -80,8 +82,9 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
                 Health = currentCheck ? row.Health : "unknown",
                 CheckedAt = currentCheck ? row.CheckedAt : null,
                 Discovered = currentCheck ? row.Discovered : []
-            };
-        }).ToArray();
+            });
+        }
+        return projected;
     }
 
     internal async Task<object> ModelsAsync(CancellationToken ct)

@@ -16,7 +16,7 @@ internal sealed class ModelGatewayHost(string patch, Dictionary<string, string?>
     internal const string AuthzRole = "model_authz";
     internal const string MigrationRole = "model_migrator";
 
-    internal static async Task<ModelGatewayHost> CreateAsync(PostgresFixture postgres, string directory, Uri jwks, string upstream, CancellationToken ct)
+    internal static async Task<ModelGatewayHost> CreateAsync(PostgresFixture postgres, string directory, Uri jwks, string upstream, CancellationToken ct, bool gpuWorks = false)
     {
         var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         await using var db = new NpgsqlConnection(postgres.ConnectionString);
@@ -54,13 +54,33 @@ internal sealed class ModelGatewayHost(string patch, Dictionary<string, string?>
             await File.WriteAllTextAsync(path, value, ct);
             config["ConnectionFiles:" + name] = path;
         }
+        var bindings = new List<object> { new { id = "fixture", provider = "openai-compatible", baseUrl = upstream } };
+        if (gpuWorks)
+        {
+            var secretDirectory = Path.Combine(directory, "qian", "model-upstreams");
+            Directory.CreateDirectory(secretDirectory);
+            await File.WriteAllTextAsync(Path.Combine(secretDirectory, "inference-fixture"), "sk-fixture-inference", ct);
+            await File.WriteAllTextAsync(Path.Combine(secretDirectory, "platform-fixture"), "gwp_fixture-management", ct);
+            config["ModelGateway:SecretKeys:0"] = "inference-fixture";
+            config["ModelGateway:SecretKeys:1"] = "platform-fixture";
+            bindings.Add(new
+            {
+                id = GpuWorksFixtureHandler.Upstream,
+                provider = "gpuworks",
+                baseUrl = GpuWorksFixtureHandler.InferenceUrl,
+                credentialRef = GpuWorksFixtureHandler.InferenceReference,
+                managementBaseUrl = "https://management.example.test",
+                managementCredentialRef = "secretRef://platform/models/platform-fixture"
+            });
+        }
+
         var overlay = Path.Combine(directory, "environment.yml");
         await File.WriteAllTextAsync(overlay, JsonSerializer.Serialize(new object[]
         {
             new { id = "authz", config = new { advancedMode = false, platformRole = AuthzRole } },
             new { id = "audit", config = new { chain = new { store = "pg", platformRole = "model_audit" } } },
             new { id = "events", config = new { } },
-            new { id = "model-gateway", disabled = false, config = new { approvedUpstreams = new[] { new { id = "fixture", provider = "openai-compatible", baseUrl = upstream } } } }
+            new { id = "model-gateway", disabled = false, config = new { approvedUpstreams = bindings } }
         }), ct);
         return new ModelGatewayHost(overlay, config);
 

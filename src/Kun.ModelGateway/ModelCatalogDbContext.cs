@@ -25,6 +25,7 @@ public sealed class ModelCatalogDbContext(DbContextOptions<ModelCatalogDbContext
         upstream.Property(x => x.CatalogId).HasColumnName("catalog_id");
         upstream.Property(x => x.ConnectionMode).HasColumnName("connection_mode").HasDefaultValue("public");
         upstream.Property(x => x.ApiKeysJson).HasColumnName("api_keys").HasColumnType("jsonb");
+        upstream.Property(x => x.DeploymentSourcesJson).HasColumnName("deployment_sources").HasColumnType("jsonb");
         upstream.Property(x => x.CandidateModels).HasColumnName("candidate_models").HasDefaultValueSql("'{}'::text[]");
         upstream.Property(x => x.ProbeJson).HasColumnName("probe").HasColumnType("jsonb");
         upstream.Property(x => x.ProbeBinding).HasColumnName("probe_binding");
@@ -51,6 +52,7 @@ internal sealed class Upstream
     public string ConnectionMode { get; set; } = "public";
     public string? ApiKeysJson { get; set; }
     public string[] CandidateModels { get; set; } = [];
+    public string? DeploymentSourcesJson { get; set; }
     public string? ProbeJson { get; set; }
     public string? ProbeBinding { get; set; }
     public string Provider { get; set; } = "";

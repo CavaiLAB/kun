@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+- 推理管理增加模型文件下载与节点目录登记、查看加速卡占用与部署调度、从 Kun 用量记录查 GPUWorks 请求阶段。见 [S1-MGW-027](pm/tasks/S1-MGW-027.md)。
+
 - 模型服务管理面加入 GPUWorks 的算力、监控、部署生命周期与候选模型发布。升级时须先运行模型目录迁移。见 [S1-MGW-026](pm/tasks/S1-MGW-026.md)。
 
 - 模型服务支持 GPUWorks v26.12 的部署发现、就绪副本和按日用量对账。运行模型目录迁移后，平台推理记录保留 GPUWorks 请求编号。[S1-MGW-007](pm/tasks/S1-MGW-007.md)。

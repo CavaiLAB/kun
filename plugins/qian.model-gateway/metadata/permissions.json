@@ -52,5 +52,24 @@
     "risk": {
       "manage": "high"
     }
+  },
+  {
+    "resource": "model-file",
+    "actions": [
+      "read",
+      "write"
+    ],
+    "risk": {
+      "write": "high"
+    }
+  },
+  {
+    "resource": "trace",
+    "actions": [
+      "read"
+    ],
+    "risk": {
+      "read": "medium"
+    }
   }
 ]

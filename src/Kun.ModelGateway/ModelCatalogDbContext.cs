@@ -15,6 +15,7 @@ public sealed class ModelCatalogDbContext(DbContextOptions<ModelCatalogDbContext
     internal DbSet<Upstream> Upstreams => Set<Upstream>();
     internal DbSet<CatalogModel> Models => Set<CatalogModel>();
     internal DbSet<CatalogChange> Changes => Set<CatalogChange>();
+    internal DbSet<GpuWorksUsageReceipt> GpuWorksUsage => Set<GpuWorksUsageReceipt>();
 
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -34,6 +35,11 @@ public sealed class ModelCatalogDbContext(DbContextOptions<ModelCatalogDbContext
         model.Property(x => x.Revision).IsConcurrencyToken();
         model.HasOne<Upstream>().WithMany().HasForeignKey(x => x.UpstreamId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<CatalogChange>().ToTable("changes").HasKey(x => new { x.Actor, x.Key });
+        var usage = modelBuilder.Entity<GpuWorksUsageReceipt>();
+        // 用量是平台对账数据，只经运营权限按上游读取。租户列标识调用归属。
+        usage.HasAnnotation("Qian:CrossTenantManagement", true);
+        usage.ToTable("gpuworks_usage").HasKey(x => x.Id);
+        usage.HasIndex(x => new { x.UpstreamId, x.At });
     }
 }
 

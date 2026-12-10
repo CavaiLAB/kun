@@ -17,6 +17,11 @@
 
 需要凭据时，在平台宿主设置 `ModelGateway:SecretKeys` 为批准的键名数组，凭据文件以只读方式挂至 `<Secrets:MountRoot>/qian/model-upstreams/<键名>`。凭据只在发往已批准 HTTPS 地址时由 Kun 解析。无凭据的内网上游也可使用 HTTP。GPUWorks 的 OpenAI 兼容地址使用 `provider: gpuworks`，基地址以 GPUWorks 的 `/v1` 结尾，凭据引用指向限定部署范围的推理 key。GPUStack 的供应商取值为 `gpustack`。
 
+GPUWorks 管理适配固定为 v26.12。需要读部署和用量时，在同一个已评审的上游条目追加 \`managementBaseUrl\`（管理 HTTPS 根地址）与 \`managementCredentialRef\`（平台令牌引用）。两个凭据引用分别放在 \`ModelGateway:SecretKeys\` 白名单中，推理端凭据只签给需要的部署。管理地址与令牌只从部署配置装配。
+
+- \`GET /api/model-gateway/upstreams/{id}/deployments\` 以 \`servedName\` 匹配路由，使用 GPUWorks 的就绪副本数判断健康。
+- \`GET /api/model-gateway/upstreams/{id}/usage?day=YYYY-MM-DD\` 按 GPUWorks 统计时区对账当前推理 key 的请求与 Token 数。Kun 的推理用量记录保存响应中的 \`X-Request-ID\`。缺少上游 Token 数的请求在 \`noUsage\` 单列。
+
 首次启用时先运行平台宿主的 `--migrate-only` 和签名修订安装。模型目录的 EF 迁移随本包发布。升级原先离线建表的数据库时，迁移任务使用已配置的 `ConnectionFiles:MigrationAdmin` 比对历史表结构、登记对应版本并将表交给迁移属主。其余版本由迁移属主顺序执行。浏览器经网关调用 `/api/model-gateway`，该前缀应签给 `qian-operations`。所有写入携带 GUID 格式的 `Idempotency-Key`，修改已有记录还需带当前 `revision`。重复请求、版本冲突和发布操作均由服务器处理，成功变更与其审计记录在同一事务保存。每次管理操作还须通过 Kun 的平台超管旁路。
 
 | 用途 | 接口 |

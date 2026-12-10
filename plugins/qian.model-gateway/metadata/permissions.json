@@ -22,5 +22,17 @@
       "write": "high",
       "publish": "high"
     }
+  },
+  {
+    "resource": "deployment",
+    "actions": [
+      "read"
+    ]
+  },
+  {
+    "resource": "usage",
+    "actions": [
+      "read"
+    ]
   }
 ]

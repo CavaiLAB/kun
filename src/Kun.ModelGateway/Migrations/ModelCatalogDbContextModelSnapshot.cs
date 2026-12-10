@@ -186,6 +186,59 @@ namespace Kun.ModelGateway.Migrations
                     b.ToTable("models", "plugin_qian_model_gateway");
                 });
 
+            modelBuilder.Entity("Kun.ModelGateway.GpuWorksUsageReceipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("actor");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<long?>("InputTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("input_tokens");
+
+                    b.Property<long?>("OutputTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("output_tokens");
+
+                    b.Property<string>("RequestId")
+                        .HasColumnType("text")
+                        .HasColumnName("request_id");
+
+                    b.Property<string>("ServedName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("served_name");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("UpstreamId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("upstream_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_gpuworks_usage");
+
+                    b.HasIndex("UpstreamId", "At")
+                        .HasDatabaseName("ix_gpuworks_usage_upstream_id_at");
+
+                    b.ToTable("gpuworks_usage", "plugin_qian_model_gateway");
+
+                    b.HasAnnotation("Qian:CrossTenantManagement", true);
+                });
+
             modelBuilder.Entity("Kun.ModelGateway.Upstream", b =>
                 {
                     b.Property<string>("Id")

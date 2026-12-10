@@ -14,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 
 namespace Kun.ModelGateway.Tests;
 
@@ -253,10 +254,35 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
                 http.Request.Headers.Authorization.ToString() == "Bearer sk-valid-online-2222"
                     ? Results.Ok(new { data = new[] { new { id = "online-reasoner" } } })
                     : Results.Unauthorized());
-            authedUpstream.MapPost("/v1/chat/completions", (HttpContext http) =>
-                http.Request.Headers.Authorization.ToString() == "Bearer sk-valid-online-2222"
-                    ? Results.Ok(new { model = "online-reasoner", choices = new[] { new { message = new { content = (string?)null, reasoning_content = "43" } } } })
-                    : Results.Unauthorized());
+            authedUpstream.MapPost("/v1/chat/completions", async (HttpContext http) =>
+            {
+                if (http.Request.Headers.Authorization.ToString() != "Bearer sk-valid-online-2222")
+                {
+                    http.Response.StatusCode = 401;
+                    return;
+                }
+
+                var body = (await JsonNode.ParseAsync(http.Request.Body, cancellationToken: http.RequestAborted))!.AsObject();
+                Assert.Equal("online-reasoner", (string?)body["model"]);
+                Assert.False(http.Request.Headers.ContainsKey("X-Tenant-ID"));
+                if ((bool?)body["stream"] == true)
+                {
+                    Assert.True((bool?)body["stream_options"]?["include_usage"]);
+                    http.Response.Headers["X-Request-ID"] = "r-fixture-stream";
+                    http.Response.ContentType = "text/event-stream";
+                    await http.Response.WriteAsync("data: {\"choices\":[{\"delta\":{\"content\":\"43\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":5}}\n\ndata: [DONE]\n\n", http.RequestAborted);
+                }
+                else
+                {
+                    http.Response.Headers["X-Request-ID"] = "r-fixture-sync";
+                    await http.Response.WriteAsJsonAsync(new
+                    {
+                        model = "online-reasoner",
+                        choices = new[] { new { message = new { content = (string?)null, reasoning_content = "43" } } },
+                        usage = new { prompt_tokens = 11, completion_tokens = 5 }
+                    }, http.RequestAborted);
+                }
+            });
             await authedUpstream.StartAsync(Ct);
             var authedAddress = authedUpstream.Urls.Single() + "/v1";
             var onlineBundle = new
@@ -318,6 +344,37 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
             Assert.Equal("43", (string?)onlineAfterProbe["probe"]!["answer"]);
             using var onlineChat = await Chat(B, "online-reasoner");
             Assert.Equal(HttpStatusCode.OK, onlineChat.StatusCode);
+
+            var gpuWorksBundle = new
+            {
+                upstream = onlineBundle.upstream with { id = "gpuworks-fixture", provider = "gpuworks" },
+                models = new[] { onlineBundle.models[0] with { name = "gpuworks-chat", upstreamId = "gpuworks-fixture" } }
+            };
+            await Send("upstreams:configure", gpuWorksBundle);
+            using var gpuWorksChat = await Chat(B, "gpuworks-chat");
+            Assert.Equal(HttpStatusCode.OK, gpuWorksChat.StatusCode);
+            using var gpuWorksStream = await Chat(B, "gpuworks-chat", true);
+            var gpuWorksEvents = await gpuWorksStream.Content.ReadAsStringAsync(Ct);
+            Assert.Contains("data: [DONE]", gpuWorksEvents, StringComparison.Ordinal);
+            Assert.DoesNotContain("prompt_tokens", gpuWorksEvents, StringComparison.Ordinal);
+            await using (var usageDb = new NpgsqlConnection(postgres.AppConnectionString))
+            {
+                await usageDb.OpenAsync(Ct);
+                await using var receipts = new NpgsqlCommand("""
+                    SELECT request_id, prompt_and_completion
+                    FROM (
+                       SELECT request_id, input_tokens + output_tokens AS prompt_and_completion
+                       FROM plugin_qian_model_gateway.gpuworks_usage
+                       WHERE upstream_id = 'gpuworks-fixture' AND actor = 'member' AND served_name = 'online-reasoner'
+                    ) entries ORDER BY request_id
+                    """, usageDb);
+                await using var observed = await receipts.ExecuteReaderAsync(Ct);
+                Assert.True(await observed.ReadAsync(Ct));
+                Assert.Equal(("r-fixture-stream", 16L), (observed.GetString(0), observed.GetInt64(1)));
+                Assert.True(await observed.ReadAsync(Ct));
+                Assert.Equal(("r-fixture-sync", 16L), (observed.GetString(0), observed.GetInt64(1)));
+                Assert.False(await observed.ReadAsync(Ct));
+            }
 
             var deletion = Guid.NewGuid();
             await Send("models/chat", new { revision = 3 }, key: deletion, method: HttpMethod.Delete);

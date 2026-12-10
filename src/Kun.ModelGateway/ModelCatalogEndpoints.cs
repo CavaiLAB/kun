@@ -41,6 +41,11 @@ public static class ModelCatalogEndpoints
         group.MapGet("/provider-catalog/{provider}", (string provider) => Catalog().Directory.Read(provider)).WithMetadata(new Operation("model:read"));
         group.MapPost("/upstreams/{id}:test-model", (HttpContext h, string id, ProbeInput input) =>
             Write(h, "upstream.test-model", id, input, (db, ct) => Catalog().ProbeAsync(db, id, input, ct))).WithMetadata(new Operation("upstream:test"));
+        group.MapGet("/upstreams/{id}/deployments", async (string id, CancellationToken ct) =>
+            await (await Catalog().RequireGpuWorksAsync(id, ct).ConfigureAwait(false)).ListDeploymentsAsync(ct).ConfigureAwait(false))
+            .WithMetadata(new Operation("deployment:read"));
+        group.MapGet("/upstreams/{id}/usage", (string id, DateOnly day, CancellationToken ct) =>
+            Catalog().ReconcileGpuWorksUsageAsync(id, day, ct)).WithMetadata(new Operation("usage:read"));
         group.MapGet("/models", (CancellationToken ct) => Catalog().ModelsAsync(ct)).WithMetadata(new Operation("model:read"));
         group.MapPost("/upstreams", (HttpContext h, UpstreamInput input) =>
             Write(h, "upstream.create", input.Id, input, (db, ct) =>
@@ -114,7 +119,7 @@ public static class ModelCatalogEndpoints
             });
         });
         group.MapPost("/v1/chat/completions", (HttpContext http) =>
-            WorkspaceChat.ForwardAsync(http, WorkspaceTenant(http), Catalog()));
+            WorkspaceChat.ForwardAsync(http, WorkspaceTenant(http), User(http).Subject, Catalog()));
     }
 
     private static Guid WorkspaceTenant(HttpContext http)

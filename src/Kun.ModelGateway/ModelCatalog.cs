@@ -15,7 +15,7 @@ namespace Kun.ModelGateway;
 
 internal sealed record ResolvedUpstreamTarget(string UpstreamId, ModelUpstreamBinding Binding, StoredApiKey[] ApiKeys, string Digest);
 
-internal sealed partial class ModelCatalog(IPluginContext context, IDataService data, IReadOnlyDictionary<string, ModelUpstreamBinding> approved, IHttpClientFactory clients, ProviderDirectory directory) : IModelCatalog, IModelRouter, IModelCredentialBindings
+internal sealed partial class ModelCatalog(IPluginContext context, IDataService data, IReadOnlyDictionary<string, ModelUpstreamBinding> approved, IHttpClientFactory clients, ProviderDirectory directory, IReadOnlyDictionary<string, ModelUpstreamBinding>? management = null) : IModelCatalog, IModelRouter, IModelCredentialBindings
 {
     private static readonly IDataProtectionProvider EphemeralProtection = new EphemeralDataProtectionProvider();
     private int _keyCursor;
@@ -155,11 +155,18 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
     internal async Task AuthorizeUpstreamAsync(HttpRequestMessage request, ModelUpstreamBinding binding, CancellationToken ct)
     {
         if (binding.CredentialRef is null) return;
+        var token = await ReadUpstreamTokenAsync(binding.CredentialRef, ct).ConfigureAwait(false);
+        if (binding.Provider == "gpuworks" && token.StartsWith("gwp_", StringComparison.Ordinal))
+            throw CatalogRules.Invalid("credentialRef");
+        ApplyBearerToken(request, token);
+    }
+
+    private async Task<string> ReadUpstreamTokenAsync(string reference, CancellationToken ct)
+    {
         // 按真实租户完成路由查找后，由平台组件解析该评审出口的凭据，秘密访问写入平台审计。
         using var platform = context.Services.GetRequiredService<ITenantContext>().BeginScope(null);
-        using var secret = await context.ResolveSecretAsync(binding.CredentialRef, ct).ConfigureAwait(false);
-        var token = secret.RevealUtf8().TrimEnd('\r', '\n');
-        ApplyBearerToken(request, token);
+        using var secret = await context.ResolveSecretAsync(reference, ct).ConfigureAwait(false);
+        return secret.RevealUtf8().TrimEnd('\r', '\n');
     }
 
     internal async Task<HttpResponseMessage> SendToUpstreamAsync(
@@ -184,6 +191,8 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         {
             var stored = target.ApiKeys[(start + attempt) % count];
             var token = protector.Unprotect(stored.ProtectedKey);
+            if (target.Binding.Provider == "gpuworks" && token.StartsWith("gwp_", StringComparison.Ordinal))
+                throw CatalogRules.Invalid("apiKeys");
             using var request = createRequest();
             ApplyBearerToken(request, token);
             var response = await client.SendAsync(request, completion, ct).ConfigureAwait(false);
@@ -392,26 +401,16 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         var target = RequireReviewedTarget(row);
         try
         {
-            using var client = clients.CreateClient("kun-model-discovery");
-            using var response = await SendToUpstreamAsync(
-                client,
-                target,
-                () => new HttpRequestMessage(HttpMethod.Get, target.Binding.BaseUrl + "/models"),
-                HttpCompletionOption.ResponseContentRead,
-                ct).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            using var document = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false));
-            if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("data", out var models) || models.ValueKind != JsonValueKind.Array || models.GetArrayLength() > CatalogRules.MaxModelIds)
-                throw new JsonException();
-            var ids = new SortedSet<string>(StringComparer.Ordinal);
-            foreach (var model in models.EnumerateArray())
+            if (GpuWorks(row) is { } adapter)
             {
-                if (model.ValueKind != JsonValueKind.Object || !model.TryGetProperty("id", out var value) ||
-                    value.ValueKind != JsonValueKind.String || !CatalogRules.IsRemote(value.GetString())) throw new JsonException();
-                ids.Add(value.GetString()!);
+                var deployments = await adapter.ListDeploymentsAsync(ct).ConfigureAwait(false);
+                row.Discovered = deployments.Select(x => x.ServedName).Order(StringComparer.Ordinal).ToArray();
+                row.Health = deployments.Count > 0 && deployments.All(x => x.Health == "healthy") ? "healthy" : "degraded";
             }
-            row.Discovered = [.. ids];
-            row.Health = "healthy";
+            else
+            {
+                await DiscoverCompatibleAsync(row, target, ct).ConfigureAwait(false);
+            }
         }
         catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or OperationCanceledException or JsonException or ErrorException or FormatException)
         {
@@ -421,6 +420,30 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         row.CheckedBinding = target.Digest;
         row.CheckedAt = DateTimeOffset.UtcNow;
         row.Revision++;
+    }
+
+    private async Task DiscoverCompatibleAsync(Upstream row, ResolvedUpstreamTarget target, CancellationToken ct)
+    {
+        using var client = clients.CreateClient("kun-model-discovery");
+        using var response = await SendToUpstreamAsync(
+            client,
+            target,
+            () => new HttpRequestMessage(HttpMethod.Get, target.Binding.BaseUrl + "/models"),
+            HttpCompletionOption.ResponseContentRead,
+            ct).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        using var document = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false));
+        if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("data", out var models) || models.ValueKind != JsonValueKind.Array || models.GetArrayLength() > CatalogRules.MaxModelIds)
+            throw new JsonException();
+        var ids = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var model in models.EnumerateArray())
+        {
+            if (model.ValueKind != JsonValueKind.Object || !model.TryGetProperty("id", out var value) ||
+                value.ValueKind != JsonValueKind.String || !CatalogRules.IsRemote(value.GetString())) throw new JsonException();
+            ids.Add(value.GetString()!);
+        }
+        row.Discovered = [.. ids];
+        row.Health = "healthy";
     }
 
     // 版本与幂等键是两道独立的保护：重放已成功的请求仍成功，旧表单与复用键的不同请求返回冲突。

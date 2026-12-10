@@ -17,7 +17,9 @@
 
 需要凭据时，在平台宿主设置 `ModelGateway:SecretKeys` 为批准的键名数组，凭据文件以只读方式挂至 `<Secrets:MountRoot>/qian/model-upstreams/<键名>`。凭据只在发往已批准 HTTPS 地址时由 Kun 解析。无凭据的内网上游也可使用 HTTP。GPUWorks 的 OpenAI 兼容地址使用 `provider: gpuworks`，基地址以 GPUWorks 的 `/v1` 结尾，凭据引用指向限定部署范围的推理 key。GPUStack 的供应商取值为 `gpustack`。
 
-GPUWorks 管理适配固定为 v26.12。需要读部署和用量时，在同一个已评审的上游条目追加 \`managementBaseUrl\`（管理 HTTPS 根地址）与 \`managementCredentialRef\`（平台令牌引用）。两个凭据引用分别放在 \`ModelGateway:SecretKeys\` 白名单中，推理端凭据只签给需要的部署。管理地址与令牌只从部署配置装配。
+GPUWorks 管理适配固定为 v26.12。管理端创建或编辑 `gpuworks` 上游时，可一并保存 `managementBaseUrl`、`managementToken` 和推理 `apiKeys`。内网模式允许 HTTP，公网模式的管理地址须使用 HTTPS。Kun 用 DataProtection 加密管理令牌，读取只返回地址和 `managementTokenMask`。编辑时省略令牌可继续使用同一地址的已保存凭据，更换地址时提供该地址的令牌。空字符串地址清除在线管理绑定。
+
+已有部署也可继续通过批准条目的 `managementBaseUrl` 与 `managementCredentialRef` 装配管理连接。部署绑定的管理地址使用 HTTPS，管理与推理凭据引用分开列入 `ModelGateway:SecretKeys`。在线管理绑定优先使用，推理请求只使用推理凭据。
 
 - \`GET /api/model-gateway/upstreams/{id}/deployments\` 以 \`servedName\` 匹配路由，使用 GPUWorks 的就绪副本数判断健康。
 - \`GET /api/model-gateway/upstreams/{id}/usage?day=YYYY-MM-DD\` 按 GPUWorks 统计时区对账当前推理 key 的请求与 Token 数。Kun 的推理用量记录保存响应中的 \`X-Request-ID\`。缺少上游 Token 数的请求在 \`noUsage\` 单列。

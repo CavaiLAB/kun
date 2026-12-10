@@ -30,7 +30,7 @@ public sealed class ModelCatalogMigrationTests(PostgresFixture postgres) : IClas
                 await Install("DROP SCHEMA IF EXISTS plugin_qian_model_gateway CASCADE", ct);
                 await Install(oldInstaller, ct);
                 await Install("DROP TABLE plugin_qian_model_gateway.gpuworks_usage", ct);
-                await Install("ALTER TABLE plugin_qian_model_gateway.upstreams DROP COLUMN deployment_sources", ct);
+                await Install("ALTER TABLE plugin_qian_model_gateway.upstreams DROP COLUMN deployment_sources, DROP COLUMN management", ct);
                 await Install("ALTER TABLE plugin_qian_model_gateway.upstreams DROP COLUMN connection_mode, DROP COLUMN api_keys", ct);
                 await Install("""
                     INSERT INTO plugin_qian_model_gateway.upstreams(id,label,provider,base_url,revision,health,discovered)
@@ -48,6 +48,7 @@ public sealed class ModelCatalogMigrationTests(PostgresFixture postgres) : IClas
                 Assert.Equal(db.Database.GetMigrations(), await db.Database.GetAppliedMigrationsAsync(ct));
                 var row = await db.Upstreams.AsNoTracking().SingleAsync(ct);
                 Assert.Equal(("existing", "原有上游", 7), (row.Id, row.Label, row.Revision));
+                Assert.Null(row.ManagementJson);
                 Assert.Empty(row.CandidateModels);
                 await using var app = new NpgsqlConnection(postgres.AppConnectionString);
                 await app.OpenAsync(ct);

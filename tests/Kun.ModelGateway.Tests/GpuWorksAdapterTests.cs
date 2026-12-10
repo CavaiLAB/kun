@@ -62,7 +62,7 @@ public sealed class GpuWorksAdapterTests
         });
 
         var day = new DateOnly(2026, 10, 1);
-        var result = await adapter.ReadUsageAsync(day, InferencePrefix, Ct);
+        var result = await adapter.ReadUsageAsync(day, new HashSet<string>(StringComparer.Ordinal) { InferencePrefix, "sk-second000" }, Ct);
         Assert.Equal(new DateTimeOffset(2026, 9, 30, 16, 0, 0, TimeSpan.Zero), result.From);
         Assert.Equal(TimeSpan.FromDays(1), result.To - result.From);
         Assert.Equal(new GpuWorksUsageRow("route", 3, 11, 13, 1), Assert.Single(result.Rows));
@@ -77,7 +77,7 @@ public sealed class GpuWorksAdapterTests
                 rows = new[]
                 {
                     new { api_key_prefix = InferencePrefix, served_name = "route", requests = 1, prompt_tokens = 4, completion_tokens = 5, no_usage = 0 },
-                    new { api_key_prefix = InferencePrefix, served_name = "route", requests = 2, prompt_tokens = 7, completion_tokens = 8, no_usage = 1 },
+                    new { api_key_prefix = "sk-second000", served_name = "route", requests = 2, prompt_tokens = 7, completion_tokens = 8, no_usage = 1 },
                     new { api_key_prefix = "different-id", served_name = "route", requests = 9, prompt_tokens = 70, completion_tokens = 80, no_usage = 0 }
                 }
             });

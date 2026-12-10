@@ -90,7 +90,7 @@ internal sealed partial class GpuWorksAdapter
         return new
         {
             Status = Select(deployment, "id", "placement_status", "node_names", "placement_strategy", "node_requirement_labels"),
-            Candidates = OptionalRows(candidates, "items", "uuid", "name", "node_uuid", "node_name", "status", "reason", "reason_code")
+            Candidates = OptionalRows(candidates, "items", "uuid", "name", "node_uuid", "node_name", "status", "reason", "reason_code", "detail")
         };
     }
 

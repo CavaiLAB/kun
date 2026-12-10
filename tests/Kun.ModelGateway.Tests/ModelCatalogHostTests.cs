@@ -414,8 +414,14 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
             var managedPath = path + "/deployments/11";
             Assert.Contains("fixture-instance", await PlatformText(client, Prefix + "/" + managedPath + "/instances", root), StringComparison.Ordinal);
             Assert.Contains("启动完成", await PlatformText(client, Prefix + "/" + managedPath + "/logs", root), StringComparison.Ordinal);
-            Assert.Contains("fixture-node", await PlatformText(client, Prefix + "/" + managedPath + "/scheduling", root), StringComparison.Ordinal);
+            var scheduling = JsonNode.Parse(await PlatformText(client, Prefix + "/" + managedPath + "/scheduling", root))!;
+            var candidateNode = Assert.Single(scheduling["candidates"]!.AsArray())!;
+            Assert.Equal("fixture-node", (string?)candidateNode["name"]);
+            Assert.Equal("node does not satisfy the placement labels", (string?)candidateNode["detail"]);
             Assert.Contains("测试模型文件", await PlatformText(client, Prefix + "/" + path + "/model-files", root), StringComparison.Ordinal);
+            var file = JsonNode.Parse(await PlatformText(client, Prefix + "/" + path + "/model-files?modelId=27", root))!;
+            var copy = Assert.Single(file["nodes"]!.AsArray())!;
+            Assert.Equal(("fixture-node", "registered"), ((string?)copy["node_name"], (string?)copy["state"]));
             await Send(path + "/model-files:download", new DownloadModelInput("huggingface", "fixture/model", "测试下载", GpuWorksFixtureHandler.NodeId), HttpStatusCode.OK);
             await Send(path + "/model-files:register", new RegisterModelPathInput("测试登记", "fixture/local", GpuWorksFixtureHandler.NodeId, "/data/models/test"), HttpStatusCode.OK);
             var receiptId = Guid.NewGuid();

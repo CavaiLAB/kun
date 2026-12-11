@@ -184,4 +184,103 @@ public sealed class OrgInvitationFlowTests(PostgresFixture postgres, RedisFixtur
         await host.Exec("UPDATE plugin_qian_identity.operation_audit_entries SET summary = '修改过的摘要' WHERE sequence = 2");
         Assert.False((await RequestAsync(admin, HttpMethod.Get, "api/integrations/audit/overview")).Body.GetProperty("chainValid").GetBoolean());
     }
+
+    [Fact]
+    public async Task 部门邀请配置生成八位邀请码_按层级返回可选子部门_无下级时为空_免审批可直接加入选定子部门()
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(50));
+        var ct = deadline.Token;
+        using var smtp = new TcpListener(IPAddress.Loopback, 0);
+        smtp.Start();
+        await using var host = await Start(postgres, redis.ConnectionString, builder =>
+        {
+            builder.Configuration["Identity:Channels:Email:Enabled"] = "true";
+            builder.Configuration["Identity:Channels:Email:Host"] = "127.0.0.1";
+            builder.Configuration["Identity:Channels:Email:Port"] = ((IPEndPoint)smtp.LocalEndpoint).Port.ToString(CultureInfo.InvariantCulture);
+            builder.Configuration["Identity:Channels:Email:Security"] = "Local";
+            builder.Configuration["Identity:Channels:Email:From"] = "notice@example.test";
+        });
+        var (tenant, _, admin) = await AdminAsync(host);
+        var rootCompany = await RootAsync(admin, tenant);
+
+        // 创建层级：公司(rootCompany) -> 研发中心(rdDept) -> 芯片架构组(chipTeam)，以及无子部门的市场部(mktDept)
+        var rdRes = await RequestAsync(admin, HttpMethod.Post, $"api/integrations/org-console/{tenant}/orgs",
+            new { parentId = rootCompany, orgType = "dept", name = "研发中心", code = "dept.rd" });
+        Assert.Equal(HttpStatusCode.OK, rdRes.Status);
+        var rdDept = rdRes.Body.GetProperty("id").GetGuid();
+        // 部门 ID 创建后锁定不可修改
+        var mutateCode = await RequestAsync(admin, HttpMethod.Put, $"api/integrations/org-console/{tenant}/orgs/{rdDept}",
+            new { orgType = "dept", name = "研发中心", code = "dept.rd.changed" });
+        Assert.Equal(HttpStatusCode.BadRequest, mutateCode.Status);
+
+        var chipRes = await RequestAsync(admin, HttpMethod.Post, $"api/integrations/org-console/{tenant}/orgs",
+            new { parentId = rdDept, orgType = "dept", name = "芯片架构组", code = "dept.chip" });
+        var chipTeam = chipRes.Body.GetProperty("id").GetGuid();
+
+        var mktRes = await RequestAsync(admin, HttpMethod.Post, $"api/integrations/org-console/{tenant}/orgs",
+            new { parentId = rootCompany, orgType = "dept", name = "市场部", code = "dept.mkt" });
+        var mktDept = mktRes.Body.GetProperty("id").GetGuid();
+
+        // 保存全局邀请配置
+        var globalRes = await RequestAsync(admin, HttpMethod.Put, $"api/integrations/org-console/{tenant}/invitations/global-settings",
+            new { enabled = true, allowAllMembers = true, nonAdminScope = "specified", specifiedOrgIds = new[] { rootCompany }, nonAdminExpiresDays = 7, nonAdminRequireApproval = false });
+        Assert.Equal(HttpStatusCode.OK, globalRes.Status);
+        Assert.Equal(7, globalRes.Body.GetProperty("nonAdminExpiresDays").GetInt32());
+
+        // 1. 叶子部门（市场部，下方无任何子部门）开启邀请：返回 8 位邀请码，且 selectableDepartments 为空数组
+        var leafCfg = await RequestAsync(admin, HttpMethod.Put, $"api/integrations/org-console/{tenant}/invitations/department-settings",
+            new { organizationId = mktDept, enabled = true, expiresDays = 14, requireApproval = true, rotate = true });
+        Assert.Equal(HttpStatusCode.OK, leafCfg.Status);
+        var leafCode = leafCfg.Body.GetProperty("inviteCode").GetString()!;
+        Assert.Matches(@"^[A-Z0-9]{4} [A-Z0-9]{4}$", leafCode);
+
+        var browser = host.NewBrowser();
+        var byCodeRes = await browser.Http.GetAsync($"api/identity/invitations/by-code/{leafCode.Replace(" ", "", StringComparison.Ordinal)}", ct);
+        Assert.Equal(HttpStatusCode.OK, byCodeRes.StatusCode);
+        using var byCodeDoc = JsonDocument.Parse(await byCodeRes.Content.ReadAsStringAsync(ct));
+        var leafToken = byCodeDoc.RootElement.GetProperty("token").GetString()!;
+
+        using var leafViewRes = await browser.Http.GetAsync($"api/identity/invitations/{leafToken}", ct);
+        using var leafViewDoc = JsonDocument.Parse(await leafViewRes.Content.ReadAsStringAsync(ct));
+        Assert.Empty(leafViewDoc.RootElement.GetProperty("selectableDepartments").EnumerateArray());
+
+        // 2. 公司级（rootCompany，下方含多级子部门）开启免审批邀请：返回全部下级部门，受邀人可选择加入芯片架构组并立即生效
+        var companyCfg = await RequestAsync(admin, HttpMethod.Put, $"api/integrations/org-console/{tenant}/invitations/department-settings",
+            new { organizationId = rootCompany, enabled = true, expiresDays = 42, requireApproval = false, rotate = true });
+        Assert.Equal(HttpStatusCode.OK, companyCfg.Status);
+        var companyToken = Token(companyCfg.Body);
+
+        using var companyViewRes = await browser.Http.GetAsync($"api/identity/invitations/{companyToken}", ct);
+        using var companyViewDoc = JsonDocument.Parse(await companyViewRes.Content.ReadAsStringAsync(ct));
+        Assert.False(companyViewDoc.RootElement.GetProperty("requireApproval").GetBoolean());
+        var selectable = companyViewDoc.RootElement.GetProperty("selectableDepartments").EnumerateArray().ToArray();
+        Assert.Equal(3, selectable.Length);
+        Assert.Contains(selectable, x => x.GetProperty("id").GetGuid() == chipTeam && x.GetProperty("parentId").GetGuid() == rdDept);
+
+        // 试图越权选择不在当前邀请部门子树下的组织（例如对市场部邀请提交研发中心 ID）会被拒绝
+        var mail1 = IntegrationMailTransportTests.ReceiveAsync(smtp, ct);
+        var ch1 = await browser.Json(HttpMethod.Post, $"api/identity/invitations/{leafToken}/send-code", new { email = "cross@example.test" });
+        using var msg1 = await mail1;
+        var code1 = Regex.Match(msg1.HtmlBody ?? "", @"<strong>(\d{6})</strong>", RegexOptions.CultureInvariant).Groups[1].Value;
+        var badSubtree = await browser.Json(HttpMethod.Post, $"api/identity/invitations/{leafToken}/apply",
+            new { email = "cross@example.test", challenge_id = ch1.Body.GetProperty("challenge_id").GetString(), code = code1, display_name = "越界者", password = Password, organization_id = chipTeam });
+        Assert.Equal(HttpStatusCode.BadRequest, badSubtree.Status);
+
+        // 在公司邀请下选择二级子部门「芯片架构组」提交，免审批直接成为正式成员并归属芯片架构组
+        var mail2 = IntegrationMailTransportTests.ReceiveAsync(smtp, ct);
+        var ch2 = await browser.Json(HttpMethod.Post, $"api/identity/invitations/{companyToken}/send-code", new { email = "chip.eng@example.test" });
+        using var msg2 = await mail2;
+        var code2 = Regex.Match(msg2.HtmlBody ?? "", @"<strong>(\d{6})</strong>", RegexOptions.CultureInvariant).Groups[1].Value;
+        var directJoin = await browser.Json(HttpMethod.Post, $"api/identity/invitations/{companyToken}/apply",
+            new { email = "chip.eng@example.test", challenge_id = ch2.Body.GetProperty("challenge_id").GetString(), code = code2, display_name = "林架构", password = Password, organization_id = chipTeam });
+        Assert.Equal(HttpStatusCode.OK, directJoin.Status);
+        Assert.Equal("approved", directJoin.Body.GetProperty("status").GetString());
+        Assert.Equal("芯片架构组", directJoin.Body.GetProperty("organization_name").GetString());
+
+        // 链接邀请保持可复用，后续成员依然可以继续访问
+        using var stillReadyRes = await browser.Http.GetAsync($"api/identity/invitations/{companyToken}", ct);
+        using var stillReadyDoc = JsonDocument.Parse(await stillReadyRes.Content.ReadAsStringAsync(ct));
+        Assert.Equal("ready", stillReadyDoc.RootElement.GetProperty("status").GetString());
+    }
 }

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Kun.Errors;
 using Microsoft.AspNetCore.DataProtection;
@@ -51,7 +52,7 @@ internal sealed record McpServiceView(
     string? CredentialHeader,
     string? CredentialPrefix,
     bool HasSecret,
-    McpOAuthConfigView? OAuth,
+    [property: JsonPropertyName("oauth")] McpOAuthConfigView? OAuth,
     IReadOnlyList<string> AllowedInternalIps,
     McpAppsPolicyView McpAppsPolicy,
     Guid? ApprovedSnapshotId,
@@ -100,7 +101,17 @@ internal sealed record McpServiceInput(
     string? DeploymentMode = null,
     string? McpServersJson = null,
     ApiMcpSpec? ApiSpec = null,
-    bool AutoEnableForTenant = false);
+    bool AutoEnableForTenant = false,
+    string? RawInput = null,
+    string? BrandColor = null,
+    string? Category = null,
+    IReadOnlyList<string>? Tags = null,
+    string? Publisher = null,
+    string? DeliveryMode = null,
+    string? ScopeMode = null,
+    IReadOnlyList<Guid>? AllowedOrgIds = null,
+    bool IncludeSubOrgs = true,
+    IReadOnlyList<Guid>? AllowedRoleIds = null);
 
 internal sealed record McpProbeInput(
     IReadOnlyList<McpToolPolicyView>? DeclaredTools = null,
@@ -418,7 +429,84 @@ internal sealed partial class OrgConsoleService
 
         var requestedKind = input.InstallKind?.Trim().ToLowerInvariant();
         var isApiToMcp = requestedKind == "api_to_mcp" || input.ApiSpec is not null;
-        var hasMcpServersJson = !string.IsNullOrWhiteSpace(input.McpServersJson);
+        var effectiveMcpJson = !string.IsNullOrWhiteSpace(input.McpServersJson)
+            ? input.McpServersJson
+            : (!isApiToMcp && !string.IsNullOrWhiteSpace(input.RawInput)
+                ? McpConfigParser.NormalizeAnyMcpInputToJson(input.RawInput, existingId ?? input.Id)
+                : null);
+        var hasMcpServersJson = !string.IsNullOrWhiteSpace(effectiveMcpJson);
+
+        // 在进入数据库写事务前完成可能涉及外部网络的 OAuth 自动发现与 RFC 7591 动态客户端注册，避免持锁等待网络。
+        DynamicOAuthRegistrationResult? preRegisteredOAuth = null;
+        var requestedAuthMode = input.AuthMode?.Trim().ToLowerInvariant();
+        if (!isApiToMcp &&
+            requestedKind is null or "" or "http" &&
+            requestedAuthMode is "oauth_delegated" or "auto")
+        {
+            string? candidateUrl = null;
+            string? candidateId = existingId ?? input.Id?.Trim();
+            string candidateName = input.DisplayName?.Trim() ?? "";
+
+            McpManagedConnectorRow? preExistingRow = null;
+            Dictionary<string, string>? preExistingBundle = null;
+            if (existingId is not null)
+            {
+                preExistingRow = await ReadAsync(null, db =>
+                    db.Set<McpManagedConnectorRow>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == existingId, ct), ct).ConfigureAwait(false);
+                preExistingBundle = await ReadSecretBundleFromRowAsync(preExistingRow, ct).ConfigureAwait(false);
+            }
+
+            if (hasMcpServersJson)
+            {
+                var preParsed = McpConfigParser.ParseAndSanitize(effectiveMcpJson!, requestedKind ?? "", candidateId, preExistingBundle);
+                if (preParsed.InstallKind == "http")
+                {
+                    candidateId = existingId ?? preParsed.DerivedId;
+                    candidateUrl = preParsed.ResourceUrl;
+                    if (string.IsNullOrEmpty(candidateName))
+                    {
+                        var (knownName, _, _) = ResolveKnownConnectorBrand(candidateId, candidateUrl, "http");
+                        candidateName = knownName;
+                    }
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(input.ResourceUrl))
+            {
+                candidateUrl = input.ResourceUrl.Trim();
+            }
+
+            if (!string.IsNullOrEmpty(candidateUrl) && !string.IsNullOrEmpty(candidateId) && ConnectorRegistry.IsValidId(candidateId))
+            {
+                if (requestedAuthMode == "auto")
+                {
+                    var disc = await DiscoverMcpServiceAsync(callerTenant, new McpDiscoverInput(effectiveMcpJson ?? candidateUrl, allowedIps), ct).ConfigureAwait(false);
+                    requestedAuthMode = disc.OAuthSupported && disc.DynamicRegistrationSupported ? "oauth_delegated" : "none";
+                }
+
+                if (requestedAuthMode == "oauth_delegated" && string.IsNullOrWhiteSpace(input.OAuthClientId))
+                {
+                    var canReuseExisting = false;
+                    if (preExistingRow is { AuthMode: "oauth_delegated" } &&
+                        string.Equals(preExistingRow.ResourceUrl, candidateUrl, StringComparison.Ordinal))
+                    {
+                        var prevOAuth = OrgConsoleMcpServices.ParseOAuthConfig(preExistingRow.OAuthConfigJson);
+                        canReuseExisting = !string.IsNullOrEmpty(prevOAuth.ClientId) && !string.IsNullOrEmpty(prevOAuth.Issuer);
+                    }
+
+                    if (!canReuseExisting)
+                    {
+                        preRegisteredOAuth = await DiscoverAndRegisterDynamicOAuthClientAsync(
+                            candidateId,
+                            string.IsNullOrEmpty(candidateName) ? candidateId : candidateName,
+                            candidateUrl,
+                            allowedIps,
+                            input.OAuthIssuer,
+                            input.OAuthScopes,
+                            ct).ConfigureAwait(false);
+                    }
+                }
+            }
+        }
 
         ConnectorRegistration? builtRegistration = null;
         string finalId = "";
@@ -497,7 +585,7 @@ internal sealed partial class OrgConsoleService
             else if (hasMcpServersJson)
             {
                 var parsed = McpConfigParser.ParseAndSanitize(
-                    input.McpServersJson!,
+                    effectiveMcpJson!,
                     requestedKind ?? "",
                     existingId ?? input.Id,
                     existingBundle);
@@ -506,9 +594,14 @@ internal sealed partial class OrgConsoleService
                 if (!ConnectorRegistry.IsValidId(finalId)) throw Invalid();
                 if (ConnectorReg.IsSeed(finalId)) throw Conflict();
 
+                var (knownName, knownSummary, _) = ResolveKnownConnectorBrand(finalId, parsed.ResourceUrl, parsed.InstallKind);
                 displayName = string.IsNullOrWhiteSpace(input.DisplayName)
-                    ? Required(parsed.SanitizedConfig.ServerKey, 64)
+                    ? Required(!string.IsNullOrWhiteSpace(preRegisteredOAuth?.DiscoveredResourceName)
+                        ? CleanResourceDisplayName(preRegisteredOAuth.DiscoveredResourceName) ?? knownName
+                        : knownName, 64)
                     : Required(input.DisplayName, 64);
+                if (string.IsNullOrEmpty(summary))
+                    summary = knownSummary;
 
                 installKind = parsed.InstallKind;
                 deploymentMode = installKind is "npx" or "uvx"
@@ -521,9 +614,36 @@ internal sealed partial class OrgConsoleService
                 if (!ConnectorRegistry.TryValidateManagedUrl(resourceUrl, ConnectorReg.AllowLoopbackHttp, addressPolicy, out _))
                     throw Invalid();
 
-                authMode = input.AuthMode == "oauth_delegated" && installKind == "http" ? "oauth_delegated" : "none";
-                if (authMode == "oauth_delegated")
-                    oauthConfig = ValidateOAuthInput(input, addressPolicy);
+                if (installKind == "http" && requestedAuthMode == "oauth_delegated")
+                {
+                    authMode = "oauth_delegated";
+                    if (preRegisteredOAuth is not null)
+                    {
+                        oauthConfig = preRegisteredOAuth.OAuthConfig;
+                    }
+                    else if (string.IsNullOrWhiteSpace(input.OAuthClientId) && existingRow is not null)
+                    {
+                        oauthConfig = OrgConsoleMcpServices.ParseOAuthConfig(existingRow.OAuthConfigJson);
+                    }
+                    else
+                    {
+                        oauthConfig = ValidateOAuthInput(input, addressPolicy);
+                    }
+                }
+                else if (installKind == "http" && requestedAuthMode == "static_credential")
+                {
+                    authMode = "static_credential";
+                    credentialHeader = string.IsNullOrWhiteSpace(input.CredentialHeader) ? "Authorization" : input.CredentialHeader.Trim();
+                    if (!OrgConsoleMcpServices.IsValidHeaderName(credentialHeader)) throw Invalid();
+                    credentialPrefix = input.CredentialPrefix ?? (credentialHeader.Equals("Authorization", StringComparison.OrdinalIgnoreCase) ? "Bearer " : "");
+                    if (credentialPrefix.Length > 32 || credentialPrefix.Any(char.IsControl)) throw Invalid();
+                    if (existingRow is null && string.IsNullOrEmpty(input.Secret))
+                        throw Invalid();
+                }
+                else
+                {
+                    authMode = "none";
+                }
 
                 configJson = JsonSerializer.Serialize(parsed.SanitizedConfig, Json);
                 apiSpecJson = "{}";
@@ -563,7 +683,9 @@ internal sealed partial class OrgConsoleService
                 }
                 else if (authMode == "oauth_delegated")
                 {
-                    oauthConfig = ValidateOAuthInput(input, addressPolicy);
+                    oauthConfig = preRegisteredOAuth is not null
+                        ? preRegisteredOAuth.OAuthConfig
+                        : ValidateOAuthInput(input, addressPolicy);
                 }
             }
 
@@ -609,19 +731,20 @@ internal sealed partial class OrgConsoleService
                 await WriteSecretBundleToRowAsync(row, updatedBundle, ct).ConfigureAwait(false);
             }
 
-            if (!isApiToMcp && !string.IsNullOrEmpty(input.Secret) && input.Secret.Trim() != McpConfigParser.MaskPlaceholder)
+            var effectiveSecret = !string.IsNullOrEmpty(input.Secret) ? input.Secret : preRegisteredOAuth?.IssuedClientSecret;
+            if (!isApiToMcp && !string.IsNullOrEmpty(effectiveSecret) && effectiveSecret.Trim() != McpConfigParser.MaskPlaceholder)
             {
-                if (input.Secret.Length > 4096 || input.Secret.Any(char.IsControl)) throw Invalid();
+                if (effectiveSecret.Length > 4096 || effectiveSecret.Any(char.IsControl)) throw Invalid();
                 var secretKind = authMode == "oauth_delegated" ? "oauth-client-secret" : "static-credential";
                 if (ConnectionSvc?.Vault is { HasPlatformVault: true } vault)
                 {
                     var targetRef = ConnectionSecretVault.BuildPlatformConnectorSecretRef(finalId, secretKind);
-                    row.SecretRef = await vault.WritePlatformSecretAsync(targetRef, input.Secret, ct).ConfigureAwait(false);
+                    row.SecretRef = await vault.WritePlatformSecretAsync(targetRef, effectiveSecret, ct).ConfigureAwait(false);
                     row.ProtectedSecret = null;
                 }
                 else if (context.Plugin.Services.GetService<IDataProtectionProvider>() is { } protection)
                 {
-                    row.ProtectedSecret = protection.CreateProtector("Kun.Identity.McpConnector." + finalId).Protect(input.Secret);
+                    row.ProtectedSecret = protection.CreateProtector("Kun.Identity.McpConnector." + finalId).Protect(effectiveSecret);
                     row.SecretRef = null;
                 }
                 else
@@ -629,7 +752,7 @@ internal sealed partial class OrgConsoleService
                     throw IdentityAccountContext.Error(PlatformErrors.Unavailable);
                 }
             }
-            else if (authMode == "none" && !isApiToMcp && !hasMcpServersJson)
+            else if (authMode == "none" && !isApiToMcp)
             {
                 row.SecretRef = null;
                 row.ProtectedSecret = null;
@@ -671,7 +794,7 @@ internal sealed partial class OrgConsoleService
 
             if (input.SyncToMarketplace)
             {
-                await UpsertConnectorMarketplaceEntryAsync(db, row, callerTenant, actor, ct).ConfigureAwait(false);
+                await UpsertConnectorMarketplaceEntryAsync(db, row, input, callerTenant, actor, ct).ConfigureAwait(false);
             }
 
             builtRegistration = ConnectorRegistry.BuildManaged(row, ConnectorReg.AllowLoopbackHttp);
@@ -794,6 +917,21 @@ internal sealed partial class OrgConsoleService
             installKind = row.InstallKind;
             var snaps = await db.Set<McpToolSnapshotRow>().Where(x => x.ConnectorId == id).ToListAsync(ct).ConfigureAwait(false);
             db.RemoveRange(snaps);
+
+            var syncedPkg = await db.Set<MarketplacePackageRow>()
+                .SingleOrDefaultAsync(p => p.Id == id && p.PrimaryKind == "connector" && p.ConnectorId == id && !p.IsBuiltin, ct)
+                .ConfigureAwait(false);
+            if (syncedPkg is not null)
+            {
+                var pkgReleases = await db.Set<MarketplaceReleaseRow>().Where(r => r.PackageId == id).ToListAsync(ct).ConfigureAwait(false);
+                var pkgPolicies = await db.Set<TenantPluginPolicyRow>().Where(p => p.PackageId == id).ToListAsync(ct).ConfigureAwait(false);
+                var pkgInstalls = await db.Set<MemberPluginInstallationRow>().Where(i => i.PackageId == id).ToListAsync(ct).ConfigureAwait(false);
+                db.RemoveRange(pkgReleases);
+                db.RemoveRange(pkgPolicies);
+                db.RemoveRange(pkgInstalls);
+                db.Remove(syncedPkg);
+            }
+
             db.Remove(row);
             var audit = await AuditAsync(db, callerTenant?.ToString("D"), actor, "security", "mcp.delete",
                 $"移除 MCP 服务：{row.DisplayName} ({id})", null, ct).ConfigureAwait(false);
@@ -1274,31 +1412,41 @@ internal sealed partial class OrgConsoleService
         return list;
     }
 
-    private async Task UpsertConnectorMarketplaceEntryAsync(IdentityDbContext db, McpManagedConnectorRow connector, Guid? callerTenant, string actor, CancellationToken ct)
+    private async Task UpsertConnectorMarketplaceEntryAsync(
+        IdentityDbContext db,
+        McpManagedConnectorRow connector,
+        McpServiceInput input,
+        Guid? callerTenant,
+        string actor,
+        CancellationToken ct)
     {
         await EnsureMarketplaceSeededInDbAsync(db, ct).ConfigureAwait(false);
         var pkg = await db.Set<MarketplacePackageRow>().SingleOrDefaultAsync(x => x.Id == connector.Id, ct).ConfigureAwait(false);
         var isNew = pkg is null;
+        var sourceId = connector.Origin == "official" ? "official" : (connector.Origin == "community" ? "community-curated" : "enterprise-private");
         pkg ??= new MarketplacePackageRow
         {
             Id = connector.Id,
-            SourceId = connector.Origin == "official" ? "official" : (connector.Origin == "community" ? "community-curated" : "enterprise-private"),
+            SourceId = sourceId,
             OwnerTenantId = callerTenant?.ToString("D"),
             PrimaryKind = "connector",
             CreatedAt = context.Now
         };
         pkg.OriginBadge = connector.Origin;
         pkg.DisplayName = connector.DisplayName;
-        var kindDesc = connector.InstallKind switch
-        {
-            "npx" => "npx 代码包 MCP 服务",
-            "uvx" => "uvx 代码包 MCP 服务",
-            "api_to_mcp" => $"HTTP API 转 MCP · {connector.ResourceUrl}",
-            _ => $"MCP 连接器 · {connector.ResourceUrl}"
-        };
-        pkg.Summary = string.IsNullOrEmpty(connector.Summary) ? kindDesc : connector.Summary;
+        var (_, knownSummary, knownColor, knownCategory, knownTags, knownPublisher) =
+            ResolveKnownConnectorProfile(connector.Id, connector.ResourceUrl, connector.InstallKind);
+        pkg.Summary = string.IsNullOrEmpty(connector.Summary) ? knownSummary : connector.Summary;
         pkg.Description = pkg.Summary;
-        pkg.BrandColor = connector.Origin == "official" ? "#1664FF" : (connector.InstallKind == "api_to_mcp" ? "#6D28D9" : "#C2410C");
+        pkg.BrandColor = !string.IsNullOrWhiteSpace(input.BrandColor)
+            ? NormalizeBrandColor(input.BrandColor, connector.Origin)
+            : knownColor;
+        pkg.Category = NormalizeCategorySlug(input.Category, knownCategory);
+        var normalizedTags = NormalizePluginTags(input.Tags, knownTags);
+        pkg.TagsJson = JsonSerializer.Serialize(normalizedTags, Json);
+        pkg.Publisher = !string.IsNullOrWhiteSpace(input.Publisher)
+            ? Required(input.Publisher, 64)
+            : (connector.Origin == "official" ? "DSH Market" : knownPublisher);
         pkg.ConnectorId = connector.Id;
         pkg.Verified = true;
         pkg.LatestVersion = "1.0.0";
@@ -1306,5 +1454,65 @@ internal sealed partial class OrgConsoleService
         pkg.Revision += 1;
         pkg.UpdatedAt = context.Now;
         if (isNew) db.Add(pkg);
+
+        var hasRelease = await db.Set<MarketplaceReleaseRow>().AnyAsync(r => r.PackageId == connector.Id, ct).ConfigureAwait(false);
+        if (!hasRelease)
+        {
+            var egressList = Uri.TryCreate(connector.ResourceUrl, UriKind.Absolute, out var u) && !u.IdnHost.EndsWith(".qian.internal", StringComparison.Ordinal)
+                ? new[] { u.IdnHost.ToLowerInvariant() }
+                : Array.Empty<string>();
+            var surfaces = new MarketplacePackageSurfacesView([], [connector.Id], [], ["mcp:outbound"], egressList, false);
+            db.Add(new MarketplaceReleaseRow
+            {
+                Id = Guid.CreateVersion7(),
+                PackageId = connector.Id,
+                Version = "1.0.0",
+                ArtifactDigest = "sha256:" + Hash($"connector:{connector.Id}:1.0.0:{connector.ResourceUrl}"),
+                TrustLevel = connector.Origin == "official" ? "verified_official" : "verified_enterprise",
+                SurfacesJson = JsonSerializer.Serialize(surfaces, Json),
+                ScanReportJson = "{}",
+                FilesJson = "[]",
+                CreatedBy = actor,
+                CreatedAt = context.Now
+            });
+        }
+
+        if (input.AutoEnableForTenant && callerTenant is { } tenantGuid)
+        {
+            var tenantKey = tenantGuid.ToString("D");
+            var deliveryMode = (input.DeliveryMode ?? "catalog_optional").Trim().ToLowerInvariant();
+            if (deliveryMode is not ("mandatory_push" or "catalog_optional")) deliveryMode = "catalog_optional";
+            var scopeMode = (input.ScopeMode ?? "all_members").Trim().ToLowerInvariant();
+            if (scopeMode is not ("all_members" or "scoped")) scopeMode = "all_members";
+            var allowedOrgs = (input.AllowedOrgIds ?? []).Where(id => id != Guid.Empty).Distinct().ToArray();
+            var allowedRoles = (input.AllowedRoleIds ?? []).Where(id => id != Guid.Empty).Distinct().ToArray();
+            if (scopeMode == "scoped" && allowedOrgs.Length == 0 && allowedRoles.Length == 0)
+                scopeMode = "all_members";
+
+            var policy = await db.Set<TenantPluginPolicyRow>()
+                .SingleOrDefaultAsync(p => p.TenantId == tenantKey && p.PackageId == connector.Id, ct)
+                .ConfigureAwait(false);
+            if (policy is null)
+            {
+                policy = new TenantPluginPolicyRow
+                {
+                    TenantId = tenantKey,
+                    PackageId = connector.Id,
+                    Revision = 1
+                };
+                db.Add(policy);
+            }
+            else
+            {
+                policy.Revision += 1;
+            }
+            policy.Enabled = true;
+            policy.DeliveryMode = deliveryMode;
+            policy.ScopeMode = scopeMode;
+            policy.AllowedOrgIdsJson = JsonSerializer.Serialize(allowedOrgs, Json);
+            policy.IncludeSubOrgs = input.IncludeSubOrgs;
+            policy.AllowedRoleIdsJson = JsonSerializer.Serialize(allowedRoles, Json);
+            policy.UpdatedAt = context.Now;
+        }
     }
 }

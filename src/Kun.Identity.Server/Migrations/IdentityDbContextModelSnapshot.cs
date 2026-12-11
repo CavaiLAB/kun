@@ -1241,6 +1241,14 @@ namespace Kun.Identity.Server.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("brand_color");
 
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasDefaultValue("docs-files")
+                        .HasColumnName("category");
+
                     b.Property<string>("ConnectorId")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
@@ -1288,6 +1296,14 @@ namespace Kun.Identity.Server.Migrations
                         .HasColumnType("character varying(24)")
                         .HasColumnName("primary_kind");
 
+                    b.Property<string>("Publisher")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasDefaultValue("企业自建")
+                        .HasColumnName("publisher");
+
                     b.Property<long>("Revision")
                         .IsConcurrencyToken()
                         .HasColumnType("bigint")
@@ -1309,6 +1325,13 @@ namespace Kun.Identity.Server.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("summary");
+
+                    b.Property<string>("TagsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("tags_json");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -1474,6 +1497,14 @@ namespace Kun.Identity.Server.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("brand_color");
 
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasDefaultValue("docs-files")
+                        .HasColumnName("category");
+
                     b.Property<string>("ConnectorId")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
@@ -1553,6 +1584,13 @@ namespace Kun.Identity.Server.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("surfaces_json");
+
+                    b.Property<string>("TagsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("tags_json");
 
                     b.Property<string>("TargetScope")
                         .IsRequired()

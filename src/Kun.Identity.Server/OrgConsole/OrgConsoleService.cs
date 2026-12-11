@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 using Kun.Errors;
 using Kun.EventBus;
-using Kun.Identity.Abstractions;
 using Kun.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -139,23 +138,6 @@ internal sealed partial class OrgConsoleService(IdentityAccountContext context, 
     private async Task<bool> WorkspaceIsActiveAsync(Guid tenant, CancellationToken ct) =>
         await context.WorkspaceAsync(tenant, ct).ConfigureAwait(false) is { Status: TenantStatus.Active or TenantStatus.Trial };
 
-    internal async Task<bool> IsAdministratorAsync(Guid tenant, Guid person, CancellationToken ct)
-    {
-        if (!await WorkspaceIsActiveAsync(tenant, ct).ConfigureAwait(false)) return false;
-        return await ReadAsync(tenant, async db =>
-        {
-            var member = await (from row in db.Memberships.AsNoTracking()
-                                join account in db.Persons.AsNoTracking() on row.PersonId equals account.Id
-                                where row.PersonId == person && row.Status == AccountStatuses.Active && !row.DirectoryDeleted &&
-                                    account.Status == AccountStatuses.Active
-                                select row).SingleOrDefaultAsync(ct).ConfigureAwait(false);
-            if (member is null) return false;
-            if (member.IsTenantAdministrator) return true;
-            var config = await db.Set<OrgRbacConfigRow>().FindAsync([tenant.ToString("D")], ct).ConfigureAwait(false);
-            var role = ParseRbac(config).Roles.SingleOrDefault(x => x.IsSystem && x.Code == "role.space_admin");
-            if (role?.Bindings.Count is not > 0) return false;
-            var relations = await db.Set<MemberRelationRow>().AsNoTracking().Where(r => r.MembershipId == member.Id).ToArrayAsync(ct).ConfigureAwait(false);
-            return RoleApplies(role, member.Id, relations);
-        }, ct).ConfigureAwait(false);
-    }
+    internal Task<bool> IsAdministratorAsync(Guid tenant, Guid person, CancellationToken ct) =>
+        HasConsoleAccessAsync(tenant, person, ct);
 }

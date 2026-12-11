@@ -326,6 +326,81 @@ public sealed partial class ClientSessionEndTests(PostgresFixture postgres) : IC
         Assert.Equal(HttpStatusCode.OK, await UserInfo());
     }
 
+    [Fact]
+    public async Task 带密钥网关签发一次性SSO桥接票据_无Cookie浏览器跳转后免二次登录直接完成外部应用OIDC授权且防重放与防开放重定向()
+    {
+        var (console, secret) = ConsoleClient();
+        await using var host = await AccountsHost.Start(postgres, clients: [console]);
+        var tenant = host.Tenants.Add("acme");
+        var (person, phone) = await CreatePerson(host);
+        await Join(host, tenant, person.Id);
+
+        // 模拟网关侧已通过服务端瞬时换码持有有效会话（sub + sid），但用户真实浏览器尚未在发行方域持有 qian.identity.signin Cookie
+        var gatewayJar = host.NewBrowser();
+        var (session, _) = await SignIn(host, gatewayJar, phone, tenant.Id);
+
+        using var server = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { BaseAddress = new Uri(host.Issuer) };
+
+        // 1. 未登记的任意外部域名目标地址被拒绝（防开放重定向）
+        using (var untrustedReq = new HttpRequestMessage(HttpMethod.Post, "connect/session/bridge")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["sub"] = Id(person.Id),
+                ["sid"] = Id(session),
+                ["target"] = "https://evil.example.invalid/phish"
+            })
+        })
+        {
+            untrustedReq.Headers.Authorization = Basic("web", host.Secret);
+            using var untrustedRes = await server.SendAsync(untrustedReq, Ct);
+            Assert.Equal(HttpStatusCode.BadRequest, untrustedRes.StatusCode);
+        }
+
+        // 2. 已登记的外部依赖方（console.example.org）签发一次性 30 秒桥接地址
+        string bridgeUrl;
+        using (var bridgeReq = new HttpRequestMessage(HttpMethod.Post, "connect/session/bridge")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["sub"] = Id(person.Id),
+                ["sid"] = Id(session),
+                ["target"] = "https://console.example.org/app"
+            })
+        })
+        {
+            bridgeReq.Headers.Authorization = Basic("web", host.Secret);
+            using var bridgeRes = await server.SendAsync(bridgeReq, Ct);
+            Assert.Equal(HttpStatusCode.OK, bridgeRes.StatusCode);
+            using var doc = JsonDocument.Parse(await bridgeRes.Content.ReadAsStringAsync(Ct));
+            bridgeUrl = doc.RootElement.GetProperty("bridge_url").GetString()!;
+            Assert.StartsWith(host.Issuer + "connect/sso-bridge?ticket=", bridgeUrl, StringComparison.Ordinal);
+        }
+
+        // 3. 全新无 Cookie 浏览器先确认此时直接请求 /connect/authorize 会被要求登录（拿不到 code）
+        var userBrowser = host.NewBrowser();
+        Assert.Null(await userBrowser.Code("web"));
+
+        // 浏览器访问一次性桥接落点：种植发行方 SSO Cookie 并 302 跳转至目标应用
+        var relativeBridge = bridgeUrl[host.Issuer.Length..];
+        using (var landingRes = await userBrowser.Http.GetAsync(relativeBridge, Ct))
+        {
+            Assert.Equal(HttpStatusCode.Redirect, landingRes.StatusCode);
+            Assert.Equal("https://console.example.org/app", landingRes.Headers.Location?.AbsoluteUri);
+            Assert.True(landingRes.Headers.Contains("Set-Cookie"));
+        }
+
+        // 4. 目标应用发起 OIDC /connect/authorize 时免二次登录，直接签发授权码并换取同一账号会话下的令牌
+        var held = await ConsoleTokens(userBrowser, secret);
+        Assert.Equal((Id(person.Id), Id(session)), (held.Subject, held.SessionId));
+
+        // 5. 同一桥接票据重复访问立即拒绝（单次原子核销）
+        using (var replayRes = await host.NewBrowser().Http.GetAsync(relativeBridge, Ct))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, replayRes.StatusCode);
+        }
+    }
+
     [GeneratedRegex("<input type=\"hidden\" name=\"([^\"]+)\" value=\"([^\"]*)\">", RegexOptions.CultureInvariant)]
     private static partial Regex HiddenInputs();
 }

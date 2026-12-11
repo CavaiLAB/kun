@@ -79,6 +79,7 @@ builder.Services.AddKunIdentityClient(new IdentityClientOptions
     Scopes = ["openid", "offline_access", "qian.api"],
     PathPrefix = "/auth",
     RequireHttpsMetadata = !builder.Environment.IsDevelopment(),
+    RequireSecureCookies = !builder.Environment.IsDevelopment() || !string.Equals(builder.Configuration["Identity:RequireSecureCookies"], "false", StringComparison.OrdinalIgnoreCase),
     AllowedReturnPaths = ["/"],
     DefaultReturnPath = "/",
     SessionKeyPrefix = "qian:gateway:sessions:"

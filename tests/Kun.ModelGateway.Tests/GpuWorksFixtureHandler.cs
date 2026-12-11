@@ -70,6 +70,8 @@ internal sealed class GpuWorksFixtureHandler : HttpMessageHandler
                 Assert.Equal("managed-route", body.GetProperty("served_name").GetString());
                 Assert.Equal(NodeId, body.GetProperty("node_uuid").GetString());
                 Assert.Equal("cuda", body.GetProperty("template_spec_name").GetString());
+                Assert.Equal("nvidia-dgpu", body.GetProperty("partition_backend").GetString());
+                Assert.Equal(0.5m, body.GetProperty("vram_limit_gib").GetDecimal());
                 if (path == "/api/v1/evaluate") return Json(new { ok = true });
                 _exists = _enabled = true;
                 Creates++;

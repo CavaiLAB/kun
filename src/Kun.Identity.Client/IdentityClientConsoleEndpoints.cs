@@ -55,6 +55,7 @@ internal static partial class IdentityClientConsoleEndpoints
         endpoints.MapPost(prefix + "/login/select", (RequestDelegate)(http => ForwardPostAsync(http, UpstreamPrefix + "/login/select", injectClientId: false, completeSignIn: true))).AllowAnonymous().WithMetadata(mark);
         endpoints.MapPost(prefix + "/login/password", (RequestDelegate)(http => ForwardPostAsync(http, UpstreamPrefix + "/login/password", injectClientId: false, completeSignIn: true))).AllowAnonymous().WithMetadata(mark);
         endpoints.MapPost(prefix + "/session/switch", (RequestDelegate)SessionSwitchAsync).AllowAnonymous().WithMetadata(mark);
+        endpoints.MapGet(options.PathPrefix + "/sso/launch", (RequestDelegate)SsoLaunchAsync).AllowAnonymous().WithMetadata(mark);
     }
 
     private static Task CsrfAsync(HttpContext http)
@@ -178,6 +179,128 @@ internal static partial class IdentityClientConsoleEndpoints
         using (response)
         {
             await CopyUpstreamResponseAsync(http, response).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task SsoLaunchAsync(HttpContext http)
+    {
+        if (http.Request.Headers.TryGetValue("Sec-Fetch-Site", out var fetchSite) &&
+            string.Equals(fetchSite.ToString(), "cross-site", StringComparison.OrdinalIgnoreCase))
+        {
+            await WriteErrorAsync(http, PlatformErrors.AuthzDenied).ConfigureAwait(false);
+            return;
+        }
+
+        if (http.Request.Query["target"] is not { Count: 1 } targetValues ||
+            targetValues[0] is not { Length: > 0 and <= 2048 } rawTarget ||
+            !Uri.TryCreate(rawTarget, UriKind.Absolute, out var targetUri) ||
+            targetUri.Scheme is not ("http" or "https") ||
+            targetUri.UserInfo.Length > 0)
+        {
+            await WriteErrorAsync(http, PlatformErrors.InputInvalid).ConfigureAwait(false);
+            return;
+        }
+
+        var ct = http.RequestAborted;
+        var services = http.RequestServices;
+        var options = services.GetRequiredService<IdentityClientOptions>();
+        if (http.Request.Cookies[IdentityClientDefaults.SessionCookieName] is not { Length: > 0 } sessionId)
+        {
+            http.Response.Redirect("/admin/");
+            return;
+        }
+        var session = await services.GetRequiredService<Kun.Identity.ISessionStore>().GetAsync(sessionId, ct).ConfigureAwait(false);
+        if (session is not { ProviderSessionId.Length: > 0, UserId.Length: > 0 } || session.Issuer?.TrimEnd('/') != options.Issuer)
+        {
+            http.Response.Redirect("/admin/");
+            return;
+        }
+        var validated = await services.GetRequiredService<IdentitySessionTokens>().GetValidatedAccessAsync(http, ct).ConfigureAwait(false);
+        if (validated is null || validated.Principal.Subject != session.UserId)
+        {
+            http.Response.Redirect("/admin/");
+            return;
+        }
+
+        var runtime = services.GetRequiredService<IdentityClientRuntime>();
+        string secret;
+        try
+        {
+            secret = await runtime.ClientSecretAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            LogUnavailable(http, error);
+            await WriteErrorAsync(http, PlatformErrors.BadGateway).ConfigureAwait(false);
+            return;
+        }
+        if (string.IsNullOrEmpty(secret))
+        {
+            await WriteErrorAsync(http, PlatformErrors.Unauthenticated).ConfigureAwait(false);
+            return;
+        }
+
+        var httpClient = services.GetRequiredService<IHttpClientFactory>().CreateClient(IdentityClientDefaults.HttpClientName);
+        var basic = Convert.ToBase64String(Encoding.UTF8.GetBytes(WebUtility.UrlEncode(options.ClientId) + ":" + WebUtility.UrlEncode(secret)));
+        using var request = new HttpRequestMessage(HttpMethod.Post, UpstreamUri(options, "/connect/session/bridge"))
+        {
+            Content = new FormUrlEncodedContent([
+                new("sub", session.UserId),
+                new("sid", session.ProviderSessionId!),
+                new("target", targetUri.AbsoluteUri)
+            ])
+        };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", basic);
+        request.Headers.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json"));
+        AttachClientHeaders(http, request, preserveClientOrigin: false);
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            LogUnavailable(http, error);
+            await WriteErrorAsync(http, PlatformErrors.BadGateway).ConfigureAwait(false);
+            return;
+        }
+
+        using (response)
+        {
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                await CopyUpstreamResponseAsync(http, response).ConfigureAwait(false);
+                return;
+            }
+
+            var bytes = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+            string? bridgeUrl = null;
+            try
+            {
+                using var doc = JsonDocument.Parse(bytes);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                    doc.RootElement.TryGetProperty("bridge_url", out var urlProp) &&
+                    urlProp.ValueKind == JsonValueKind.String)
+                {
+                    bridgeUrl = urlProp.GetString();
+                }
+            }
+            catch (JsonException)
+            {
+                bridgeUrl = null;
+            }
+
+            if (string.IsNullOrEmpty(bridgeUrl) ||
+                !Uri.TryCreate(bridgeUrl, UriKind.Absolute, out var landingUri) ||
+                landingUri.Scheme is not ("http" or "https") ||
+                landingUri.UserInfo.Length > 0)
+            {
+                await WriteErrorAsync(http, PlatformErrors.BadGateway).ConfigureAwait(false);
+                return;
+            }
+
+            http.Response.Redirect(landingUri.AbsoluteUri);
         }
     }
 

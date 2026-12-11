@@ -8,16 +8,23 @@
 
 ## [Unreleased]
 
-- `Kun.Identity.Server` 升级统一插件中心、自动发现与分类治理及部门邀请配置能力：新增 `POST /api/integrations/mcp-services/discover` 万能配置识别与在线元数据探测（支持单行服务地址、`mcpServers` JSON 含 `serverUrl`、TOML 与 CLI 命令自动归一，自动探测 RFC 9728 受保护资源元数据与 RFC 8414 授权服务器元数据），支持在未填写 `OAuthClientId` 时自动完成 RFC 7591 动态客户端注册（公开客户端 PKCE S256 与加密托管机密客户端密钥双兼容）；插件包与提交单新增分类（`category`）、多维标签（`tags`）与发布来源（`publisher`，默认精选源升级为 `DSH Market 精选源`），支持 `DELETE /api/integrations/marketplace/packages/{id}` 下架移除及复合插件包自动注册绑定连接器；企业组织控制台新增全局与部门邀请规则（`PUT .../invitations/global-settings`、`department-settings`）、8 位邀请码解析（`GET /api/identity/invitations/by-code/{code}`）、组织编码创建后锁定以及受邀人按邀请节点子树动态选择下级部门与免审批直接入组。升级前先运行身份库迁移。[集成中心](src/Kun.Identity.Server/README.md#集成中心)（S1-IDP-059）
+- `Kun.Identity.Server` 升级统一插件中心、自动发现与分类治理及部门邀请配置能力：新增 `POST /api/integrations/mcp-services/discover` 万能配置识别与在线元数据探测（支持单行服务地址、`mcpServers` JSON 含 `serverUrl`、TOML 与 CLI 命令自动归一，自动探测 RFC 9728 受保护资源元数据与 RFC 8414 授权服务器元数据），支持在未填写 `OAuthClientId` 时自动完成 RFC 7591 动态客户端注册（公开客户端 PKCE S256 与加密托管机密客户端密钥双兼容）；插件包与提交单新增分类（`category`）、多维标签（`tags`）与发布来源（`publisher`，默认精选源升级为 `DSH Market 精选源`），支持 `DELETE /api/integrations/marketplace/packages/{id}` 下架移除及复合插件包自动注册绑定连接器；企业组织控制台新增全局与部门邀请规则（`PUT .../invitations/global-settings`、`department-settings`）、8 位邀请码解析（`GET /api/identity/invitations/by-code/{code}`）、组织编码创建后锁定以及受邀人按邀请节点子树动态选择下级部门与免审批直接入组。升级前先运行身份库迁移。[集成中心](src/Kun.Identity.Server/README.md#集成中心)（[S1-IDP-059](pm/tasks/S1-IDP-059.md)）
 
-- `Kun.Identity.Server` 扩展企业组织控制台的系统权限全量后端能力：组织与岗位支持 7 类组织层级约束、默认岗位自动创建、责任岗位与岗位责任人汇报线、岗位与用户角色的三维约束（互斥双向同步、用户基数与非目录菜单权限基数、先决依赖校验）及用户组管理；用户管理支持完整档案、管理员改密即时吊销会话、解除锁定、外部身份解绑、禁用成员同岗与开发者工作交接、多维有效权限交并集透视以及组织岗位用户批量导入预览校验与字段导出；权限引擎补齐五维菜单资源与智能体扩展授权、组织岗位自顶向下权限上限收敛、取消授权向下级联裁剪、权限集合克隆与祖先链路自动补齐、全局标准动作库以及系统与应用双端菜单树和四类子级权限资源管理。[企业组织控制台](src/Kun.Identity.Server/README.md#企业组织控制台)（S1-IDP-058）
+- `Kun.Identity.Server` 扩展企业组织控制台的系统权限全量后端能力与应用中心插件治理：组织与岗位支持 7 类组织层级约束、默认岗位自动创建、责任岗位与岗位责任人汇报线、岗位与用户角色的三维约束（互斥双向同步、用户基数与非目录菜单权限基数、先决依赖校验）及用户组管理；用户管理支持完整档案、管理员改密即时吊销会话、解除锁定、外部身份解绑、禁用成员同岗与开发者工作交接、多维有效权限交并集透视以及组织岗位用户批量导入预览校验与字段导出；权限引擎补齐五维菜单资源与智能体扩展授权、组织岗位自顶向下权限上限收敛、取消授权向下级联裁剪、权限集合克隆与祖先链路自动补齐、全局标准动作库以及系统与应用双端菜单树和四类子级权限资源管理；同时新增应用中心目录（支持原生插件模式 `plugin` 与外部 OIDC 应用 `external_oidc`、双打开方式 `menu` / `new_tab`、分类标签与置顶排序、普通成员默认仅授予 DSH 客户端权限的隔离策略）、外部应用免二次登录 SSO 会话桥接（`/api/org/apps/{appId}/sso-launch` 与 `/connect/sso-bridge`）及兼容外部 Bearer 与网关 S2S 短期令牌的应用权限快照接口（`GET /api/identity/apps/{appKey}/me/permissions`）。[企业组织控制台](src/Kun.Identity.Server/README.md#企业组织控制台)（[S1-IDP-058](pm/tasks/S1-IDP-058.md)）
+
+- `Kun.ModelGateway` 新增多档位个人额度管控、全员与单人 365 天用量统计及 DSH 运行时与默认插件策略治理接口：支持内置 5 个预置额度档位与自定义档位 CRUD、成员档位指派、附加加油包与周期重置，提供全员汇总大盘、单人全年热力图与连续天数统计（`/api/model-gateway/quotas*`、`/api/model-gateway/usage/*` 与 `/api/models/me/profile`），以及面向客户端、托管实例与 `Jx-Sandbox` 的 DSH 版本升级灰度策略和免用户配置默认插件 Cordis 补丁下发（`/api/model-gateway/dsh-runtime*` 与 `/api/models/dsh-runtime/effective`）。升级前先运行模型目录数据库迁移。[模型服务说明](src/Kun.ModelGateway/README.md)（[S1-MGW-030](pm/tasks/S1-MGW-030.md)）
 
 - 模型调用按输入、输出、缓存及峰谷倍率结算积分，支持租户开关、日周月额度、TPM 和调用方余额查询。升级前运行模型目录迁移。[S1-MGW-002](pm/tasks/S1-MGW-002.md)。
+
+- 工作空间内置管理员可以读取并分配本租户的成员积分额度，租户总额度、周期和 TPM 由平台管理。[S1-MGW-002](pm/tasks/S1-MGW-002.md)。
+- 平台宿主支持配置单租户的机密服务客户端，应用可以用自己的身份调用模型服务和查询积分额度。[S1-MGW-002](pm/tasks/S1-MGW-002.md)。
 
 - 模型管理按平台角色授予的权限点开放菜单和操作，平台超管可配置角色成员。升级前运行授权库迁移。[S1-MGW-029](pm/tasks/S1-MGW-029.md)。
 - GPUWorks 上游支持在线登记管理地址、独立加密的管理令牌和多个推理密钥。内网模式支持 HTTP，管理端仅返回令牌掩码。升级前运行模型目录迁移。[S1-MGW-028](pm/tasks/S1-MGW-028.md)。
 
 - 推理服务的调度详情展示候选节点未满足的调度条件。见 [S1-MGW-027](pm/tasks/S1-MGW-027.md)。
+
+- 推理服务部署和显存预检支持指定每卡 NVIDIA dGPU 显存上限。[S1-MGW-026](pm/tasks/S1-MGW-026.md)。
 
 - 推理管理增加模型文件下载与节点目录登记、查看加速卡占用与部署调度、从 Kun 用量记录查 GPUWorks 请求阶段。见 [S1-MGW-027](pm/tasks/S1-MGW-027.md)。
 

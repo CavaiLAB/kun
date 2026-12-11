@@ -72,6 +72,8 @@ public interface IIdentityService
     Task<Person?> GetPersonAsync(Guid personId, CancellationToken cancellationToken = default);
     /// <summary>读取当前租户的成员投影。</summary>
     Task<Membership?> GetMembershipAsync(Guid membershipId, CancellationToken cancellationToken = default);
+    /// <summary>当前租户的有效成员是否具备工作空间的内置管理员权限。</summary>
+    Task<bool> IsWorkspaceAdministratorAsync(Guid personId, CancellationToken cancellationToken = default) => Task.FromResult(false);
     /// <summary>读取受权限保护的会话列表。</summary>
     Task<IReadOnlyList<Session>> ListSessionsAsync(Guid personId, CancellationToken cancellationToken = default);
     /// <summary>幂等吊销指定会话或 person 的全部会话。</summary>

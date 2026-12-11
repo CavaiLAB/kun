@@ -120,7 +120,7 @@
 | 授权变更的事件 | 授予与角色的变更作为集成事件（`authz.grant.changed.v1`、`authz.role.changed.v1`）进 Outbox，发到平台的事件总线 | `src/Kun.Authorization.Rbac`、`hosts/Kun.Platform.Host` |
 | HTTP 上的两个只读端点 | `GET /api/authz/me/permissions` 列出当前已验证的主体自己持有的权限点，带风险、是否要二次验证、终端与当前判定；主体与租户只取自已认证的请求，带委托链与智能体主体一律 403。`GET /api/authz/meta` 发布数据权限的静态元数据，不针对哪个主体，也不返回实际的授予 | `src/Kun.Authorization.AspNetCore/AuthzEndpoints.cs` |
 | 请求怎么进来 | 平台宿主只认网关签发的内部短期令牌。外部的请求先到网关：网关核验身份服务签发的访问令牌（受众必须是网关），或者读登录会话，再换签成内部令牌转给平台宿主。网关按请求里有没有 `Authorization` 头选认证方式，两条路换签出来的内部令牌是同一套声明，里面不记是登录会话还是令牌。`/api/authz/**` 已在网关的路由表里，用按主体分区的限流策略，缺省每个主体每 60 秒 100 次 | `hosts/Kun.Gateway.Host`、`hosts/Kun.Platform.Host` |
-| 机器身份 | 身份服务的库支持 `client_credentials`，客户端注册表里的机器身份可以带归属的租户（空表示平台级的服务）、组件 id 与允许请求的受众。交付的平台宿主现在只从配置登记网关的登录客户端，机器身份没有登记的入口 | `src/Kun.Identity.Server`、`hosts/Kun.Platform.Host` |
+| 机器身份 | 身份服务支持 `client_credentials`，客户端注册表里的机器身份可以带归属的租户、组件 id 与允许请求的受众。平台宿主用 `Identity:ServiceClients` 登记单租户服务身份 | `src/Kun.Identity.Server`、`hosts/Kun.Platform.Host` |
 | 主体模型 | 冻结的服务间令牌契约里有 `user`、`service`、`agent` 三类主体与委托链字段 `act`。现在只签发前两类；带委托链的在网关与下游都被拒绝 | `contracts/v0/s2s-claims.schema.json`、`src/Kun.Security` |
 | 权限点的声明 | 组件在 `metadata/permissions.json` 里声明权限点，在 `metadata/roles.json` 里写默认角色各拿到哪些；权限点的全名是 `<组件 id>:<资源>:<动作>`。权限目录在平台启动时从预装的组件里读。规格里组件可以不带代码；平台宿主现在要求每个启用的条目在宿主里有对应的代码，不带代码的组件装不进去（对着代码读的，没有实际装过） | `src/Kun.Authorization.Rbac`、`hosts/Kun.Platform.Host`、[组件模型规格](component-model.md)第 2.3 节 |
 | 数据权限的契约 | 数据范围规则、过滤条件的语法、十五个系统变量已冻结。求值还没有：数据与字段两个端口现在一律拒绝 | `contracts/authz/v1`、`contracts/data/v1` |
@@ -263,7 +263,7 @@
 | 要什么 | 用身份服务的什么 | 现状 |
 |---|---|---|
 | 人登录 | 授权码加 PKCE。.NET 的宿主装本仓库的登录组件；别的语言用通用的 OIDC 库 | 已有 |
-| 系统的机器身份 | 客户端注册表里的机器身份客户端，`client_credentials` | 库里已有；平台宿主登记它的入口是规划（S1-AZ-024） |
+| 系统的机器身份 | 客户端注册表里的机器身份客户端，`client_credentials` | 平台宿主支持配置单租户服务客户端。组件级登记见 S1-AZ-024 |
 | 访问令牌的受众 | 每个客户端登记一张允许请求的受众清单，令牌只带请求到的受众；受众是绝对地址，一次可以请求几个 | 已有 |
 | 系统作为资源的标识 | 登记机器身份时写明，核验主体令牌时比它 | 规划，是新加的登记项：登记在 S1-AZ-024，核验在 S1-AZ-013 |
 | 核验主体令牌 | 平台宿主要能核验身份服务签发的令牌。它现在只认网关签的内部令牌 | 规划。这是认证上新加的一条路，照仓库的约定要先有决策记录。问题 2 定了要由平台自己核对，「要有这条路」记在 ADR-010 第 10 节与 ADR-005 第 10 节；核对落在平台宿主上、走哪条路是提议，由 S1-AZ-013 在动手前补进决策记录。有两条路：平台宿主取身份服务的公钥自己验，或者问身份服务的令牌自省端点。只验签名查不到会话有没有吊销，走这条路要另有吊销的来源。随实现定 |

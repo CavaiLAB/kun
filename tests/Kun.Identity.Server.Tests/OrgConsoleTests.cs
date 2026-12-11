@@ -40,6 +40,11 @@ public sealed class OrgConsoleTests(PostgresFixture postgres) : IClassFixture<Po
         await using var host = await Start(postgres);
         var (tenant, actor, admin) = await AdminAsync(host);
         var other = host.Tenants.Add("otherspace");
+        IIdentityService identity = host.Service;
+        using (host.Tenant.BeginScope(tenant))
+            Assert.True(await identity.IsWorkspaceAdministratorAsync(actor, Ct));
+        using (host.Tenant.BeginScope(other.Id))
+            Assert.False(await identity.IsWorkspaceAdministratorAsync(actor, Ct));
         var root = await RootAsync(admin, tenant);
         var dept = await RequestAsync(admin, HttpMethod.Post, $"api/integrations/org-console/{tenant}/orgs",
             new { parentId = root, orgType = "dept", name = "制造部", code = "dept.mfg" });

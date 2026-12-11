@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Data.Common;
+using System.Diagnostics;
 using System.IO.Pipelines;
 using System.Net;
 using System.Net.Http.Json;
@@ -33,6 +34,8 @@ internal static partial class WorkspaceChat
         JsonObject input;
         string logical;
         bool streaming;
+        string? rawEffort;
+        long fallbackPromptTokens;
         try
         {
             input = await ReadObjectAsync(http.Request.Body, RequestLimit, ct).ConfigureAwait(false);
@@ -51,12 +54,18 @@ internal static partial class WorkspaceChat
             }
             logical = CatalogRules.Id((string?)input["model"]);
             streaming = (bool?)input["stream"] ?? false;
+            rawEffort = (string?)input["reasoning_effort"];
+            fallbackPromptTokens = embedding ? 0 : ModelUsageAndQuotas.EstimatePromptTokens(input);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException or ArgumentException)
         {
             throw CatalogRules.Invalid("body");
         }
         var (model, route, target) = await catalog.ResolveWorkspaceTargetAsync(tenant, logical, embedding ? "embedding" : "chat", ct).ConfigureAwait(false);
+        if (!embedding && !actor.StartsWith("service/", StringComparison.Ordinal))
+        {
+            await ModelUsageAndQuotas.EnforceBeforeChatAsync(catalog.Data, tenant, actor, rawEffort, ct).ConfigureAwait(false);
+        }
         var estimatedInput = ModelCreditCalculation.EstimateTokens(
             embedding ? input["input"]?.ToJsonString() : input["messages"]?.ToJsonString());
         var requestedOutput = ModelCreditCalculation.TokenValue(input["max_completion_tokens"]) ??
@@ -84,6 +93,7 @@ internal static partial class WorkspaceChat
         var sample = new UsageSample();
         GpuWorksUsageReceipt? receipt = null;
         var finished = false;
+        var started = Stopwatch.StartNew();
         input["model"] = route.RemoteName;
         bool gpuWorks = target.Binding.Provider == "gpuworks";
         bool includeUsage = true;
@@ -160,6 +170,7 @@ internal static partial class WorkspaceChat
 
         async Task FinishAsync(CancellationToken cancellation, bool charge)
         {
+            started.Stop();
             if (receipt is not null)
             {
                 receipt.InputTokens = sample.Input;
@@ -167,6 +178,35 @@ internal static partial class WorkspaceChat
             }
             await catalog.FinishMeterAsync(meter, sample.Input, sample.Output ?? (embedding && sample.Input is not null ? 0 : null),
                 sample.Cached, sample.EstimatedOutput, charge, receipt, cancellation).ConfigureAwait(false);
+            if (charge && !embedding && !actor.StartsWith("service/", StringComparison.Ordinal))
+            {
+                var occurredAt = DateTimeOffset.UtcNow;
+                var promptTokens = Math.Max(0, sample.Input ?? fallbackPromptTokens);
+                var completionTokens = Math.Max(0, sample.Output ?? sample.EstimatedOutput);
+                var cachedTokens = Math.Max(0, sample.Cached);
+                var totalTokens = Math.Max(1, promptTokens + completionTokens);
+                var effort = ModelUsageAndQuotas.NormalizeEffort(rawEffort, sample.HasReasoning, logical);
+                var fast = ModelUsageAndQuotas.IsFastMode(effort, logical);
+                var credits = ModelUsageAndQuotas.ComputeCredits(model.Capabilities, promptTokens, completionTokens, cachedTokens, occurredAt);
+                await ModelUsageAndQuotas.RecordChatUsageAsync(
+                    catalog.Data,
+                    new ChatMeteringRecord(
+                        tenant,
+                        actor,
+                        logical,
+                        route.UpstreamId,
+                        streaming,
+                        effort,
+                        fast,
+                        promptTokens,
+                        completionTokens,
+                        cachedTokens,
+                        totalTokens,
+                        credits,
+                        Math.Max(1L, started.ElapsedMilliseconds),
+                        occurredAt),
+                    cancellation).ConfigureAwait(false);
+            }
             finished = true;
         }
     }
@@ -184,22 +224,30 @@ internal static partial class WorkspaceChat
         internal long? Output { get; private set; }
         internal long Cached { get; private set; }
         internal long EstimatedOutput { get; private set; }
+        internal bool HasReasoning { get; private set; }
         internal bool Delivered { get; set; }
         internal void Observe(JsonObject reply, bool embedding = false)
         {
             if (reply["usage"] is JsonObject usage)
             {
-                Input = ModelCreditCalculation.TokenValue(usage["prompt_tokens"]) ?? Input;
-                Output = ModelCreditCalculation.TokenValue(usage["completion_tokens"]) ?? Output;
+                Input = ModelCreditCalculation.TokenValue(usage["prompt_tokens"]) ?? ModelCreditCalculation.TokenValue(usage["input_tokens"]) ?? Input;
+                Output = ModelCreditCalculation.TokenValue(usage["completion_tokens"]) ?? ModelCreditCalculation.TokenValue(usage["output_tokens"]) ?? Output;
                 if (usage["prompt_tokens_details"] is JsonObject details)
                     Cached = ModelCreditCalculation.TokenValue(details["cached_tokens"]) ?? Cached;
+                else
+                    Cached = ModelCreditCalculation.TokenValue(usage["prompt_cache_hit_tokens"]) ?? ModelCreditCalculation.TokenValue(usage["cache_read_input_tokens"]) ?? Cached;
+                if (usage["completion_tokens_details"] is JsonObject cDetails && (ModelCreditCalculation.TokenValue(cDetails["reasoning_tokens"]) ?? 0) > 0)
+                    HasReasoning = true;
             }
             if (embedding || reply["choices"] is not JsonArray choices) return;
             foreach (var choice in choices.OfType<JsonObject>())
             {
                 var message = choice["delta"] as JsonObject ?? choice["message"] as JsonObject;
                 if (message is not null)
+                {
+                    if ((string?)message["reasoning_content"] is { Length: > 0 }) HasReasoning = true;
                     EstimatedOutput += Estimate(message["content"]) + Estimate(message["reasoning_content"]) + Estimate(message["tool_calls"]);
+                }
             }
         }
     }

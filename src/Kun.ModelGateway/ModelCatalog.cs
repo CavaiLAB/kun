@@ -20,6 +20,7 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
     private static readonly IDataProtectionProvider EphemeralProtection = new EphemeralDataProtectionProvider();
     private int _keyCursor;
 
+    internal IDataService Data => data;
     internal ProviderDirectory Directory { get; } = directory;
     internal IDataProtectionProvider Protection { get; } = context.Services.GetService<IDataProtectionProvider>() ?? EphemeralProtection;
 

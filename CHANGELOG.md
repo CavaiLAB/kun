@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+- 模型服务的推理管理只读投影补齐资源、实例、模型与显存构成元数据，兼容缺少展示字段的上游响应。见 [S1-MGW-033](pm/tasks/S1-MGW-033.md)。
+
 - 按 ADR-026 统一框架组件、权限、数据库 schema、CLI 与 CI 标识，停用旧外壳工作区。匠心网关使用 `jiangxin-gateway`，现有数据库可经迁移 Job 接管。
 
 - `Kun.Observability`、`Kun.Platform.Host`、`Kun.Gateway.Host` 与 `Kun.Identity.Server` 新增多形态可观测自动装配及 K3s 节点与可观测中心运营接口：`Kun.Observability` 提供 AOT 兼容的进程内有界日志/追踪环形缓冲（`IKunTelemetryBuffer`）与按版本自动切换 OTLP 导出的 `AddKunHostObservability`（`k3s` / `standalone-aspire` / `standalone`），平台宿主与网关宿主统一接入；应用中心内置默认启用原生插件应用 `k3s_observability`（6 个菜单与 6 项操作权限，支持嵌入菜单与新标签页双模式），并在 `/api/integrations/cluster-observability` 提供 K3s 节点服务器指标与 Pod 分布监控、单机宿主实时状态回退、节点 `Cordon` / `Uncordon` 调度管控（写哈希审计链），以及 ELK、Prometheus、Grafana、OTel 全链路追踪与单机 Aspire Dashboard 的部署预置读取、加密连接覆盖与连通性探测。（[S1-AUD-012](pm/tasks/S1-AUD-012.md)）

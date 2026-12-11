@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+- Linux CI 接入组织级一次性隔离运行器，并同步更新工作流结构门禁。见 [S1-DEP-015](pm/tasks/S1-DEP-015.md)。
+
 - 模型服务的推理管理只读投影补齐资源、实例、模型与显存构成元数据，兼容缺少展示字段的上游响应。见 [S1-MGW-033](pm/tasks/S1-MGW-033.md)。
 
 - 按 ADR-026 统一框架组件、权限、数据库 schema、CLI 与 CI 标识，停用旧外壳工作区。匠心网关使用 `jiangxin-gateway`，现有数据库可经迁移 Job 接管。

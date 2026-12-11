@@ -20,7 +20,7 @@ namespace Kun.Plugin.Sdk.Tests;
 public sealed partial class CodeDerivedManifestTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private const string Component = "qian.sdk-manifest";
+    private const string Component = "kun.sdk-manifest";
     private const string ExportAttribute = """
         [Capability("note.export", typeof(NoteResponse), typeof(NotesJson), Description = "把当前租户的一条笔记推送到外部归档系统。",
             SideEffect = "external", PolicyHint = "deny", Idempotent = true)]
@@ -35,7 +35,7 @@ public sealed partial class CodeDerivedManifestTests
         using Kun.Plugin.Sdk;
         using Kun.Runtime;
         namespace Fixture;
-        [KunPlugin("qian.sdk-manifest")]
+        [KunPlugin("kun.sdk-manifest")]
         public sealed class NotesPlugin : IKunPlugin
         {
             public static readonly ServiceKey Notes = new("SdkManifestNotes");
@@ -47,13 +47,13 @@ public sealed partial class CodeDerivedManifestTests
             }
         }
         [Capability("note.create", typeof(NoteResponse), typeof(NotesJson), Description = "为当前租户新建一条笔记；修改已有笔记请用其它能力。",
-            SideEffect = "write", Idempotent = true, RequiredScopes = ["qian.sdk-manifest:write"])]
+            SideEffect = "write", Idempotent = true, RequiredScopes = ["kun.sdk-manifest:write"])]
         public sealed partial record CreateNote(Guid IdempotencyKey, string Title);
         [Capability("note.read", typeof(NoteResponse), typeof(NotesJson), Description = "按编号读取当前租户的一条笔记，不修改任何数据。",
-            PolicyHint = "confirm", RequiredScopes = ["qian.sdk-manifest:read"])]
+            PolicyHint = "confirm", RequiredScopes = ["kun.sdk-manifest:read"])]
         public sealed partial record ReadNote(Guid Id);
         [Capability("note.purge", typeof(NoteResponse), typeof(NotesJson), Description = "永久删除当前租户的一条笔记，删除后无法恢复。",
-            SideEffect = "destructive", Idempotent = true, RequiredScopes = ["qian.sdk-manifest:write", "qian.sdk-manifest:admin"])]
+            SideEffect = "destructive", Idempotent = true, RequiredScopes = ["kun.sdk-manifest:write", "kun.sdk-manifest:admin"])]
         public sealed partial record PurgeNote(Guid IdempotencyKey, Guid Id);
         /*export*/
         public sealed partial record ExportNote(Guid IdempotencyKey, Guid Id);
@@ -85,17 +85,17 @@ public sealed partial class CodeDerivedManifestTests
         // 值与源码里 [Capability] 的写法逐项对应；未写 PolicyHint 时 destructive 派生为 confirm、其余派生为 allow，未写 RequiredScopes 时为空数组。
         (string Name, string Description, string SideEffect, string PolicyHint, string[] Scopes)[] expected =
         [
-            ("note.create", "为当前租户新建一条笔记；修改已有笔记请用其它能力。", "write", "allow", ["qian.sdk-manifest:write"]),
-            ("note.read", "按编号读取当前租户的一条笔记，不修改任何数据。", "read", "confirm", ["qian.sdk-manifest:read"]),
-            ("note.purge", "永久删除当前租户的一条笔记，删除后无法恢复。", "destructive", "confirm", ["qian.sdk-manifest:write", "qian.sdk-manifest:admin"]),
+            ("note.create", "为当前租户新建一条笔记；修改已有笔记请用其它能力。", "write", "allow", ["kun.sdk-manifest:write"]),
+            ("note.read", "按编号读取当前租户的一条笔记，不修改任何数据。", "read", "confirm", ["kun.sdk-manifest:read"]),
+            ("note.purge", "永久删除当前租户的一条笔记，删除后无法恢复。", "destructive", "confirm", ["kun.sdk-manifest:write", "kun.sdk-manifest:admin"]),
             ("note.export", "把当前租户的一条笔记推送到外部归档系统。", "external", "deny", []),
         ];
         var manifest = JsonNode.Parse(File.ReadAllText(Path.Combine(component, ManifestPlan.ManifestFile)))!;
         Assert.Equal("./tools", manifest["surfaces"]!["tools"]!.GetValue<string>());
         Assert.Equal(expected.Select(item => "tools/" + item.Name + ".json").Order(StringComparer.Ordinal),
-            manifest["x-qian-generated"]!["tools"]!.AsArray().Select(item => item!.GetValue<string>()).Order(StringComparer.Ordinal));
+            manifest["x-kun-generated"]!["tools"]!.AsArray().Select(item => item!.GetValue<string>()).Order(StringComparer.Ordinal));
         Assert.Equal(["SdkManifestNotes"], manifest["provides"]!.AsArray().Select(item => item!.GetValue<string>()));
-        Assert.Equal("Fixture.NotesPlugin, Qian.SdkManifestFixture", manifest["runtime"]!["entry"]!.GetValue<string>());
+        Assert.Equal("Fixture.NotesPlugin, Kun.SdkManifestFixture", manifest["runtime"]!["entry"]!.GetValue<string>());
         foreach (var item in expected)
         {
             var tool = JsonNode.Parse(File.ReadAllText(Path.Combine(component, "tools", item.Name + ".json")))!;
@@ -105,7 +105,7 @@ public sealed partial class CodeDerivedManifestTests
             Assert.Equal(item.PolicyHint, tool["policyHint"]!.GetValue<string>());
             Assert.Equal(item.Scopes, tool["requiredScopes"]!.AsArray().Select(scope => scope!.GetValue<string>()));
             Assert.Equal(Component + "/" + item.Name, tool["binding"]!["id"]!.GetValue<string>());
-            Assert.True(tool["x-qian-generated"]!["$generated"]!.GetValue<bool>());
+            Assert.True(tool["x-kun-generated"]!["$generated"]!.GetValue<bool>());
         }
         var validation = new SurfaceValidator().ValidateComponent(component, new SurfaceValidationOptions { Capabilities = expected.Select(item => Component + "/" + item.Name).ToArray() });
         Assert.True(validation.IsValid, string.Join('\n', validation.Diagnostics.Select(d => Kun.Errors.ErrorDetailJson.Serialize(d.Error))));
@@ -126,13 +126,13 @@ public sealed partial class CodeDerivedManifestTests
         // 删掉代码里的 [Capability("note.export", ...)]：请求类型仍在，只是不再声明为能力；清单与 tools/note.export.json 原样保留。
         var withoutExport = work.Compile("v2", Source.Replace("/*export*/", "", StringComparison.Ordinal));
         var manifest = JsonNode.Parse(File.ReadAllText(Path.Combine(component, ManifestPlan.ManifestFile)))!;
-        Assert.Contains("tools/note.export.json", manifest["x-qian-generated"]!["tools"]!.AsArray().Select(item => item!.GetValue<string>()));
+        Assert.Contains("tools/note.export.json", manifest["x-kun-generated"]!["tools"]!.AsArray().Select(item => item!.GetValue<string>()));
         var before = WorkDirectory.Snapshot(component);
 
         var drift = await Tool("check", withoutExport, component);
         Assert.Equal(1, drift.ExitCode);
         Assert.False(drift.Json.GetProperty("applied").GetBoolean());
-        Assert.Equal([("tools/note.export.json", ""), (ManifestPlan.ManifestFile, "/x-qian-generated/tools")],
+        Assert.Equal([("tools/note.export.json", ""), (ManifestPlan.ManifestFile, "/x-kun-generated/tools")],
             drift.Json.GetProperty("changed").EnumerateArray().Select(item => (item.GetProperty("file").GetString()!, item.GetProperty("pointer").GetString()!)));
         Assert.Equal(before, WorkDirectory.Snapshot(component));
 
@@ -151,12 +151,12 @@ public sealed partial class CodeDerivedManifestTests
         using var work = new WorkDirectory();
         var source = """
             using System; using System.Collections.Generic; using System.Text.Json; using System.Threading; using System.Threading.Tasks; using Kun.Runtime; using Kun.Plugin.Sdk;
-            [KunPlugin("qian.sdk-manifest")] public sealed class First : IKunPlugin {
+            [KunPlugin("kun.sdk-manifest")] public sealed class First : IKunPlugin {
                 public First() => throw new InvalidOperationException("不得执行组件构造器");
                 public IReadOnlyList<ServiceKey> Inject => [];
                 public ValueTask ApplyAsync(IPluginContext ctx, JsonElement config, CancellationToken ct) { ctx.Provide(new ServiceKey("First"), new object()); return ValueTask.CompletedTask; }
             }
-            [KunPlugin("qian.second")] public sealed class Second : IKunPlugin {
+            [KunPlugin("kun.second")] public sealed class Second : IKunPlugin {
                 public IReadOnlyList<ServiceKey> Inject => [new ServiceKey("Input")];
                 public ValueTask ApplyAsync(IPluginContext ctx, JsonElement config, CancellationToken ct) { ctx.Provide(new ServiceKey("Second"), new object()); return ValueTask.CompletedTask; }
             }
@@ -166,7 +166,7 @@ public sealed partial class CodeDerivedManifestTests
         var manifestFile = Path.Combine(component, ManifestPlan.ManifestFile); var manifest = JsonNode.Parse(File.ReadAllText(manifestFile))!;
         Assert.Equal("First", Assert.Single(manifest["provides"]!.AsArray())!.GetValue<string>());
         Assert.Empty(manifest["inject"]!.AsArray());
-        manifest["id"] = "qian.second"; File.WriteAllText(manifestFile, manifest.ToJsonString());
+        manifest["id"] = "kun.second"; File.WriteAllText(manifestFile, manifest.ToJsonString());
         Assert.Equal(0, (await Tool("sync", assembly, component)).ExitCode);
         manifest = JsonNode.Parse(File.ReadAllText(manifestFile))!;
         Assert.Equal("Second", Assert.Single(manifest["provides"]!.AsArray())!.GetValue<string>());
@@ -177,8 +177,8 @@ public sealed partial class CodeDerivedManifestTests
     public async Task 权限事件与配置从声明派生_权限数组可消费_手改配置指向具体漂移指针()
     {
         using var work = new WorkDirectory();
-        var source = Source.Replace("[KunPlugin(\"qian.sdk-manifest\")]", """
-            [KunPlugin("qian.sdk-manifest")]
+        var source = Source.Replace("[KunPlugin(\"kun.sdk-manifest\")]", """
+            [KunPlugin("kun.sdk-manifest")]
             [Kun.Authorization.Rbac.Abstractions.Permission("notes", "write", Risk = Kun.Authorization.Rbac.Abstractions.PermissionRisk.High, RequiresStepUp = true, Terminals = ["pc"])]
             [KunConfigSchema("{\"type\":\"object\",\"properties\":{\"limit\":{\"type\":\"integer\",\"minimum\":1}},\"additionalProperties\":false}")]
             """, StringComparison.Ordinal).Replace("/*export*/", "", StringComparison.Ordinal) + """
@@ -217,7 +217,7 @@ public sealed partial class CodeDerivedManifestTests
         using var work = new WorkDirectory();
         const string attributes = "[Kun.Authorization.Rbac.Abstractions.Permission(\"notes\", \"read\")][KunConfigSchema(\"{\\\"type\\\":\\\"object\\\"}\")]";
         var source = Source.Replace("/*export*/", "", StringComparison.Ordinal);
-        var withDeclarations = work.Compile("with-declarations", source.Replace("[KunPlugin(\"qian.sdk-manifest\")]", "[KunPlugin(\"qian.sdk-manifest\")]" + attributes, StringComparison.Ordinal));
+        var withDeclarations = work.Compile("with-declarations", source.Replace("[KunPlugin(\"kun.sdk-manifest\")]", "[KunPlugin(\"kun.sdk-manifest\")]" + attributes, StringComparison.Ordinal));
         var withoutDeclarations = work.Compile("without-declarations", source);
         var component = work.Component(); var manifestFile = Path.Combine(component, ManifestPlan.ManifestFile);
         var manifest = JsonNode.Parse(File.ReadAllText(manifestFile))!;
@@ -227,7 +227,7 @@ public sealed partial class CodeDerivedManifestTests
         manifest = JsonNode.Parse(File.ReadAllText(manifestFile))!;
         var clean = manifest.ToJsonString();
         File.WriteAllText(Path.Combine(component, "handwritten.json"), "{}");
-        manifest["x-qian-generated"]!["metadata"]!["handwritten.json"] = new JsonObject { ["$generated"] = true, ["component"] = Component, ["sha256"] = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("{}"))) };
+        manifest["x-kun-generated"]!["metadata"]!["handwritten.json"] = new JsonObject { ["$generated"] = true, ["component"] = Component, ["sha256"] = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("{}"))) };
         File.WriteAllText(manifestFile, manifest.ToJsonString());
         var before = WorkDirectory.Snapshot(component); var refused = await Tool("sync", withoutDeclarations, component);
         Assert.Equal(2, refused.ExitCode); Assert.Equal("SDK_HANDWRITTEN_CONFLICT", refused.Json.GetProperty("code").GetString());
@@ -250,7 +250,7 @@ public sealed partial class CodeDerivedManifestTests
         if (scenario == "no-annotation") source = "public sealed class Unannotated { }";
         var assembly = work.Compile("error", source); var component = work.Component();
         var manifestFile = Path.Combine(component, ManifestPlan.ManifestFile); var manifest = JsonNode.Parse(File.ReadAllText(manifestFile))!;
-        if (scenario == "wrong-id") { manifest["id"] = "qian.other"; File.WriteAllText(manifestFile, manifest.ToJsonString()); }
+        if (scenario == "wrong-id") { manifest["id"] = "kun.other"; File.WriteAllText(manifestFile, manifest.ToJsonString()); }
         if (scenario == "second-manifest") File.Copy(manifestFile, Path.Combine(component, "plugin.json"));
         if (scenario == "manual-tool") { Directory.CreateDirectory(Path.Combine(component, "tools")); File.WriteAllText(Path.Combine(component, "tools/note.create.json"), "{\"manual\":true}"); }
         if (scenario == "path-escape") { manifest["surfaces"]!["tools"] = "./../outside"; File.WriteAllText(manifestFile, manifest.ToJsonString()); }
@@ -311,14 +311,14 @@ public sealed partial class CodeDerivedManifestTests
         internal string Compile(string version, string source)
         {
             var parse = new CSharpParseOptions(LanguageVersion.Preview);
-            var compilation = CSharpCompilation.Create("Qian.SdkManifestFixture", [CSharpSyntaxTree.ParseText(source, parse)], References,
+            var compilation = CSharpCompilation.Create("Kun.SdkManifestFixture", [CSharpSyntaxTree.ParseText(source, parse)], References,
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
             GeneratorDriver driver = CSharpGeneratorDriver.Create(
                 ImmutableArray.Create(new CapabilityGenerator().AsSourceGenerator(), new ComponentMetadataGenerator().AsSourceGenerator(), new JobGenerator().AsSourceGenerator(), JsonGenerator.Value), parseOptions: parse);
             driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics, Ct);
             Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error || d.Id == "CS8785"));
             var directory = Path.Combine(_root, version); Directory.CreateDirectory(directory);
-            var path = Path.Combine(directory, "Qian.SdkManifestFixture.dll");
+            var path = Path.Combine(directory, "Kun.SdkManifestFixture.dll");
             var emitted = output.Emit(path, cancellationToken: Ct);
             Assert.True(emitted.Success, string.Join('\n', emitted.Diagnostics));
             return path;
@@ -326,11 +326,11 @@ public sealed partial class CodeDerivedManifestTests
 
         internal string Component()
         {
-            var directory = Path.Combine(_root, "component"); Directory.CreateDirectory(Path.Combine(directory, ".qian-plugin"));
+            var directory = Path.Combine(_root, "component"); Directory.CreateDirectory(Path.Combine(directory, ".kun-plugin"));
             Directory.CreateDirectory(Path.Combine(directory, "tools"));
             File.WriteAllText(Path.Combine(directory, ManifestPlan.ManifestFile), """
-                {"id":"qian.sdk-manifest","version":"1.0.0","description":"验证代码派生字段与 tools 表面的 SDK 验收组件。",
-                 "author":{"name":"Qian"},"license":"Apache-2.0","interface":{"displayName":"SDK 清单验收","category":"testing"},
+                {"id":"kun.sdk-manifest","version":"1.0.0","description":"验证代码派生字段与 tools 表面的 SDK 验收组件。",
+                 "author":{"name":"Kun"},"license":"Apache-2.0","interface":{"displayName":"SDK 清单验收","category":"testing"},
                  "inject":[],"provides":[],"scopes":["global"],"surfaces":{"tools":"./tools"},
                  "policy":{"tier":"official","sandbox":"none","authentication":"ON_INSTALL"}}
                 """);

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://kun.dev/schemas/ui/v2",
+  "federation": { "manifest": "/remotes/kun.tenancy/mf-manifest.json", "exposes": ["TenantPage"] },
+  "engines": { "jiangxin": "^0.2.0" },
+  "pages": [{ "route": "/tenants", "expose": "TenantPage", "permission": "kun.tenancy:tenant:read", "nav": { "title": "租户管理", "icon": "building", "order": 10 } }],
+  "bridge": { "slots": ["kun.shell.nav/v1"], "navigate": ["/tenants"], "notify": false, "capabilities": [] }
+}

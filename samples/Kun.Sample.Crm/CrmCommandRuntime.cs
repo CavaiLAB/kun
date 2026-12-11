@@ -27,15 +27,15 @@ public sealed class CrmCommandRuntime(IServiceProvider services, ITenantContext 
         var catalog = CrmPermissions.Compile();
         _permissions = services.GetRequiredService<IPermissionRegistry>().Register(catalog.Version, catalog.Permissions);
         IReadOnlyList<PluginDefinition> providers = [
-            Define("data", "qian.data", new DataPlugin(), [DataDefinition.Key]),
-            Define("events", "qian.events", new EventsPlugin(), [EventsDefinition.Key]),
-            // 声明 Tenancy 的全部输出（与 TenancyComponent 的 Provides 一致）：依赖开通编排、状态机或运营端口的组件（如 qian.tenancy.signup）挂进同一棵树时按声明校验依赖。
-            Define("tenancy", "qian.tenancy", new TenancyPlugin(), TenancyKeys, TenancyConfiguration(services.GetRequiredService<IConfiguration>())),
+            Define("data", "kun.data", new DataPlugin(), [DataDefinition.Key]),
+            Define("events", "kun.events", new EventsPlugin(), [EventsDefinition.Key]),
+            // 声明 Tenancy 的全部输出（与 TenancyComponent 的 Provides 一致）：依赖开通编排、状态机或运营端口的组件（如 kun.tenancy.signup）挂进同一棵树时按声明校验依赖。
+            Define("tenancy", "kun.tenancy", new TenancyPlugin(), TenancyKeys, TenancyConfiguration(services.GetRequiredService<IConfiguration>())),
             // 完整 Authz Provider：持久化并登记本应用 metadata 编译出的权限目录、注册命令 PEP、提供 ctx.Authz，并监听 tenant/provisioned 实例化默认角色。
             // 与分发入口使用同一组服务输出；这个程序化适配器额外接受本应用的权限目录。
-            Define("authz", "qian.authz", new AuthzPlugin([catalog]), [CommandPolicies.AuthorizationKey, AuthzDefinition.Key, AuthzDefinition.PermissionsKey, AuthzDefinition.ResourceTypesKey, AuthzDefinition.SuperadminBypassKey, AuthzDefinition.SuperadminCheckKey, AuthzEnforcement.Key, TenantRoleGrant.Key], AuthzConfiguration(services.GetRequiredService<IConfiguration>())),
-            Define("audit", "qian.audit", new AuditPlugin(), [AuditDefinition.Key, CommandPolicies.AuditKey]),
-            Define("crm", "qian.sample.crm", new CrmPlugin(), [CrmDefinition.Key])];
+            Define("authz", "kun.authz", new AuthzPlugin([catalog]), [CommandPolicies.AuthorizationKey, AuthzDefinition.Key, AuthzDefinition.PermissionsKey, AuthzDefinition.ResourceTypesKey, AuthzDefinition.SuperadminBypassKey, AuthzDefinition.SuperadminCheckKey, AuthzEnforcement.Key, TenantRoleGrant.Key], AuthzConfiguration(services.GetRequiredService<IConfiguration>())),
+            Define("audit", "kun.audit", new AuditPlugin(), [AuditDefinition.Key, CommandPolicies.AuditKey]),
+            Define("crm", "kun.sample.crm", new CrmPlugin(), [CrmDefinition.Key])];
         var assembly = services.GetService<ICrmRuntimeAssembly>();
         if (assembly is not null) providers = await assembly.ComposeAsync(_loader, providers, cancellationToken).ConfigureAwait(false);
         await _loader.MountAsync(providers, cancellationToken).ConfigureAwait(false);

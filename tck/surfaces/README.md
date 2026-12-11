@@ -4,10 +4,10 @@
 
 ```bash
 python3 scripts/generate_surface_fixtures.py
-pnpm --filter @qian/surfaces build
-QIAN_SURFACE_REPORT=/tmp/surfaces-ts.json pnpm --filter @qian/surfaces test
-QIAN_SURFACE_REPORT=/tmp/surfaces-dotnet.json dotnet run --project tests/Kun.Surfaces.Tests -c Release
-node packages/qian-surfaces/scripts/compare-fixtures.mjs /tmp/surfaces-dotnet.json /tmp/surfaces-ts.json
+pnpm --filter @kun/surfaces build
+KUN_SURFACE_REPORT=/tmp/surfaces-ts.json pnpm --filter @kun/surfaces test
+KUN_SURFACE_REPORT=/tmp/surfaces-dotnet.json dotnet run --project tests/Kun.Surfaces.Tests -c Release
+node packages/kun-surfaces/scripts/compare-fixtures.mjs /tmp/surfaces-dotnet.json /tmp/surfaces-ts.json
 ```
 
 对比有效性、错误码、文件、JSON Pointer、行号与 error/warning 级别；文案和每次生成的 trace-id 不参与对比。期望里写明行号的反例，两端还各自核对该行号。另以冻结 error-detail Schema 验证 .NET 错误体，并验证技能目录的租户隔离和 Effect 卸载。

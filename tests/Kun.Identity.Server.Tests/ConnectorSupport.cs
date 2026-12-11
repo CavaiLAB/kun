@@ -16,7 +16,7 @@ internal sealed class FakeConnector(string id = FakeConnector.DefaultId, string 
     internal const string Issuer = "https://idp.fake.test";
     private static readonly JsonElement Schema = JsonDocument.Parse("""
         {"type":"object","additionalProperties":false,"properties":{
-          "issuer":{"type":"string"},"clientSecret":{"type":"string","x-qian-sensitive":true,"pattern":"^secretRef://(platform|tenant)/.+$"}}}
+          "issuer":{"type":"string"},"clientSecret":{"type":"string","x-kun-sensitive":true,"pattern":"^secretRef://(platform|tenant)/.+$"}}}
         """).RootElement.Clone();
     private readonly ConcurrentDictionary<string, (string Subject, string Nonce, JsonElement Profile)> _codes = new(StringComparer.Ordinal);
     private int _begun, _completed;
@@ -37,7 +37,7 @@ internal sealed class FakeConnector(string id = FakeConnector.DefaultId, string 
         LastBegin = context;
         var target = QueryHelpers.AddQueryString(Issuer + "/authorize", new Dictionary<string, string?>
         {
-            ["client_id"] = "qian",
+            ["client_id"] = "kun",
             ["redirect_uri"] = context.CallbackUri.AbsoluteUri,
             ["state"] = context.State,
             ["nonce"] = context.Nonce,
@@ -96,7 +96,7 @@ internal sealed class ConnectorsPlugin(params IIdentityConnector[] connectors) :
 
     /// <summary>真实的通用 OIDC 连接器组件条目（注册名取配置的 name，缺省 oidc）。</summary>
     internal static PluginDefinition Oidc(string id, object config, Kun.Configuration.ISecretResolver secrets, HttpMessageHandler handler, string name = "oidc", ScopeKey? scope = null) =>
-        new(new PluginEntry(id, "qian.identity.connector.oidc", "1.0.0", scope ?? ScopeKey.Global, 1, JsonSerializer.SerializeToElement(config)),
+        new(new PluginEntry(id, "kun.identity.connector.oidc", "1.0.0", scope ?? ScopeKey.Global, 1, JsonSerializer.SerializeToElement(config)),
             new Kun.Identity.Connector.Oidc.OidcConnectorPlugin(secrets, handler), [new ServiceKey("Identity.Connectors:" + name)]);
 
     internal static PluginDefinition Define(string id, ScopeKey scope, params IIdentityConnector[] connectors) =>
@@ -174,6 +174,6 @@ internal static class ConnectorFlow
 
     /// <summary>库内（绕过 RLS）某租户、连接器、外部 subject 的有效绑定所指向的成员；没有绑定返回空串。</summary>
     internal static Task<string> Bound(this AccountsHost.Running host, Guid tenant, string connector, string subject) =>
-        host.Text("SELECT coalesce(max(membership_id::text), '') FROM plugin_qian_identity.external_identities WHERE tenant_id = @t AND connector_id = @c AND subject = @s AND NOT is_deleted",
+        host.Text("SELECT coalesce(max(membership_id::text), '') FROM plugin_kun_identity.external_identities WHERE tenant_id = @t AND connector_id = @c AND subject = @s AND NOT is_deleted",
             ("t", tenant.ToString("D")), ("c", connector), ("s", subject));
 }

@@ -9,7 +9,7 @@ namespace Kun.Configuration.Platform.Tests;
 // 工具只输出键名与 Schema 指针，不回显线上值。真实工具进程的门禁自测见 tests/gates/test_config_namespaces.py。
 public sealed class NamespaceSkeletonTests(ApolloFixture apollo) : IClassFixture<ApolloFixture>
 {
-    private const string Namespace = "qian.plugin.test.sample";
+    private const string Namespace = "kun.plugin.test.sample";
     private const string Title = "synthetic-title-value";
     private const string Credential = "secretRef://platform/sample/credential";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -17,7 +17,7 @@ public sealed class NamespaceSkeletonTests(ApolloFixture apollo) : IClassFixture
     [Fact]
     public async Task Schema变更后骨架与线上键比对_缺键多键即失败_输出不含配置值()
     {
-        var appId = "qian-skeleton-" + Guid.NewGuid().ToString("N");
+        var appId = "kun-skeleton-" + Guid.NewGuid().ToString("N");
         using var repo = new FixtureRepo(appId, ["application", Namespace]);
         repo.Schema(Sample());
         await Publish(appId, new() { ["pageSize"] = "20", ["title"] = Title, ["storage:kind"] = "local", ["storage:credential"] = Credential });
@@ -63,7 +63,7 @@ public sealed class NamespaceSkeletonTests(ApolloFixture apollo) : IClassFixture
     [Fact]
     public async Task 骨架文件只含Schema默认值_敏感键与无默认值的键写成注释()
     {
-        using var repo = new FixtureRepo("qian-skeleton-files", ["application"]);
+        using var repo = new FixtureRepo("kun-skeleton-files", ["application"]);
         repo.Schema(Sample());
         var output = Path.Combine(repo.Root, "skeleton");
         var run = await RunAsync(repo, "--out", output);
@@ -81,8 +81,8 @@ public sealed class NamespaceSkeletonTests(ApolloFixture apollo) : IClassFixture
     [Fact]
     public async Task AccessKey开启后_未签名请求失败退出_按环境变量签名后通过()
     {
-        var appId = "qian-skeleton-ak-" + Guid.NewGuid().ToString("N");
-        var variable = "QIAN_CONFIG_TOOL_AK_" + Guid.NewGuid().ToString("N");
+        var appId = "kun-skeleton-ak-" + Guid.NewGuid().ToString("N");
+        var variable = "KUN_CONFIG_TOOL_AK_" + Guid.NewGuid().ToString("N");
         using var repo = new FixtureRepo(appId, ["application", Namespace]);
         repo.Schema(Sample());
         await Publish(appId, new() { ["pageSize"] = "20", ["storage:kind"] = "local" });
@@ -104,7 +104,7 @@ public sealed class NamespaceSkeletonTests(ApolloFixture apollo) : IClassFixture
     [Fact]
     public async Task 导出的JSON与ConfigService同口径比对_形状不合法时退出码为2()
     {
-        using var repo = new FixtureRepo("qian-skeleton-export", ["application", Namespace]);
+        using var repo = new FixtureRepo("kun-skeleton-export", ["application", Namespace]);
         repo.Schema(Sample());
         var export = Path.Combine(repo.Root, "export.json");
         await File.WriteAllTextAsync(export, JsonSerializer.Serialize(new Dictionary<string, Dictionary<string, string>>
@@ -119,7 +119,7 @@ public sealed class NamespaceSkeletonTests(ApolloFixture apollo) : IClassFixture
         // 文件里没有该 namespace 等同线上不存在：宿主已订阅即缺键。
         await File.WriteAllTextAsync(export, """{"application":{}}""", Ct);
         Assert.Equal([("missing", Namespace, "#")], Findings(await RunAsync(repo, "--compare", export)));
-        foreach (var invalid in new[] { "[]", """{"qian.plugin.test.sample":{"k":{"nested":true}}}""" })
+        foreach (var invalid in new[] { "[]", """{"kun.plugin.test.sample":{"k":{"nested":true}}}""" })
         {
             await File.WriteAllTextAsync(export, invalid, Ct);
             var rejected = await RunAsync(repo, "--compare", export);
@@ -154,17 +154,17 @@ public sealed class NamespaceSkeletonTests(ApolloFixture apollo) : IClassFixture
                "mode":{"oneOf":[{"type":"object","properties":{"a":{"type":"string"}},"additionalProperties":false},
                                 {"type":"object","properties":{"b":{"type":"string"}},"additionalProperties":false}]}}}
             """);
-        var skeleton = NamespaceSkeleton.Create("qian.plugin.edge", schema.RootElement);
-        string[] online = ["qian.plugin.edge:hosts:0", "qian.plugin.edge:hosts:first", "qian.plugin.edge:labels:any", "qian.plugin.edge:loose:other",
-            "qian.plugin.edge:primary:URL", "qian.plugin.edge:primary:extra", "qian.plugin.edge:mode:a", "qian.plugin.edge:mode:b", "qian.plugin.edge:mode:c", "qian.plugin.edge:"];
+        var skeleton = NamespaceSkeleton.Create("kun.plugin.edge", schema.RootElement);
+        string[] online = ["kun.plugin.edge:hosts:0", "kun.plugin.edge:hosts:first", "kun.plugin.edge:labels:any", "kun.plugin.edge:loose:other",
+            "kun.plugin.edge:primary:URL", "kun.plugin.edge:primary:extra", "kun.plugin.edge:mode:a", "kun.plugin.edge:mode:b", "kun.plugin.edge:mode:c", "kun.plugin.edge:"];
         Assert.Equal([
-                ("extra", "qian.plugin.edge:", "#"),
-                ("extra", "qian.plugin.edge:hosts:first", "#/properties/hosts"),
-                ("extra", "qian.plugin.edge:mode:c", "#/properties/mode"),
-                ("extra", "qian.plugin.edge:primary:extra", "#/properties/primary")],
+                ("extra", "kun.plugin.edge:", "#"),
+                ("extra", "kun.plugin.edge:hosts:first", "#/properties/hosts"),
+                ("extra", "kun.plugin.edge:mode:c", "#/properties/mode"),
+                ("extra", "kun.plugin.edge:primary:extra", "#/properties/primary")],
             skeleton.Compare("p", online).Select(item => (item.Kind, item.Key, item.Pointer)).Order());
-        Assert.Equal([("missing", "qian.plugin.edge:primary:url", "#/$defs/endpoint/properties/url")],
-            skeleton.Compare("p", ["qian.plugin.edge:primary:extra"]).Where(item => item.Kind == "missing").Select(item => (item.Kind, item.Key, item.Pointer)));
+        Assert.Equal([("missing", "kun.plugin.edge:primary:url", "#/$defs/endpoint/properties/url")],
+            skeleton.Compare("p", ["kun.plugin.edge:primary:extra"]).Where(item => item.Kind == "missing").Select(item => (item.Kind, item.Key, item.Pointer)));
         Assert.Equal(["hosts", "labels", "loose:known", "mode:a", "mode:b", "primary:url"], skeleton.Keys.Select(key => key.Path));
     }
 
@@ -186,7 +186,7 @@ public sealed class NamespaceSkeletonTests(ApolloFixture apollo) : IClassFixture
                 ["properties"] = new JsonObject
                 {
                     ["kind"] = new JsonObject { ["enum"] = new JsonArray("local", "s3") },
-                    ["credential"] = new JsonObject { ["type"] = "string", ["x-qian-sensitive"] = true }
+                    ["credential"] = new JsonObject { ["type"] = "string", ["x-kun-sensitive"] = true }
                 }
             }
         }
@@ -213,7 +213,7 @@ public sealed class NamespaceSkeletonTests(ApolloFixture apollo) : IClassFixture
         return run.Report["findings"]!.AsArray().Select(item => (item!["kind"]!.GetValue<string>(), item["key"]!.GetValue<string>(), item["pointer"]!.GetValue<string>())).Order().ToArray();
     }
 
-    // 最小仓库：真实的 qian.config.apollo 清单与 Schema + 一个测试组件，profile test 用 patch 挂载两者。
+    // 最小仓库：真实的 kun.config.apollo 清单与 Schema + 一个测试组件，profile test 用 patch 挂载两者。
     private sealed class FixtureRepo : IDisposable
     {
         private readonly string _appId;
@@ -222,25 +222,25 @@ public sealed class NamespaceSkeletonTests(ApolloFixture apollo) : IClassFixture
         public FixtureRepo(string appId, string[] namespaces)
         {
             _appId = appId;
-            Root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "qian-skeleton-" + Guid.NewGuid().ToString("N"))).FullName;
+            Root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "kun-skeleton-" + Guid.NewGuid().ToString("N"))).FullName;
             var source = new DirectoryInfo(AppContext.BaseDirectory);
             while (source is not null && !File.Exists(Path.Combine(source.FullName, "Kun.slnx"))) source = source.Parent;
-            foreach (var file in new[] { ".qian-plugin/plugin.json", "schemas/config.schema.json" })
+            foreach (var file in new[] { ".kun-plugin/plugin.json", "schemas/config.schema.json" })
             {
-                var target = Path.Combine(Root, "plugins/qian.config.apollo", file);
+                var target = Path.Combine(Root, "plugins/kun.config.apollo", file);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.Copy(Path.Combine(source!.FullName, "plugins/qian.config.apollo", file), target);
+                File.Copy(Path.Combine(source!.FullName, "plugins/kun.config.apollo", file), target);
             }
-            Directory.CreateDirectory(Path.Combine(Root, "plugins/test.sample/.qian-plugin"));
+            Directory.CreateDirectory(Path.Combine(Root, "plugins/test.sample/.kun-plugin"));
             Directory.CreateDirectory(Path.Combine(Root, "plugins/test.sample/schemas"));
-            File.WriteAllText(Path.Combine(Root, "plugins/test.sample/.qian-plugin/plugin.json"), """
-                {"id":"test.sample","version":"1.0.0","description":"namespace 骨架测试组件","author":{"name":"Qian"},"license":"MIT",
+            File.WriteAllText(Path.Combine(Root, "plugins/test.sample/.kun-plugin/plugin.json"), """
+                {"id":"test.sample","version":"1.0.0","description":"namespace 骨架测试组件","author":{"name":"Kun"},"license":"MIT",
                  "interface":{"displayName":"sample","category":"test"},"inject":[],"provides":[],
                  "policy":{"tier":"private","sandbox":"none","authentication":"ON_INSTALL","required":false},"scopes":["global"]}
                 """);
             Directory.CreateDirectory(Path.Combine(Root, "profiles/test"));
-            File.WriteAllText(Path.Combine(Root, "profiles/test/qian.profile.yml"), """
-                {"name":"test","bundles":[],"patch":"./qian.patch.yml","hmr":{"surfaces":true,"code":false},"build":{"aot":false},"hooks":{"allowCommand":false}}
+            File.WriteAllText(Path.Combine(Root, "profiles/test/kun.profile.yml"), """
+                {"name":"test","bundles":[],"patch":"./kun.patch.yml","hmr":{"surfaces":true,"code":false},"build":{"aot":false},"hooks":{"allowCommand":false}}
                 """);
             Subscribe(namespaces);
         }
@@ -249,11 +249,11 @@ public sealed class NamespaceSkeletonTests(ApolloFixture apollo) : IClassFixture
         public void Subscribe(string[] namespaces) { _namespaces = namespaces; WritePatch(); }
         // profile 条目配置同样按组件 Schema 校验；null 回到默认的 { storage: { kind: local } }。
         public void Configure(JsonObject? config) { _config = config; WritePatch(); }
-        private void WritePatch() => File.WriteAllText(Path.Combine(Root, "profiles/test/qian.patch.yml"), new JsonArray(
+        private void WritePatch() => File.WriteAllText(Path.Combine(Root, "profiles/test/kun.patch.yml"), new JsonArray(
             new JsonObject
             {
                 ["id"] = "config",
-                ["plugin"] = "qian.config.apollo",
+                ["plugin"] = "kun.config.apollo",
                 ["config"] = new JsonObject
                 { ["meta"] = "http://apollo-config.apollo:8080", ["appId"] = _appId, ["namespaces"] = new JsonArray([.. _namespaces.Select(name => JsonValue.Create(name))]) }
             },

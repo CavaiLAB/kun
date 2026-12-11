@@ -1,0 +1,34 @@
+[
+  {
+    "name": "identity/member-disabled",
+    "mode": "parallel",
+    "payload": "Kun.Identity.Abstractions.MembershipChanged",
+    "result": "System.Collections.Generic.IReadOnlyList`1[[System.Object, System.Private.CoreLib, Version=10.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e]]",
+    "source": "Kun.Identity.Abstractions.IdentityRuntimeEvents.MemberDisabled",
+    "definitionComponent": "kun.identity.server"
+  },
+  {
+    "name": "identity/signed-in",
+    "mode": "emit",
+    "payload": "Kun.Security.Principal",
+    "result": "System.Object",
+    "source": "Kun.Identity.Abstractions.IdentityRuntimeEvents.SignedIn",
+    "definitionComponent": "kun.identity.server"
+  },
+  {
+    "name": "identity/signed-out",
+    "mode": "emit",
+    "payload": "Kun.Identity.Abstractions.SessionRevocation",
+    "result": "System.Object",
+    "source": "Kun.Identity.Abstractions.IdentityRuntimeEvents.SignedOut",
+    "definitionComponent": "kun.identity.server"
+  },
+  {
+    "name": "identity/signing-in",
+    "mode": "waterfall",
+    "payload": "Kun.Identity.Abstractions.LoginInput",
+    "result": "Kun.Identity.Abstractions.SignInResult",
+    "source": "Kun.Identity.Abstractions.IdentityRuntimeEvents.SigningIn",
+    "definitionComponent": "kun.identity.server"
+  }
+]

@@ -1,6 +1,6 @@
 # 事件图
 
-由 `qian docs generate` 派生；profile：` platform `。请修改输入后重新生成。
+由 `kun docs generate` 派生；profile：` platform `。请修改输入后重新生成。
 
 从选定 C# 源码目录的 KunEvent 定义与绑定调用派生，仅表示静态生产/消费关系；不代表当前 profile 已运行这些处理器。跨进程集成事件不在此图中。
 

@@ -9,7 +9,7 @@ namespace Kun.Identity.Connector.Oidc.Tests;
 // 通用 OIDC 连接器的协议行为：对着进程内的 OP 替身走完整授权码 + PKCE，并逐项篡改 id_token 与授权响应，确认都被拒绝。
 public sealed class OidcConnectorTests : IDisposable
 {
-    private static readonly Uri Callback = new("https://login.qian.test/connect/callback/oidc");
+    private static readonly Uri Callback = new("https://login.kun.test/connect/callback/oidc");
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private readonly ManualClock _clock = new(DateTimeOffset.UtcNow);
     private readonly FakeOpenIdProvider _op;

@@ -65,7 +65,7 @@ public sealed class DataSafetyTests : IClassFixture<PostgresFixture>
         if (preopened) await connection.OpenAsync(ct);
         if (assumeRestrictedRole)
         {
-            await using var role = new NpgsqlCommand("SET ROLE qian_app", connection);
+            await using var role = new NpgsqlCommand("SET ROLE kun_app", connection);
             await role.ExecuteNonQueryAsync(ct);
         }
         var builder = Host.CreateApplicationBuilder();
@@ -129,9 +129,9 @@ public sealed class DataSafetyTests : IClassFixture<PostgresFixture>
             var tenantB = Guid.NewGuid();
             await using var command = new NpgsqlCommand("""
                 CREATE SCHEMA plugin_data_safety;
-                GRANT USAGE ON SCHEMA plugin_data_safety TO qian_app;
+                GRANT USAGE ON SCHEMA plugin_data_safety TO kun_app;
                 CREATE TABLE plugin_data_safety.data_safety_probe (id int PRIMARY KEY, tenant_id text NOT NULL);
-                GRANT SELECT, INSERT, UPDATE, DELETE ON plugin_data_safety.data_safety_probe TO qian_app;
+                GRANT SELECT, INSERT, UPDATE, DELETE ON plugin_data_safety.data_safety_probe TO kun_app;
                 INSERT INTO plugin_data_safety.data_safety_probe VALUES (1, @tenant_a), (2, @tenant_b);
                 ALTER TABLE plugin_data_safety.data_safety_probe ENABLE ROW LEVEL SECURITY;
                 ALTER TABLE plugin_data_safety.data_safety_probe FORCE ROW LEVEL SECURITY;

@@ -44,12 +44,12 @@ namespace Kun.Testing.CrmHost;
 public abstract partial class CrmHostFixture
 {
     private protected static readonly string[] GlobalSettingsScopes = ["global"];
-    private protected static readonly EventOrigin Operator = new("qian.lifecycle", EventActor.User("platform-operator")) { CorrelationId = Guid.CreateVersion7() };
+    private protected static readonly EventOrigin Operator = new("kun.lifecycle", EventActor.User("platform-operator")) { CorrelationId = Guid.CreateVersion7() };
 }
 
 public abstract partial class CrmHostFixture
 {
-    private protected static JsonElement Entry(string version) => JsonSerializer.SerializeToElement(new { id = "crm", plugin = "qian.sample.crm@" + version, config = new { } });
+    private protected static JsonElement Entry(string version) => JsonSerializer.SerializeToElement(new { id = "crm", plugin = "kun.sample.crm@" + version, config = new { } });
     private protected static (string, string?) Pick(TenantPluginInstallView view) => (view.State, view.Version);
     private protected static (string, int) Pick(MountResult result) => (result.State, result.Revision);
 
@@ -72,11 +72,11 @@ public abstract partial class CrmHostFixture
         using (EventEnvelopeScope.Begin(Operator))
         {
             await lifecycle.InstallAsync(platform.Artifacts["1.0.0"], "operator", Ct);
-            await lifecycle.ActivateAsync("qian.sample.crm", 1, "operator", Ct);
+            await lifecycle.ActivateAsync("kun.sample.crm", 1, "operator", Ct);
             foreach (var tenant in tenants)
             {
-                await lifecycle.EntitleAsync(tenant, "qian.sample.crm", "operator", Ct);
-                await lifecycle.ProvisionAsync(tenant, "qian.sample.crm", "operator", Ct);
+                await lifecycle.EntitleAsync(tenant, "kun.sample.crm", "operator", Ct);
+                await lifecycle.ProvisionAsync(tenant, "kun.sample.crm", "operator", Ct);
                 Assert.Equal(MountStates.Ready, (await lifecycle.MountAsync(new ScopeKey("tenant", tenant), Entry("1.0.0"), "operator", Ct)).State);
             }
         }
@@ -121,7 +121,7 @@ public abstract partial class CrmHostFixture
     private protected async Task<(string?, string?, string?, string?)> InstallRow(string tenant)
     {
         await using var connection = new NpgsqlConnection(Postgres.ConnectionString); await connection.OpenAsync(Ct);
-        await using var command = new NpgsqlCommand($"SELECT state, version, updated_by, updated_at::text FROM plugin_qian_lifecycle.tenant_plugin_installs WHERE tenant_id = '{tenant}'", connection);
+        await using var command = new NpgsqlCommand($"SELECT state, version, updated_by, updated_at::text FROM plugin_kun_lifecycle.tenant_plugin_installs WHERE tenant_id = '{tenant}'", connection);
         await using var reader = await command.ExecuteReaderAsync(Ct);
         Assert.True(await reader.ReadAsync(Ct));
         return (reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1), reader.GetString(2), reader.GetString(3));
@@ -165,8 +165,8 @@ public abstract partial class CrmHostFixture
         builder.Services.AddKunSecrets(new SecretResolverOptions
         {
             MountRoot = platform.SecretRoot,
-            Bindings = [new SecretBinding("secretRef://platform/trust/platform", new KubernetesSecretLocation("qian", "trust-platform", "public-key"))],
-            Policies = [new SecretAccessPolicy("qian.lifecycle", [new("trust/*", "platform")], [new("trust/*", "platform")])]
+            Bindings = [new SecretBinding("secretRef://platform/trust/platform", new KubernetesSecretLocation("kun", "trust-platform", "public-key"))],
+            Policies = [new SecretAccessPolicy("kun.lifecycle", [new("trust/*", "platform")], [new("trust/*", "platform")])]
         });
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -182,18 +182,18 @@ public abstract partial class CrmHostFixture
     private protected static async Task AttachLifecycle(WebApplication app, LifecyclePlatform platform)
     {
         var loader = app.Services.GetRequiredService<CrmCommandRuntime>().Loader;
-        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "qian-lifecycle-crm-" + Guid.NewGuid().ToString("N"))).FullName;
+        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "kun-lifecycle-crm-" + Guid.NewGuid().ToString("N"))).FullName;
         app.Lifetime.ApplicationStopped.Register(() => Directory.Delete(directory, true));
         var validator = new SurfaceValidator(); var installed = new List<RegistryComponentBinding>();
         var options = new ProfileLoadOptions { WorkingDirectory = directory, Profile = "platform", IncludeHomePatch = false };
         var definitions = new Dictionary<string, PluginDefinition>(StringComparer.Ordinal);
         var versions = new Dictionary<string, PluginDefinition>(StringComparer.Ordinal);
         PluginDefinition? tenancy = null;
-        Add("data", "qian.data", new DataPlugin(), [DataDefinition.Key]);
-        Add("tenancy", "qian.tenancy", new TenancyPlugin(), [TenancyDefinition.Key, CommandPolicies.TenancyKey], CrmCommandRuntime.TenancyConfiguration(app.Configuration));
-        Add("authz", "qian.authz", new AuthzPlugin([CrmPermissions.Compile()]), [CommandPolicies.AuthorizationKey, AuthzDefinition.Key]);
-        Add("audit", "qian.audit", new AuditPlugin(), [AuditDefinition.Key, CommandPolicies.AuditKey], new { chain = new { platformRole = platform.AuditRole } });
-        Add("config", "qian.config", new ConfigurationPlugin(), [ConfigDefinition.Key]);
+        Add("data", "kun.data", new DataPlugin(), [DataDefinition.Key]);
+        Add("tenancy", "kun.tenancy", new TenancyPlugin(), [TenancyDefinition.Key, CommandPolicies.TenancyKey], CrmCommandRuntime.TenancyConfiguration(app.Configuration));
+        Add("authz", "kun.authz", new AuthzPlugin([CrmPermissions.Compile()]), [CommandPolicies.AuthorizationKey, AuthzDefinition.Key]);
+        Add("audit", "kun.audit", new AuditPlugin(), [AuditDefinition.Key, CommandPolicies.AuditKey], new { chain = new { platformRole = platform.AuditRole } });
+        Add("config", "kun.config", new ConfigurationPlugin(), [ConfigDefinition.Key]);
         var registryOptions = new RegistryRuntimeOptions
         {
             InstalledComponents = installed,
@@ -205,27 +205,27 @@ public abstract partial class CrmHostFixture
             {
                 var reference = entry.Plugin.Split('@');
                 var scope = entry.Scope == "global" ? ScopeKey.Global : new ScopeKey(entry.Scope.Split(':', 2)[0], entry.Scope.Split(':', 2)[1]);
-                var definition = reference[0] == "qian.sample.crm" ? versions[reference[1]] : entry.Id == "tenancy" && tenancy is not null ? tenancy : definitions[entry.Id];
+                var definition = reference[0] == "kun.sample.crm" ? versions[reference[1]] : entry.Id == "tenancy" && tenancy is not null ? tenancy : definitions[entry.Id];
                 return definition with { Entry = new PluginEntry(entry.Id, reference[0], reference[1], scope, entry.Layer, entry.Config) };
             }
         };
         platform.RegistryOptions = registryOptions;
         var registry = new RegistryPlugin(registryOptions);
-        Add("registry", "qian.registry", registry, [RegistryDefinition.Key], new { store = "pg" });
-        Add("capabilities", "qian.capabilities", new CapabilitiesPlugin(), [CapabilitiesDefinition.Key, CapabilitiesDefinition.ContractsKey, CapabilitiesDefinition.NavigationKey]);
-        Add("lifecycle", "qian.lifecycle", new LifecyclePlugin(new LifecycleRuntimeOptions { Hooks = (id, _) => id == "qian.sample.crm" ? new CrmPlugin() : null }), [LifecycleDefinition.Key]);
+        Add("registry", "kun.registry", registry, [RegistryDefinition.Key], new { store = "pg" });
+        Add("capabilities", "kun.capabilities", new CapabilitiesPlugin(), [CapabilitiesDefinition.Key, CapabilitiesDefinition.ContractsKey, CapabilitiesDefinition.NavigationKey]);
+        Add("lifecycle", "kun.lifecycle", new LifecyclePlugin(new LifecycleRuntimeOptions { Hooks = (id, _) => id == "kun.sample.crm" ? new CrmPlugin() : null }), [LifecycleDefinition.Key]);
         foreach (var id in new[] { "registry", "capabilities", "lifecycle", "audit", "tenancy" })
-            Write($"plugins/{id}/schemas/config.schema.json", File.ReadAllText(Path.Combine(RepositoryRoot(), $"plugins/qian.{id}/schemas/config.schema.json")));
-        Write("profiles/platform/qian.profile.yml", """{"name":"platform","bundles":[],"patch":"./qian.patch.yml","hmr":{"surfaces":true,"code":false},"build":{"aot":false},"hooks":{"allowCommand":false}}""");
-        Write("profiles/platform/qian.patch.yml", JsonSerializer.Serialize(definitions.Values.Select(item => new { id = item.Entry.Id, plugin = item.Entry.Plugin + "@" + item.Entry.Version, config = item.Entry.Config })));
+            Write($"plugins/{id}/schemas/config.schema.json", File.ReadAllText(Path.Combine(RepositoryRoot(), $"plugins/kun.{id}/schemas/config.schema.json")));
+        Write("profiles/platform/kun.profile.yml", """{"name":"platform","bundles":[],"patch":"./kun.patch.yml","hmr":{"surfaces":true,"code":false},"build":{"aot":false},"hooks":{"allowCommand":false}}""");
+        Write("profiles/platform/kun.patch.yml", JsonSerializer.Serialize(definitions.Values.Select(item => new { id = item.Entry.Id, plugin = item.Entry.Plugin + "@" + item.Entry.Version, config = item.Entry.Config })));
         // CRM 组件文件夹：清单声明 module 形态；契约索引两份 OpenAPI；1.0.1 只改菜单标题，1.1.0 删除全部 HTTP 路径（破坏性契约）。
         var crm = new CrmPlugin();
-        Write("plugins/crm/.qian-plugin/plugin.json", JsonSerializer.Serialize(new
+        Write("plugins/crm/.kun-plugin/plugin.json", JsonSerializer.Serialize(new
         {
-            id = "qian.sample.crm",
+            id = "kun.sample.crm",
             version = "1.0.0",
             description = "参考应用：客户管理，由生命周期装进租户 scope。",
-            author = new { name = "Qian" },
+            author = new { name = "Kun" },
             license = "Apache-2.0",
             @interface = new { displayName = "crm", category = "sample" },
             inject = crm.Inject.Select(key => key.Name),
@@ -236,23 +236,23 @@ public abstract partial class CrmHostFixture
         }));
         var contract = CapabilityContractCompiler.CreateOpenApi([CreateCustomerCommand.KunCapability, ListCustomersQuery.KunCapability, GetCustomerQuery.KunCapability], validator, new ToolContractHasher());
         Write("plugins/crm/metadata/contracts.json", JsonSerializer.Serialize(new[]
-            { new { id = "qian.sample.crm.api/v1", kind = "openapi", path = "./contracts/http-v1.openapi.json" },
-              new { id = "qian.sample.crm.http/v1", kind = "openapi", path = "./contracts/rest-v1.openapi.json" } }));
+            { new { id = "kun.sample.crm.api/v1", kind = "openapi", path = "./contracts/http-v1.openapi.json" },
+              new { id = "kun.sample.crm.http/v1", kind = "openapi", path = "./contracts/rest-v1.openapi.json" } }));
         Write("plugins/crm/contracts/http-v1.openapi.json", contract.GetRawText());
-        Write("plugins/crm/contracts/rest-v1.openapi.json", (await app.Services.GetRequiredService<IHttpContractSource>().CompileDocumentAsync("qian.sample.crm", Ct)).GetRawText());
-        Write("plugins/crm/ui/manifest.json", """{"$schema":"https://qian.dev/schemas/ui/v2","federation":{"manifest":"/remotes/qian.sample.crm/mf-manifest.json","exposes":["CustomersPage"]},"engines":{"qian":"^0.2.0"},"pages":[{"route":"/customers","expose":"CustomersPage","permission":"qian.sample.crm:customer:read","nav":{"title":"客户","icon":"users","order":10}}]}""");
+        Write("plugins/crm/contracts/rest-v1.openapi.json", (await app.Services.GetRequiredService<IHttpContractSource>().CompileDocumentAsync("kun.sample.crm", Ct)).GetRawText());
+        Write("plugins/crm/ui/manifest.json", """{"$schema":"https://kun.dev/schemas/ui/v2","federation":{"manifest":"/remotes/kun.sample.crm/mf-manifest.json","exposes":["CustomersPage"]},"engines":{"jiangxin":"^0.2.0"},"pages":[{"route":"/customers","expose":"CustomersPage","permission":"kun.sample.crm:customer:read","nav":{"title":"客户","icon":"users","order":10}}]}""");
         // 平台控制台（S1-YUE-018）：Tenancy 带上仓库里的 UI 清单（清单 scopes 只含 global，即平台组件）；开通申请组件只登记预装绑定，由用例登记数据上下文后挂载。
         // 开通申请不是经 Lifecycle 安装的 system 制品：标 official，租户开通第 03 步不会去给它开通。
         if (platform.Console)
         {
-            Write("plugins/tenancy/ui/manifest.json", File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/qian.tenancy/ui/manifest.json")));
+            Write("plugins/tenancy/ui/manifest.json", File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/kun.tenancy/ui/manifest.json")));
             var signup = new TenancySignupPlugin();
-            Write("plugins/signup/.qian-plugin/plugin.json", JsonSerializer.Serialize(new
+            Write("plugins/signup/.kun-plugin/plugin.json", JsonSerializer.Serialize(new
             {
                 id = TenancySignupDefinition.ComponentId,
                 version = "1.0.0",
                 description = "平台控制台验收挂在全局 scope 的开通申请组件。",
-                author = new { name = "Qian" },
+                author = new { name = "Kun" },
                 license = "Apache-2.0",
                 @interface = new { displayName = "signup", category = "testing" },
                 inject = signup.Inject.Select(key => key.Name),
@@ -261,7 +261,7 @@ public abstract partial class CrmHostFixture
                 scopes = GlobalSettingsScopes,
                 runtime = new { form = "module", entry = typeof(TenancySignupPlugin).FullName + ", " + typeof(TenancySignupPlugin).Assembly.GetName().Name }
             }));
-            Write("plugins/signup/ui/manifest.json", platform.SignupUi ?? File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/qian.tenancy.signup/ui/manifest.json")));
+            Write("plugins/signup/ui/manifest.json", platform.SignupUi ?? File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/kun.tenancy.signup/ui/manifest.json")));
             var folder = Path.Combine(directory, "plugins", "signup");
             var files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).ToDictionary(
                 file => Path.GetRelativePath(folder, file).Replace(Path.DirectorySeparatorChar, '/'), file => new ReadOnlyMemory<byte>(File.ReadAllBytes(file)), StringComparer.Ordinal);
@@ -293,7 +293,7 @@ public abstract partial class CrmHostFixture
             if (version != "1.0.0")
                 foreach (var file in files) { var target = Path.Combine(directory, "plugins", "crm-" + version, file.Key); Directory.CreateDirectory(Path.GetDirectoryName(target)!); File.WriteAllBytes(target, file.Value.ToArray()); }
             var digest = LifecycleArtifactDigest(files);
-            var definition = new PluginDefinition(new PluginEntry("crm", "qian.sample.crm", version, ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new CrmPlugin(), [CrmDefinition.Key]);
+            var definition = new PluginDefinition(new PluginEntry("crm", "kun.sample.crm", version, ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new CrmPlugin(), [CrmDefinition.Key]);
             var binding = RegistryComponentBinding.FromArtifact(definition, files, digest, validator,
                 new SurfaceValidationOptions { Profile = "platform", ExecutionPlane = "server", CatalogComplete = true });
             installed.Add(binding);
@@ -315,18 +315,18 @@ public abstract partial class CrmHostFixture
         {
             var definition = new PluginDefinition(new PluginEntry(id, component, "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(config ?? new { })), plugin, provides);
             definitions.Add(id, definition);
-            Write($"plugins/{id}/.qian-plugin/plugin.json", JsonSerializer.Serialize(new
+            Write($"plugins/{id}/.kun-plugin/plugin.json", JsonSerializer.Serialize(new
             {
                 id = component,
                 version = "1.0.0",
                 description = "生命周期端到端验收使用实际 Provider 的平台组合。",
-                author = new { name = "Qian" },
+                author = new { name = "Kun" },
                 license = "Apache-2.0",
                 @interface = new { displayName = id, category = "testing" },
                 inject = plugin.Inject.Select(key => key.Name),
                 provides = provides.Select(key => key.Name),
                 policy = new { tier = "system", sandbox = "none", authentication = "ON_INSTALL", required = true },
-                scopes = component is "qian.config" or "qian.tenancy" ? GlobalSettingsScopes : CatalogScopes,
+                scopes = component is "kun.config" or "kun.tenancy" ? GlobalSettingsScopes : CatalogScopes,
                 runtime = new { form = "module", entry = plugin.GetType().FullName + ", " + plugin.GetType().Assembly.GetName().Name }
             }));
         }
@@ -341,9 +341,9 @@ public abstract partial class CrmHostFixture
     {
         var files = Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories).ToDictionary(
             file => Path.GetRelativePath(source, file).Replace(Path.DirectorySeparatorChar, '/'), file => new ReadOnlyMemory<byte>(File.ReadAllBytes(file)), StringComparer.Ordinal);
-        var manifest = System.Text.Json.Nodes.JsonNode.Parse(files[".qian-plugin/plugin.json"].Span)!;
+        var manifest = System.Text.Json.Nodes.JsonNode.Parse(files[".kun-plugin/plugin.json"].Span)!;
         manifest["version"] = version;
-        files[".qian-plugin/plugin.json"] = Encoding.UTF8.GetBytes(manifest.ToJsonString());
+        files[".kun-plugin/plugin.json"] = Encoding.UTF8.GetBytes(manifest.ToJsonString());
         if (version == "1.0.1")
         {
             var ui = System.Text.Json.Nodes.JsonNode.Parse(files["ui/manifest.json"].Span)!;
@@ -369,9 +369,9 @@ public abstract partial class CrmHostFixture
     private protected static async Task GrantDiagnostics(WebApplication app)
     {
         var root = RepositoryRoot();
-        using var permissions = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "plugins/qian.lifecycle/metadata/permissions.json")));
-        using var roles = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "plugins/qian.lifecycle/metadata/roles.json")));
-        var catalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("qian.lifecycle", "1.0.0", permissions.RootElement, roles.RootElement);
+        using var permissions = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "plugins/kun.lifecycle/metadata/permissions.json")));
+        using var roles = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "plugins/kun.lifecycle/metadata/roles.json")));
+        var catalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("kun.lifecycle", "1.0.0", permissions.RootElement, roles.RootElement);
         Assert.Equal([LifecycleDefinition.DiagnosticsReadPermission, LifecycleDefinition.InstallApprovePermission], catalog.Permissions.Select(permission => permission.Code));
         var data = app.Services.GetRequiredService<IDataService>(); var tenant = app.Services.GetRequiredService<ITenantContext>();
         await new PostgresPermissionCatalogStore(data).PutAsync(catalog, Ct);
@@ -380,7 +380,7 @@ public abstract partial class CrmHostFixture
         foreach (var id in new[] { A, B })
         {
             using var current = tenant.BeginScope(Guid.ParseExact(id, "D"));
-            await new PostgresTenantRoleStore(data, tenant).InstallDefaultsAsync("qian.lifecycle", "1.0.0", null, "test-bootstrap", Ct);
+            await new PostgresTenantRoleStore(data, tenant).InstallDefaultsAsync("kun.lifecycle", "1.0.0", null, "test-bootstrap", Ct);
         }
     }
 
@@ -392,10 +392,10 @@ public abstract partial class CrmHostFixture
         {
             var spki = Convert.FromHexString("302a300506032b6570032100").Concat(_private.GeneratePublicKey().GetEncoded()).ToArray();
             Fingerprint = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(spki));
-            var target = Directory.CreateDirectory(Path.Combine(SecretRoot, "qian", "trust-platform")).FullName;
+            var target = Directory.CreateDirectory(Path.Combine(SecretRoot, "kun", "trust-platform")).FullName;
             File.WriteAllText(Path.Combine(target, "public-key"), "-----BEGIN PUBLIC KEY-----\n" + Convert.ToBase64String(spki) + "\n-----END PUBLIC KEY-----\n");
         }
-        internal string SecretRoot { get; } = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "qian-lifecycle-secrets-" + Guid.NewGuid().ToString("N"))).FullName;
+        internal string SecretRoot { get; } = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "kun-lifecycle-secrets-" + Guid.NewGuid().ToString("N"))).FullName;
         internal bool Management { get; init; }
         internal string[] InitializationCapabilities { get; init; } = [];
         internal bool ProvisionCrmByDefault { get; init; }

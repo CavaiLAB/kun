@@ -20,7 +20,7 @@ public sealed partial class AuditStoreTests
     [Fact]
     public async Task 显式平台角色只访问平台链_租户角色缺上下文仍不能读取平台记录()
     {
-        var role = "qian_audit_platform_" + Guid.NewGuid().ToString("N")[..8]; var connection = await CreatePlatformRole(role);
+        var role = "kun_audit_platform_" + Guid.NewGuid().ToString("N")[..8]; var connection = await CreatePlatformRole(role);
         var tenant = new AsyncLocalTenantContext(); using var host = PlatformHost(tenant, connection); await Prepare(host); await host.StartAsync(Ct);
         await Admin("BEGIN;" + AuditPlatformAccess.CreateMigrationSql(role) + "COMMIT;");
         var global = new PostgresAuditStore<PlatformAuditDbContext>(host.Services.GetRequiredService<IDataService>(), tenant, role);
@@ -36,43 +36,43 @@ public sealed partial class AuditStoreTests
         }
         Assert.Equal(1, (await global.VerifyAsync(Ct)).CheckedEntries);
         await using var app = new NpgsqlConnection(postgres.AppConnectionString); await app.OpenAsync(Ct);
-        await using (var read = new NpgsqlCommand("SELECT count(*) FROM plugin_qian_audit.audit_entries", app)) Assert.Equal(0L, await read.ExecuteScalarAsync(Ct));
+        await using (var read = new NpgsqlCommand("SELECT count(*) FROM plugin_kun_audit.audit_entries", app)) Assert.Equal(0L, await read.ExecuteScalarAsync(Ct));
         await using (var set = new NpgsqlCommand("SELECT set_config('app.current_tenant_id', @tenant, false)", app)) { set.Parameters.AddWithValue("tenant", A); await set.ExecuteNonQueryAsync(Ct); }
-        await using (var read = new NpgsqlCommand("SELECT tenant_id FROM plugin_qian_audit.audit_entries", app)) Assert.Equal(A, await read.ExecuteScalarAsync(Ct));
-        await using (var cross = new NpgsqlCommand("INSERT INTO plugin_qian_audit.audit_chain_state(chain_key, tenant_id, tip_seq) VALUES ('platform', NULL, 0)", app))
+        await using (var read = new NpgsqlCommand("SELECT tenant_id FROM plugin_kun_audit.audit_entries", app)) Assert.Equal(A, await read.ExecuteScalarAsync(Ct));
+        await using (var cross = new NpgsqlCommand("INSERT INTO plugin_kun_audit.audit_chain_state(chain_key, tenant_id, tip_seq) VALUES ('platform', NULL, 0)", app))
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => cross.ExecuteNonQueryAsync(Ct))).SqlState);
         await using var platform = new NpgsqlConnection(connection); await platform.OpenAsync(Ct);
-        await using (var cross = new NpgsqlCommand("INSERT INTO plugin_qian_audit.audit_chain_state(chain_key, tenant_id, tip_seq) VALUES (@key, @tenant, 0)", platform))
+        await using (var cross = new NpgsqlCommand("INSERT INTO plugin_kun_audit.audit_chain_state(chain_key, tenant_id, tip_seq) VALUES (@key, @tenant, 0)", platform))
         {
             cross.Parameters.AddWithValue("key", "tenant:" + B); cross.Parameters.AddWithValue("tenant", B);
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => cross.ExecuteNonQueryAsync(Ct))).SqlState);
         }
-        await using (var read = new NpgsqlCommand("SELECT count(*) FROM plugin_qian_audit.audit_entries WHERE tenant_id IS NOT NULL", platform)) Assert.Equal(0L, await read.ExecuteScalarAsync(Ct));
-        await using (var overwrite = new NpgsqlCommand("UPDATE plugin_qian_audit.audit_entries SET result = 'forged'", platform))
+        await using (var read = new NpgsqlCommand("SELECT count(*) FROM plugin_kun_audit.audit_entries WHERE tenant_id IS NOT NULL", platform)) Assert.Equal(0L, await read.ExecuteScalarAsync(Ct));
+        await using (var overwrite = new NpgsqlCommand("UPDATE plugin_kun_audit.audit_entries SET result = 'forged'", platform))
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => overwrite.ExecuteNonQueryAsync(Ct))).SqlState);
         await using (var set = new NpgsqlCommand("SELECT set_config('app.current_tenant_id', @tenant, false)", platform)) { set.Parameters.AddWithValue("tenant", A); await set.ExecuteNonQueryAsync(Ct); }
-        await using (var read = new NpgsqlCommand("SELECT count(*) FROM plugin_qian_audit.audit_entries", platform)) Assert.Equal(0L, await read.ExecuteScalarAsync(Ct));
+        await using (var read = new NpgsqlCommand("SELECT count(*) FROM plugin_kun_audit.audit_entries", platform)) Assert.Equal(0L, await read.ExecuteScalarAsync(Ct));
     }
 
     [Fact]
     public async Task 有角色切换权限也不能冒充平台登录_错误配置与角色继承被拒绝()
     {
-        var role = "qian_audit_platform_" + Guid.NewGuid().ToString("N")[..8]; var connection = await CreatePlatformRole(role);
+        var role = "kun_audit_platform_" + Guid.NewGuid().ToString("N")[..8]; var connection = await CreatePlatformRole(role);
         var tenant = new AsyncLocalTenantContext(); using var host = PlatformHost(tenant, connection); await Prepare(host); await host.StartAsync(Ct);
         await Admin("BEGIN;" + AuditPlatformAccess.CreateMigrationSql(role) + "COMMIT;");
         var global = new PostgresAuditStore<PlatformAuditDbContext>(host.Services.GetRequiredService<IDataService>(), tenant, role);
         await global.AppendAsync(PlatformRecord(), Ct);
-        await Admin($"GRANT \"{role}\" TO qian_app;");
+        await Admin($"GRANT \"{role}\" TO kun_app;");
         try
         {
             await Assert.ThrowsAsync<PostgresException>(() => Admin("BEGIN;" + AuditPlatformAccess.CreateMigrationSql(role) + "COMMIT;"));
             await Assert.ThrowsAsync<KunDataMisconfiguredException>(() => global.ReadAsync(0, 10, null, Ct));
             await using var app = new NpgsqlConnection(postgres.AppConnectionString); await app.OpenAsync(Ct);
             await using (var change = new NpgsqlCommand($"SET ROLE \"{role}\"", app)) await change.ExecuteNonQueryAsync(Ct);
-            await using var read = new NpgsqlCommand("SELECT count(*) FROM plugin_qian_audit.audit_entries", app);
+            await using var read = new NpgsqlCommand("SELECT count(*) FROM plugin_kun_audit.audit_entries", app);
             Assert.Equal(0L, await read.ExecuteScalarAsync(Ct));
         }
-        finally { await Admin($"REVOKE \"{role}\" FROM qian_app;"); }
+        finally { await Admin($"REVOKE \"{role}\" FROM kun_app;"); }
         var wrong = new PostgresAuditStore<PlatformAuditDbContext>(host.Services.GetRequiredService<IDataService>(), tenant, "wrong_role");
         await Assert.ThrowsAsync<KunDataMisconfiguredException>(() => wrong.AppendAsync(PlatformRecord(), Ct));
         foreach (var invalid in new[] { "bad';drop", "bad\n", "Upper", new string('a', 64) })
@@ -82,7 +82,7 @@ public sealed partial class AuditStoreTests
     [Fact]
     public async Task 真实Audit插件提供读写服务_平台能力须显式配置_卸载后旧句柄失效()
     {
-        var role = "qian_audit_platform_" + Guid.NewGuid().ToString("N")[..8]; var connection = await CreatePlatformRole(role);
+        var role = "kun_audit_platform_" + Guid.NewGuid().ToString("N")[..8]; var connection = await CreatePlatformRole(role);
         var tenant = new AsyncLocalTenantContext(); using var host = PlatformHost(tenant, connection); await Prepare(host); await host.StartAsync(Ct);
         await Admin("BEGIN;" + AuditPlatformAccess.CreateMigrationSql(role) + "COMMIT;");
         await using var runtime = new PluginLoader(host.Services); var consumer = new AuditConsumer();
@@ -117,7 +117,7 @@ public sealed partial class AuditStoreTests
         var service = consumer.Context!.Audit(); using var scope = tenant.BeginScope(Guid.ParseExact(A, "D"));
         await using var holder = new NpgsqlConnection(postgres.ConnectionString); await holder.OpenAsync(Ct);
         await using (var acquire = new NpgsqlCommand("SELECT pg_advisory_lock(hashtextextended(@key, 0))", holder))
-        { acquire.Parameters.AddWithValue("key", "qian.audit:tenant:" + A); await acquire.ExecuteNonQueryAsync(Ct); }
+        { acquire.Parameters.AddWithValue("key", "kun.audit:tenant:" + A); await acquire.ExecuteNonQueryAsync(Ct); }
         var pending = service.AppendAsync(CanonicalizerTests.Record(), Ct);
         try
         {
@@ -158,7 +158,7 @@ public sealed partial class AuditStoreTests
     private static AuditRecord PlatformRecord() => new(Guid.CreateVersion7(), null, "service", "platform-audit-test", null,
         "platform.operation", "1.0.0", new string('1', 64), "api", null, "success", new string('2', 32), DateTimeOffset.UtcNow, CanonicalizerTests.Json("{}"));
     private static PluginDefinition Define(string id, IKunPlugin plugin, IReadOnlyList<ServiceKey> provides, object? config = null) => new(
-        new PluginEntry(id, "qian." + id, "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(config ?? new { })), plugin, provides);
+        new PluginEntry(id, "kun." + id, "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(config ?? new { })), plugin, provides);
     private sealed class AuditConsumer : IKunPlugin
     {
         public IPluginContext? Context { get; private set; }

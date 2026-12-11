@@ -38,7 +38,7 @@ internal sealed class NativeAuditTestHost(IHost host, PluginLoader loader, Async
         var running = new NativeAuditTestHost(host, loader, tenant, database, scope);
         try
         {
-            await loader.MountAsync([Define("data", "qian.data.native", new NativeDataComponent(), [NativeDataDefinition.Key], ScopeKey.Global,
+            await loader.MountAsync([Define("data", "kun.data.native", new NativeDataComponent(), [NativeDataDefinition.Key], ScopeKey.Global,
                 JsonSerializer.SerializeToElement(new { connections = platformBinding ? BothBindings : TenantBindings }))], ct);
             Assert.True(loader.GetState("data", ScopeKey.Global) == PluginState.Ready, loader.GetFailure("data", ScopeKey.Global)?.ToString());
             using (scopedTenant is null ? null : tenant.BeginScope(Guid.ParseExact(scopedTenant, "D")))
@@ -52,7 +52,7 @@ internal sealed class NativeAuditTestHost(IHost host, PluginLoader loader, Async
         catch { await running.DisposeAsync(); throw; }
     }
     internal ValueTask MountAudit(CancellationToken ct, bool platformBinding = true, int maxAttempts = 6) => loader.MountAsync([
-        Define("audit", "qian.audit.native", new NativeAuditComponent(), [AuditDefinition.Key, CommandPolicies.AuditKey], auditScope,
+        Define("audit", "kun.audit.native", new NativeAuditComponent(), [AuditDefinition.Key, CommandPolicies.AuditKey], auditScope,
             JsonSerializer.SerializeToElement(new { tenantBinding = "audit_tenant", platformBinding = platformBinding ? "audit_platform" : null,
                 tenantRole = database.Roles.TenantLogin, platformRole = database.Roles.PlatformLogin, functionOwner = database.Roles.FunctionOwner, maxAttempts }))], ct);
     internal static PluginDefinition Define(string id, string pluginId, IKunPlugin plugin, IReadOnlyList<ServiceKey> provides, ScopeKey scope, JsonElement config) =>

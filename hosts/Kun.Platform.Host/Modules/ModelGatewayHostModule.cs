@@ -6,7 +6,7 @@ namespace Kun.Platform.Host;
 
 internal sealed class ModelGatewayHostModule : IPlatformHostModule
 {
-    public PlatformComponent Component { get; } = new("qian.model-gateway", "Kun.ModelGateway.ModelGatewayComponent, Kun.ModelGateway", _ => new ModelGatewayComponent(), services =>
+    public PlatformComponent Component { get; } = new("kun.model-gateway", "Kun.ModelGateway.ModelGatewayComponent, Kun.ModelGateway", _ => new ModelGatewayComponent(), services =>
     {
         services.AddAppData<ModelCatalogDbContext>(ModelCatalogDbContext.Schema);
         services.Services.AddDataProtection();
@@ -58,8 +58,8 @@ internal sealed class ModelGatewayHostModule : IPlatformHostModule
         {
             var keys = configuration.GetSection("ModelGateway:SecretKeys").GetChildren()
                 .Select(item => item.Value ?? throw new InvalidOperationException("模型凭据绑定缺少名称。")).ToArray();
-            bindings.AddRange(keys.Select(key => new SecretBinding("secretRef://platform/models/" + key, new KubernetesSecretLocation("qian", "model-upstreams", key))));
-            return new SecretAccessPolicy("qian.model-gateway", [new("models/*", "platform")], keys.Select(key => new SecretGrant("models/" + key, "platform")).ToArray());
+            bindings.AddRange(keys.Select(key => new SecretBinding("secretRef://platform/models/" + key, new KubernetesSecretLocation("kun", "model-upstreams", key))));
+            return new SecretAccessPolicy("kun.model-gateway", [new("models/*", "platform")], keys.Select(key => new SecretGrant("models/" + key, "platform")).ToArray());
         });
     }
 }

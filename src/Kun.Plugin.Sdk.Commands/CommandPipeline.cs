@@ -111,7 +111,7 @@ internal sealed class CommandTransactionBehavior<TRequest, TResponse, TContext>(
     // 此快照只在同一次已授权开户 hook 内使用，不进入 Identity，不签发令牌或建立 Membership。
     private static Principal InitializationPrincipal() => new()
     {
-        Issuer = "qian.tenancy/initialization",
+        Issuer = "kun.tenancy/initialization",
         Audience = [],
         Subject = TenantInitializationAuthorization.Actor,
         Kind = TenantInitializationAuthorization.ActorKind == "user" ? PrincipalKind.User : PrincipalKind.Service,

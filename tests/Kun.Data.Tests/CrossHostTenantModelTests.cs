@@ -38,7 +38,7 @@ public sealed class CrossHostTenantModelTests(PostgresFixture postgres) : IClass
             var sql = string.Join('\n', db.GetService<IMigrationsSqlGenerator>().Generate(operations, design).Select(command => command.CommandText));
             Assert.Contains("FORCE ROW LEVEL SECURITY", sql, StringComparison.Ordinal);
             await using var admin = new NpgsqlConnection(postgres.ConnectionString); await admin.OpenAsync(ct);
-            await using (var create = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_cross_host CASCADE;\n" + sql + "\nGRANT USAGE ON SCHEMA plugin_cross_host TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_cross_host TO qian_app;", admin)) await create.ExecuteNonQueryAsync(ct);
+            await using (var create = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_cross_host CASCADE;\n" + sql + "\nGRANT USAGE ON SCHEMA plugin_cross_host TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_cross_host TO kun_app;", admin)) await create.ExecuteNonQueryAsync(ct);
             db.Rows.Add(new CrossHostRow { Id = Guid.NewGuid(), TenantId = own }); await db.SaveChangesAsync(ct);
             // 第二宿主使用详情查询，覆盖同一模型下不同查询形状的首次编译。
             Assert.Equal(1, await db.Rows.CountAsync(ct));

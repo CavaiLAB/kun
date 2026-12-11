@@ -1,0 +1,6 @@
+[
+  { "role": "tenant.owner", "grant": ["kun.data:type:read", "kun.data:connection:*"] },
+  { "role": "tenant.admin", "grant": ["kun.data:type:read", "kun.data:connection:*"] },
+  { "role": "tenant.developer", "grant": ["kun.data:type:read", "kun.data:connection:read", "kun.data:connection:test"] },
+  { "role": "tenant.user", "grant": ["kun.data:type:read"] }
+]

@@ -5,11 +5,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kun.Files;
 
-/// <summary>qian.files 的业务上下文：file_objects 一张租户表（RLS 由 Kun 迁移生成器随迁移输出）。宿主以 AddKunData&lt;FilesDbContext&gt; 装配。</summary>
+/// <summary>kun.files 的业务上下文：file_objects 一张租户表（RLS 由 Kun 迁移生成器随迁移输出）。宿主以 AddKunData&lt;FilesDbContext&gt; 装配。</summary>
 public sealed class FilesDbContext(DbContextOptions<FilesDbContext> options, ITenantContext tenant) : KunStrictDbContext(options, tenant)
 {
     /// <summary>组件 schema（plugin_ 前缀，UseKunSchema 与迁移历史表共用）。</summary>
-    public const string Schema = "plugin_qian_files";
+    public const string Schema = "plugin_kun_files";
     internal DbSet<FileObject> Files => Set<FileObject>();
 
     /// <inheritdoc />

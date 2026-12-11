@@ -19,8 +19,8 @@ namespace Kun.Identity.Client;
 /// </summary>
 public sealed partial class IdentitySessionTokens
 {
-    internal const string CookieName = "qian.sid";
-    private const string RefreshPurpose = "qian-identity-client:refresh";
+    internal const string CookieName = "kun.sid";
+    private const string RefreshPurpose = "kun-identity-client:refresh";
     private static readonly TimeSpan RefreshClaim = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan RefreshWait = TimeSpan.FromSeconds(10);
     private readonly ConcurrentDictionary<string, Lazy<Task<SessionData?>>> _refreshing = new(StringComparer.Ordinal);
@@ -168,7 +168,7 @@ public sealed partial class IdentitySessionTokens
 }
 
 /// <summary>
-/// qian.session：在 Kun 已验证的 Cookie 会话之上取访问令牌（必要时刷新）并按发行方 JWKS 验签，投影规范身份。
+/// kun.session：在 Kun 已验证的 Cookie 会话之上取访问令牌（必要时刷新）并按发行方 JWKS 验签，投影规范身份。
 /// 网关因此能把 Cookie 会话与外部 Bearer 统一成同一种主体再铸 S2S。
 /// </summary>
 internal sealed class IdentitySessionHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder,

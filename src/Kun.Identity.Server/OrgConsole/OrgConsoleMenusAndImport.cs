@@ -352,7 +352,7 @@ internal sealed partial class OrgConsoleService
 
         UpsertBuiltin(new(
             "mainSystem", "平台管理后台", "console", "bi:shield-lock-fill",
-            "qian-gateway", "/admin/", "admin_only", true, true, true, 1,
+            "jiangxin-gateway", "/admin/", "admin_only", true, true, true, 1,
             "企业组织架构、多应用权限矩阵、智能体连接器与全局安全策略管理后台（仅限管理员访问）。",
             ["综合协同"], false, "builtin_plugin", "embed_menu", null));
         UpsertBuiltin(new(

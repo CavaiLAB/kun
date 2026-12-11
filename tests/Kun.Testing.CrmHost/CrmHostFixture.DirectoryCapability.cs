@@ -24,7 +24,7 @@ public abstract partial class CrmHostFixture
             MembershipId = session.MembershipId!.Value.ToString("D"),
             IdentityRevision = session.IdentityRevision,
             Roles = [],
-            Scope = "qian.api",
+            Scope = "kun.api",
             SessionId = session.SessionId.ToString("D"),
             TokenId = Guid.NewGuid().ToString("D"),
             IssuedAt = now,

@@ -29,7 +29,7 @@ public sealed class NativeAotTests(PostgresFixture postgres) : IClassFixture<Pos
                 """, migration);
             await command.ExecuteNonQueryAsync(ct);
         }
-        var executable = Environment.GetEnvironmentVariable("QIAN_NATIVE_AUDIT_EXECUTABLE");
+        var executable = Environment.GetEnvironmentVariable("KUN_NATIVE_AUDIT_EXECUTABLE");
         string Inside(string connection) => executable is not null ? connection :
             new NpgsqlConnectionStringBuilder(connection) { Host = postgres.Container.IpAddress, Port = 5432 }.ConnectionString;
         var input = JsonSerializer.SerializeToUtf8Bytes(new
@@ -41,7 +41,7 @@ public sealed class NativeAotTests(PostgresFixture postgres) : IClassFixture<Pos
         {
             if (executable is not null)
             {
-                var directory = Directory.CreateTempSubdirectory("qian-native-audit-aot-");
+                var directory = Directory.CreateTempSubdirectory("kun-native-audit-aot-");
                 try
                 {
                     var path = Path.Combine(directory.FullName, "input.json");
@@ -62,8 +62,8 @@ public sealed class NativeAotTests(PostgresFixture postgres) : IClassFixture<Pos
                 finally { directory.Delete(recursive: true); }
                 return;
             }
-            await using var application = new ContainerBuilder(Environment.GetEnvironmentVariable("QIAN_NATIVE_AUDIT_IMAGE") ?? "qian-native-audit-probe:local")
-                .WithResourceMapping(input, "/run/qian-native-audit.json")
+            await using var application = new ContainerBuilder(Environment.GetEnvironmentVariable("KUN_NATIVE_AUDIT_IMAGE") ?? "kun-native-audit-probe:local")
+                .WithResourceMapping(input, "/run/kun-native-audit.json")
                 .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("NativeAudit Linux NativeAOT 真实数据库探针通过。",
                     options => options.WithMode(WaitStrategyMode.OneShot).WithTimeout(TimeSpan.FromSeconds(60))))
                 .Build();

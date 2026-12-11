@@ -25,7 +25,7 @@ catch (ArgumentException error)
 
 static int DumpConfig(string[] arguments)
 {
-    var root = Environment.GetEnvironmentVariable("QIAN_ROOT");
+    var root = Environment.GetEnvironmentVariable("KUN_ROOT");
     string? profile = null;
     var patches = new List<string>();
     for (var i = 0; i < arguments.Length; i += 2)
@@ -39,7 +39,7 @@ static int DumpConfig(string[] arguments)
             default: throw new ArgumentException("未知参数 " + arguments[i] + "。");
         }
     }
-    if (string.IsNullOrEmpty(root) || string.IsNullOrEmpty(profile)) throw new ArgumentException("必须给出 --root（或 QIAN_ROOT）与 --profile。");
+    if (string.IsNullOrEmpty(root) || string.IsNullOrEmpty(profile)) throw new ArgumentException("必须给出 --root（或 KUN_ROOT）与 --profile。");
 
     var result = new ProfileLoader(new SurfaceValidator()).Load(new ProfileLoadOptions
     {
@@ -54,7 +54,7 @@ static int DumpConfig(string[] arguments)
         Console.Error.WriteLine(JsonSerializer.Serialize(new { diagnostics = result.Diagnostics }, json));
         return 1;
     }
-    // 与 qian dump-config --format json 同形：快照字段在顶层，另附诊断。
+    // 与 kun dump-config --format json 同形：快照字段在顶层，另附诊断。
     var dump = JsonSerializer.SerializeToNode(result.Snapshot, json)!.AsObject();
     dump["diagnostics"] = JsonSerializer.SerializeToNode(result.Diagnostics, json);
     Console.WriteLine(dump.ToJsonString(json));

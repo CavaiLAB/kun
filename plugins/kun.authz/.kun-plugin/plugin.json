@@ -1,0 +1,73 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.authz",
+  "version": "1.2.0",
+  "description": "提供 kun.authz 的实际代码入口与配置契约；安装状态按组件验收门管理。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "authz",
+    "category": "platform"
+  },
+  "inject": [
+    "Data"
+  ],
+  "provides": [
+    "Authz",
+    "AuthzEnforcement",
+    "AuthzPermissions",
+    "AuthzPlatformRoleAccess",
+    "AuthzResourceTypes",
+    "AuthzSuperadminBypass",
+    "AuthzSuperadminCheck",
+    "AuthzTenantRoleGrant",
+    "CommandAuthorization"
+  ],
+  "policy": {
+    "tier": "system",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false
+  },
+  "scopes": [
+    "global"
+  ],
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.Authorization.Rbac.AuthzComponent, Kun.Authorization.Rbac",
+    "configSchema": "./schemas/config.schema.json"
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [],
+    "metadata": {
+      "metadata/events.json": {
+        "$generated": true,
+        "component": "kun.authz",
+        "source": "Kun.Authorization.Rbac.AuthzComponent, Kun.Authorization.Rbac",
+        "sha256": "05ddc53ab9ca0bb969a9b65e026ad88586386ba4b0aae08b5dd16e4524568b81",
+        "fields": [
+          ""
+        ]
+      },
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "kun.authz",
+        "source": "Kun.Authorization.Rbac.AuthzComponent, Kun.Authorization.Rbac",
+        "sha256": "eb13f410c0a85b54b266c7fbdbb87e51137ef1a8ec5967c1d2c6e12bd342ec58",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
+}

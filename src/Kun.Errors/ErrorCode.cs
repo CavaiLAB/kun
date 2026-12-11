@@ -34,7 +34,7 @@ public sealed partial class ErrorCode : IEquatable<ErrorCode>
         if (code is null || !CodePattern().IsMatch(code) || code.Length > 64)
             throw new ArgumentException($"错误码 '{code}' 不合法：须为大写下划线（^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$），最长 64。", nameof(code));
         if (owner is null || !OwnerPattern().IsMatch(owner))
-            throw new ArgumentException($"归属组件 id '{owner}' 不合法：须为反向域名风格的组件 id，如 qian.files。", nameof(owner));
+            throw new ArgumentException($"归属组件 id '{owner}' 不合法：须为反向域名风格的组件 id，如 kun.files。", nameof(owner));
 
         _title = CopyText(title, nameof(title), code);
         _message = CopyText(message, nameof(message), code);

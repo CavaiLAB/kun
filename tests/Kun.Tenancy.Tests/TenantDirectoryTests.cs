@@ -135,10 +135,10 @@ public sealed partial class TenantDirectoryTests(PostgresFixture postgres) : ICl
             Assert.Equal(PostgresErrorCodes.UniqueViolation, Assert.IsType<PostgresException>(conflict.InnerException).SqlState);
         }
         await using var app = new NpgsqlConnection(postgres.AppConnectionString); await app.OpenAsync(Ct);
-        await using (var read = new NpgsqlCommand("SELECT count(*) FROM plugin_qian_tenancy.tenant_admins", app)) Assert.Equal(0L, await read.ExecuteScalarAsync(Ct));
+        await using (var read = new NpgsqlCommand("SELECT count(*) FROM plugin_kun_tenancy.tenant_admins", app)) Assert.Equal(0L, await read.ExecuteScalarAsync(Ct));
         await using (var set = new NpgsqlCommand("SELECT set_config('app.current_tenant_id', @tenant, false)", app)) { set.Parameters.AddWithValue("tenant", a.Id.ToString()); await set.ExecuteNonQueryAsync(Ct); }
-        await using (var read = new NpgsqlCommand("SELECT tenant_id FROM plugin_qian_tenancy.tenant_admins", app)) Assert.Equal(a.Id.ToString(), await read.ExecuteScalarAsync(Ct));
-        await using var cross = new NpgsqlCommand("UPDATE plugin_qian_tenancy.tenant_admins SET tenant_id = @tenant", app); cross.Parameters.AddWithValue("tenant", b.Id.ToString());
+        await using (var read = new NpgsqlCommand("SELECT tenant_id FROM plugin_kun_tenancy.tenant_admins", app)) Assert.Equal(a.Id.ToString(), await read.ExecuteScalarAsync(Ct));
+        await using var cross = new NpgsqlCommand("UPDATE plugin_kun_tenancy.tenant_admins SET tenant_id = @tenant", app); cross.Parameters.AddWithValue("tenant", b.Id.ToString());
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => cross.ExecuteNonQueryAsync(Ct))).SqlState);
     }
 
@@ -155,7 +155,7 @@ public sealed partial class TenantDirectoryTests(PostgresFixture postgres) : ICl
         await Assert.ThrowsAsync<ObjectDisposedException>(() => directory.GetAsync("a", Ct).AsTask());
     }
     private static PluginDefinition Definition(string id, IKunPlugin plugin, IReadOnlyList<ServiceKey> provides) => new(
-        new PluginEntry(id, "qian." + id, "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), plugin, provides);
+        new PluginEntry(id, "kun." + id, "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), plugin, provides);
     private sealed class Consumer : IKunPlugin
     {
         public IPluginContext? Context { get; private set; }
@@ -174,7 +174,7 @@ public sealed partial class TenantDirectoryTests(PostgresFixture postgres) : ICl
         using var scope = host.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<TenancyDbContext>();
         var sql = db.GetService<IMigrator>().GenerateScript();
         await using var admin = new NpgsqlConnection(postgres.ConnectionString); await admin.OpenAsync(Ct);
-        await using var create = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_qian_tenancy CASCADE;\n" + sql + "\nGRANT USAGE ON SCHEMA plugin_qian_tenancy TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_tenancy TO qian_app;", admin);
+        await using var create = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_kun_tenancy CASCADE;\n" + sql + "\nGRANT USAGE ON SCHEMA plugin_kun_tenancy TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_tenancy TO kun_app;", admin);
         await create.ExecuteNonQueryAsync(Ct);
     }
 }

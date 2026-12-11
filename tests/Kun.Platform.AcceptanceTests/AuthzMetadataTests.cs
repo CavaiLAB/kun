@@ -30,13 +30,13 @@ public sealed partial class IdentityAuthzTests
         var metaSchema = Assert.IsType<JsonSchema>(options.SchemaRegistry.Get(new Uri("https://json-schema.org/draft/2020-12/schema")));
         Assert.True(metaSchema.Evaluate(metadata.GetProperty("dataScopeRule")).IsValid);
         Assert.True(metaSchema.Evaluate(metadata.GetProperty("filterAst")).IsValid);
-        Assert.True(schema.Evaluate(JsonSerializer.SerializeToElement(new { resource = "qian.sample.crm:customer", allData = true })).IsValid);
+        Assert.True(schema.Evaluate(JsonSerializer.SerializeToElement(new { resource = "kun.sample.crm:customer", allData = true })).IsValid);
         Assert.True(JsonElement.DeepEquals(JsonDocument.Parse(DataContractSchemas.SystemVariables).RootElement, metadata.GetProperty("systemVariables")));
         Assert.Equal("and", metadata.GetProperty("merge").GetProperty("withinRole").GetString());
         Assert.Equal("or", metadata.GetProperty("merge").GetProperty("acrossRoles").GetString());
         var runtime = host.App.Services.GetRequiredService<CrmCommandRuntime>();
         var authz = runtime.Loader.GetContext("authz", ScopeKey.Global).Authz();
-        var expression = await authz.DataPermissions.GetExpressionAsync<object>(new PermissionRequest(new AuthorizationSubject(Writer, A, "service"), "qian.sample.crm:customer:read"), Ct);
+        var expression = await authz.DataPermissions.GetExpressionAsync<object>(new PermissionRequest(new AuthorizationSubject(Writer, A, "service"), "kun.sample.crm:customer:read"), Ct);
         Assert.False(expression.Compile()(new object()));
         await runtime.Loader.UnmountAsync("authz", ScopeKey.Global, Ct);
         using var gone = await host.Get(A, "/api/authz/meta"); Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);

@@ -16,7 +16,7 @@ namespace Kun.Authorization.Rbac;
 
 /// <summary>
 /// Authz Provider 的组件入口（global scope）：提供 ctx.Authz 判定服务（真实 RBAC，宿主装配 Kun.Caching 时缓存主体快照）、活动权限登记表与
-/// qian.authz.resource-type/v1 扩展点、平台超管显式旁路（<see cref="ISuperadminBypass"/>：未配置 platformRole 时旁路端口一律拒绝），
+/// kun.authz.resource-type/v1 扩展点、平台超管显式旁路（<see cref="ISuperadminBypass"/>：未配置 platformRole 时旁路端口一律拒绝），
 /// 以及三处 PEP 共用的执行端口（<see cref="IAuthzEnforcement"/>：判定、identity_revision 比对、决策审计）。
 /// Apply 时持久化并登记组件的权限目录、注册命令 PEP，并监听 tenant/provisioned 为新租户实例化内置角色与各组件的默认策略（组件规格 §6.3）。
 /// 宿主须经 AddKunEventBus 登记 authz.grant.changed.v1 / authz.role.changed.v1（<see cref="AuthzEventRegistration.RegisterAuthzEvents"/>），否则 Apply 失败。
@@ -24,7 +24,7 @@ namespace Kun.Authorization.Rbac;
 /// </summary>
 public sealed class AuthzPlugin : IKunPlugin
 {
-    private const string Actor = "qian.authz";
+    private const string Actor = "kun.authz";
     private static readonly JsonElement Nothing = JsonDocument.Parse("null").RootElement.Clone();
     private readonly IReadOnlyList<PermissionCatalog> _catalogs;
     private readonly bool _installed;
@@ -70,7 +70,7 @@ public sealed class AuthzPlugin : IKunPlugin
         // 授权变更事件随角色写入同事务进 Outbox；宿主漏登记会让每次写入失败，所以在装载时就拒绝。
         var events = services.GetService<IEventTypeRegistry>();
         if (events is null || events.GetEventType(typeof(AuthzGrantChangedEvent)) != AuthzEventIds.GrantChanged || events.GetEventType(typeof(AuthzRoleChangedEvent)) != AuthzEventIds.RoleChanged)
-            throw new InvalidOperationException("宿主未登记授权事件：AddKunEventBus(registrar => registrar.RegisterAuthzEvents()) 必须在装载 qian.authz 前完成。");
+            throw new InvalidOperationException("宿主未登记授权事件：AddKunEventBus(registrar => registrar.RegisterAuthzEvents()) 必须在装载 kun.authz 前完成。");
         // 宿主已有登记表时共用同一实例（命令 PEP、注册表管理面经宿主服务读取），否则由本组件持有。
         var registry = services.GetService<IPermissionRegistry>() ?? new PermissionRegistry();
         var cache = services.GetService<IKunCache>();
@@ -107,11 +107,11 @@ public sealed class AuthzPlugin : IKunPlugin
         ctx.Provide<IResourceTypeRegistry>(AuthzDefinition.ResourceTypesKey, registry);
         ctx.Provide<IAuthzService>(AuthzDefinition.Key, new AuthzService(checker));
 
-        // 只接受 qian.tenancy 在目标租户 scope 派发、主体即该租户的通知（与 hooks 桥接同一校验）；在该租户上下文中一个事务完成内置角色与默认策略。
+        // 只接受 kun.tenancy 在目标租户 scope 派发、主体即该租户的通知（与 hooks 桥接同一校验）；在该租户上下文中一个事务完成内置角色与默认策略。
         async ValueTask<JsonElement> ProvisionAsync(HookNotification notification)
         {
             var source = notification.Source;
-            if (source.Entry.Plugin != "qian.tenancy" || source.Scope.Kind != "tenant" || notification.Subject != source.Scope.Id ||
+            if (source.Entry.Plugin != "kun.tenancy" || source.Scope.Kind != "tenant" || notification.Subject != source.Scope.Id ||
                 !Guid.TryParseExact(notification.Subject, "D", out var tenantId) || tenantId == Guid.Empty || tenantId.ToString("D") != notification.Subject) throw Invalid();
             using var scope = tenant.BeginScope(tenantId);
             await roles.ProvisionAsync(components, Actor, notification.CancellationToken).ConfigureAwait(false);

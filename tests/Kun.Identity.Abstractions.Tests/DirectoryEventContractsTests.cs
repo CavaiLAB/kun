@@ -77,7 +77,7 @@ public sealed class DirectoryEventContractsTests
             Assert.Equal(text, File.ReadAllText(Path.Combine(Root, "contracts/identity/v1", id + ".schema.json")));
             using var published = JsonDocument.Parse(text);
             var root = published.RootElement;
-            Assert.Equal($"https://qian.dev/contracts/identity/v1/{id}.schema.json", root.GetProperty("$id").GetString());
+            Assert.Equal($"https://kun.dev/contracts/identity/v1/{id}.schema.json", root.GetProperty("$id").GetString());
             Assert.False(root.GetProperty("additionalProperties").GetBoolean());
             Assert.True(root.GetProperty("description").GetString()!.Length >= 10, id);
             var typeInfo = IdentityJson.EventTypeInfo(id)!;

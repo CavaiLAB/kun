@@ -16,7 +16,7 @@ internal sealed record NativeAuditDatabase(NativeAuditRoles Roles, string Tenant
         var platformPassword = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         await using var db = new NpgsqlConnection(postgres.ConnectionString); await db.OpenAsync(ct);
         await using (var command = new NpgsqlCommand($"""
-            {(reset ? "DROP SCHEMA IF EXISTS plugin_qian_audit CASCADE;" : "")}
+            {(reset ? "DROP SCHEMA IF EXISTS plugin_kun_audit CASCADE;" : "")}
             CREATE ROLE {roles.TenantLogin} LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{tenantPassword}';
             CREATE ROLE {roles.PlatformLogin} LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{platformPassword}';
             CREATE ROLE {roles.FunctionOwner} NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;

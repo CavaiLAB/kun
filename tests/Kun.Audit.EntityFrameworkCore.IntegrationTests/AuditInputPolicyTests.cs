@@ -17,7 +17,7 @@ public sealed class AuditInputPolicyTests
         var schema = Json("""
             {"type":"object","properties":{
               "name":{"type":"string"},"password":{"type":"string","sensitive":true},
-              "profile":{"type":"object","x-qian-sensitive":true},
+              "profile":{"type":"object","x-kun-sensitive":true},
               "codes":{"type":"array","items":{"type":"string","sensitive":true}}},
               "required":["name","password"],"additionalProperties":true}
             """);
@@ -54,7 +54,7 @@ public sealed class AuditInputPolicyTests
     [Fact]
     public void 数组位置_动态键_额外字段_属性名与递归对象中的敏感标记均生效()
     {
-        var tuple = new AuditInputPolicy(Json("""{"type":"array","prefixItems":[{"type":"integer"},{"type":"string","sensitive":true}],"items":{"type":"string","x-qian-sensitive":true}}"""), true);
+        var tuple = new AuditInputPolicy(Json("""{"type":"array","prefixItems":[{"type":"integer"},{"type":"string","sensitive":true}],"items":{"type":"string","x-kun-sensitive":true}}"""), true);
         var result = tuple.Redact(Json("[1,\"private1\",\"private2\"]")); Assert.Equal(1, result[0].GetInt32()); Assert.Equal(AuditInputPolicy.Redacted, result[1].GetString()); Assert.Equal(AuditInputPolicy.Redacted, result[2].GetString());
         var map = new AuditInputPolicy(Json("""{"type":"object","patternProperties":{"^secret_":{"type":"string","sensitive":true}},"additionalProperties":{"type":"string"}}"""), true);
         Assert.Equal(AuditInputPolicy.Redacted, map.Redact(Json("""{"secret_x":"hidden","name":"visible"}""")).GetProperty("secret_x").GetString());

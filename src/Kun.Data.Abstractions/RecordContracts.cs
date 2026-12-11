@@ -27,7 +27,7 @@ public sealed record RecordActor(string Kind, string Id, [property: JsonProperty
     }
 }
 /// <summary>
-/// qian.record.changed.v1 的载荷，也是登记到事件目录的集成事件类型：经数据会话的 Outbox 写入端入队，信封由 Kun.EventBus 生成。
+/// kun.record.changed.v1 的载荷，也是登记到事件目录的集成事件类型：经数据会话的 Outbox 写入端入队，信封由 Kun.EventBus 生成。
 /// 快照必须按字段权限和敏感字段策略裁剪。
 /// </summary>
 [IntegrationEventId(EventType)]
@@ -35,7 +35,7 @@ public sealed record RecordChangedPayload(string EntityCode, string RecordId, st
     IReadOnlyList<string> ChangedFields, JsonElement? Before = null, JsonElement? After = null)
 {
     /// <summary>稳定事件标识；载荷破坏性变更必须发布新的版本。</summary>
-    public const string EventType = "qian.record.changed.v1";
+    public const string EventType = "kun.record.changed.v1";
     /// <summary>入队前核对：tenantId 与 actor 必须等于写入端随后写进信封的值，即当前租户上下文与 EventEnvelopeScope 的主体；结构仍须通过发布的 JSON Schema。</summary>
     public void EnsureConsistentContext(ITenantContext tenant)
     {
@@ -132,7 +132,7 @@ public interface IRecordHook
 /// <summary>记录事件的显式源生成元数据登记入口。</summary>
 public static class RecordEventRegistration
 {
-    /// <summary>以载荷类型及其源生成元数据登记 qian.record.changed.v1，不启动发布器或数据库；信封由 Kun.EventBus 写入端生成。</summary>
+    /// <summary>以载荷类型及其源生成元数据登记 kun.record.changed.v1，不启动发布器或数据库；信封由 Kun.EventBus 写入端生成。</summary>
     public static IEventTypeRegistrar RegisterRecordEvents(this IEventTypeRegistrar registrar)
     {
         ArgumentNullException.ThrowIfNull(registrar);

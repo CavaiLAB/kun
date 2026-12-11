@@ -5,7 +5,7 @@ using Kun.Runtime;
 
 namespace Kun.Lifecycle;
 
-// qian.lifecycle 条目配置（plugins/qian.lifecycle/schemas/config.schema.json）：profile 装载已按 Schema 校验，这里再严格解析一次，未知字段一律拒绝。
+// kun.lifecycle 条目配置（plugins/kun.lifecycle/schemas/config.schema.json）：profile 装载已按 Schema 校验，这里再严格解析一次，未知字段一律拒绝。
 internal sealed class LifecycleSettings
 {
     internal TimeSpan RunLease { get; private init; } = TimeSpan.FromMinutes(10);
@@ -42,7 +42,7 @@ internal sealed class LifecycleSettings
 
     internal static ErrorException Invalid(string pointer, string reason) => new(new Error(PlatformErrors.InputInvalid)
     {
-        Errors = [new FieldError(LifecycleErrors.Invalid, "plugins/qian.lifecycle/config" + pointer, new Dictionary<string, string> { ["reason"] = reason })]
+        Errors = [new FieldError(LifecycleErrors.Invalid, "plugins/kun.lifecycle/config" + pointer, new Dictionary<string, string> { ["reason"] = reason })]
     });
 }
 
@@ -70,8 +70,8 @@ internal sealed class GitOpsSettings : ExecutorSettings
 {
     internal required string Repository { get; init; }
     internal string Branch { get; private init; } = "main";
-    internal string Path { get; private init; } = "apps/qian-plugins";
-    internal string Namespace { get; private init; } = "qian-plugins";
+    internal string Path { get; private init; } = "apps/kun-plugins";
+    internal string Namespace { get; private init; } = "kun-plugins";
     internal string? WorkingDirectory { get; private init; }
     internal required Uri Server { get; init; }
     internal required string Token { get; init; }
@@ -121,8 +121,8 @@ internal sealed class GitOpsSettings : ExecutorSettings
         {
             Repository = repository,
             Branch = branch ?? "main",
-            Path = path ?? "apps/qian-plugins",
-            Namespace = ns ?? "qian-plugins",
+            Path = path ?? "apps/kun-plugins",
+            Namespace = ns ?? "kun-plugins",
             WorkingDirectory = working,
             Server = server,
             Token = token,

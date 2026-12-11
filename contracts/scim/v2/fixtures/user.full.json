@@ -71,7 +71,7 @@
   "groups": [
     {
       "value": "0193a000-0000-7000-8000-000000000021",
-      "$ref": "https://qian.example.test/scim/v2/Groups/0193a000-0000-7000-8000-000000000021",
+      "$ref": "https://kun.example.test/scim/v2/Groups/0193a000-0000-7000-8000-000000000021",
       "display": "项目组",
       "type": "direct"
     }
@@ -100,7 +100,7 @@
     "department": "前端组",
     "manager": {
       "value": "0193a000-0000-7000-8000-000000000102",
-      "$ref": "https://qian.example.test/scim/v2/Users/0193a000-0000-7000-8000-000000000102",
+      "$ref": "https://kun.example.test/scim/v2/Users/0193a000-0000-7000-8000-000000000102",
       "displayName": "李四"
     }
   },
@@ -108,7 +108,7 @@
     "resourceType": "User",
     "created": "2026-11-11T08:00:00Z",
     "lastModified": "2026-11-11T09:30:00Z",
-    "location": "https://qian.example.test/scim/v2/Users/0193a000-0000-7000-8000-000000000110",
+    "location": "https://kun.example.test/scim/v2/Users/0193a000-0000-7000-8000-000000000110",
     "version": "W/\"3\""
   }
 }

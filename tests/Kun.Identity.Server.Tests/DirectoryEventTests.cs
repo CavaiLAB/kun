@@ -14,7 +14,7 @@ public sealed class DirectoryEventTests(PostgresFixture postgres) : IClassFixtur
 
     internal static async Task<IReadOnlyList<KunEventEnvelope>> DirectoryEvents(AccountsHost.Running host, Guid tenant)
     {
-        var joined = await host.Text("SELECT coalesce(string_agg(payload, E'\\n' ORDER BY occurred_at, id), '') FROM plugin_qian_identity.outbox_messages WHERE event_type_id LIKE 'directory.%'");
+        var joined = await host.Text("SELECT coalesce(string_agg(payload, E'\\n' ORDER BY occurred_at, id), '') FROM plugin_kun_identity.outbox_messages WHERE event_type_id LIKE 'directory.%'");
         return joined.Length == 0 ? [] : [.. joined.Split('\n').Select(KunEventEnvelope.Parse).Where(envelope => envelope.TenantId == tenant)];
     }
 
@@ -69,11 +69,11 @@ public sealed class DirectoryEventTests(PostgresFixture postgres) : IClassFixtur
         await Ok(HttpMethod.Put, $"api/directory/members/{member.Id:D}/profile", new { name = "成员甲", pinyin = "chengyuanjia", phone = "13812345678" });
         await Ok(HttpMethod.Post, $"api/directory/members/{member.Id:D}/status", new { status = "disabled", reason = "events" });
         // 失败写入（含成员的组织）整体回滚：不发事件，修订号不动。
-        var before = (await DirectoryEvents(host, tenant.Id)).Count; var revision = await host.Text("SELECT revision::text FROM plugin_qian_identity.directory_revisions WHERE tenant_id=@t", ("t", tenant.Id.ToString("D")));
+        var before = (await DirectoryEvents(host, tenant.Id)).Count; var revision = await host.Text("SELECT revision::text FROM plugin_kun_identity.directory_revisions WHERE tenant_id=@t", ("t", tenant.Id.ToString("D")));
         var refused = await browser.Json(HttpMethod.Delete, $"api/directory/orgs/{qa:D}");
         Assert.Equal((HttpStatusCode.Conflict, "DIRECTORY_HAS_MEMBERS"), (refused.Status, refused.Body.GetProperty("code").GetString()));
         Assert.Equal(before, (await DirectoryEvents(host, tenant.Id)).Count);
-        Assert.Equal(revision, await host.Text("SELECT revision::text FROM plugin_qian_identity.directory_revisions WHERE tenant_id=@t", ("t", tenant.Id.ToString("D"))));
+        Assert.Equal(revision, await host.Text("SELECT revision::text FROM plugin_kun_identity.directory_revisions WHERE tenant_id=@t", ("t", tenant.Id.ToString("D"))));
         await Ok(HttpMethod.Put, $"api/directory/members/{member.Id:D}/relations", new { items = Array.Empty<object>() });
         await Ok(HttpMethod.Delete, $"api/directory/members/{member.Id:D}");
         await Ok(HttpMethod.Put, $"api/directory/positions/{head:D}", new { name = "部长", organization_id = rd, is_responsible = true });
@@ -93,7 +93,7 @@ public sealed class DirectoryEventTests(PostgresFixture postgres) : IClassFixtur
         {
             AssertSchema(envelope);
             // HTTP 写入的信封 actor 是调用者本人；载荷里没有组织 / 岗位名称、成员姓名、拼音与联系方式。
-            Assert.Equal((EventActorKind.User, adminPerson.Id.ToString("D"), "qian.identity"), (envelope.Actor.Kind, envelope.Actor.Id, envelope.Producer));
+            Assert.Equal((EventActorKind.User, adminPerson.Id.ToString("D"), "kun.identity"), (envelope.Actor.Kind, envelope.Actor.Id, envelope.Producer));
             foreach (var secret in new[] { "总部", "研发", "测试部", "部长", "职员", "成员甲", "管理员甲", "chengyuanjia", "13812345678", "membera" })
                 Assert.DoesNotContain(secret, envelope.Payload.GetRawText(), StringComparison.Ordinal);
         }
@@ -143,7 +143,7 @@ public sealed class DirectoryEventTests(PostgresFixture postgres) : IClassFixtur
         // 受限应用角色只能看到本租户的修订行。
         await using var connection = new Npgsql.NpgsqlConnection(postgres.AppConnectionString); await connection.OpenAsync(Ct);
         await using var set = new Npgsql.NpgsqlCommand("SELECT set_config('app.current_tenant_id', @tenant, false)", connection); set.Parameters.AddWithValue("tenant", Guid.NewGuid().ToString("D")); await set.ExecuteNonQueryAsync(Ct);
-        await using var count = new Npgsql.NpgsqlCommand("SELECT count(*) FROM plugin_qian_identity.directory_revisions", connection); Assert.Equal(0L, await count.ExecuteScalarAsync(Ct));
+        await using var count = new Npgsql.NpgsqlCommand("SELECT count(*) FROM plugin_kun_identity.directory_revisions", connection); Assert.Equal(0L, await count.ExecuteScalarAsync(Ct));
     }
 
     // 宿主漏装 AddKunIdentityEvents（没有把目录事件写进 Outbox 的处理器）时，会发目录事件的四个写入入口（目录写入、成员新建、
@@ -153,8 +153,8 @@ public sealed class DirectoryEventTests(PostgresFixture postgres) : IClassFixtur
     {
         await using var host = await AccountsHost.Start(postgres, identityEvents: false); var tenant = host.Tenants.Add("directory-no-handler");
         var scopeId = tenant.Id.ToString("D");
-        Task<string> Count(string table) => host.Text($"SELECT count(*)::text FROM plugin_qian_identity.{table} WHERE tenant_id=@t", ("t", scopeId));
-        Task<string> Status(Guid id) => host.Text("SELECT status FROM plugin_qian_identity.memberships WHERE id=@id", ("id", id));
+        Task<string> Count(string table) => host.Text($"SELECT count(*)::text FROM plugin_kun_identity.{table} WHERE tenant_id=@t", ("t", scopeId));
+        Task<string> Status(Guid id) => host.Text("SELECT status FROM plugin_kun_identity.memberships WHERE id=@id", ("id", id));
         var (person, _) = await CreatePerson(host, "成员乙");
         await Assert.ThrowsAsync<InvalidOperationException>(() => Join(host, tenant, person.Id, "成员乙"));
         Assert.Equal("0", await Count("memberships"));
@@ -168,13 +168,13 @@ public sealed class DirectoryEventTests(PostgresFixture postgres) : IClassFixtur
         // 这个宿主上建立入口走不通，成员行由超级用户直接写入，再走状态变更与重新启用。
         var id = Guid.CreateVersion7();
         await host.Exec("""
-            INSERT INTO plugin_qian_identity.memberships (id, tenant_id, person_id, account, display_name, status, is_tenant_administrator, identity_revision, directory_deleted, created_at)
+            INSERT INTO plugin_kun_identity.memberships (id, tenant_id, person_id, account, display_name, status, is_tenant_administrator, identity_revision, directory_deleted, created_at)
             VALUES (@id, @t, @person, 'memberb', '成员乙', 'active', false, 1, false, now())
             """, ("id", id), ("t", scopeId), ("person", person.Id));
         using (host.Tenant.BeginScope(Guid.ParseExact(scopeId, "D")))
             await Assert.ThrowsAsync<InvalidOperationException>(() => host.Accounts.SetMembershipStatusAsync(id, AccountStatuses.Locked, "no_handler", Ct).AsTask());
         Assert.Equal("active", await Status(id));
-        await host.Exec("UPDATE plugin_qian_identity.memberships SET status = 'locked' WHERE id=@id", ("id", id));
+        await host.Exec("UPDATE plugin_kun_identity.memberships SET status = 'locked' WHERE id=@id", ("id", id));
         await Assert.ThrowsAsync<InvalidOperationException>(() => Join(host, tenant, person.Id, "成员乙"));
         Assert.Equal("locked", await Status(id));
         Assert.Equal("0", await Count("directory_revisions"));

@@ -16,13 +16,13 @@ namespace Kun.Testing.Containers;
 public sealed class DexFixture : ContainerFixture<IContainer>
 {
     /// <summary>登记在 Dex 的公开客户端标识。</summary>
-    public const string ClientId = "qian-standalone";
+    public const string ClientId = "kun-standalone";
 
     /// <summary>本地密码库里的用户邮箱（Dex 的登录名）。</summary>
     public const string Email = "alice@example.test";
 
     private const ushort ContainerPort = 5556;
-    private const string ConfigPath = "/etc/dex/qian.yaml";
+    private const string ConfigPath = "/etc/dex/kun.yaml";
     private int _hostPort;
 
     /// <summary>Dex 的 issuer（discovery 位于其下的 <c>/.well-known/openid-configuration</c>）。</summary>
@@ -74,7 +74,7 @@ public sealed class DexFixture : ContainerFixture<IContainer>
               userID: "{Guid.NewGuid():D}"
             staticClients:
             - id: {ClientId}
-              name: "Qian standalone"
+              name: "Kun standalone"
               public: true
               redirectURIs:
               - "{RedirectUri}"

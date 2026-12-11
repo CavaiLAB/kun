@@ -20,6 +20,6 @@
     <ProjectReference Include="../Kun.Plugin.Sdk/Kun.Plugin.Sdk.csproj" />
     <ProjectReference Include="../Kun.Plugin.Sdk.Generators/Kun.Plugin.Sdk.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
-    <None Include="../../plugins/qian.model-gateway/**/*" Pack="true" PackagePath="qian/%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="../../plugins/kun.model-gateway/**/*" Pack="true" PackagePath="kun/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

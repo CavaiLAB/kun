@@ -2,9 +2,9 @@
   {
     "name": "用户主体：网关为外壳 Cookie 会话换签的 60 秒令牌",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform"
+        "jiangxin-platform"
       ],
       "sub": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21",
       "principal_kind": "user",
@@ -14,7 +14,7 @@
       "roles": [
         "tenant.admin"
       ],
-      "scope": "qian.files:read qian.files:write",
+      "scope": "kun.files:read kun.files:write",
       "session_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b23",
       "iat": 1791331200,
       "nbf": 1791331200,
@@ -25,16 +25,16 @@
   {
     "name": "服务主体：client_credentials，session_id 取 jti，带 plugin_id",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform"
+        "jiangxin-platform"
       ],
-      "sub": "qian.scheduler",
+      "sub": "kun.scheduler",
       "principal_kind": "service",
       "tenant_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b20",
-      "plugin_id": "qian.scheduler",
+      "plugin_id": "kun.scheduler",
       "roles": [],
-      "scope": "qian.files:write",
+      "scope": "kun.files:write",
       "session_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b25",
       "iat": 1791331200,
       "nbf": 1791331200,
@@ -45,10 +45,10 @@
   {
     "name": "平台级用户：tenant_id 为 null，无 membership_id",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform",
-        "qian-identity"
+        "jiangxin-platform",
+        "kun-identity"
       ],
       "sub": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21",
       "principal_kind": "user",
@@ -57,7 +57,7 @@
       "roles": [
         "platform.operator"
       ],
-      "scope": "qian.registry:read",
+      "scope": "kun.registry:read",
       "session_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b23",
       "iat": 1791331200,
       "nbf": 1791331200,
@@ -68,9 +68,9 @@
   {
     "name": "带可选 project_id；scope 为空串",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform"
+        "jiangxin-platform"
       ],
       "sub": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21",
       "principal_kind": "user",
@@ -92,9 +92,9 @@
   {
     "name": "S4 预留形状：act 委托链（S1 不签发）",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform"
+        "jiangxin-platform"
       ],
       "sub": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21",
       "principal_kind": "user",
@@ -104,7 +104,7 @@
       "roles": [
         "tenant.admin"
       ],
-      "scope": "qian.files:read qian.files:write",
+      "scope": "kun.files:read kun.files:write",
       "session_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b23",
       "iat": 1791331200,
       "nbf": 1791331200,

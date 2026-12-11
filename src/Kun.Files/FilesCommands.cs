@@ -52,7 +52,7 @@ internal sealed partial record QuotaQuery;
 [JsonSerializable(typeof(FileQuota))]
 internal sealed partial class FilesCommandJson : JsonSerializerContext;
 
-// handler 取组件运行时的入口：宿主登记能力时给出的同一个插件上下文来源；解析不到 qian.files 的 Provider 时与不存在同为 NOT_FOUND。
+// handler 取组件运行时的入口：宿主登记能力时给出的同一个插件上下文来源；解析不到 kun.files 的 Provider 时与不存在同为 NOT_FOUND。
 internal sealed class FilesCapabilitySource(Func<IServiceProvider, IPluginContext> source)
 {
     internal FilesRuntime Resolve(IServiceProvider services)

@@ -214,7 +214,7 @@ internal sealed partial class LifecycleController(
     {
         await using var session = await context.Data().OpenAsync<LifecycleDbContext>(ct).ConfigureAwait(false);
         await using var transaction = await session.Context.Database.BeginTransactionAsync(isolation, ct).ConfigureAwait(false);
-        var identity = JsonSerializer.Serialize(key.Prepend("qian.lifecycle"));
+        var identity = JsonSerializer.Serialize(key.Prepend("kun.lifecycle"));
         await session.Context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({identity}, 0))", ct).ConfigureAwait(false);
         var result = await work(session).ConfigureAwait(false);
         await transaction.CommitAsync(ct).ConfigureAwait(false);
@@ -230,10 +230,10 @@ internal sealed partial class LifecycleController(
     }
 
     // 集成事件来源：producer 为本组件；actor 与关联沿用调用方（运营工具、宿主管理面）打开的事件作用域，没有时以本组件服务主体发布。
-    private static IDisposable Origin(string producer = "qian.lifecycle")
+    private static IDisposable Origin(string producer = "kun.lifecycle")
     {
         var outer = EventEnvelopeScope.Current;
-        return EventEnvelopeScope.Begin(new EventOrigin(producer, outer?.Actor ?? EventActor.Service("qian.lifecycle"))
+        return EventEnvelopeScope.Begin(new EventOrigin(producer, outer?.Actor ?? EventActor.Service("kun.lifecycle"))
         { CorrelationId = outer?.CorrelationId, CausationId = outer?.CausationId, TraceParent = outer?.TraceParent });
     }
 

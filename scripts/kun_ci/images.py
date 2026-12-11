@@ -42,7 +42,7 @@ class Fixtures:
                     if name != "ContainerImages":
                         texts[name] = texts.get(name, "") + text
             if not defaults:
-                raise ToolError(f"{shown(directory)} 里没有解析出 QIAN_TEST_IMAGE_* 缺省镜像。")
+                raise ToolError(f"{shown(directory)} 里没有解析出 KUN_TEST_IMAGE_* 缺省镜像。")
             self.defaults.update(defaults)
         self.direct = {name: self.variables(text) for name, text in texts.items()}
         self.references = {name: {other for other in texts if other != name and mentions(text, other)}

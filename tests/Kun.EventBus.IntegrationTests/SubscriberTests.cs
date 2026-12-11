@@ -67,7 +67,7 @@ public sealed partial class SubscriberTests(RabbitMqFixture rabbit, RedisFixture
         // handler 拿到的是由信封填充的 Kun MessageContext 与完整信封；Activity 从信封 trace_parent 恢复。
         var last = calls[^1];
         Assert.Equal((envelope.Type, TenantA, envelope.TraceParent, envelope.OccurredAt), (last.Context.EventType, last.Context.TenantId, last.Context.TraceParent, last.Context.OccurredOn));
-        Assert.Equal(("qian.events-tests", EventActorKind.Service, "subscriber-tests"), (last.Delivery.Envelope.Producer, last.Delivery.Envelope.Actor.Kind, last.Delivery.Envelope.Actor.Id));
+        Assert.Equal(("kun.events-tests", EventActorKind.Service, "subscriber-tests"), (last.Delivery.Envelope.Producer, last.Delivery.Envelope.Actor.Kind, last.Delivery.Envelope.Actor.Id));
         Assert.Equal((service, "work", EventSubscriptionMode.Competing, service + ".work"), (last.Delivery.Service, last.Delivery.Subscription, last.Delivery.Mode, last.Delivery.Consumer));
         Assert.Equal(TenantA, last.Tenant);
         Assert.Equal((envelope.TraceParent.Substring(3, 32), ActivityKind.Consumer), (last.TraceId, last.ActivityKind));
@@ -103,10 +103,10 @@ public sealed partial class SubscriberTests(RabbitMqFixture rabbit, RedisFixture
         Assert.Equal((envelope.EventId.ToString("D"), envelope.Type), (message.BasicProperties.MessageId, message.BasicProperties.Type));
         Assert.Equal(TenantA, Header(message, "tenant_id"));
         Assert.Equal(envelope.TraceParent, Header(message, "traceparent"));
-        Assert.Equal(6, message.BasicProperties.Headers!["x-qian-attempts"]);
+        Assert.Equal(6, message.BasicProperties.Headers!["x-kun-attempts"]);
         Assert.Equal(("exhausted", service + ".work", "work", "tests.ping.sent"),
-            (Header(message, "x-qian-reason"), Header(message, "x-qian-consumer"), Header(message, "x-qian-subscription"), Header(message, "x-qian-subject")));
-        Assert.Equal(typeof(FlakyDependencyException).FullName, Header(message, "x-qian-error"));
+            (Header(message, "x-kun-reason"), Header(message, "x-kun-consumer"), Header(message, "x-kun-subscription"), Header(message, "x-kun-subject")));
+        Assert.Equal(typeof(FlakyDependencyException).FullName, Header(message, "x-kun-error"));
         Assert.Equal((KunEventTopology.DeadLetterExchange, deadLetter), (message.Exchange, message.RoutingKey));
         // 告警：死信计数加一，并记一条 Error 日志（事件 id、类型、消费者、第几次），日志里没有载荷。
         var alert = Assert.Single(probe.Logs.Entries, entry => entry.Level == LogLevel.Error && entry.EventId == 25);
@@ -138,8 +138,8 @@ public sealed partial class SubscriberTests(RabbitMqFixture rabbit, RedisFixture
         Assert.Empty(await IdempotencyKeysAsync(service + ".work"));
         var message = await GetAsync(deadLetter);
         Assert.Equal(envelope.EventId.ToString("D"), message.BasicProperties.MessageId);
-        Assert.Equal(("handler_rejected", typeof(InvalidOperationException).FullName), (Header(message, "x-qian-reason"), Header(message, "x-qian-error")));
-        Assert.Equal(1, message.BasicProperties.Headers!["x-qian-attempts"]);
+        Assert.Equal(("handler_rejected", typeof(InvalidOperationException).FullName), (Header(message, "x-kun-reason"), Header(message, "x-kun-error")));
+        Assert.Equal(1, message.BasicProperties.Headers!["x-kun-attempts"]);
         await host.StopAsync(Ct);
     }
 
@@ -253,7 +253,7 @@ public sealed partial class SubscriberTests(RabbitMqFixture rabbit, RedisFixture
 
         Assert.Equal(2, probe.Calls.Count);
         Assert.Equal(3, tenantMetrics.Count("rejected"));
-        Assert.Equal(["platform_event", "tenant_mismatch", "tenant_rejected"], (await DrainAsync(deadLetter)).Select(message => Header(message, "x-qian-reason")!).Order());
+        Assert.Equal(["platform_event", "tenant_mismatch", "tenant_rejected"], (await DrainAsync(deadLetter)).Select(message => Header(message, "x-kun-reason")!).Order());
         foreach (var id in new[] { platform.EventId, duplicated.EventId, mismatched.EventId })
             Assert.False(await Redis().KeyExistsAsync("idemp:" + service + ".work:" + id));
         // 显式接受平台级事件的订阅照常派发，且不开租户作用域；同一订阅对租户不一致的消息同样拒绝。
@@ -292,7 +292,7 @@ public sealed partial class SubscriberTests(RabbitMqFixture rabbit, RedisFixture
         await host.Services.GetServices<IHostedService>().OfType<KunEventSubscriber>().Single().Ready.WaitAsync(TimeSpan.FromSeconds(30), Ct);
     }
 
-    private static string Service() => "qian.events-tests.s" + Guid.NewGuid().ToString("N")[..8];
+    private static string Service() => "kun.events-tests.s" + Guid.NewGuid().ToString("N")[..8];
 
     private static KunEventEnvelope Envelope(string? tenant, int sequence, string note = "subscriber")
     {
@@ -305,7 +305,7 @@ public sealed partial class SubscriberTests(RabbitMqFixture rabbit, RedisFixture
             Type = PingSent.Type,
             OccurredAt = occurredAt,
             TenantId = tenant is null ? null : Guid.Parse(tenant),
-            Producer = "qian.events-tests",
+            Producer = "kun.events-tests",
             CausationId = Guid.CreateVersion7(),
             Actor = EventActor.Service("subscriber-tests"),
             TraceParent = "00-" + ActivityTraceId.CreateRandom().ToHexString() + "-" + ActivitySpanId.CreateRandom().ToHexString() + "-01",
@@ -488,13 +488,13 @@ public sealed partial class SubscriberTests(RabbitMqFixture rabbit, RedisFixture
         {
             _listener.InstrumentPublished = (instrument, listener) =>
             {
-                if (instrument.Meter.Name == "Kun.EventBus.RabbitMQ" && instrument.Name.StartsWith("qian.events.consumer.", StringComparison.Ordinal)) listener.EnableMeasurementEvents(instrument);
+                if (instrument.Meter.Name == "Kun.EventBus.RabbitMQ" && instrument.Name.StartsWith("kun.events.consumer.", StringComparison.Ordinal)) listener.EnableMeasurementEvents(instrument);
             };
             _listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
             {
                 foreach (var tag in tags)
-                    if (tag.Key == "qian.events.consumer" && Equals(tag.Value, consumer))
-                        _counts.AddOrUpdate(instrument.Name["qian.events.consumer.".Length..], value, (_, current) => current + value);
+                    if (tag.Key == "kun.events.consumer" && Equals(tag.Value, consumer))
+                        _counts.AddOrUpdate(instrument.Name["kun.events.consumer.".Length..], value, (_, current) => current + value);
             });
             _listener.Start();
         }

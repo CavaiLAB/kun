@@ -214,8 +214,8 @@ const Kun.Registry.RegistryArtifactStates.Healthy = "Healthy" -> string!
 const Kun.Registry.RegistryArtifactStates.Installed = "Installed" -> string!
 const Kun.Registry.RegistryArtifactStates.Progressing = "Progressing" -> string!
 const Kun.Registry.RegistryArtifactStates.Submitted = "Submitted" -> string!
-const Kun.Registry.RegistryDefinition.ScopeReadPermission = "qian.registry:scope:read" -> string!
-const Kun.Registry.RegistryDefinition.ScopeWritePermission = "qian.registry:scope:write" -> string!
+const Kun.Registry.RegistryDefinition.ScopeReadPermission = "kun.registry:scope:read" -> string!
+const Kun.Registry.RegistryDefinition.ScopeWritePermission = "kun.registry:scope:write" -> string!
 const Kun.Registry.RegistryEvents.ScopeMounted = "registry.scope.mounted.v1" -> string!
 const Kun.Registry.RegistryEvents.ScopeUnmounted = "registry.scope.unmounted.v1" -> string!
 override Kun.Registry.InstalledComponentMetadata.ToString() -> string!

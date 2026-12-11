@@ -1,10 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/schemas/v2/surface-diagnostics.schema.json",
+  "$id": "https://kun.dev/schemas/v2/surface-diagnostics.schema.json",
   "type": "object", "additionalProperties": false,
   "required": ["protocol", "scope", "entries"],
   "properties": {
-    "protocol": {"const": "qian.surface-diagnostics/v1"},
+    "protocol": {"const": "kun.surface-diagnostics/v1"},
     "scope": {"$ref": "#/$defs/scope"},
     "entries": {"type": "array", "maxItems": 10000, "items": {
       "type": "object", "additionalProperties": false,

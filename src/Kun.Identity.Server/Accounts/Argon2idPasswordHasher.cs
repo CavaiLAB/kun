@@ -19,7 +19,7 @@ internal sealed class Argon2idPasswordHasher
     internal Argon2idPasswordHasher(Argon2idOptions options)
     {
         ArgumentNullException.ThrowIfNull(options); options.Validate(); _options = options;
-        _dummy = Hash("qian-identity-dummy-credential"u8);
+        _dummy = Hash("kun-identity-dummy-credential"u8);
     }
 
     internal string Hash(ReadOnlySpan<byte> password)

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/schemas/authz/permissions/v1",
+  "$id": "https://kun.dev/schemas/authz/permissions/v1",
   "type": "array",
   "maxItems": 1024,
   "items": {

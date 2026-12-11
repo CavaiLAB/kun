@@ -2,9 +2,9 @@
   {
     "name": "有效期 900 秒超过 300 秒上限",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform"
+        "jiangxin-platform"
       ],
       "sub": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21",
       "principal_kind": "user",
@@ -14,7 +14,7 @@
       "roles": [
         "tenant.admin"
       ],
-      "scope": "qian.files:read qian.files:write",
+      "scope": "kun.files:read kun.files:write",
       "session_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b23",
       "iat": 1791331200,
       "nbf": 1791331200,
@@ -25,9 +25,9 @@
   {
     "name": "nbf 晚于 exp",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform"
+        "jiangxin-platform"
       ],
       "sub": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21",
       "principal_kind": "user",
@@ -37,7 +37,7 @@
       "roles": [
         "tenant.admin"
       ],
-      "scope": "qian.files:read qian.files:write",
+      "scope": "kun.files:read kun.files:write",
       "session_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b23",
       "iat": 1791331200,
       "nbf": 1791331320,
@@ -48,16 +48,16 @@
   {
     "name": "服务主体 session_id 不等于 jti",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform"
+        "jiangxin-platform"
       ],
-      "sub": "qian.scheduler",
+      "sub": "kun.scheduler",
       "principal_kind": "service",
       "tenant_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b20",
-      "plugin_id": "qian.scheduler",
+      "plugin_id": "kun.scheduler",
       "roles": [],
-      "scope": "qian.files:write",
+      "scope": "kun.files:write",
       "session_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b23",
       "iat": 1791331200,
       "nbf": 1791331200,

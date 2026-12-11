@@ -7,7 +7,7 @@ builder.Configuration.AddApollo(new ApolloOptions
 {
     AppId = "service-a",
     ConfigServers = [new Uri("http://apollo-configservice:8080")],
-    Namespaces = ["qian.common.flags", "qian.plugin.example", "application"],
+    Namespaces = ["kun.common.flags", "kun.plugin.example", "application"],
     CacheDirectory = "/var/cache/service-a/apollo",
     ResolveAccessKey = () => accessKeyFromSecretStore
 });

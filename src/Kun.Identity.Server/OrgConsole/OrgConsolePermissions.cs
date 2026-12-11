@@ -1155,7 +1155,7 @@ internal sealed partial class OrgConsoleService
     internal async Task<bool> IsOidcClientAllowedForTenantAsync(Guid tenant, string? clientId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(clientId) ||
-            string.Equals(clientId, "qian-gateway", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(clientId, "jiangxin-gateway", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(clientId, "jiangxin-desktop", StringComparison.OrdinalIgnoreCase))
         {
             return true;

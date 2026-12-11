@@ -9,7 +9,7 @@ namespace Kun.Identity.Server.Tests;
 internal sealed class DirectoryAgentContract
 {
     internal const string RelativePath = "contracts/identity/v1/directory.openapi.json";
-    internal const string ErrorDetailId = "https://qian.dev/contracts/v0/error-detail.schema.json";
+    internal const string ErrorDetailId = "https://kun.dev/contracts/v0/error-detail.schema.json";
     private static readonly EvaluationOptions Strict = new() { OutputFormat = OutputFormat.List, RequireFormatValidation = true };
     private readonly BuildOptions _options = new() { SchemaRegistry = new SchemaRegistry() };
     private readonly JsonObject _definitions;
@@ -57,7 +57,7 @@ internal sealed class DirectoryAgentContract
     {
         var root = Rewrite(schema.DeepClone()).AsObject();
         root["$schema"] = "https://json-schema.org/draft/2020-12/schema";
-        root["$id"] = $"https://qian.dev/tests/identity/directory-contract/{++_built}.json";
+        root["$id"] = $"https://kun.dev/tests/identity/directory-contract/{++_built}.json";
         root["$defs"] = _definitions.DeepClone();
         var result = JsonSchema.FromText(root.ToJsonString(), _options).Evaluate(instance, Strict);
         return result.IsValid ? [] : (result.Details ?? []).Where(detail => detail.Errors is { Count: > 0 })

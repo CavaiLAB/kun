@@ -51,7 +51,7 @@ internal sealed class RegistryArtifactContent
         var inventory = string.Concat(records.Select(file => file.Path + "\t" + file.Bytes.ToString(CultureInfo.InvariantCulture) + "\t" + file.Sha256 + "\n"));
         var digest = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(inventory)));
         if (digest != expectedDigest) throw Invalid("artifact.json#/digest", "制品内容与声明摘要不一致。");
-        var temporary = Path.Combine(Path.GetTempPath(), "qian-registry-artifact-" + Guid.NewGuid().ToString("N"));
+        var temporary = Path.Combine(Path.GetTempPath(), "kun-registry-artifact-" + Guid.NewGuid().ToString("N"));
         try
         {
             if (OperatingSystem.IsWindows()) Directory.CreateDirectory(temporary);

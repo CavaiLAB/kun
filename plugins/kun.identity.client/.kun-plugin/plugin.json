@@ -1,0 +1,77 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.identity.client",
+  "version": "1.2.1",
+  "description": "身份依赖方组件：服务端授权码 + PKCE 换取、kun.sid Cookie 会话与刷新，下游 S2S 令牌按受众校验；可对接任意 OIDC 发行方",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "identity.client",
+    "category": "platform"
+  },
+  "inject": [],
+  "provides": [
+    "Identity"
+  ],
+  "policy": {
+    "tier": "system",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false,
+    "permissions": {
+      "secrets": [
+        {
+          "name": "identity/*",
+          "scope": "platform"
+        },
+        {
+          "name": "identity/*",
+          "scope": "dev"
+        }
+      ]
+    }
+  },
+  "scopes": [
+    "global"
+  ],
+  "engines": {
+    "kun": ">=2026.10.14"
+  },
+  "x-aot": true,
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.Identity.Client.IdentityClientComponent, Kun.Identity.Client",
+    "configSchema": "./schemas/config.schema.json",
+    "nuget": [
+      {
+        "id": "Kun.Identity.Client",
+        "version": "2026.11.24",
+        "digest": "sha256:5eac911ebe8b789b3fb5a50359877c3d7ed2b49353a8e29c768bdc63b1cb7563"
+      }
+    ]
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [],
+    "metadata": {
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "kun.identity.client",
+        "source": "Kun.Identity.Client.IdentityClientComponent, Kun.Identity.Client",
+        "sha256": "1cd9cf39abfde71ac4b9e29db349cf03cf0ccc26769abd5d25e504d4fdd3f4fc",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
+}

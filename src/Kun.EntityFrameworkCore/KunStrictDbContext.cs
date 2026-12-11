@@ -45,7 +45,7 @@ public abstract class KunStrictDbContext : KunDbContext, IKunMultiTenantDbContex
             foreach (var filter in active)
                 if (filter.IsAnonymous) entity.SetQueryFilter(null);
                 else entity.SetQueryFilter(filter.Key, null);
-            entity.SetQueryFilter("Qian:combined", Expression.Lambda(combined, parameter));
+            entity.SetQueryFilter("Kun:combined", Expression.Lambda(combined, parameter));
         }
         modelBuilder.HasDefaultSchema(schema);
         modelBuilder.ApplyKunDataConventions();
@@ -64,7 +64,7 @@ public abstract class KunStrictDbContext : KunDbContext, IKunMultiTenantDbContex
                     .HasColumnName("deleted_by").IsRequired(false);
             }
             if (!typeof(Kun.Core.Domain.IMultiTenant).IsAssignableFrom(entity.ClrType)) continue;
-            entity.SetAnnotation("Qian:MultiTenant", true);
+            entity.SetAnnotation("Kun:MultiTenant", true);
             var tenant = entity.FindProperty(nameof(Kun.Core.Domain.IMultiTenant.TenantId))
                 ?? throw new KunDataMisconfiguredException("租户实体缺少 TenantId 映射。");
             tenant.IsNullable = false;

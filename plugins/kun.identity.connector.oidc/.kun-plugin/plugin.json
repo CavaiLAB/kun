@@ -1,0 +1,70 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.identity.connector.oidc",
+  "version": "1.0.1",
+  "description": "提供 kun.identity.connector.oidc 的实际代码入口与配置契约；安装状态按组件验收门管理。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "identity.connector.oidc",
+    "category": "platform"
+  },
+  "inject": [
+    "Config",
+    "Identity"
+  ],
+  "provides": [
+    "Identity.Connectors:oidc"
+  ],
+  "policy": {
+    "tier": "system",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false,
+    "egress": [
+      "idp.example.internal:443"
+    ],
+    "permissions": {
+      "secrets": [
+        {
+          "name": "identity/oidc/client-secret",
+          "scope": "platform"
+        }
+      ]
+    }
+  },
+  "scopes": [
+    "global",
+    "tenant"
+  ],
+  "x-skeleton": true,
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.Identity.Connector.Oidc.OidcConnectorComponent, Kun.Identity.Connector.Oidc",
+    "configSchema": "./schemas/config.schema.json"
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [],
+    "metadata": {
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "kun.identity.connector.oidc",
+        "source": "Kun.Identity.Connector.Oidc.OidcConnectorComponent, Kun.Identity.Connector.Oidc",
+        "sha256": "7e0a52371da49a7ba9b58a00e14bffd3eda74502fc49229af54caa69447dde69",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
+}

@@ -61,29 +61,29 @@ public sealed class CapabilityContractCheckTests
         var check = new CapabilityContractCheck(new SurfaceValidator(), new ToolContractHasher(), logger);
         var contract = Contract("probe.tenant", ProbeJson.Default.TenantProbe);
         var error = Assert.Throws<CapabilityContractException>(() => check.Check(contract));
-        Assert.Equal(("qian.test", "probe.tenant", "qian.test/probe.tenant#/inputSchema/properties/tenantId", "tenant-field", "INPUT_INVALID"),
+        Assert.Equal(("kun.test", "probe.tenant", "kun.test/probe.tenant#/inputSchema/properties/tenantId", "tenant-field", "INPUT_INVALID"),
             (error.ComponentId, error.Name, error.Location, error.Rule, error.ReasonCode));
         Assert.Equal(["capability", "componentId", "location", "reasonCode", "rule"], error.Data.Keys.Cast<string>().Order(StringComparer.Ordinal));
-        Assert.Equal("qian.test/probe.tenant", error.Data["capability"]); Assert.Equal("INPUT_INVALID", error.Data["reasonCode"]);
-        foreach (var part in new[] { "qian.test", "probe.tenant", "tenant-field", "qian.test/probe.tenant#/inputSchema/properties/tenantId" })
+        Assert.Equal("kun.test/probe.tenant", error.Data["capability"]); Assert.Equal("INPUT_INVALID", error.Data["reasonCode"]);
+        foreach (var part in new[] { "kun.test", "probe.tenant", "tenant-field", "kun.test/probe.tenant#/inputSchema/properties/tenantId" })
             Assert.Contains(part, error.Message, StringComparison.Ordinal);
         // 结果按契约实例缓存：再次登记同样拒绝，目录与执行入口读到 null；告警只记一次。
         Assert.NotSame(error, Assert.Throws<CapabilityContractException>(() => check.Check(contract)));
         Assert.Null(check.Entry(contract));
-        Assert.Contains("qian.test/probe.tenant", Assert.Single(logger.Messages), StringComparison.Ordinal);
+        Assert.Contains("kun.test/probe.tenant", Assert.Single(logger.Messages), StringComparison.Ordinal);
 
         // 嵌套对象里的租户字段同样拒绝，位置指到该字段；工具声明不合格时位置指到声明里的字段。
-        Assert.Equal("qian.test/probe.nested#/inputSchema/properties/filter/properties/tenant",
+        Assert.Equal("kun.test/probe.nested#/inputSchema/properties/filter/properties/tenant",
             Assert.Throws<CapabilityContractException>(() => check.Check(Contract("probe.nested", ProbeJson.Default.NestedProbe))).Location);
         var tool = Assert.Throws<CapabilityContractException>(() => check.Check(Contract("probe.bad", ProbeJson.Default.PlainProbe, costTier: "huge")));
-        Assert.Equal(("qian.test/probe.bad#/costTier", "tool-invalid"), (tool.Location, tool.Rule));
+        Assert.Equal(("kun.test/probe.bad#/costTier", "tool-invalid"), (tool.Location, tool.Rule));
         Assert.Equal(3, logger.Messages.Count);
 
         // 合格契约：条目只生成一次，输入校验器已按 schemaSha256 预编译。
         var plain = Contract("probe.plain", ProbeJson.Default.PlainProbe);
         check.Check(plain);
         var entry = check.Entry(plain)!.Value;
-        Assert.Equal("qian.test/probe.plain", entry.GetProperty("id").GetString());
+        Assert.Equal("kun.test/probe.plain", entry.GetProperty("id").GetString());
         Assert.True(check.Inputs.IsPrepared(entry.GetProperty("schemaSha256").GetString()!));
         Assert.Equal(entry.GetRawText(), check.Entry(plain)!.Value.GetRawText());
         Assert.Equal(3, logger.Messages.Count);
@@ -109,24 +109,24 @@ public sealed class CapabilityContractCheckTests
     {
         // S1-AGT-004 之前能力契约跳过所有叫 default、enum 的成员，连属性名也跳过，这里的租户字段会漏到目录里；表面校验器一直会拒绝。
         var error = Assert.Throws<CapabilityContractException>(() => new CapabilityContractCheck(new SurfaceValidator(), new ToolContractHasher()).Check(Contract("probe.keyword", ProbeJson.Default.KeywordProbe)));
-        Assert.Equal(("qian.test/probe.keyword#/inputSchema/properties/default/properties/tenant", "tenant-field"), (error.Location, error.Rule));
+        Assert.Equal(("kun.test/probe.keyword#/inputSchema/properties/default/properties/tenant", "tenant-field"), (error.Location, error.Rule));
     }
 
     [Fact]
     public void 条目输入Schema不合格时_位置以能力ID为文件指向条目内的出错处_超长时退到合法上级()
     {
         var check = new CapabilityContractCheck(new SurfaceValidator(), new ToolContractHasher());
-        var keys = Assert.Throws<CapabilityContractException>(() => check.Prepare("qian.test", "probe.keys", Entry("""{"type":"object","properties":{"p":{"patternProperties":{"^a/b$":{}}}}}""")));
-        Assert.Equal(("qian.test/probe.keys#/inputSchema/properties/p/patternProperties/%5Ea~1b%24", "unsupported-key"), (keys.Location, keys.Rule));
+        var keys = Assert.Throws<CapabilityContractException>(() => check.Prepare("kun.test", "probe.keys", Entry("""{"type":"object","properties":{"p":{"patternProperties":{"^a/b$":{}}}}}""")));
+        Assert.Equal(("kun.test/probe.keys#/inputSchema/properties/p/patternProperties/%5Ea~1b%24", "unsupported-key"), (keys.Location, keys.Rule));
         Assert.IsType<CapabilityInputSchemaException>(keys.InnerException);
-        var reference = Assert.Throws<CapabilityContractException>(() => check.Prepare("qian.test", "probe.ref", Entry("""{"type":"object","properties":{"x":{"$ref":"#/$defs/missing"}}}""")));
-        Assert.Equal(("qian.test/probe.ref#/inputSchema/properties/x/%24ref", "unresolved-reference"), (reference.Location, reference.Rule));
-        var invalid = Assert.Throws<CapabilityContractException>(() => check.Prepare("qian.test", "probe.invalid", Entry("""{"type":5}""")));
-        Assert.Equal(("qian.test/probe.invalid#/inputSchema", "schema-invalid"), (invalid.Location, invalid.Rule));
+        var reference = Assert.Throws<CapabilityContractException>(() => check.Prepare("kun.test", "probe.ref", Entry("""{"type":"object","properties":{"x":{"$ref":"#/$defs/missing"}}}""")));
+        Assert.Equal(("kun.test/probe.ref#/inputSchema/properties/x/%24ref", "unresolved-reference"), (reference.Location, reference.Rule));
+        var invalid = Assert.Throws<CapabilityContractException>(() => check.Prepare("kun.test", "probe.invalid", Entry("""{"type":5}""")));
+        Assert.Equal(("kun.test/probe.invalid#/inputSchema", "schema-invalid"), (invalid.Location, invalid.Rule));
         Assert.All(new[] { keys, reference, invalid }, item => Assert.True(ErrorPointer.IsValid(item.Location), item.Location));
         var longKey = new string('k', 1100) + "/x";
-        var trimmed = Assert.Throws<CapabilityContractException>(() => check.Prepare("qian.test", "probe.long", Entry("{\"type\":\"object\",\"patternProperties\":{\"" + longKey + "\":{}}}")));
-        Assert.Equal("qian.test/probe.long#/inputSchema/patternProperties", trimmed.Location);
+        var trimmed = Assert.Throws<CapabilityContractException>(() => check.Prepare("kun.test", "probe.long", Entry("{\"type\":\"object\",\"patternProperties\":{\"" + longKey + "\":{}}}")));
+        Assert.Equal("kun.test/probe.long#/inputSchema/patternProperties", trimmed.Location);
     }
 
     [Fact]
@@ -136,10 +136,10 @@ public sealed class CapabilityContractCheckTests
         var check = new CapabilityContractCheck(new SurfaceValidator(), new ToolContractHasher(), logger);
         // tool/v2 允许 x- 扩展键、不要求 costTier；contracts/v0 的能力条目不允许未声明成员、要求 costTier。
         var extension = Assert.Throws<CapabilityContractException>(() => check.Check(Custom("probe.extension", metadata => metadata["x-owner"] = "crm-team")));
-        Assert.Equal(("qian.test/probe.extension#/x-owner", "entry-invalid", "INPUT_INVALID"), (extension.Location, extension.Rule, extension.ReasonCode));
+        Assert.Equal(("kun.test/probe.extension#/x-owner", "entry-invalid", "INPUT_INVALID"), (extension.Location, extension.Rule, extension.ReasonCode));
         var missing = Assert.Throws<CapabilityContractException>(() => check.Check(Custom("probe.untiered", metadata => metadata.Remove("costTier"))));
         // 缺少的成员也指到该成员。
-        Assert.Equal(("qian.test/probe.untiered#/costTier", "entry-invalid"), (missing.Location, missing.Rule));
+        Assert.Equal(("kun.test/probe.untiered#/costTier", "entry-invalid"), (missing.Location, missing.Rule));
         Assert.All(new[] { extension, missing }, item => Assert.True(ErrorPointer.IsValid(item.Location), item.Location));
         Assert.Equal(2, logger.Messages.Count);
     }
@@ -151,7 +151,7 @@ public sealed class CapabilityContractCheckTests
         var check = new CapabilityContractCheck(new SurfaceValidator(), hasher, logger);
         var contract = Contract("probe.unhashed", ProbeJson.Default.PlainProbe);
         var error = Assert.Throws<CapabilityContractException>(() => check.Check(contract));
-        Assert.Equal(("qian.test", "probe.unhashed", "qian.test/probe.unhashed#", "contract-invalid", "INPUT_INVALID"),
+        Assert.Equal(("kun.test", "probe.unhashed", "kun.test/probe.unhashed#", "contract-invalid", "INPUT_INVALID"),
             (error.ComponentId, error.Name, error.Location, error.Rule, error.ReasonCode));
         Assert.Same(hasher.Failure, error.InnerException);
         Assert.Null(check.Entry(contract));
@@ -193,7 +193,7 @@ public sealed class CapabilityContractCheckTests
         Assert.Equal("能力输入 Schema 无法求值。", error.Message);
         Assert.Same(failure, error.InnerException);
         var message = Assert.Single(logger.Messages);
-        Assert.Contains("qian.test", message, StringComparison.Ordinal); Assert.Contains("probe.amounts", message, StringComparison.Ordinal);
+        Assert.Contains("kun.test", message, StringComparison.Ordinal); Assert.Contains("probe.amounts", message, StringComparison.Ordinal);
         Assert.Equal((LogLevel.Error, 2), (logger.Levels.Single(), logger.Events.Single()));
         // S1-RT-021 用来触发的输入（uniqueItems 比较 1e400）现在求值前就按 BAD_REQUEST 拒绝，不再走到这里。
         Assert.Equal("BAD_REQUEST", Assert.Throws<ErrorException>(() => validator.Validate(entry, Json("""{"amounts":[1e400,1e401]}"""))).Error.Code.Code);
@@ -247,9 +247,9 @@ public sealed class CapabilityContractCheckTests
 
         // 经登记期检查：位置以能力 ID 为文件，指到条目里的那个数。
         var check = new CapabilityContractCheck(new SurfaceValidator(), new ToolContractHasher());
-        var rejected = Assert.Throws<CapabilityContractException>(() => check.Prepare("qian.test", "probe.limit",
+        var rejected = Assert.Throws<CapabilityContractException>(() => check.Prepare("kun.test", "probe.limit",
             Entry("""{"type":"object","properties":{"limit":{"enum":[10,100,1e29]}}}""")));
-        Assert.Equal(("qian.test/probe.limit#/inputSchema/properties/limit/enum/2", "unsupported-number", "INPUT_INVALID"), (rejected.Location, rejected.Rule, rejected.ReasonCode));
+        Assert.Equal(("kun.test/probe.limit#/inputSchema/properties/limit/enum/2", "unsupported-number", "INPUT_INVALID"), (rejected.Location, rejected.Rule, rejected.ReasonCode));
         Assert.IsType<CapabilityInputSchemaException>(rejected.InnerException);
 
         // 边界值与非比较位置的超大数不拒绝：decimal.MaxValue、下溢的 1e-400、名为 const 的属性、maximum / default / examples 里的超大数。
@@ -266,7 +266,7 @@ public sealed class CapabilityContractCheckTests
     {
         var metadata = System.Text.Json.Nodes.JsonNode.Parse(Contract(name, ProbeJson.Default.PlainProbe).Metadata.GetRawText())!.AsObject();
         change(metadata);
-        return new CapabilityContract("qian.test", metadata.ToJsonString(), ProbeJson.Default.PlainProbe, ProbeJson.Default.ProbeResult);
+        return new CapabilityContract("kun.test", metadata.ToJsonString(), ProbeJson.Default.PlainProbe, ProbeJson.Default.ProbeResult);
     }
 
     private sealed class FailingHasher : Kun.Surfaces.Abstractions.IToolContractHasher
@@ -276,11 +276,11 @@ public sealed class CapabilityContractCheckTests
         public string Compute(JsonElement tool) { Calls++; throw Failure; }
     }
 
-    private static CapabilityContract Contract(string name, JsonTypeInfo request, string costTier = "low") => new("qian.test",
+    private static CapabilityContract Contract(string name, JsonTypeInfo request, string costTier = "low") => new("kun.test",
         "{\"name\":\"" + name + "\",\"description\":\"登记期契约检查的测试能力，只读取测试数据，不修改任何状态。\",\"sideEffect\":\"read\"," +
         "\"policyHint\":\"allow\",\"idempotent\":false,\"async\":\"none\",\"requiredScopes\":[],\"requiredSecrets\":[],\"dataClassification\":\"internal\",\"costTier\":\"" + costTier + "\"," +
-        "\"contractVersion\":\"test-v1\",\"audit\":false,\"agent\":{\"expose\":false,\"requiresConfirmation\":false},\"binding\":{\"kind\":\"command\",\"id\":\"qian.test/" + name + "\"}," +
-        "\"requiredPermission\":\"qian.test:probe:read\"}", request, ProbeJson.Default.ProbeResult);
+        "\"contractVersion\":\"test-v1\",\"audit\":false,\"agent\":{\"expose\":false,\"requiresConfirmation\":false},\"binding\":{\"kind\":\"command\",\"id\":\"kun.test/" + name + "\"}," +
+        "\"requiredPermission\":\"kun.test:probe:read\"}", request, ProbeJson.Default.ProbeResult);
 
     private static JsonElement Entry(string inputSchema)
     {
@@ -295,8 +295,8 @@ public sealed class CapabilityContractCheckTests
         using var schema = JsonDocument.Parse(inputSchema);
         return JsonSerializer.SerializeToElement(new
         {
-            id = "qian.test/" + name,
-            plugin = "qian.test",
+            id = "kun.test/" + name,
+            plugin = "kun.test",
             name,
             inputSchema = schema.RootElement,
             schemaSha256 = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(inputSchema)))

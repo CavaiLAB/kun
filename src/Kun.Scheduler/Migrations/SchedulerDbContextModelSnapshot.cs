@@ -17,7 +17,7 @@ namespace Kun.Scheduler.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasDefaultSchema("plugin_qian_scheduler")
+                .HasDefaultSchema("plugin_kun_scheduler")
                 .HasAnnotation("ProductVersion", "10.0.0")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
@@ -87,7 +87,7 @@ namespace Kun.Scheduler.Migrations
                     b.HasIndex("Status", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_status_occurred_at");
 
-                    b.ToTable("outbox_messages", "plugin_qian_scheduler");
+                    b.ToTable("outbox_messages", "plugin_kun_scheduler");
                 });
 
             modelBuilder.Entity("Kun.Scheduler.JobDefinitionRow", b =>
@@ -151,9 +151,9 @@ namespace Kun.Scheduler.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_job_definitions_tenant_id_business_key");
 
-                    b.ToTable("job_definitions", "plugin_qian_scheduler");
+                    b.ToTable("job_definitions", "plugin_kun_scheduler");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Scheduler.JobRunRow", b =>
@@ -218,9 +218,9 @@ namespace Kun.Scheduler.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_job_runs_tenant_id_trigger_id_scheduled_at");
 
-                    b.ToTable("job_runs", "plugin_qian_scheduler");
+                    b.ToTable("job_runs", "plugin_kun_scheduler");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Scheduler.JobTriggerRow", b =>
@@ -282,12 +282,12 @@ namespace Kun.Scheduler.Migrations
                     b.HasIndex("State", "NextRunAt", "AvailableAt")
                         .HasDatabaseName("ix_job_triggers_state_next_run_at_available_at");
 
-                    b.ToTable("job_triggers", "plugin_qian_scheduler", t =>
+                    b.ToTable("job_triggers", "plugin_kun_scheduler", t =>
                         {
                             t.HasCheckConstraint("ck_job_trigger_state", "state IN ('ready','paused','archived')");
                         });
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Scheduler.JobRunRow", b =>

@@ -113,9 +113,9 @@ public sealed partial class CatalogContractTests(PostgresFixture postgres) : Crm
         }
         await AssertAbsent(host, A);
         using (tenant.BeginScope(Guid.ParseExact(A, "D"))) await new PostgresTenantRoleStore(data, tenant).AssignAsync("tenant.owner", "service", Writer, "acceptance", Ct);
-        await Admin($"UPDATE plugin_qian_tenancy.tenants SET status = 'suspended' WHERE id = '{A}'::uuid;");
+        await Admin($"UPDATE plugin_kun_tenancy.tenants SET status = 'suspended' WHERE id = '{A}'::uuid;");
         await AssertAbsent(host, A);
-        await Admin($"UPDATE plugin_qian_tenancy.tenants SET status = 'active' WHERE id = '{A}'::uuid;");
+        await Admin($"UPDATE plugin_kun_tenancy.tenants SET status = 'active' WHERE id = '{A}'::uuid;");
         using var restored = await CatalogRequest(host, A, "/api/capabilities");
         Assert.Equal(3, (await restored.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("items").GetArrayLength());
         using (tenant.BeginScope(Guid.ParseExact(A, "D")))
@@ -149,7 +149,7 @@ public sealed partial class CatalogContractTests(PostgresFixture postgres) : Crm
         var businessSchemas = ReferencedBusinessSchemas(api);
         Assert.NotEmpty(businessSchemas);
         var operation = paths.GetProperty("/api/capabilities/" + CreateId + "/invoke").GetProperty("post");
-        Assert.Equal(CreateId, operation.GetProperty("x-qian-capability").GetString());
+        Assert.Equal(CreateId, operation.GetProperty("x-kun-capability").GetString());
         var reference = operation.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString()!;
         var input = api.GetProperty("components").GetProperty("schemas").GetProperty(reference.Split('/')[^1]);
         using var accepted = await Invoke(host, A);
@@ -169,13 +169,13 @@ public sealed partial class CatalogContractTests(PostgresFixture postgres) : Crm
         {
             using var hidden = await CatalogRequest(host, A, "/api/capabilities/openapi.json");
             var empty = await hidden.Content.ReadFromJsonAsync<JsonElement>(Ct);
-            Assert.DoesNotContain(empty.GetProperty("paths").EnumerateObject(), item => item.Name.StartsWith("/api/customers", StringComparison.Ordinal) || item.Name.Contains("/qian.sample.crm/", StringComparison.Ordinal));
+            Assert.DoesNotContain(empty.GetProperty("paths").EnumerateObject(), item => item.Name.StartsWith("/api/customers", StringComparison.Ordinal) || item.Name.Contains("/kun.sample.crm/", StringComparison.Ordinal));
             foreach (var schemaName in businessSchemas) Assert.False(empty.GetProperty("components").GetProperty("schemas").TryGetProperty(schemaName, out _));
             using var directRest = await host.Get(A, "/api/customers"); Assert.Equal(HttpStatusCode.NotFound, directRest.StatusCode);
         }
         await runtime.UnmountAsync("crm", ScopeKey.Global, Ct);
         using var unmounted = await CatalogRequest(host, A, "/api/capabilities/openapi.json");
-        Assert.DoesNotContain((await unmounted.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("paths").EnumerateObject(), item => item.Name.StartsWith("/api/customers", StringComparison.Ordinal) || item.Name.Contains("/qian.sample.crm/", StringComparison.Ordinal));
+        Assert.DoesNotContain((await unmounted.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("paths").EnumerateObject(), item => item.Name.StartsWith("/api/customers", StringComparison.Ordinal) || item.Name.Contains("/kun.sample.crm/", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -184,13 +184,13 @@ public sealed partial class CatalogContractTests(PostgresFixture postgres) : Crm
         await using var host = await Start(capabilities: true);
         var runtime = host.App.Services.GetRequiredService<CrmCommandRuntime>().Loader;
         var repository = runtime.GetContext("capabilities", ScopeKey.Global).Contracts();
-        Assert.Equal(2, repository.GetContracts("qian.sample.crm", "0.9.0").Count);
-        Assert.Equal(2, repository.GetContracts("qian.sample.crm", "1.0.0").Count);
-        Assert.Equal(2, repository.GetContracts("qian.sample.crm", "1.1.0").Count);
+        Assert.Equal(2, repository.GetContracts("kun.sample.crm", "0.9.0").Count);
+        Assert.Equal(2, repository.GetContracts("kun.sample.crm", "1.0.0").Count);
+        Assert.Equal(2, repository.GetContracts("kun.sample.crm", "1.1.0").Count);
         var entry = runtime.DumpConfig().Single(item => item.Id == "crm");
         await runtime.UnmountAsync("crm", ScopeKey.Global, Ct);
         await runtime.MountAsync([new PluginDefinition(entry with { Version = "1.1.0" },
-            OpenApiContractPlugin.FromRepository(new CrmPlugin(), repository, "qian.sample.crm", "0.9.0", "1.1.0", "qian.sample.crm.api/v1"),
+            OpenApiContractPlugin.FromRepository(new CrmPlugin(), repository, "kun.sample.crm", "0.9.0", "1.1.0", "kun.sample.crm.api/v1"),
             [CrmDefinition.Key])], Ct);
         Assert.Equal(PluginState.Failed, runtime.GetState("crm", ScopeKey.Global));
         var failure = Assert.IsType<Kun.Errors.ErrorException>(runtime.GetFailure("crm", ScopeKey.Global));
@@ -198,7 +198,7 @@ public sealed partial class CatalogContractTests(PostgresFixture postgres) : Crm
         await AssertAbsent(host, A);
         await runtime.UnmountAsync("crm", ScopeKey.Global, Ct);
         await runtime.MountAsync([new PluginDefinition(entry,
-            OpenApiContractPlugin.FromRepository(new CrmPlugin(), repository, "qian.sample.crm", "0.9.0", "1.0.0", "qian.sample.crm.api/v1"),
+            OpenApiContractPlugin.FromRepository(new CrmPlugin(), repository, "kun.sample.crm", "0.9.0", "1.0.0", "kun.sample.crm.api/v1"),
             [CrmDefinition.Key])], Ct);
         Assert.True(runtime.GetState("crm", ScopeKey.Global) == PluginState.Ready, runtime.GetFailure("crm", ScopeKey.Global)?.ToString());
         using var created = await Invoke(host, A);
@@ -216,7 +216,7 @@ public sealed partial class CatalogContractTests(PostgresFixture postgres) : Crm
         // 平台宿主登记了契约检查：ProvideCapability 生成条目时即拒绝，异常带组件、能力短名、条目内位置与原因码。
         Assert.Equal(PluginState.Failed, runtime.GetState("crm", ScopeKey.Global));
         var failure = Assert.IsType<CapabilityContractException>(runtime.GetFailure("crm", ScopeKey.Global));
-        Assert.Equal(("qian.sample.crm", "customer.tenant-probe", TenantProbeQuery.Id + "#/inputSchema/properties/tenantId", "tenant-field"),
+        Assert.Equal(("kun.sample.crm", "customer.tenant-probe", TenantProbeQuery.Id + "#/inputSchema/properties/tenantId", "tenant-field"),
             (failure.ComponentId, failure.Name, failure.Location, failure.Rule));
         Assert.Equal("INPUT_INVALID", failure.Data["reasonCode"]);
         // 组件 Apply 失败，已登记的能力随作用域一起撤销；目录、提示与执行入口都没有该能力，执行入口是 404 而不是 500。
@@ -241,15 +241,15 @@ public sealed partial class CatalogContractTests(PostgresFixture postgres) : Crm
         Assert.False((await limited.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("paths").GetProperty("/api/customers").TryGetProperty("post", out _));
         var runtime = host.App.Services.GetRequiredService<CrmCommandRuntime>().Loader;
         var repository = runtime.GetContext("capabilities", ScopeKey.Global).Contracts();
-        var baseline = repository.Find("qian.sample.crm", "0.9.0", "qian.sample.crm.http/v1"); Assert.NotNull(baseline);
+        var baseline = repository.Find("kun.sample.crm", "0.9.0", "kun.sample.crm.http/v1"); Assert.NotNull(baseline);
         using var full = JsonDocument.Parse(baseline.ReadContent());
         Assert.True(full.RootElement.GetProperty("paths").GetProperty("/api/customers").TryGetProperty("post", out _));
-        Assert.True((await repository.CheckOpenApiAsync("qian.sample.crm", "0.9.0", "1.0.0", "qian.sample.crm.http/v1", Ct)).IsCompatible);
-        Assert.False((await repository.CheckOpenApiAsync("qian.sample.crm", "0.9.0", "1.1.0", "qian.sample.crm.http/v1", Ct)).IsCompatible);
+        Assert.True((await repository.CheckOpenApiAsync("kun.sample.crm", "0.9.0", "1.0.0", "kun.sample.crm.http/v1", Ct)).IsCompatible);
+        Assert.False((await repository.CheckOpenApiAsync("kun.sample.crm", "0.9.0", "1.1.0", "kun.sample.crm.http/v1", Ct)).IsCompatible);
         var entry = runtime.DumpConfig().Single(item => item.Id == "crm");
         await runtime.UnmountAsync("crm", ScopeKey.Global, Ct);
         await runtime.MountAsync([new PluginDefinition(entry with { Version = "1.1.0" },
-            OpenApiContractPlugin.FromRepository(new CrmPlugin(), repository, "qian.sample.crm", "0.9.0", "1.1.0", "qian.sample.crm.http/v1"), [CrmDefinition.Key])], Ct);
+            OpenApiContractPlugin.FromRepository(new CrmPlugin(), repository, "kun.sample.crm", "0.9.0", "1.1.0", "kun.sample.crm.http/v1"), [CrmDefinition.Key])], Ct);
         Assert.Equal(PluginState.Failed, runtime.GetState("crm", ScopeKey.Global));
         using var rejected = await host.Post(A, new CreateCustomerCommand(Guid.CreateVersion7(), "must not exist"));
         Assert.Equal(HttpStatusCode.NotFound, rejected.StatusCode);

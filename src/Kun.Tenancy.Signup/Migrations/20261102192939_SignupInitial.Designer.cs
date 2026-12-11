@@ -20,7 +20,7 @@ namespace Kun.Tenancy.Signup.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasDefaultSchema("plugin_qian_tenancy_signup")
+                .HasDefaultSchema("plugin_kun_tenancy_signup")
                 .HasAnnotation("ProductVersion", "10.0.0")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
@@ -90,7 +90,7 @@ namespace Kun.Tenancy.Signup.Migrations
                     b.HasIndex("Status", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_status_occurred_at");
 
-                    b.ToTable("outbox_messages", "plugin_qian_tenancy_signup");
+                    b.ToTable("outbox_messages", "plugin_kun_tenancy_signup");
                 });
 
             modelBuilder.Entity("Kun.Tenancy.Signup.SignupApplicationRow", b =>
@@ -250,7 +250,7 @@ namespace Kun.Tenancy.Signup.Migrations
                     b.HasIndex("Status", "SubmittedAt")
                         .HasDatabaseName("ix_applications_status_submitted_at");
 
-                    b.ToTable("applications", "plugin_qian_tenancy_signup", t =>
+                    b.ToTable("applications", "plugin_kun_tenancy_signup", t =>
                         {
                             t.HasCheckConstraint("ck_applications_code", "code ~ '^[a-z0-9]+$' AND length(code) <= 64");
 
@@ -304,7 +304,7 @@ namespace Kun.Tenancy.Signup.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_sessions_token_hash");
 
-                    b.ToTable("sessions", "plugin_qian_tenancy_signup");
+                    b.ToTable("sessions", "plugin_kun_tenancy_signup");
                 });
 
             modelBuilder.Entity("Kun.Tenancy.Signup.SignupVerificationRow", b =>
@@ -361,7 +361,7 @@ namespace Kun.Tenancy.Signup.Migrations
                     b.HasIndex("Source", "CreatedAt")
                         .HasDatabaseName("ix_verifications_source_created_at");
 
-                    b.ToTable("verifications", "plugin_qian_tenancy_signup");
+                    b.ToTable("verifications", "plugin_kun_tenancy_signup");
                 });
 #pragma warning restore 612, 618
         }

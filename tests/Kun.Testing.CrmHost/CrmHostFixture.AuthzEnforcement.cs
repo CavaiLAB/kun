@@ -14,8 +14,8 @@ namespace Kun.Testing.CrmHost;
 public abstract partial class CrmHostFixture
 {
     private protected const string Reader = "crm-command-reader";
-    private protected const string CustomerRead = "qian.sample.crm:customer:read";
-    private protected const string CustomerWrite = "qian.sample.crm:customer:write";
+    private protected const string CustomerRead = "kun.sample.crm:customer:read";
+    private protected const string CustomerWrite = "kun.sample.crm:customer:write";
 }
 
 public abstract partial class CrmHostFixture

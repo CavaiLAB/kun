@@ -31,7 +31,7 @@ S1-DATA-005 的出网检查有两处缺省值不合适：
   - 宿主环境为 Development 时，缺省放行 127.0.0.0/8 与 ::1；
   - 其他环境、以及没有登记 IHostEnvironment 的宿主，仍拒绝回环；
   - Development 下其余缺省拒绝项照常生效（链路本地、云元数据、K3s 网段等）；
-  - 宿主显式把回环加回拒绝列表时以显式配置为准，无论这条配置登记在 AddQianDataConnections 之前还是之后。
+  - 宿主显式把回环加回拒绝列表时以显式配置为准，无论这条配置登记在 AddKunDataConnections 之前还是之后。
 - [x] UT：K3s 网段
   - 缺省拒绝 10.42.0.0/16 与 10.43.0.0/16，含 IPv4 映射写法；
   - 相邻地址（10.41.255.255、10.44.0.1）不受影响；
@@ -40,11 +40,11 @@ S1-DATA-005 的出网检查有两处缺省值不合适：
   - Development 宿主对本机假服务端的连通测试能通过出网检查并真正连上（假服务端收到连接）；
   - 同一宿主对 169.254.169.254 与 10.43.0.1 仍返回 422 DATA_CONNECTION_TARGET_DENIED；
   - Production 宿主对回环与 K3s 网段目标返回 TARGET_DENIED，且不发起连接。
-- [x] 文档同步新缺省值：Qian.Data 与 Qian.Data.AspNetCore 的 README、data-contracts §8、CHANGELOG，以及 key-decisions 的 R79 补记。
+- [x] 文档同步新缺省值：Kun.Data 与 Kun.Data.AspNetCore 的 README、data-contracts §8、CHANGELOG，以及 key-decisions 的 R79 补记。
 
 ## 进度日志
 
 - 2026-10-16 claude：创建任务
 - 2026-10-16 claude：开始
-- 2026-10-16 claude：实现：BlockedNetworks 缺省并入 K3s 的 10.42.0.0/16 与 10.43.0.0/16；宿主环境为 Development 时 AddQianDataConnections 从缺省值去掉回环两项，这一步插在服务集合最前面，显式把回环加回时以显式配置为准。验收证据：DataConnectionEgressTests 34 例；ConnectionEndpointTests 7 例（Production 宿主对回环、云元数据与 K3s 网段共 11 个目标均 TARGET_DENIED，假服务端 0 连接；Development 宿主连上本机假服务端，对 169.254.169.254 与 10.43.0.1 仍拒绝）。变异验证三项均被拦下。全量 821/821（首轮因三个会话并发跑全量、Docker API 超时，195 例在夹具启动时失败，与本改动无关，转 S1-QA-011）
-- 2026-10-16 claude：完成：随 idadawn/qian#150 合并完成（合并前提是 PR 全部检查通过）
+- 2026-10-16 claude：实现：BlockedNetworks 缺省并入 K3s 的 10.42.0.0/16 与 10.43.0.0/16；宿主环境为 Development 时 AddKunDataConnections 从缺省值去掉回环两项，这一步插在服务集合最前面，显式把回环加回时以显式配置为准。验收证据：DataConnectionEgressTests 34 例；ConnectionEndpointTests 7 例（Production 宿主对回环、云元数据与 K3s 网段共 11 个目标均 TARGET_DENIED，假服务端 0 连接；Development 宿主连上本机假服务端，对 169.254.169.254 与 10.43.0.1 仍拒绝）。变异验证三项均被拦下。全量 821/821（首轮因三个会话并发跑全量、Docker API 超时，195 例在夹具启动时失败，与本改动无关，转 S1-QA-011）
+- 2026-10-16 claude：完成：随 idadawn/kun#150 合并完成（合并前提是 PR 全部检查通过）

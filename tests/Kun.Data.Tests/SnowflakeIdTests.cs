@@ -17,7 +17,7 @@ public sealed class SnowflakeIdTests(RedisFixture redis) : IClassFixture<RedisFi
     {
         _admin = await ConnectionMultiplexer.ConnectAsync(redis.ConnectionString);
         // 每个用例从空的编号空间开始。
-        foreach (var key in _admin.GetServers().Single().Keys(pattern: "qian:snowflake:worker:*")) await _admin.GetDatabase().KeyDeleteAsync(key);
+        foreach (var key in _admin.GetServers().Single().Keys(pattern: "kun:snowflake:worker:*")) await _admin.GetDatabase().KeyDeleteAsync(key);
     }
 
     public async ValueTask DisposeAsync() => await _admin.DisposeAsync();
@@ -28,8 +28,8 @@ public sealed class SnowflakeIdTests(RedisFixture redis) : IClassFixture<RedisFi
         var a = await StartAsync(); var b = await StartAsync(); var c = await StartAsync();
         Assert.Equal([0, 1, 2], new[] { a, b, c }.Select(replica => replica.Ids.WorkerId).Order());
         // 占位带 TTL，持有者标识是「机器/进程/随机串」，不是空值。
-        Assert.InRange((await _admin.GetDatabase().KeyTimeToLiveAsync("qian:snowflake:worker:1"))!.Value, TimeSpan.FromMilliseconds(1), Lease);
-        Assert.Equal(3, (await _admin.GetDatabase().StringGetAsync("qian:snowflake:worker:1")).ToString().Split('/').Length);
+        Assert.InRange((await _admin.GetDatabase().KeyTimeToLiveAsync("kun:snowflake:worker:1"))!.Value, TimeSpan.FromMilliseconds(1), Lease);
+        Assert.Equal(3, (await _admin.GetDatabase().StringGetAsync("kun:snowflake:worker:1")).ToString().Split('/').Length);
         var batches = await Task.WhenAll(new[] { a, b, c }.Select(replica => Task.Run(() => Generate(replica.Ids, 5000), Ct)));
         Assert.Equal(15000, batches.SelectMany(batch => batch).Distinct().Count());
         foreach (var (replica, batch) in new[] { a, b, c }.Zip(batches))
@@ -43,7 +43,7 @@ public sealed class SnowflakeIdTests(RedisFixture redis) : IClassFixture<RedisFi
         var last = batches[1].Max();
         await b.Host.StopAsync(Ct);
         b.Host.Dispose();
-        Assert.False(await _admin.GetDatabase().KeyExistsAsync("qian:snowflake:worker:" + worker));
+        Assert.False(await _admin.GetDatabase().KeyExistsAsync("kun:snowflake:worker:" + worker));
         var restarted = await StartAsync();
         Assert.Equal(worker, restarted.Ids.WorkerId);
         Assert.True(restarted.Ids.NextId() > last);
@@ -65,7 +65,7 @@ public sealed class SnowflakeIdTests(RedisFixture redis) : IClassFixture<RedisFi
             replica.Host.Dispose();
         }
         // 全部正常停止后只剩各编号的高水位，没有残留占位。
-        Assert.DoesNotContain(_admin.GetServers().Single().Keys(pattern: "qian:snowflake:worker:*"), key => !key.ToString().EndsWith(":hwm", StringComparison.Ordinal));
+        Assert.DoesNotContain(_admin.GetServers().Single().Keys(pattern: "kun:snowflake:worker:*"), key => !key.ToString().EndsWith(":hwm", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public sealed class SnowflakeIdTests(RedisFixture redis) : IClassFixture<RedisFi
         var worker = replica.Ids.WorkerId;
         var before = replica.Ids.NextId();
         // 模拟租约过期后被别人取得：占位换成他人的持有者标识。
-        await _admin.GetDatabase().StringSetAsync("qian:snowflake:worker:" + worker, "intruder", TimeSpan.FromMinutes(1));
+        await _admin.GetDatabase().StringSetAsync("kun:snowflake:worker:" + worker, "intruder", TimeSpan.FromMinutes(1));
         var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
         // 发现失租后先停发（WorkerId 不可用），随后取得另一个空闲编号。
         while (CurrentWorker(replica.Ids) is var current && (current == worker || current < 0))
@@ -86,7 +86,7 @@ public sealed class SnowflakeIdTests(RedisFixture redis) : IClassFixture<RedisFi
         var moved = replica.Ids.WorkerId;
         Assert.NotEqual(worker, moved);
         Assert.True(replica.Ids.NextId() > before);
-        Assert.Equal("intruder", (await _admin.GetDatabase().StringGetAsync("qian:snowflake:worker:" + worker)).ToString());
+        Assert.Equal("intruder", (await _admin.GetDatabase().StringGetAsync("kun:snowflake:worker:" + worker)).ToString());
 
         await replica.Host.StopAsync(Ct);
         Assert.Equal(DataErrors.IdWorkerUnavailable, Assert.Throws<ErrorException>(() => replica.Ids.NextId()).Error.Code);

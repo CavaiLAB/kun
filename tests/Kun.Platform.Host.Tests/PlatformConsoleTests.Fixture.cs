@@ -36,7 +36,7 @@ public sealed partial class PlatformConsoleTests
                 builder.Services.AddKunData<TenancySignupDbContext>((services, options) => options.UseNpgsql(services.GetRequiredService<IConfiguration>().GetConnectionString("Tenancy"))
                     .UseKunSchema(TenancySignupDbContext.Schema)), schema: SignupSchemaSql);
             var catalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata(TenancySignupDefinition.ComponentId, "1.0.0",
-                JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/qian.tenancy.signup/metadata/permissions.json"))),
+                JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/kun.tenancy.signup/metadata/permissions.json"))),
                 JsonSerializer.SerializeToElement(Array.Empty<object>()));
             management = await ManagementHost(business, platform, catalogs: [catalog]);
             var loader = Runtime(business).Loader;
@@ -75,13 +75,13 @@ public sealed partial class PlatformConsoleTests
     // 开通申请组件的建表脚本：生产同一套迁移，授权给与身份服务相同的应用登录（同 S1-TEN-019 的验收宿主）。
     private static string SignupSchemaSql(IServiceProvider services) =>
         $"DROP SCHEMA IF EXISTS {TenancySignupDbContext.Schema} CASCADE;" + services.GetRequiredService<TenancySignupDbContext>().GetService<IMigrator>().GenerateScript() +
-        $"GRANT USAGE ON SCHEMA {TenancySignupDbContext.Schema} TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {TenancySignupDbContext.Schema} TO qian_app;";
+        $"GRANT USAGE ON SCHEMA {TenancySignupDbContext.Schema} TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {TenancySignupDbContext.Schema} TO kun_app;";
 
     // 全部审计行（租户链、平台链与决策日志同一张表，管理员连接不受 RLS 限制）。
     private async Task<long> AuditRows()
     {
         await using var connection = new NpgsqlConnection(Postgres.ConnectionString); await connection.OpenAsync(Ct);
-        await using var command = new NpgsqlCommand("SELECT count(*) FROM plugin_qian_audit.audit_entries", connection);
+        await using var command = new NpgsqlCommand("SELECT count(*) FROM plugin_kun_audit.audit_entries", connection);
         return (long)(await command.ExecuteScalarAsync(Ct))!;
     }
 

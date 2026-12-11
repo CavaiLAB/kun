@@ -12,11 +12,11 @@ namespace Kun.Identity.Server.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.EnsureSchema(
-                name: "plugin_qian_identity");
+                name: "plugin_kun_identity");
 
             migrationBuilder.CreateTable(
                 name: "logout_deliveries",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -35,7 +35,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateTable(
                 name: "open_iddict_applications",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     id = table.Column<string>(type: "text", nullable: false),
@@ -62,7 +62,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateTable(
                 name: "open_iddict_scopes",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     id = table.Column<string>(type: "text", nullable: false),
@@ -82,7 +82,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -105,7 +105,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateTable(
                 name: "open_iddict_authorizations",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     id = table.Column<string>(type: "text", nullable: false),
@@ -124,14 +124,14 @@ namespace Kun.Identity.Server.Migrations
                     table.ForeignKey(
                         name: "FK_open_iddict_authorizations_open_iddict_applications_applica~",
                         column: x => x.application_id,
-                        principalSchema: "plugin_qian_identity",
+                        principalSchema: "plugin_kun_identity",
                         principalTable: "open_iddict_applications",
                         principalColumn: "id");
                 });
 
             migrationBuilder.CreateTable(
                 name: "open_iddict_tokens",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     id = table.Column<string>(type: "text", nullable: false),
@@ -154,66 +154,66 @@ namespace Kun.Identity.Server.Migrations
                     table.ForeignKey(
                         name: "FK_open_iddict_tokens_open_iddict_applications_application_id",
                         column: x => x.application_id,
-                        principalSchema: "plugin_qian_identity",
+                        principalSchema: "plugin_kun_identity",
                         principalTable: "open_iddict_applications",
                         principalColumn: "id");
                     table.ForeignKey(
                         name: "FK_open_iddict_tokens_open_iddict_authorizations_authorization~",
                         column: x => x.authorization_id,
-                        principalSchema: "plugin_qian_identity",
+                        principalSchema: "plugin_kun_identity",
                         principalTable: "open_iddict_authorizations",
                         principalColumn: "id");
                 });
 
             migrationBuilder.CreateIndex(
                 name: "ix_logout_deliveries_client_id_session_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "logout_deliveries",
                 columns: new[] { "client_id", "session_id" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_open_iddict_applications_client_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "open_iddict_applications",
                 column: "client_id",
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_open_iddict_authorizations_application_id_status_subject_ty~",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "open_iddict_authorizations",
                 columns: new[] { "application_id", "status", "subject", "type" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_open_iddict_scopes_name",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "open_iddict_scopes",
                 column: "name",
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_open_iddict_tokens_application_id_status_subject_type",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "open_iddict_tokens",
                 columns: new[] { "application_id", "status", "subject", "type" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_open_iddict_tokens_authorization_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "open_iddict_tokens",
                 column: "authorization_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_open_iddict_tokens_reference_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "open_iddict_tokens",
                 column: "reference_id",
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_outbox_messages_status_occurred_at",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "outbox_messages",
                 columns: new[] { "status", "occurred_at" });
         }
@@ -223,27 +223,27 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.DropTable(
                 name: "logout_deliveries",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropTable(
                 name: "open_iddict_scopes",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropTable(
                 name: "open_iddict_tokens",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropTable(
                 name: "open_iddict_authorizations",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropTable(
                 name: "open_iddict_applications",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
         }
     }
 }

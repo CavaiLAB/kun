@@ -57,7 +57,7 @@ def run_getting_started(reader: Reader) -> None:
 
 
 def run_write_a_component(reader: Reader) -> None:
-    manifest = "notes-demo/notes/.qian-plugin/plugin.json"
+    manifest = "notes-demo/notes/.kun-plugin/plugin.json"
     defaults.say("1 建类库，装包")
     reader.commands("install")
     defaults.say("2 写入口与能力")

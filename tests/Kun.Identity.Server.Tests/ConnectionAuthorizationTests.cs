@@ -35,7 +35,7 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
             await exchangeStarted.Task.WaitAsync(TimeSpan.FromSeconds(15), Ct);
             if (revokeSession)
             {
-                await harness.Host.Exec("UPDATE plugin_qian_identity.sessions SET revoked_at = now() WHERE id IN (SELECT session_id FROM plugin_qian_identity.connector_flows WHERE purpose = 'connection')");
+                await harness.Host.Exec("UPDATE plugin_kun_identity.sessions SET revoked_at = now() WHERE id IN (SELECT session_id FROM plugin_kun_identity.connector_flows WHERE purpose = 'connection')");
             }
             else
             {
@@ -48,9 +48,9 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
         finally { allowReply.TrySetResult(); }
         var (flow, _) = await callback;
         Assert.Equal(revokeSession ? "UNAUTHENTICATED" : "CONNECTION_NOT_ENABLED",
-            await harness.Host.Text("SELECT error_code FROM plugin_qian_identity.connector_flows WHERE id = @id AND status = 'failed'", ("id", flow)));
+            await harness.Host.Text("SELECT error_code FROM plugin_kun_identity.connector_flows WHERE id = @id AND status = 'failed'", ("id", flow)));
         Assert.Equal(0, harness.Secrets.TenantReferenceCount);
-        Assert.Equal("0", await harness.Host.Text("SELECT count(*) FROM plugin_qian_identity.connection_grants"));
+        Assert.Equal("0", await harness.Host.Text("SELECT count(*) FROM plugin_kun_identity.connection_grants"));
         Assert.Equal(2, harness.Upstream.Revocations.Count);
         Assert.DoesNotContain(await harness.ConnectionAuditsAsync(), record => record.CapabilityId == ConnectionAudit.ConnectCapability);
     }
@@ -63,18 +63,18 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
         var browser = await harness.SignedInBrowserAsync(harness.Alice.Phone, harness.Alpha.Id);
         // 迁移测试库中的延迟约束在审计已写、业务即将提交时触发，核验回滚包含真实审计链。
         await harness.Host.Exec("""
-            CREATE FUNCTION plugin_qian_identity.test_abort_publish() RETURNS trigger LANGUAGE plpgsql AS $$
+            CREATE FUNCTION plugin_kun_identity.test_abort_publish() RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN RAISE EXCEPTION 'test rollback'; END; $$;
-            CREATE CONSTRAINT TRIGGER test_abort_publish AFTER UPDATE ON plugin_qian_identity.connection_grants
+            CREATE CONSTRAINT TRIGGER test_abort_publish AFTER UPDATE ON plugin_kun_identity.connection_grants
                 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.status = 'active')
-                EXECUTE FUNCTION plugin_qian_identity.test_abort_publish();
+                EXECUTE FUNCTION plugin_kun_identity.test_abort_publish();
             """);
         var (failed, _) = await harness.BeginAndApproveCallbackAsync(browser);
-        Assert.Equal("failed", await harness.Host.Text("SELECT status FROM plugin_qian_identity.connector_flows WHERE id=@id", ("id", failed)));
-        Assert.Equal("0", await harness.Host.Text("SELECT count(*) FROM plugin_qian_identity.connection_grants"));
+        Assert.Equal("failed", await harness.Host.Text("SELECT status FROM plugin_kun_identity.connector_flows WHERE id=@id", ("id", failed)));
+        Assert.Equal("0", await harness.Host.Text("SELECT count(*) FROM plugin_kun_identity.connection_grants"));
         Assert.Equal(0, harness.Secrets.TenantReferenceCount);
         Assert.Equal("0", await Count(ConnectionAudit.ConnectCapability));
-        await harness.Host.Exec("DROP TRIGGER test_abort_publish ON plugin_qian_identity.connection_grants");
+        await harness.Host.Exec("DROP TRIGGER test_abort_publish ON plugin_kun_identity.connection_grants");
         await harness.BeginAndApproveCallbackAsync(browser);
         Assert.Equal("1", await Count(ConnectionAudit.EnableCapability));
         Assert.Equal("1", await Count(ConnectionAudit.ConnectCapability));
@@ -83,7 +83,7 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal("1", await Count(ConnectionAudit.DisconnectCapability));
         Assert.Empty(harness.TenantAuditShadow.Snapshot()); // 租户视图中的同键实现从未接收身份事务。
-        Task<string> Count(string capability) => harness.Host.Text("SELECT count(*) FROM plugin_qian_audit.audit_entries WHERE tenant_id=@tenant AND capability_id=@id",
+        Task<string> Count(string capability) => harness.Host.Text("SELECT count(*) FROM plugin_kun_audit.audit_entries WHERE tenant_id=@tenant AND capability_id=@id",
             ("tenant", harness.Alpha.Id.ToString("D")), ("id", capability));
     }
 
@@ -95,15 +95,15 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
         var browser = await harness.SignedInBrowserAsync(harness.Alice.Phone, harness.Alpha.Id);
         await harness.BeginAndApproveCallbackAsync(browser);
         await harness.Host.Exec("""
-            UPDATE plugin_qian_identity.connection_grants SET status='disconnecting', revoke_reason='reconnected';
-            INSERT INTO plugin_qian_identity.connection_revocations (grant_id,owner_tenant_id,created_at,next_attempt_at,attempts)
-                SELECT id,tenant_id::uuid,now(),now()+interval '1 hour',0 FROM plugin_qian_identity.connection_grants;
+            UPDATE plugin_kun_identity.connection_grants SET status='disconnecting', revoke_reason='reconnected';
+            INSERT INTO plugin_kun_identity.connection_revocations (grant_id,owner_tenant_id,created_at,next_attempt_at,attempts)
+                SELECT id,tenant_id::uuid,now(),now()+interval '1 hour',0 FROM plugin_kun_identity.connection_grants;
             """);
         var (flow, _) = await harness.BeginAndApproveCallbackAsync(browser);
-        Assert.Equal("completed", await harness.Host.Text("SELECT status FROM plugin_qian_identity.connector_flows WHERE id=@id", ("id", flow)));
+        Assert.Equal("completed", await harness.Host.Text("SELECT status FROM plugin_kun_identity.connector_flows WHERE id=@id", ("id", flow)));
         Assert.Equal(2, harness.Upstream.Revocations.Count);
         Assert.True(harness.Upstream.Revocations.All(call => call.Token == harness.Upstream.AccessFor(1) || call.Token == harness.Upstream.RefreshFor(1)));
-        Assert.Equal("1", await harness.Host.Text("SELECT count(*) FROM plugin_qian_identity.connection_grants"));
+        Assert.Equal("1", await harness.Host.Text("SELECT count(*) FROM plugin_kun_identity.connection_grants"));
     }
 
     [Fact]
@@ -113,16 +113,16 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
         await harness.EnableConnectorAsync(harness.Alice);
         var browser = await harness.SignedInBrowserAsync(harness.Alice.Phone, harness.Alpha.Id);
         await harness.BeginAndApproveCallbackAsync(browser);
-        var original = await harness.Host.Text("SELECT id::text FROM plugin_qian_identity.connection_grants WHERE status='active'");
+        var original = await harness.Host.Text("SELECT id::text FROM plugin_kun_identity.connection_grants WHERE status='active'");
         harness.Upstream.BeforeTokenReply = () =>
         {
             harness.Host.Clock.Advance(TimeSpan.FromMinutes(2));
             return Task.CompletedTask;
         };
         var (flow, _) = await harness.BeginAndApproveCallbackAsync(browser);
-        var result = await harness.Host.Text("SELECT error_code FROM plugin_qian_identity.connector_flows WHERE id=@id", ("id", flow));
+        var result = await harness.Host.Text("SELECT error_code FROM plugin_kun_identity.connector_flows WHERE id=@id", ("id", flow));
         Assert.Equal("GATEWAY_TIMEOUT", result);
-        Assert.Equal(original, await harness.Host.Text("SELECT id::text FROM plugin_qian_identity.connection_grants WHERE status='active'"));
+        Assert.Equal(original, await harness.Host.Text("SELECT id::text FROM plugin_kun_identity.connection_grants WHERE status='active'"));
         Assert.Equal(2, harness.Upstream.Revocations.Count);
         Assert.True(harness.Upstream.Revocations.All(call => call.Token == harness.Upstream.AccessFor(2) || call.Token == harness.Upstream.RefreshFor(2)));
     }
@@ -146,7 +146,7 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
         Assert.Equal(HttpStatusCode.BadRequest, await Begin((beta.Header, beta.Token, alpha.Context)));
         Assert.Equal(HttpStatusCode.BadRequest, await Begin((beta.Header, beta.Token, null)));
         Assert.Equal(HttpStatusCode.OK, await Begin(beta));
-        await harness.Host.Exec("UPDATE plugin_qian_identity.memberships SET identity_revision = identity_revision + 1 WHERE id = @id", ("id", other.Id));
+        await harness.Host.Exec("UPDATE plugin_kun_identity.memberships SET identity_revision = identity_revision + 1 WHERE id = @id", ("id", other.Id));
         Assert.Equal(HttpStatusCode.BadRequest, await Begin(beta));
         Assert.Equal(HttpStatusCode.OK, await Begin(await browser.ConnectionCsrf()));
 
@@ -278,8 +278,8 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
 
         // 核对密钥库与数据库：引用路径严格取自核验过的租户、连接器、成员与授权记录编号；数据库只存引用、不存令牌明文。
         var storedRef = harness.Secrets.SingleTenantReference;
-        var grantId = Guid.Parse(await harness.Host.Text("SELECT id::text FROM plugin_qian_identity.connection_grants"));
-        var dbTokenRef = await harness.Host.Text("SELECT token_ref FROM plugin_qian_identity.connection_grants");
+        var grantId = Guid.Parse(await harness.Host.Text("SELECT id::text FROM plugin_kun_identity.connection_grants"));
+        var dbTokenRef = await harness.Host.Text("SELECT token_ref FROM plugin_kun_identity.connection_grants");
         var expectedRef = $"secretRef://tenant/{harness.Alpha.Id:D}/connections/example-mcp/{harness.Alice.Member.Id:D}/{grantId:D}";
         Assert.True(expectedRef == storedRef, "密钥库的引用与授权记录不匹配。");
         Assert.True(expectedRef == dbTokenRef, "授权记录中的引用不匹配。");
@@ -312,7 +312,7 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
             Assert.False(auditDump.Contains(secret, StringComparison.Ordinal), "敏感字段进入持久化或可观测输出。");
             Assert.False(httpDump.Contains(secret, StringComparison.Ordinal), "敏感字段进入持久化或可观测输出。");
         }
-        var flowDump = await harness.Host.Text("SELECT COALESCE(return_url,'') || ' ' || COALESCE(error_detail,'') || ' ' || nonce FROM plugin_qian_identity.connector_flows WHERE id = @id", ("id", flowId));
+        var flowDump = await harness.Host.Text("SELECT COALESCE(return_url,'') || ' ' || COALESCE(error_detail,'') || ' ' || nonce FROM plugin_kun_identity.connector_flows WHERE id = @id", ("id", flowId));
         Assert.False(flowDump.Contains(authQuery["state"].ToString(), StringComparison.Ordinal), "敏感字段进入持久化或可观测输出。");
         Assert.False(flowDump.Contains(exchange.Verifier, StringComparison.Ordinal), "敏感字段进入持久化或可观测输出。");
     }
@@ -493,7 +493,7 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
         Assert.False(harness.Secrets.Contains(firstRef));
         var secondRef = harness.Secrets.SingleTenantReference;
         Assert.True(firstRef != secondRef, "重连应使用独立引用。");
-        Assert.Equal("1", await harness.Host.Text("SELECT COUNT(*) FROM plugin_qian_identity.connection_grants"));
+        Assert.Equal("1", await harness.Host.Text("SELECT COUNT(*) FROM plugin_kun_identity.connection_grants"));
         Assert.Equal(2, (await harness.ConnectionAuditsAsync()).Count(r => r.CapabilityId == ConnectionAudit.ConnectCapability));
 
         // 密钥库写入失败：刚拿到的令牌到对方吊销、流程失败 UNAVAILABLE、旧连接不受影响。
@@ -506,7 +506,7 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
         Assert.Contains(harness.Upstream.Revocations, call => call.Token == harness.Upstream.RefreshFor(3) && call.TokenTypeHint == "refresh_token");
         Assert.Contains(harness.Upstream.Revocations, call => call.Token == harness.Upstream.AccessFor(3) && call.TokenTypeHint == "access_token");
         Assert.True(secondRef == harness.Secrets.SingleTenantReference, "旧授权的引用已改变。");
-        Assert.Equal("1", await harness.Host.Text("SELECT COUNT(*) FROM plugin_qian_identity.connection_grants"));
+        Assert.Equal("1", await harness.Host.Text("SELECT COUNT(*) FROM plugin_kun_identity.connection_grants"));
     }
 
     [Fact]

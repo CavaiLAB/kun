@@ -24,7 +24,7 @@ public abstract partial class CrmHostFixture
     // 外壳目录替身：一个同源远程与三个清单地址不合格的远程（绝对地址、协议相对、缺 federation）；租户与 scope 都合法，只有清单地址不合格。
     private protected const string ShellCatalogWithForeignManifests = """
         {"tenant":{"id":"TENANT-A","name":"甲方"},"remotes":[
-          {"id":"qian.sample.crm","version":"1.0.0","scope":"global","manifest":{"$schema":"https://qian.dev/schemas/ui/v2","federation":{"manifest":"/remotes/qian.sample.crm/mf-manifest.json","exposes":["CustomersPage"]}}},
+          {"id":"kun.sample.crm","version":"1.0.0","scope":"global","manifest":{"$schema":"https://kun.dev/schemas/ui/v2","federation":{"manifest":"/remotes/kun.sample.crm/mf-manifest.json","exposes":["CustomersPage"]}}},
           {"id":"cdn.remote","version":"1.0.0","scope":"global","manifest":{"federation":{"manifest":"https://cdn.example/mf-manifest.json","exposes":["Page"]}}},
           {"id":"relative.remote","version":"1.0.0","scope":"tenant:TENANT-A","manifest":{"federation":{"manifest":"//evil.example/mf-manifest.json","exposes":["Page"]}}},
           {"id":"missing.federation","version":"1.0.0","scope":"global","manifest":{}}]}
@@ -56,7 +56,7 @@ public abstract partial class CrmHostFixture
 
     private protected static async Task<JsonNode> Bootstrap(HttpClient browser, Uri address, CookieContainer cookies) => (await BootstrapText(browser, address, cookies)).Node;
 
-    // 200、private no-store；响应体不含令牌样式串、不含 qian.sid 的值，也不出现令牌字段名。
+    // 200、private no-store；响应体不含令牌样式串、不含 kun.sid 的值，也不出现令牌字段名。
     private protected static async Task<(JsonNode Node, string Text)> BootstrapText(HttpClient browser, Uri address, CookieContainer cookies)
     {
         using var response = await browser.GetAsync(new Uri(address, "api/shell/bootstrap"), Ct);

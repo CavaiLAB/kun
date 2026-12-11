@@ -13,7 +13,7 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.AlterColumn<string>(
                 name: "client_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connector_flows",
                 type: "character varying(256)",
                 maxLength: 256,
@@ -24,7 +24,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.AddColumn<string>(
                 name: "expected_issuer",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connector_flows",
                 type: "character varying(2048)",
                 maxLength: 2048,
@@ -32,7 +32,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.AddColumn<bool>(
                 name: "issuer_parameter_supported",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connector_flows",
                 type: "boolean",
                 nullable: false,
@@ -40,7 +40,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.AddColumn<string>(
                 name: "purpose",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connector_flows",
                 type: "character varying(16)",
                 maxLength: 16,
@@ -49,7 +49,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.AddColumn<string[]>(
                 name: "requested_scopes",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connector_flows",
                 type: "text[]",
                 nullable: false,
@@ -57,14 +57,14 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.AddColumn<Guid>(
                 name: "session_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connector_flows",
                 type: "uuid",
                 nullable: true);
 
             migrationBuilder.CreateTable(
                 name: "connection_grants",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -98,14 +98,14 @@ namespace Kun.Identity.Server.Migrations
                     table.ForeignKey(
                         name: "FK_connection_grants_memberships_tenant_id_membership_id",
                         columns: x => new { x.tenant_id, x.membership_id },
-                        principalSchema: "plugin_qian_identity",
+                        principalSchema: "plugin_kun_identity",
                         principalTable: "memberships",
                         principalColumns: new[] { "tenant_id", "id" },
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_connection_grants_persons_person_id",
                         column: x => x.person_id,
-                        principalSchema: "plugin_qian_identity",
+                        principalSchema: "plugin_kun_identity",
                         principalTable: "persons",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Restrict);
@@ -113,7 +113,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateTable(
                 name: "connection_revocations",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     grant_id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -131,7 +131,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateTable(
                 name: "tenant_connector_settings",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -149,13 +149,13 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.AddCheckConstraint(
                 name: "ck_connector_flows_purpose",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connector_flows",
                 sql: "purpose IN ('login', 'connection')");
 
             migrationBuilder.CreateIndex(
                 name: "ix_connection_grants_active_member_connector",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connection_grants",
                 columns: new[] { "tenant_id", "membership_id", "connector_id" },
                 unique: true,
@@ -163,43 +163,43 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_connection_grants_person_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connection_grants",
                 column: "person_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_connection_grants_tenant_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connection_grants",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_connection_grants_tenant_id_connected_at_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connection_grants",
                 columns: new[] { "tenant_id", "connected_at", "id" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_connection_grants_tenant_id_connector_id_status",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connection_grants",
                 columns: new[] { "tenant_id", "connector_id", "status" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_connection_revocations_next_attempt_at_created_at",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connection_revocations",
                 columns: new[] { "next_attempt_at", "created_at" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_tenant_connector_settings_tenant_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "tenant_connector_settings",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_tenant_connector_settings_tenant_id_connector_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "tenant_connector_settings",
                 columns: new[] { "tenant_id", "connector_id" },
                 unique: true);
@@ -210,49 +210,49 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.DropTable(
                 name: "connection_grants",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropTable(
                 name: "connection_revocations",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropTable(
                 name: "tenant_connector_settings",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropCheckConstraint(
                 name: "ck_connector_flows_purpose",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connector_flows");
 
             migrationBuilder.DropColumn(
                 name: "expected_issuer",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connector_flows");
 
             migrationBuilder.DropColumn(
                 name: "issuer_parameter_supported",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connector_flows");
 
             migrationBuilder.DropColumn(
                 name: "purpose",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connector_flows");
 
             migrationBuilder.DropColumn(
                 name: "requested_scopes",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connector_flows");
 
             migrationBuilder.DropColumn(
                 name: "session_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connector_flows");
 
             migrationBuilder.AlterColumn<string>(
                 name: "client_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connector_flows",
                 type: "character varying(100)",
                 maxLength: 100,

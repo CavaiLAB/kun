@@ -67,15 +67,15 @@ public sealed class HotReloadSurfacePlugin : IKunPlugin
         if (!Same(before, after)) return; // 原子保存或批量写入尚未稳定，下一次检查再读取。
         var changed = previous.Keys.Concat(after.Keys).Distinct(StringComparer.Ordinal).Where(path => previous.GetValueOrDefault(path) != after.GetValueOrDefault(path)).ToArray();
         var code = changed.Where(path => path.StartsWith("src/", StringComparison.Ordinal) || path.EndsWith(".dll", StringComparison.Ordinal) || path.EndsWith(".csproj", StringComparison.Ordinal)).ToList();
-        if (result.Component is not null && !JsonElement.DeepEquals(result.Component.Manifest, initial.Component!.Manifest)) code.Add(".qian-plugin/plugin.json");
+        if (result.Component is not null && !JsonElement.DeepEquals(result.Component.Manifest, initial.Component!.Manifest)) code.Add(".kun-plugin/plugin.json");
         lock (_gate)
         {
             var restart = _status.ChangedCodeFiles.Concat(code).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
             _status = new SurfaceReloadStatus(_status.Revision, restart.Length != 0, Array.AsReadOnly(restart), result.IsValid ? _status.Diagnostics : result.Diagnostics);
-            if (!result.IsValid || code.Contains(".qian-plugin/plugin.json", StringComparer.Ordinal)) return;
+            if (!result.IsValid || code.Contains(".kun-plugin/plugin.json", StringComparer.Ordinal)) return;
         }
         var safe = result.Component!;
-        if (safe.Manifest.TryGetProperty("x-qian-generated", out var generated) && generated.ValueKind == JsonValueKind.Object && generated.TryGetProperty("tools", out var generatedTools))
+        if (safe.Manifest.TryGetProperty("x-kun-generated", out var generated) && generated.ValueKind == JsonValueKind.Object && generated.TryGetProperty("tools", out var generatedTools))
         {
             var files = generatedTools.EnumerateArray().Select(item => item.GetString()!).ToHashSet(StringComparer.Ordinal);
             var originals = initial.Component!.Documents.Where(item => item.Kind == "tool" && files.Contains(item.File)).ToArray();

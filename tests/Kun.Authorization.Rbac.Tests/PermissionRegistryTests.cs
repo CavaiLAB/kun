@@ -8,7 +8,7 @@ namespace Kun.Authorization.Rbac.Tests;
 
 public sealed class PermissionRegistryTests
 {
-    private const string Plugin = "qian.sample.crm";
+    private const string Plugin = "kun.sample.crm";
     private static PermissionDefinition Permission(string action, PermissionRisk risk = PermissionRisk.Low) => new(Plugin, "customer", action, risk, false, []);
 
     [Fact]

@@ -71,7 +71,7 @@ public sealed class ResultMappingTests
         var trailers = GrpcErrorTrailers.Create(detail);
 
         trailers.GetValue("kun-error-code").Should().Be(detail.Code);
-        trailers.GetValueBytes("qian-error-bin").Should().Equal(Encoding.UTF8.GetBytes(ErrorDetailJson.Serialize(detail)));
+        trailers.GetValueBytes("kun-error-bin").Should().Equal(Encoding.UTF8.GetBytes(ErrorDetailJson.Serialize(detail)));
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public sealed class ResultMappingTests
         var codeTrailer = ex.Trailers.FirstOrDefault(e => e.Key == "kun-error-code");
         codeTrailer.Should().NotBeNull();
         codeTrailer!.Value.Should().Be("CONFLICT");
-        var payload = ex.Trailers.Single(entry => entry.Key == "qian-error-bin");
+        var payload = ex.Trailers.Single(entry => entry.Key == "kun-error-bin");
         var detail = ErrorDetailJson.Deserialize(Encoding.UTF8.GetString(payload.ValueBytes));
         detail!.Code.Should().Be(codeTrailer.Value);
         detail.Status.Should().Be(409);

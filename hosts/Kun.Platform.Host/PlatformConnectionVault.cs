@@ -14,7 +14,7 @@ namespace Kun.Platform.Host;
 // 凭据绑定、主密钥及带 ForHost 权限的工厂只在身份实例的闭包中存活。
 internal sealed class PlatformConnectionVault
 {
-    private const string Owner = "qian.identity.server";
+    private const string Owner = "kun.identity.server";
     private const string TenantBinding = "connection_tenant";
     private const string PlatformBinding = "connection_platform";
     private readonly IConfigurationSection _vault;
@@ -81,7 +81,7 @@ internal sealed class PlatformConnectionVault
             services.AddKunNativeData(new(PlatformBinding, _platformRole, NativeDataAccess.Platform, _ => ValueTask.FromResult(platformConnection.ConnectionString), tables));
             provider = services.BuildServiceProvider();
             loader = new PluginLoader(provider);
-            var data = new PluginDefinition(new PluginEntry("data", "qian.data.native", "1.0.0", ScopeKey.Global, 0,
+            var data = new PluginDefinition(new PluginEntry("data", "kun.data.native", "1.0.0", ScopeKey.Global, 0,
                 JsonSerializer.SerializeToElement(new { connections = new[] { TenantBinding, PlatformBinding } })), new NativeDataComponent(), [NativeDataDefinition.Key]);
             var owner = new PluginDefinition(new PluginEntry("owner", Owner, "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new VaultOwner(), []);
             await loader.MountAsync([data, owner], ct).ConfigureAwait(false);

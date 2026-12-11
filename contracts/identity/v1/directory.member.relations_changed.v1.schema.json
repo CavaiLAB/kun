@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/contracts/identity/v1/directory.member.relations_changed.v1.schema.json",
+  "$id": "https://kun.dev/contracts/identity/v1/directory.member.relations_changed.v1.schema.json",
   "description": "成员的组织 / 岗位 / 用户组归属已整体替换；relations 与 previous_relations 是替换前后的完整集合。",
   "type": "object",
   "additionalProperties": false,
@@ -18,10 +18,10 @@
       "minimum": 1
     },
     "membership_id": {
-      "$ref": "https://qian.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
+      "$ref": "https://kun.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
     },
     "person_id": {
-      "$ref": "https://qian.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
+      "$ref": "https://kun.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
     },
     "identity_revision": {
       "type": "integer",
@@ -48,7 +48,7 @@
             ]
           },
           "target_id": {
-            "$ref": "https://qian.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
+            "$ref": "https://kun.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
           },
           "is_primary": {
             "type": "boolean"
@@ -77,7 +77,7 @@
             ]
           },
           "target_id": {
-            "$ref": "https://qian.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
+            "$ref": "https://kun.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
           },
           "is_primary": {
             "type": "boolean"

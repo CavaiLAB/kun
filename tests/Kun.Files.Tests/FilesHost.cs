@@ -47,7 +47,7 @@ using Npgsql;
 namespace Kun.Files.Tests;
 
 // 验收宿主：与参考宿主（samples/Kun.Sample.Crm）同一装配——真实 S2S 令牌、生产模式租户解析、Tenancy / Authz（含生产模式 HTTP PEP）/ Audit / Events 组件。
-// 文件元数据经包内迁移由受限属主角色建表，业务连接是独立的 NOSUPERUSER / NOBYPASSRLS 登录；qian.files 在 Kestrel 起来后挂载，local 后端的 endpoint 才有端口。
+// 文件元数据经包内迁移由受限属主角色建表，业务连接是独立的 NOSUPERUSER / NOBYPASSRLS 登录；kun.files 在 Kestrel 起来后挂载，local 后端的 endpoint 才有端口。
 internal sealed class FilesHost : IAsyncDisposable
 {
     internal const string A = "01900000-0000-7000-8000-0000000000a1";
@@ -58,7 +58,7 @@ internal sealed class FilesHost : IAsyncDisposable
     internal const string Avatar = "acme.crm/avatar";
     internal const long Quota = 10L * 1024 * 1024;
     private const string Issuer = "files-acceptance";
-    private const string Audience = "qian.files";
+    private const string Audience = "kun.files";
     private static readonly string[] TokenRoles = ["tenant.owner"];
 
     private readonly WebApplication _app;
@@ -93,7 +93,7 @@ internal sealed class FilesHost : IAsyncDisposable
         CancellationToken ct = default)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        var role = "qian_files_app_" + suffix; var owner = "qian_audit_fn_" + suffix; var migrator = "qian_files_owner_" + suffix;
+        var role = "kun_files_app_" + suffix; var owner = "kun_audit_fn_" + suffix; var migrator = "kun_files_owner_" + suffix;
         var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         await Admin(postgres.ConnectionString, $"""
             CREATE ROLE "{role}" LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{password}';
@@ -105,7 +105,7 @@ internal sealed class FilesHost : IAsyncDisposable
         if (operations is not null) await Admin(postgres.ConnectionString, operations.LoginSql, ct);
         var business = new NpgsqlConnectionStringBuilder(postgres.AppConnectionString) { Username = role, Password = password }.ConnectionString;
         var migrations = new NpgsqlConnectionStringBuilder(postgres.AppConnectionString) { Username = migrator, Password = password }.ConnectionString;
-        var storage = Directory.CreateTempSubdirectory("qian-files-").FullName;
+        var storage = Directory.CreateTempSubdirectory("kun-files-").FullName;
         var clock = new ManualClock(DateTimeOffset.UtcNow);
         var signing = RSA.Create(2048); using var publicKey = RSA.Create(); publicKey.ImportParameters(signing.ExportParameters(false));
         var key = new RsaSecurityKey(signing) { KeyId = "files-acceptance-key" };
@@ -186,14 +186,14 @@ internal sealed class FilesHost : IAsyncDisposable
             await Admin(postgres.ConnectionString, string.Join('\n', schemas.Select(schema => "DROP SCHEMA IF EXISTS " + schema + " CASCADE;")), ct);
             var reports = await app.Services.GetRequiredService<IDataMigrator>().MigrateAsync(ct);
             Assert.NotEmpty(Assert.Single(reports, report => report.ContextType == typeof(FilesDbContext)).Applied);
-            await Admin(postgres.ConnectionString, "GRANT USAGE ON SCHEMA plugin_qian_authz, plugin_qian_tenancy, plugin_qian_audit TO qian_app; " +
-                "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_authz, plugin_qian_tenancy, plugin_qian_audit TO qian_app;", ct);
+            await Admin(postgres.ConnectionString, "GRANT USAGE ON SCHEMA plugin_kun_authz, plugin_kun_tenancy, plugin_kun_audit TO kun_app; " +
+                "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_authz, plugin_kun_tenancy, plugin_kun_audit TO kun_app;", ct);
             await Admin(postgres.ConnectionString, "BEGIN;" + AuditTransactionAccess.CreateMigrationSql(owner, role) + "COMMIT;", ct);
             if (operations is not null) await Admin(postgres.ConnectionString, operations.AccessSql, ct);
             await Admin(postgres.ConnectionString, $"GRANT USAGE ON SCHEMA {FilesDbContext.Schema} TO \"{role}\"; " +
                 $"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {FilesDbContext.Schema} TO \"{role}\";", ct);
             foreach (var (id, code) in new[] { (A, "a"), (B, "b") })
-                await Admin(postgres.ConnectionString, "INSERT INTO plugin_qian_tenancy.tenants(id, code, name, isolation, status, created_at) " +
+                await Admin(postgres.ConnectionString, "INSERT INTO plugin_kun_tenancy.tenants(id, code, name, isolation, status, created_at) " +
                     $"VALUES ('{id}'::uuid, '{code}', 'files tenant', 'row', 'active', now());", ct);
             await app.StartAsync(ct);
             var address = Assert.Single(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses);
@@ -374,21 +374,21 @@ internal sealed class FilesHostRuntime(IServiceProvider services, ITenantContext
 
     internal async Task MountAsync(JsonElement files, IReadOnlyList<InstalledComponentMetadata>? installed, FilesPlatform? platform, CancellationToken ct)
     {
-        IReadOnlyList<PluginDefinition> registry = installed is null ? [] : [Define("registry", "qian.registry", new InstalledSnapshotPlugin(installed), [RegistryDefinition.Key])];
+        IReadOnlyList<PluginDefinition> registry = installed is null ? [] : [Define("registry", "kun.registry", new InstalledSnapshotPlugin(installed), [RegistryDefinition.Key])];
         IReadOnlyList<PluginDefinition> providers = [.. registry,
-            Define("data", "qian.data", new DataPlugin(), [DataDefinition.Key]),
-            Define("events", "qian.events", new EventsPlugin(), [EventsDefinition.Key]),
-            Define("tenancy", "qian.tenancy", new TenancyPlugin(), [TenancyDefinition.Key, CommandPolicies.TenancyKey],
+            Define("data", "kun.data", new DataPlugin(), [DataDefinition.Key]),
+            Define("events", "kun.events", new EventsPlugin(), [EventsDefinition.Key]),
+            Define("tenancy", "kun.tenancy", new TenancyPlugin(), [TenancyDefinition.Key, CommandPolicies.TenancyKey],
                 new { resolver = new { mode = "production", allowHeaderFallback = false }, initializationCapabilities = Array.Empty<string>() }),
-            // 授权组件持久化并登记 qian.files 的权限目录（plugins/qian.files/metadata），监听 tenant/provisioned 实例化内置角色与组件缺省策略。
+            // 授权组件持久化并登记 kun.files 的权限目录（plugins/kun.files/metadata），监听 tenant/provisioned 实例化内置角色与组件缺省策略。
             // 平台模式下 authz / audit 另配平台登录角色：前者提供超管显式旁路，后者承接平台审计。
-            Define("authz", "qian.authz", new AuthzPlugin(platform is null ? [FilesMetadata.Catalog()] : [FilesMetadata.Catalog(), .. FilesPlatform.Catalogs()]),
+            Define("authz", "kun.authz", new AuthzPlugin(platform is null ? [FilesMetadata.Catalog()] : [FilesMetadata.Catalog(), .. FilesPlatform.Catalogs()]),
                 [CommandPolicies.AuthorizationKey, AuthzDefinition.Key],
                 platform is null ? new { decisionLogSampling = 0d } : (object)new { decisionLogSampling = 0d, platformRole = platform.AuthzRole }),
-            Define("audit", "qian.audit", new AuditPlugin(), [AuditDefinition.Key, CommandPolicies.AuditKey],
+            Define("audit", "kun.audit", new AuditPlugin(), [AuditDefinition.Key, CommandPolicies.AuditKey],
                 platform is null ? null : new { chain = new { platformRole = platform.AuditRole } }),
             // provides 取自仓库清单：装载器在 Apply 后核对每个声明的服务键都已提供。
-            Define("files", "qian.files", new FilesPlugin(), FilesMetadata.Provides(), files)];
+            Define("files", "kun.files", new FilesPlugin(), FilesMetadata.Provides(), files)];
         if (platform is not null) providers = [.. providers, platform.Registry(_loader, providers)];
         await _loader.MountAsync(providers, ct);
         foreach (var definition in providers)
@@ -434,21 +434,21 @@ internal sealed class FilesHostRuntime(IServiceProvider services, ITenantContext
 
     public ValueTask DisposeAsync() => _loader.DisposeAsync();
 
-    // qian.files 的组件目录从仓库拷进来做预装绑定，版本要与它的清单一致；其余组件的清单按这里的版本现写。
+    // kun.files 的组件目录从仓库拷进来做预装绑定，版本要与它的清单一致；其余组件的清单按这里的版本现写。
     private static PluginDefinition Define(string id, string component, IKunPlugin plugin, IReadOnlyList<ServiceKey> provides, object? config = null) => new(
-        new PluginEntry(id, component, component == "qian.files" ? FilesMetadata.Version() : "1.0.0", ScopeKey.Global, 0,
+        new PluginEntry(id, component, component == "kun.files" ? FilesMetadata.Version() : "1.0.0", ScopeKey.Global, 0,
             config as JsonElement? ?? JsonSerializer.SerializeToElement(config ?? new { })), plugin, provides);
 }
 
-// 仓库里 qian.files 的权限与角色声明（plugins/qian.files/metadata），按授权组件的同一编译器编成目录。
+// 仓库里 kun.files 的权限与角色声明（plugins/kun.files/metadata），按授权组件的同一编译器编成目录。
 internal static class FilesMetadata
 {
     internal static PermissionCatalog Catalog()
     {
-        var root = Path.Combine(RepositoryRoot(), "plugins", "qian.files", "metadata");
+        var root = Path.Combine(RepositoryRoot(), "plugins", "kun.files", "metadata");
         using var permissions = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "permissions.json")));
         using var roles = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "roles.json")));
-        return new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("qian.files", Version(), permissions.RootElement, roles.RootElement);
+        return new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("kun.files", Version(), permissions.RootElement, roles.RootElement);
     }
 
     // 清单的 provides。
@@ -466,7 +466,7 @@ internal static class FilesMetadata
     }
 
     private static JsonDocument Manifest() =>
-        JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins", "qian.files", ".qian-plugin", "plugin.json")));
+        JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins", "kun.files", ".kun-plugin", "plugin.json")));
 
     internal static string RepositoryRoot()
     {

@@ -35,7 +35,7 @@ public static class TenancyErrors
     /// <summary>已达到用户限额；平台超管不计入。</summary>
     public static readonly ErrorCode UserLimit = Kun.Authorization.Rbac.Abstractions.AuthzErrors.CardinalityUserLimit;
     /// <summary>状态不支持该迁移。</summary>
-    public static readonly ErrorCode StateConflict = ErrorCode.Business("TENANCY_STATE_CONFLICT", 409, "qian.tenancy",
+    public static readonly ErrorCode StateConflict = ErrorCode.Business("TENANCY_STATE_CONFLICT", 409, "kun.tenancy",
         new Dictionary<string, string> { ["zh-CN"] = "租户状态冲突", ["en"] = "Tenant state conflict" },
         new Dictionary<string, string> { ["zh-CN"] = "当前租户状态不允许该操作。", ["en"] = "The tenant state does not allow this operation." });
 }

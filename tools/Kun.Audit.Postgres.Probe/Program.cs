@@ -25,7 +25,7 @@ try
         Ensure(projection.Redact(sample.RootElement).GetProperty("password").GetString() == AuditInputProjection.Redacted &&
             projection.InputHash(sample.RootElement) is { Length: 64 }, "共享 Schema 脱敏与输入哈希");
     }
-    using var input = JsonDocument.Parse(await File.ReadAllTextAsync(args.Length == 1 ? args[0] : "/run/qian-native-audit.json"));
+    using var input = JsonDocument.Parse(await File.ReadAllTextAsync(args.Length == 1 ? args[0] : "/run/kun-native-audit.json"));
     var root = input.RootElement;
     string Get(string name) => root.GetProperty(name).GetString() ?? throw new InvalidOperationException("缺少探针配置。");
     var roles = new NativeAuditRoles(Get("tenantRole"), Get("functionOwner"), Get("platformRole"));
@@ -41,8 +41,8 @@ try
     using var auditConfig = JsonDocument.Parse($$"""{"tenantBinding":"audit_tenant","platformBinding":"audit_platform","tenantRole":"{{roles.TenantLogin}}","platformRole":"{{roles.PlatformLogin}}","functionOwner":"{{roles.FunctionOwner}}"}""");
     using var empty = JsonDocument.Parse("{}"); stage = "组件挂载";
     await loader.MountAsync([
-        new(new PluginEntry("data", "qian.data.native", "1.0.0", ScopeKey.Global, 0, dataConfig.RootElement), new NativeDataComponent(), [NativeDataDefinition.Key]),
-        new(new PluginEntry("audit", "qian.audit.native", "1.0.0", ScopeKey.Global, 0, auditConfig.RootElement), new NativeAuditComponent(), [AuditDefinition.Key, CommandPolicies.AuditKey]),
+        new(new PluginEntry("data", "kun.data.native", "1.0.0", ScopeKey.Global, 0, dataConfig.RootElement), new NativeDataComponent(), [NativeDataDefinition.Key]),
+        new(new PluginEntry("audit", "kun.audit.native", "1.0.0", ScopeKey.Global, 0, auditConfig.RootElement), new NativeAuditComponent(), [AuditDefinition.Key, CommandPolicies.AuditKey]),
         new(new PluginEntry("consumer", "test.consumer", "1.0.0", ScopeKey.Global, 0, empty.RootElement), new Consumer(), [])]);
     Ensure(loader.GetState("audit", ScopeKey.Global) == PluginState.Ready, "真实 NativeData 与 Audit 组件挂载");
     var caller = loader.GetContext("consumer", ScopeKey.Global); var data = caller.NativeData(); var audit = caller.Audit();

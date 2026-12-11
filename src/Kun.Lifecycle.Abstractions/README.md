@@ -1,6 +1,6 @@
 # Kun.Lifecycle.Abstractions
 
-生命周期 Definition：服务键 `LifecycleDefinition.Key`（`ctx.Lifecycle()`）与 `IPluginLifecycleController`，覆盖平台级 `Install / Activate / Rollback / Deprecate / Retire`、租户级 `Entitle / Provision / Upgrade / Uninstall / Purge`、写租户 scope patch 的 `Mount / Unmount`、管理面诊断与反向权限批准（`ApprovePermissionsAsync` / `GetPermissionApprovalAsync`，受信读取 `GetApprovedPermissionsAsync`）。管理面诊断的权限点是 `qian.lifecycle:diagnostics:read`，批准的权限点是 `qian.lifecycle:install:approve`。
+生命周期 Definition：服务键 `LifecycleDefinition.Key`（`ctx.Lifecycle()`）与 `IPluginLifecycleController`，覆盖平台级 `Install / Activate / Rollback / Deprecate / Retire`、租户级 `Entitle / Provision / Upgrade / Uninstall / Purge`、写租户 scope patch 的 `Mount / Unmount`、管理面诊断与反向权限批准（`ApprovePermissionsAsync` / `GetPermissionApprovalAsync`，受信读取 `GetApprovedPermissionsAsync`）。管理面诊断的权限点是 `kun.lifecycle:diagnostics:read`，批准的权限点是 `kun.lifecycle:install:approve`。
 
 本包还定义以下契约：
 

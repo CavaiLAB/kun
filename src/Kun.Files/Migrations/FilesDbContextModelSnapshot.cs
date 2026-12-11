@@ -17,7 +17,7 @@ namespace Kun.Files.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasDefaultSchema("plugin_qian_files")
+                .HasDefaultSchema("plugin_kun_files")
                 .HasAnnotation("ProductVersion", "10.0.0")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
@@ -87,7 +87,7 @@ namespace Kun.Files.Migrations
                     b.HasIndex("Status", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_status_occurred_at");
 
-                    b.ToTable("outbox_messages", "plugin_qian_files");
+                    b.ToTable("outbox_messages", "plugin_kun_files");
                 });
 
             modelBuilder.Entity("Kun.Files.FileObject", b =>
@@ -239,9 +239,9 @@ namespace Kun.Files.Migrations
                     b.HasIndex("TenantId", "Purpose", "Status")
                         .HasDatabaseName("ix_file_objects_tenant_id_purpose_status");
 
-                    b.ToTable("file_objects", "plugin_qian_files");
+                    b.ToTable("file_objects", "plugin_kun_files");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 #pragma warning restore 612, 618
         }

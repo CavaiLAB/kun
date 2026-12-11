@@ -8,7 +8,7 @@
 
 1. **多租户与安全缺陷无法后补。** 跨租户串读、权限进令牌、审计断链这三类缺陷一旦进入 S2 的元数据运行时与 S3 的市场生态，修复面是「所有插件 × 所有租户」。参考平台的教训是：接口层鉴权恒为真、租户解析 fail-open、会话不可吊销，这些都不是功能缺失，而是无法用补丁修复的结构性缺陷。
 2. **Kun 缺口在多副本 + 多租户下必然触发。** 领域事件静默丢失、消费端 at-most-once、后台链路丢租户、Outbox / Saga 多副本无锁——单副本开发环境永远复现不了，只有带真实 PostgreSQL / RabbitMQ / Redis 的集成测试在 CI 里跑多副本才能证明修好了（ADR-001）。
-3. **自建身份核心的安全责任全在自己。** `qian.identity` 是 OpenIddict 之上的自建 issuer，OIDC 一致性测试、渗透测试、依赖补丁节奏必须从 S1 进预算，而不是上线前「做一次安全测试」。
+3. **自建身份核心的安全责任全在自己。** `kun.identity` 是 OpenIddict 之上的自建 issuer，OIDC 一致性测试、渗透测试、依赖补丁节奏必须从 S1 进预算，而不是上线前「做一次安全测试」。
 4. **S4 防返工的设计只能靠门禁守住。** 带 Schema 的写命令、`inputSchema` 禁租户字段、能力目录经鉴权、事件契约化、清单与代码不漂移——这些约定靠评审守不住，靠 lint 和契约测试才守得住。
 5. **插件机制的正确性是乘法。** 一个平台插件（原称系统插件）「独立出修订 → 逐租户迁移 → 回切」是 S1 退出标准；TCK 不先于第一个插件存在，`platform` profile base 组合包里的其余平台插件就会各自解释运行时语义与生命周期。v2 的运行时语义（可逆副作用、scope 过滤、五种分发）是自研的，.NET 没有参考实现可对照，只能用 TCK 固化——语义以 ADR-020 与 specs/component-model.md 为准，不以某个实现为准（ADR-020 §5）。
 
@@ -18,13 +18,13 @@
 
 | 层级 | 覆盖对象 | 工具与约束 | 阻断级别 | 阶段 |
 |---|---|---|---|---|
-| 单元测试 | 领域规则、权限求值、Filter AST 编译、表达式解释器、令牌对比度 | xUnit / Vitest；覆盖率阈值按包设定（`Kun.Runtime` 与 `qian.authz` ≥ 85%，其余 ≥ 70%；建议值，待研发负责人校准） | PR 阻断 | S1 |
+| 单元测试 | 领域规则、权限求值、Filter AST 编译、表达式解释器、令牌对比度 | xUnit / Vitest；覆盖率阈值按包设定（`Kun.Runtime` 与 `kun.authz` ≥ 85%，其余 ≥ 70%；建议值，待研发负责人校准） | PR 阻断 | S1 |
 | 属性测试 | 流程逆向语义交叉（退回 / 撤回 / 撤销 / 拒绝续流 × 子流程 / 加签 / 计时器）、Schema Migrator 的「扩展 → 迁移 → 收缩」可重放性 | FsCheck / fast-check；只追加流转记录为不变量 | PR 阻断 | S2 |
 | 集成测试（Testcontainers） | PostgreSQL 16 + RLS、RabbitMQ、Redis、Apollo（mock server）；**多副本**（同一消费者 / Saga 执行器 / Outbox 发布器起 2–3 个实例）；**至少一次**（重投、乱序、重复）；**租户回灌**（消息 / Saga / 作业中的租户作用域） | 每个平台插件至少一组；跑真库而非 InMemory；断言含 `tenant_id` 行计数与审计条目 | PR 阻断 | S1 |
 | 契约测试 | OpenAPI 3.1 diff（additive-only，`x-status: draft` 期例外）、proto breaking（buf）、AsyncAPI diff、JSON Schema 2020-12 兼容性、前端框架的 FormSchema / ListSchema / 控件 manifest 版本兼容 | 契约文件为真相源；前端类型从 OpenAPI 生成并作快照 | PR 阻断 | S1 |
 | 跨租户渗透测试样例 | HTTP / gRPC 流式 / 消息 / 文件票据 / 数据引擎 Filter AST / 直连 DB 角色六类通道的越权探测 | 作为集成测试的固定子集（§14.3 示例 1），每次 PR 跑；外部渗透测试每阶段至少一次 | PR 阻断 / 阶段阻断 | S1 |
-| TCK（三套，ADR-020） | ① 运行时语义套件：`Inject` / `Apply` 装载顺序与缺失键报错、可逆副作用按逆序撤销、scope 遮蔽与 `restrict` 交集、五种分发模式、profile / 组合包 / patch 层叠与 `dump-config` 一致性（.NET 与 TS 同一组 fixture，以 `minimal` profile 为基准宿主）；② 独立模式套件：组件在 `standalone` 宿主（消费者自己的 ASP.NET Core 项目，不装 `qian.registry` / `qian.lifecycle` / `qian.capabilities`）里 `qian add` 后可用，未显式选 `SingleTenant` 且无宿主 `ITenantContext` 即拒绝启动；③ 组件一致性套件：清单校验、契约一致性、生命周期钩子幂等性（重复调用 `tenantProvision / tenantUpgrade`）、跨租户越权探测、性能基线、「未挂载」三处拦截 | `qian` CLI 一键运行；上架闸门 = 三套 TCK 全绿 + can-i-deploy；官方与第三方同一套 | 发布阻断 | S1 |
-| OIDC 一致性 | `qian.identity` 的授权码 + PKCE、refresh、后通道登出、discovery、`resource` 参数 | OpenID 官方一致性套件（Basic / Back-Channel Logout profile） | 阶段阻断 | S1 |
+| TCK（三套，ADR-020） | ① 运行时语义套件：`Inject` / `Apply` 装载顺序与缺失键报错、可逆副作用按逆序撤销、scope 遮蔽与 `restrict` 交集、五种分发模式、profile / 组合包 / patch 层叠与 `dump-config` 一致性（.NET 与 TS 同一组 fixture，以 `minimal` profile 为基准宿主）；② 独立模式套件：组件在 `standalone` 宿主（消费者自己的 ASP.NET Core 项目，不装 `kun.registry` / `kun.lifecycle` / `kun.capabilities`）里 `kun add` 后可用，未显式选 `SingleTenant` 且无宿主 `ITenantContext` 即拒绝启动；③ 组件一致性套件：清单校验、契约一致性、生命周期钩子幂等性（重复调用 `tenantProvision / tenantUpgrade`）、跨租户越权探测、性能基线、「未挂载」三处拦截 | `kun` CLI 一键运行；上架闸门 = 三套 TCK 全绿 + can-i-deploy；官方与第三方同一套 | 发布阻断 | S1 |
+| OIDC 一致性 | `kun.identity` 的授权码 + PKCE、refresh、后通道登出、discovery、`resource` 参数 | OpenID 官方一致性套件（Basic / Back-Channel Logout profile） | 阶段阻断 | S1 |
 | E2E | 开发者写一个多租户应用的完整路径（S1）；建应用 → 表单 / 列表 → 审批 → 授权（S2）；市场选购 → 开通 → 自助配 IdP（S3） | Playwright，chromium + webkit；在 staging 跑；`data-testid` 寻址 | 阶段阻断（夜间） | S1 |
 | 无障碍 | 前端框架全部组件与关键页面 | 独立 Vitest 浏览器测试与 Rspress 静态页面 Playwright + axe，critical / serious = 0；令牌对比度单测 WCAG AA ≥ 4.5:1 | PR 阻断（组件）/ 夜间（页面） | S1 |
 | 性能预算 | 首屏 script 体积（error 级）、Lighthouse perf / a11y / bp；API p95 基线；Schema Migrator 单租户迁移时长 | Lighthouse CI；k6 基线脚本 | PR 阻断（体积）/ 阶段阻断（p95） | S1 |
@@ -32,7 +32,7 @@
 | 安全扫描 | 依赖漏洞、容器镜像、SAST、密钥形态扫描、许可证 | Trivy / CodeQL / gitleaks；许可证白名单（排除 AGPL 与不允许多租户 PaaS 的条款） | PR 阻断 | S1 |
 | 混沌与恢复 | Pod 驱逐、RabbitMQ 断连、PG 主从切换、Apollo 不可达时的降级矩阵；备份恢复演练 | staging 每阶段一次；记录 RTO / RPO | 阶段阻断 | S1 |
 
-首屏 script 体积预算（PR 阻断，error 级）：外壳首屏 script 压缩后传输体积 ≤ 250 KB，由 Lighthouse CI 的 `resource-summary:script:size` 断言；S1-YUE-003 的基线是验证门靶场 `apps/yue-playground`（React 19 + Base UI 五原语 + Tree）约 151 KB，`@cavailab/qian-shell` 建立后改为对外壳首屏测。改预算先改这里，再改 `apps/yue-playground/lighthouserc.cjs`。
+首屏 script 体积预算（PR 阻断，error 级）：外壳首屏 script 压缩后传输体积 ≤ 250 KB，由 Lighthouse CI 的 `resource-summary:script:size` 断言；S1-YUE-003 的基线是验证门靶场 `apps/yue-playground`（React 19 + Base UI 五原语 + Tree）约 151 KB，`@cavailab/kun-shell` 建立后改为对外壳首屏测。改预算先改这里，再改 `apps/yue-playground/lighthouserc.cjs`。
 
 ---
 
@@ -73,7 +73,7 @@ id: QA-S1-TENANT-001
 title: 跨租户越权探测（HTTP / Filter AST / 写入 / 消息 / 文件票据 / 直连 DB 六通道）
 stage: S1
 tier: integration
-owner: qian.tenancy
+owner: kun.tenancy
 preconditions:
   - 租户 t-a、t-b 已开通（shared + RLS），各一名普通用户 u-a、u-b
   - u-a 拥有 demo.order 的 read / write；u-b 拥有同样权限但只在 t-b
@@ -119,7 +119,7 @@ id: QA-S1-EVENTS-002
 title: Outbox → RabbitMQ → 消费端：至少一次、幂等、多副本不丢不重
 stage: S1
 tier: integration
-owner: qian.events
+owner: kun.events
 preconditions:
   - demo.order 命令 handler 在同一 scope 内发出 demo.order.created.v1（Outbox 同事务写入）
   - 消费者 demo.notify 2 副本；Redis 幂等存储可用；重试退避 3 次后进死信
@@ -159,7 +159,7 @@ id: QA-S2-BUNDLE-003
 title: 同一 managed 应用包在两个租户分别安装、各自配置、独立升级互不影响
 stage: S2
 tier: tck
-owner: qian.entitlement
+owner: kun.entitlement
 preconditions:
   - 组合包 demo.crm@1.0.0（原 bundle；managed，含 package 元数据、ui、迁移脚本、默认角色模板）代码部分已签名并推入 Harbor，marketplace 条目已登记
   - 租户 t-a、t-b 均获授权（Entitled）
@@ -204,11 +204,11 @@ judge:
 |---|---|---|---|---|
 | C1 | PublicAPI | Kun、`Kun.Runtime` 与各 `Kun.<X>.Abstractions` 公共 API 变更必须更新 `PublicAPI.Shipped/Unshipped.txt`；破坏性变更需 ADR 引用 | PR 阻断 | S1 |
 | C2 | 分层边界 lint | 后端四层依赖（Kun 约定）；前端框架六层依赖方向（eslint-plugin-boundaries / dependency-cruiser）；横切包只被上层消费 | PR 阻断 | S1 |
-| C3 | 清单与代码漂移 | 源生成器重新生成 `.qian-plugin/plugin.json` 的代码部分字段并与仓库中的清单比对（只有一份清单，不存在手写 YAML 与派生文件并存）；端点权限点声明与 OpenAPI `x-qian-*` 扩展一致 | PR 阻断 | S1 |
+| C3 | 清单与代码漂移 | 源生成器重新生成 `.kun-plugin/plugin.json` 的代码部分字段并与仓库中的清单比对（只有一份清单，不存在手写 YAML 与派生文件并存）；端点权限点声明与 OpenAPI `x-kun-*` 扩展一致 | PR 阻断 | S1 |
 | C4 | 契约 lint | 写入端点必须有 JSON Schema；`inputSchema` 禁止 `tenant_id / tenantId` 等租户字段；命令元数据必须含 `sideEffect`；事件必须有稳定 ID 与 Schema | PR 阻断 | S1 |
 | C5 | 品牌字样闸门 | 仓库文本（文档、注释、提交信息、i18n 文案）不得出现参考平台品牌名、公司名、域名或源码路径，不得出现已作废项目名 | PR 阻断 | S1 |
 | C6 | 密钥形态扫描 | gitleaks + 自定义规则（Apollo 导出、Kustomize、清单中的疑似密钥键名与值）；配置 Schema 中 `sensitive` 字段只能为 secretRef | PR 阻断 | S1 |
-| C7 | SBOM / 签名 | 每个 profile 镜像与组件代码制品产出 SBOM（SPDX）并 cosign 签名；市场文件 `.qian/marketplace.json` 分离签名；部署前校验签名与 digest；许可证白名单 | 发布阻断 | S1 |
+| C7 | SBOM / 签名 | 每个 profile 镜像与组件代码制品产出 SBOM（SPDX）并 cosign 签名；市场文件 `.kun/marketplace.json` 分离签名；部署前校验签名与 digest；许可证白名单 | 发布阻断 | S1 |
 | C8 | 多租户基类检查 | 在线 DbContext 必须继承多租户基类并启用 RLS 拦截器；新表必须有 `tenant_id` 与 RLS 策略（平台表白名单例外） | PR 阻断 | S1 |
 | C9 | 迁移脚本检查 | 迁移脚本幂等（可重复执行）；收缩步骤单独标记；不出现 `DROP TABLE` 于非收缩步骤 | PR 阻断 | S1 |
 | C10 | 测试门禁 | 单测覆盖率阈值；集成测试（Testcontainers）必须跑；安全用例 `flaky_budget: 0` | PR 阻断 | S1 |
@@ -219,9 +219,9 @@ judge:
 | C15 | 视觉回归 | 组件截图基线比对 | S2 起 PR 阻断 | S2 |
 | C16 | TCK | 组件发布前三套 TCK（运行时语义 / 独立模式 / 组件一致性）全绿；can-i-deploy | 发布阻断 | S1 |
 | C17 | 文档一致性 | PRD 验收 checkbox 引用的用例 id 必须存在；ADR 状态与 PRD 引用一致 | PR 警告 → S2 阻断 | S1 |
-| C18 | 文档新鲜度 | 配置目录、模块图、事件图（生产方与消费方映射）、能力 seam 图由 `qian docs generate` 从代码生成，CI 重新生成并与提交内容比对，漂移即失败（ADR-020 D20.9） | PR 阻断 | S1 |
-| C19 | 依赖图断言 | 组件库（`Kun.<X>.Abstractions` 与 Provider 包）只依赖 `Kun.Runtime`，不依赖 `qian.registry` / `qian.lifecycle` / `qian.capabilities` 等插件（取代 ADR-019 的「不依赖 `Qian.Kernel`」断言）；扩展插件只依赖 Service Definition、不依赖具体 Provider；事件分发模式声明与调用点一致（ADR-020 D20.3 / D20.4 / D20.10） | PR 阻断 | S1 |
-| C20 | `dump-config` 漂移 | 每个发行 profile（`platform` / `gateway` / `identity` / `standalone` / `minimal`）的 `qian --profile <p> --dump-config` 输出与仓库内基线快照比对，条目增删或 config 变化须随 PR 更新快照并说明；patch 不得移除 profile 标记为不可移除的强制执行点（租户、鉴权、审计监听器） | PR 阻断 | S1 |
+| C18 | 文档新鲜度 | 配置目录、模块图、事件图（生产方与消费方映射）、能力 seam 图由 `kun docs generate` 从代码生成，CI 重新生成并与提交内容比对，漂移即失败（ADR-020 D20.9） | PR 阻断 | S1 |
+| C19 | 依赖图断言 | 组件库（`Kun.<X>.Abstractions` 与 Provider 包）只依赖 `Kun.Runtime`，不依赖 `kun.registry` / `kun.lifecycle` / `kun.capabilities` 等插件（取代 ADR-019 的「不依赖 `Kun.Kernel`」断言）；扩展插件只依赖 Service Definition、不依赖具体 Provider；事件分发模式声明与调用点一致（ADR-020 D20.3 / D20.4 / D20.10） | PR 阻断 | S1 |
+| C20 | `dump-config` 漂移 | 每个发行 profile（`platform` / `gateway` / `identity` / `standalone` / `minimal`）的 `kun --profile <p> --dump-config` 输出与仓库内基线快照比对，条目增删或 config 变化须随 PR 更新快照并说明；patch 不得移除 profile 标记为不可移除的强制执行点（租户、鉴权、审计监听器） | PR 阻断 | S1 |
 
 ---
 
@@ -232,13 +232,13 @@ judge:
 | 阶段 | 准则 | 量化指标 | 证据 |
 |---|---|---|---|
 | **S1** | 开发人员用代码写出多租户应用，八项技术组件全部由平台提供 | 示范应用 E2E（登录 / SSO / 鉴权 / 存储 / 文件 / 配置 / 网关 / 事件 / 审计）100% 通过；从零到可运行 ≤ 2 人日 | E2E 报告、示范应用仓库 |
-| S1 | 一键安装（ADR-020 §6） | 空白 ASP.NET Core 项目 `qian add identity authz files` 后 ≤ 30 分钟跑通登录、权限检查与上传，不部署平台；由未参与运行时开发的开发者计时；独立模式 TCK 通过 | 计时记录、独立模式 TCK 报告、`samples/standalone-minimal` |
+| S1 | 一键安装（ADR-020 §6） | 空白 ASP.NET Core 项目 `kun add identity authz files` 后 ≤ 30 分钟跑通登录、权限检查与上传，不部署平台；由未参与运行时开发的开发者计时；独立模式 TCK 通过 | 计时记录、独立模式 TCK 报告、`samples/standalone-minimal` |
 | S1 | 多租户隔离 | 跨租户渗透用例（§14.3 示例 1 及其变体）0 漏洞；外部渗透测试高危 0、中危已修复 | 渗透报告、用例结果 |
 | S1 | 消息与事件 | 至少一次 + 幂等用例 0 丢失 0 重复副作用；Outbox 最终 pending = 0；死信可追溯 | 用例产物 |
 | S1 | 审计 | 哈希链 100% 可验证；每个写命令 100% 有审计条目；`actor_type / channel` 填充率 100% | 链校验报告 |
 | S1 | 身份 | OIDC 一致性套件 Basic + Back-Channel Logout 通过；会话失效清单 9 项全部有用例 | 一致性报告 |
 | S1 | 鉴权 | 100% 端点声明权限点（扫描）；缺省拒绝用例通过；`identity_revision` 失效 ≤ 3 秒 | 端点扫描报告 |
-| S1 | 组件机制 | 任一平台插件「出修订 → 逐租户迁移 → 回切」演示通过；`platform` profile base 组合包内全部平台插件三套 TCK 全绿；未签名安装失败；`qian --profile platform --dump-config` 打印整棵插件树且任一条目可被 patch 替换；文档新鲜度（C18）、依赖图断言（C19）、`dump-config` 漂移（C20）门禁启用 | TCK 报告、演示录屏、`dump-config` 基线快照 |
+| S1 | 组件机制 | 任一平台插件「出修订 → 逐租户迁移 → 回切」演示通过；`platform` profile base 组合包内全部平台插件三套 TCK 全绿；未签名安装失败；`kun --profile platform --dump-config` 打印整棵插件树且任一条目可被 patch 替换；文档新鲜度（C18）、依赖图断言（C19）、`dump-config` 漂移（C20）门禁启用 | TCK 报告、演示录屏、`dump-config` 基线快照 |
 | S1 | 可观测 | trace 覆盖 ≥ 95%（含消息与作业；建议值，待研发负责人校准）；每服务 `/healthz /readyz`；Alertmanager 告警可达 | 采样报告 |
 | S1 | 稳定性 | staging 7 天 crash（容器重启）≤ 3%（建议值，待研发负责人校准）；p95 基线记录 | 监控快照 |
 | S1 | 前端 | 前端框架 S1 最小集 Rspress 页面与共用状态示例覆盖 100%；axe critical / serious = 0；对比度单测通过；Lighthouse 预算通过 | CI 报告 |
@@ -266,7 +266,7 @@ judge:
 1. **任务级目标**：一句话写清交付什么、对哪个阶段退出准则有贡献（引用 §14.5 行号或用例 id）。
 2. **验收 checkbox**：每条可观察、可判 PASS / FAIL，注明谁来测、在哪测。写法示例：
    - `- [ ] QA-S1-TENANT-001 在 ci 与 staging 均 PASS`
-   - `- [ ] 平台插件 qian.files 从 r3 回切到 r2 后，t-a 的文件列表与 r2 快照一致（staging，由平台开发者 B 验证）`
+   - `- [ ] 平台插件 kun.files 从 r3 回切到 r2 后，t-a 的文件列表与 r2 快照一致（staging，由平台开发者 B 验证）`
    - `- [ ] 安全门槛写成「≤ 基线定值」：p95 ≤ 300 ms，而不是不可证的「性能良好」`
 3. **证据四件事**：只回答 **PR、命令、环境、结果**——哪个 PR（含 digest）、跑了什么命令或用例、在哪个环境（ci / staging / prod-smoke）、结果产物在哪（链接到 `artifact_required` 的文件）。
 
@@ -280,14 +280,14 @@ judge:
 一份合格的验收记录示例（节选）：
 
 ```
-目标：qian.events 消费端改为「处理成功后 ack」，支撑 S1 退出准则「消息与事件」行。
+目标：kun.events 消费端改为「处理成功后 ack」，支撑 S1 退出准则「消息与事件」行。
 验收：
 - [x] QA-S1-EVENTS-002 在 ci PASS（2 副本）
 - [x] QA-S1-EVENTS-002 在 staging PASS（3 副本，含杀副本与重投）
 - [ ] 死信告警在 Alertmanager 可达 —— blocked：staging 尚未部署 Alertmanager（ADR-017 G13），期限 S1-迭代 6
 证据：
-- PR：#214（镜像 qian-platform@sha256:…）
-- 命令：qian test run QA-S1-EVENTS-002 --env staging --replicas 3
+- PR：#214（镜像 jiangxin-platform@sha256:…）
+- 命令：kun test run QA-S1-EVENTS-002 --env staging --replicas 3
 - 环境：staging（K3s v1.35，RabbitMQ 4.x，PG 16）
 - 结果：reports/2026-10-xx/QA-S1-EVENTS-002/{outbox-final.csv, consumer-side-effects.csv, dead-letter.json}
 ```
@@ -325,7 +325,7 @@ judge:
 
 ## 14.9 待确认
 
-1. 覆盖率阈值（`Kun.Runtime` 与 `qian.authz` ≥ 85%、其余 ≥ 70%）为本章建议值，需研发负责人确认。
+1. 覆盖率阈值（`Kun.Runtime` 与 `kun.authz` ≥ 85%、其余 ≥ 70%）为本章建议值，需研发负责人确认。
 2. S1「7 天 crash ≤ 3%」「trace ≥ 95%」借鉴了团队既有阶段准则的量级，需结合平台的 staging 规模校准。
 3. 外部渗透测试的频次（每阶段一次）与供应商预算需产品负责人确认（ADR-001 风险 1 要求显式列安全预算）。
 4. 契约 lint 对「`x-status: draft` 期允许破坏性修订」的放行窗口长度需与下游智能体平台对齐（ADR-016）。

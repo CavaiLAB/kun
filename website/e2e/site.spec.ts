@@ -17,7 +17,7 @@ test('保留入门指南书签，其余旧文档返回 404', async ({ page, requ
     await page.goto(path);
     await expect(page).toHaveURL(/\/getting-started\.html$/);
   }
-  for (const path of ['design/ops/staging-first-deploy.html', 'components/qian/index.html', 'ops/index.md']) {
+  for (const path of ['design/ops/staging-first-deploy.html', 'components/kun/index.html', 'ops/index.md']) {
     expect((await request.get(path)).status()).toBe(404);
   }
 });

@@ -23,24 +23,24 @@ public sealed partial class GitOpsExecutorTests(PostgresFixture postgres, K3sFix
     private const string Rbac = """
         apiVersion: v1
         kind: Namespace
-        metadata: { name: qian-plugins }
+        metadata: { name: kun-plugins }
         ---
         apiVersion: v1
         kind: ServiceAccount
-        metadata: { name: qian-lifecycle, namespace: qian-plugins }
+        metadata: { name: kun-lifecycle, namespace: kun-plugins }
         ---
         apiVersion: rbac.authorization.k8s.io/v1
         kind: Role
-        metadata: { name: qian-lifecycle-observer, namespace: qian-plugins }
+        metadata: { name: kun-lifecycle-observer, namespace: kun-plugins }
         rules:
         - { apiGroups: ["apps"], resources: ["deployments"], verbs: ["get"] }
         - { apiGroups: [""], resources: ["services/proxy"], verbs: ["get"] }
         ---
         apiVersion: rbac.authorization.k8s.io/v1
         kind: RoleBinding
-        metadata: { name: qian-lifecycle-observer, namespace: qian-plugins }
-        subjects: [{ kind: ServiceAccount, name: qian-lifecycle, namespace: qian-plugins }]
-        roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: qian-lifecycle-observer }
+        metadata: { name: kun-lifecycle-observer, namespace: kun-plugins }
+        subjects: [{ kind: ServiceAccount, name: kun-lifecycle, namespace: kun-plugins }]
+        roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: kun-lifecycle-observer }
         """;
 
     [Fact]
@@ -49,9 +49,9 @@ public sealed partial class GitOpsExecutorTests(PostgresFixture postgres, K3sFix
         using var repository = new DeployRepository();
         var server = ServerPattern().Match(k3s.Kubeconfig).Groups[1].Value;
         var authority = Encoding.UTF8.GetString(Convert.FromBase64String(AuthorityPattern().Match(k3s.Kubeconfig).Groups[1].Value));
-        await k3s.CopyAsync(Rbac, "/tmp/qian-rbac.yaml", Ct);
-        await k3s.KubectlAsync(Ct, "apply", "-f", "/tmp/qian-rbac.yaml");
-        var token = (await k3s.KubectlAsync(Ct, "-n", "qian-plugins", "create", "token", "qian-lifecycle", "--duration=1h")).Trim();
+        await k3s.CopyAsync(Rbac, "/tmp/kun-rbac.yaml", Ct);
+        await k3s.KubectlAsync(Ct, "apply", "-f", "/tmp/kun-rbac.yaml");
+        var token = (await k3s.KubectlAsync(Ct, "-n", "kun-plugins", "create", "token", "kun-lifecycle", "--duration=1h")).Trim();
         var config = new
         {
             executor = new
@@ -59,8 +59,8 @@ public sealed partial class GitOpsExecutorTests(PostgresFixture postgres, K3sFix
                 kind = "gitops",
                 repository = repository.Bare,
                 branch = "main",
-                path = "apps/qian-plugins",
-                @namespace = "qian-plugins",
+                path = "apps/kun-plugins",
+                @namespace = "kun-plugins",
                 workingDirectory = repository.Work,
                 healthTimeoutSeconds = 5,
                 kubernetes = new { server, token = "secretRef://platform/lifecycle/k8s-token", certificateAuthority = "secretRef://platform/lifecycle/k8s-ca" }
@@ -78,16 +78,16 @@ public sealed partial class GitOpsExecutorTests(PostgresFixture postgres, K3sFix
         Assert.Equal(("service", DeploymentHealthStates.Progressing), (installed.Form, installed.Health));
         var head = repository.Git("rev-parse", "main");
         Assert.Equal(head, installed.DeploymentReference);
-        Assert.Equal(["README.md", "apps/qian-plugins/acme-echo-1-0-0/deployment.yaml", "apps/qian-plugins/acme-echo-1-0-0/kustomization.yaml",
-            "apps/qian-plugins/acme-echo-1-0-0/service.yaml", "apps/qian-plugins/kustomization.yaml"],
+        Assert.Equal(["README.md", "apps/kun-plugins/acme-echo-1-0-0/deployment.yaml", "apps/kun-plugins/acme-echo-1-0-0/kustomization.yaml",
+            "apps/kun-plugins/acme-echo-1-0-0/service.yaml", "apps/kun-plugins/kustomization.yaml"],
             repository.Git("ls-tree", "-r", "--name-only", "main").Split('\n').Order(StringComparer.Ordinal).ToArray());
-        var deployment = repository.Git("show", "main:apps/qian-plugins/acme-echo-1-0-0/deployment.yaml");
+        var deployment = repository.Git("show", "main:apps/kun-plugins/acme-echo-1-0-0/deployment.yaml");
         Assert.Contains("image: \"" + Artifacts.Podinfo["oci://".Length..] + "\"", deployment, StringComparison.Ordinal);
-        Assert.Contains("qian.dev/artifact-digest: \"" + artifact.Digest + "\"", deployment, StringComparison.Ordinal);
+        Assert.Contains("kun.dev/artifact-digest: \"" + artifact.Digest + "\"", deployment, StringComparison.Ordinal);
         Assert.Contains("containerPort: 9898", deployment, StringComparison.Ordinal);
         Assert.Contains("path: \"/healthz\"", deployment, StringComparison.Ordinal);
-        Assert.Contains("namespace: \"qian-plugins\"", repository.Git("show", "main:apps/qian-plugins/acme-echo-1-0-0/kustomization.yaml"), StringComparison.Ordinal);
-        Assert.Contains("- " + Workload, repository.Git("show", "main:apps/qian-plugins/kustomization.yaml"), StringComparison.Ordinal);
+        Assert.Contains("namespace: \"kun-plugins\"", repository.Git("show", "main:apps/kun-plugins/acme-echo-1-0-0/kustomization.yaml"), StringComparison.Ordinal);
+        Assert.Contains("- " + Workload, repository.Git("show", "main:apps/kun-plugins/kustomization.yaml"), StringComparison.Ordinal);
         Assert.Equal(RegistryArtifactStates.Progressing, await State(artifact.Digest));
         await SignatureTests.AssertCode(LifecycleErrors.StateConflict, () => host.Lifecycle.ActivateAsync("acme.echo", 1, "operator", Ct).AsTask());
         // 同一摘要重复安装返回已有修订，不产生新的提交。
@@ -95,21 +95,21 @@ public sealed partial class GitOpsExecutorTests(PostgresFixture postgres, K3sFix
         Assert.Equal(head, repository.Git("rev-parse", "main"));
 
         // Argo 收敛：取部署仓库这一提交的片段，在集群内 kubectl apply -k。
-        foreach (var file in repository.Git("ls-tree", "-r", "--name-only", head, "apps/qian-plugins").Split('\n'))
+        foreach (var file in repository.Git("ls-tree", "-r", "--name-only", head, "apps/kun-plugins").Split('\n'))
             await k3s.CopyAsync(repository.Git("show", head + ":" + file) + "\n", "/tmp/deploy/" + file, Ct);
-        await k3s.KubectlAsync(Ct, "apply", "-k", "/tmp/deploy/apps/qian-plugins");
+        await k3s.KubectlAsync(Ct, "apply", "-k", "/tmp/deploy/apps/kun-plugins");
         var healthy = await Eventually(() => host.Lifecycle.RefreshDeploymentAsync("acme.echo", 1, Ct).AsTask(), view => view.Health == DeploymentHealthStates.Healthy, TimeSpan.FromMinutes(4));
         Assert.Equal(RegistryArtifactStates.Healthy, await State(artifact.Digest));
         Assert.Equal(PluginRevisionStates.Active, (await host.Lifecycle.ActivateAsync("acme.echo", 1, "operator", Ct)).State);
         Assert.Equal(head, healthy.DeploymentReference);
 
         // 工作负载缩到 0：Deployment 不再可用，服务代理也没有可用端点，重新观测回到 Progressing 并回写。
-        await k3s.KubectlAsync(Ct, "-n", "qian-plugins", "scale", "deployment/" + Workload, "--replicas=0");
+        await k3s.KubectlAsync(Ct, "-n", "kun-plugins", "scale", "deployment/" + Workload, "--replicas=0");
         await Eventually(() => host.Lifecycle.RefreshDeploymentAsync("acme.echo", 1, Ct).AsTask(), view => view.Health == DeploymentHealthStates.Progressing, TimeSpan.FromMinutes(1));
         Assert.Equal(RegistryArtifactStates.Progressing, await State(artifact.Digest));
     }
 
-    private Task<string?> State(string digest) => LifecycleHost.ScalarAsync(postgres, $"SELECT state FROM plugin_qian_registry.plugin_artifacts WHERE digest = '{digest}'", Ct);
+    private Task<string?> State(string digest) => LifecycleHost.ScalarAsync(postgres, $"SELECT state FROM plugin_kun_registry.plugin_artifacts WHERE digest = '{digest}'", Ct);
 
     internal static async Task<T> Eventually<T>(Func<Task<T>> read, Func<T, bool> done, TimeSpan limit)
     {
@@ -129,7 +129,7 @@ public sealed partial class GitOpsExecutorTests(PostgresFixture postgres, K3sFix
     // 部署仓库：本机裸仓库，带一个初始提交（与真实部署仓库一样已有 main 分支）；Work 是执行器的工作副本目录。
     private sealed class DeployRepository : IDisposable
     {
-        private readonly string _root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "qian-deploy-" + Guid.NewGuid().ToString("N"))).FullName;
+        private readonly string _root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "kun-deploy-" + Guid.NewGuid().ToString("N"))).FullName;
         internal DeployRepository()
         {
             Run(null, "init", "-q", "--bare", "-b", "main", Bare);
@@ -137,7 +137,7 @@ public sealed partial class GitOpsExecutorTests(PostgresFixture postgres, K3sFix
             Run(null, "clone", "-q", Bare, seed);
             File.WriteAllText(Path.Combine(seed, "README.md"), "部署仓库\n");
             Run(seed, "add", "README.md");
-            Run(seed, "-c", "user.name=test", "-c", "user.email=test@qian.invalid", "commit", "-q", "-m", "init");
+            Run(seed, "-c", "user.name=test", "-c", "user.email=test@kun.invalid", "commit", "-q", "-m", "init");
             Run(seed, "push", "-q", "origin", "HEAD:refs/heads/main");
         }
         internal string Bare => Path.Combine(_root, "deploy.git");
@@ -168,7 +168,7 @@ public sealed class LocalExecutorTests(PostgresFixture postgres) : IClassFixture
     {
         var status = StatusCodes.Status200OK;
         var web = await StartHealthServer(() => status);
-        var state = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "qian-local-state-" + Guid.NewGuid().ToString("N"))).FullName;
+        var state = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "kun-local-state-" + Guid.NewGuid().ToString("N"))).FullName;
         try
         {
             // 安装后只探一次健康、不轮询；这个进程里第一次 HTTP 请求在 CPU 被挤时会超过 2 秒（S1-QA-023）。
@@ -186,7 +186,7 @@ public sealed class LocalExecutorTests(PostgresFixture postgres) : IClassFixture
             Assert.Equal(["deployment.yaml", "kustomization.yaml", "service.yaml"],
                 Directory.EnumerateFiles(Path.Combine(state, "acme-echo-1-0-0")).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray());
             var deployment = await File.ReadAllTextAsync(Path.Combine(state, "acme-echo-1-0-0", "deployment.yaml"), Ct);
-            Assert.Contains("qian.dev/artifact-digest: \"" + artifact.Digest + "\"", deployment, StringComparison.Ordinal);
+            Assert.Contains("kun.dev/artifact-digest: \"" + artifact.Digest + "\"", deployment, StringComparison.Ordinal);
             Assert.DoesNotContain("namespace:", await File.ReadAllTextAsync(Path.Combine(state, "acme-echo-1-0-0", "kustomization.yaml"), Ct), StringComparison.Ordinal);
             Assert.Equal(RegistryArtifactStates.Healthy, await State(artifact.Digest));
             Assert.Equal(PluginRevisionStates.Active, (await host.Lifecycle.ActivateAsync("acme.echo", 1, "operator", Ct)).State);
@@ -215,11 +215,11 @@ public sealed class LocalExecutorTests(PostgresFixture postgres) : IClassFixture
             () => host.Lifecycle.InstallAsync(Artifacts.Signed(Artifacts.Service("acme.echo", "1.0.0"), platform), "operator", Ct).AsTask());
         await SignatureTests.AssertCode(LifecycleErrors.RevisionNotDeployed, () => host.Lifecycle.InstallAsync(
             Artifacts.Signed(Artifacts.Declarative("acme.module", "1.0.0", new { form = "module", entry = "Acme.Module" }), platform), "operator", Ct).AsTask());
-        Assert.Equal(0, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_qian_registry.plugin_artifacts", Ct));
-        Assert.Equal(0, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_qian_lifecycle.plugin_revisions", Ct));
+        Assert.Equal(0, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_kun_registry.plugin_artifacts", Ct));
+        Assert.Equal(0, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_kun_lifecycle.plugin_revisions", Ct));
     }
 
-    private Task<string?> State(string digest) => LifecycleHost.ScalarAsync(postgres, $"SELECT state FROM plugin_qian_registry.plugin_artifacts WHERE digest = '{digest}'", Ct);
+    private Task<string?> State(string digest) => LifecycleHost.ScalarAsync(postgres, $"SELECT state FROM plugin_kun_registry.plugin_artifacts WHERE digest = '{digest}'", Ct);
 
     private static async Task<(WebApplication App, string Address)> StartHealthServer(Func<int> status)
     {

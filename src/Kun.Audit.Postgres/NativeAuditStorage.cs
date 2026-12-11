@@ -7,9 +7,9 @@ namespace Kun.Audit.Postgres;
 public static class NativeAuditStorage
 {
     /// <summary>与既有 EF Provider 共用的 v1 审计 schema。</summary>
-    public const string Schema = "plugin_qian_audit";
+    public const string Schema = "plugin_kun_audit";
     /// <summary>仅收窄 Native 角色的独立 restrictive 策略。</summary>
-    public const string GuardPolicy = "qian_audit_native_guard";
+    public const string GuardPolicy = "kun_audit_native_guard";
     /// <summary>由受信迁移模板冻结的 PostgreSQL 16 规范表达式，供 NativeDataTable 的两项期待值使用。</summary>
     public static string ExpectedGuard(NativeAuditRoles roles) => Replace(Resource("guard-canonical.sql"), roles);
 
@@ -20,7 +20,7 @@ public static class NativeAuditStorage
         if (migrationConnection.State != ConnectionState.Open) throw new ArgumentException("迁移连接必须已打开。", nameof(migrationConnection));
         await using var transaction = await migrationConnection.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken).ConfigureAwait(false);
         await using var command = migrationConnection.CreateCommand(); command.Transaction = transaction;
-        command.CommandText = "SET LOCAL search_path=pg_catalog; SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('qian.audit.native:migration',0));\n" + CreateMigrationSql(roles);
+        command.CommandText = "SET LOCAL search_path=pg_catalog; SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('kun.audit.native:migration',0));\n" + CreateMigrationSql(roles);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false); await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 

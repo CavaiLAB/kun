@@ -26,7 +26,7 @@ namespace Kun.Identity.Server.Tests;
 public sealed class ClientSessionTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private const string Desktop = "desktop";
-    private const string Sessions = "plugin_qian_identity.sessions";
+    private const string Sessions = "plugin_kun_identity.sessions";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // 与平台宿主登记桌面端的形状相同：公开、本机应用、不带密钥、回环回调，端类型 desktop（平台宿主对公开客户端的缺省）。
@@ -35,7 +35,7 @@ public sealed class ClientSessionTests(PostgresFixture postgres) : IClassFixture
         var descriptor = new OpenIddictApplicationDescriptor { ClientId = Desktop, ClientType = ClientTypes.Public, ApplicationType = ApplicationTypes.Native, ConsentType = ConsentTypes.Explicit, DisplayName = "桌面端" };
         descriptor.RedirectUris.UnionWith([new Uri("http://127.0.0.1/callback"), new Uri("http://[::1]/callback")]);
         descriptor.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.Endpoints.EndSession, Permissions.Endpoints.Revocation,
-            Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "qian.api"]);
+            Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "kun.api"]);
         return new IdentityClientRegistration { Application = descriptor, Resources = [AccountsHost.Resource], DeviceType = device };
     }
 
@@ -79,7 +79,7 @@ public sealed class ClientSessionTests(PostgresFixture postgres) : IClassFixture
         // 浏览器会话还是原样：没有被替换，也不带「由谁批准」的标记。
         Assert.Equal("1", await host.Text($"SELECT count(*) FROM {Sessions} WHERE id = @s::uuid AND revoked_at IS NULL AND origin_session_id IS NULL AND authorization_id IS NULL", ("s", Id(cookie))));
         // 协议授权记录挂在桌面端自己这份会话上。
-        Assert.Equal(Id(signed.Sid), await host.Text($"SELECT a.properties::jsonb ->> 'sid' FROM plugin_qian_identity.open_iddict_authorizations a JOIN {Sessions} s ON s.authorization_id = a.id WHERE s.id = @s::uuid", ("s", Id(signed.Sid))));
+        Assert.Equal(Id(signed.Sid), await host.Text($"SELECT a.properties::jsonb ->> 'sid' FROM plugin_kun_identity.open_iddict_authorizations a JOIN {Sessions} s ON s.authorization_id = a.id WHERE s.id = @s::uuid", ("s", Id(signed.Sid))));
 
         // 会话列表：桌面端单独一行，client_id 是它自己，device_type 是它登记的端类型；浏览器那一行是当前会话。
         var list = await browser.Json(HttpMethod.Get, "api/identity/sessions");
@@ -91,9 +91,9 @@ public sealed class ClientSessionTests(PostgresFixture postgres) : IClassFixture
 
         // 审计与事件：这份会话的建立记一条登录审计（阶段 client_session，与认证那一条分开），发一条登录事件；确认页那一步的审计照旧一条。
         Assert.Equal("1|1|1", await host.Text("""
-            SELECT (SELECT count(*) FROM plugin_qian_identity.login_audits WHERE person_id = @p::uuid AND stage = 'authenticate' AND outcome = 'success') || '|' ||
-                   (SELECT count(*) FROM plugin_qian_identity.login_audits WHERE person_id = @p::uuid AND stage = 'consent' AND outcome = 'allowed') || '|' ||
-                   (SELECT count(*) FROM plugin_qian_identity.login_audits WHERE person_id = @p::uuid AND stage = 'client_session' AND outcome = 'success' AND client_id = @c AND session_hash = @h
+            SELECT (SELECT count(*) FROM plugin_kun_identity.login_audits WHERE person_id = @p::uuid AND stage = 'authenticate' AND outcome = 'success') || '|' ||
+                   (SELECT count(*) FROM plugin_kun_identity.login_audits WHERE person_id = @p::uuid AND stage = 'consent' AND outcome = 'allowed') || '|' ||
+                   (SELECT count(*) FROM plugin_kun_identity.login_audits WHERE person_id = @p::uuid AND stage = 'client_session' AND outcome = 'success' AND client_id = @c AND session_hash = @h
                         AND tenant_id = @t AND membership_id = @m::uuid)
             """, ("p", Id(person)), ("c", Desktop), ("h", AuditHash(signed.Sid)), ("t", Id(tenant.Id)), ("m", Id(member))));
         var logins = await EventsOf(host, "identity.login.v1");
@@ -211,7 +211,7 @@ public sealed class ClientSessionTests(PostgresFixture postgres) : IClassFixture
         // 旁路照现有通路收尾：登出事件一条（不是 session_revoked），授权记录随之吊销。
         await Eventually(async () => (await EventsOf(host, "identity.logout.v1")).Any(e => e.Payload.GetProperty("session_id").GetString() == Id(desktop.Sid)), Settle, "桌面端退出的 identity.logout.v1");
         Assert.Null(await Revoked(host, desktop.Sid));
-        Assert.Equal("revoked", await host.Text($"SELECT a.status FROM plugin_qian_identity.open_iddict_authorizations a JOIN {Sessions} s ON s.authorization_id = a.id WHERE s.id = @s::uuid", ("s", Id(desktop.Sid))));
+        Assert.Equal("revoked", await host.Text($"SELECT a.status FROM plugin_kun_identity.open_iddict_authorizations a JOIN {Sessions} s ON s.authorization_id = a.id WHERE s.id = @s::uuid", ("s", Id(desktop.Sid))));
 
         // 带密钥的客户端吊销自己的刷新令牌：照旧只吊销令牌本身，浏览器会话不结束。
         Assert.Equal(HttpStatusCode.OK, await Revoke(browser, "web", webRotated.Body.GetProperty("refresh_token").GetString()!, host.Secret));
@@ -335,9 +335,9 @@ public sealed class ClientSessionTests(PostgresFixture postgres) : IClassFixture
         Assert.False(refused.Body.TryGetProperty("access_token", out _));
         // 没有留下桌面端的会话，也没有登录事件；拒绝留一条审计（原因看是哪一道拦下的）。
         Assert.Equal("0", await host.Text($"SELECT count(*) FROM {Sessions} WHERE person_id = @p::uuid AND origin_session_id IS NOT NULL", ("p", Id(person))));
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits WHERE person_id = @p::uuid AND stage = 'client_session' AND outcome = 'success'", ("p", Id(person))));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits WHERE person_id = @p::uuid AND stage = 'client_session' AND outcome = 'success'", ("p", Id(person))));
         if (reason is not null)
-            Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits WHERE person_id = @p::uuid AND stage = 'client_session' AND outcome = 'failure' AND reason = @r AND client_id = @c",
+            Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits WHERE person_id = @p::uuid AND stage = 'client_session' AND outcome = 'failure' AND reason = @r AND client_id = @c",
                 ("p", Id(person)), ("r", reason), ("c", Desktop)));
     }
 
@@ -357,7 +357,7 @@ public sealed class ClientSessionTests(PostgresFixture postgres) : IClassFixture
         })
             Assert.Equal(HttpStatusCode.BadRequest, (await Token(browser, form)).Status);
         Assert.Equal("0", await host.Text($"SELECT count(*) FROM {Sessions} WHERE person_id = @p::uuid AND origin_session_id IS NOT NULL", ("p", Id(person))));
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits WHERE person_id = @p::uuid AND stage = 'client_session'", ("p", Id(person))));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits WHERE person_id = @p::uuid AND stage = 'client_session'", ("p", Id(person))));
     }
 
     [Fact]
@@ -380,7 +380,7 @@ public sealed class ClientSessionTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal("1", await host.Text($"SELECT count(*) FROM {Sessions} WHERE id = @s::uuid AND revoked_at IS NULL", ("s", Id(signed.Sid))));
         host.Clock.Advance(TimeSpan.FromMinutes(2));
         await host.Service.Sessions.ReconcileTenantsAsync(Ct);
-        Assert.Equal("grant_revoked|service:qian.identity", await host.Text($"SELECT revoke_reason || '|' || revoked_by FROM {Sessions} WHERE id = @s::uuid", ("s", Id(signed.Sid))));
+        Assert.Equal("grant_revoked|service:kun.identity", await host.Text($"SELECT revoke_reason || '|' || revoked_by FROM {Sessions} WHERE id = @s::uuid", ("s", Id(signed.Sid))));
         Assert.Equal("1", await host.Text($"SELECT count(*) FROM {Sessions} WHERE person_id = @p::uuid AND revoked_at IS NULL", ("p", Id(person))));
         // 对账只动没有令牌可用的那一份：再登录一次并刷新过几轮，新的会话不受影响。
         var again = await DesktopSignIn(browser);
@@ -413,7 +413,7 @@ public sealed class ClientSessionTests(PostgresFixture postgres) : IClassFixture
             await host.Service.Sessions.ReconcileTenantsAsync(Ct);
             Assert.Equal("0", await host.Text($"""
                 SELECT count(*) FROM {Sessions} s WHERE s.person_id = @p::uuid AND s.origin_session_id IS NOT NULL AND s.revoked_at IS NULL
-                  AND NOT EXISTS (SELECT 1 FROM plugin_qian_identity.open_iddict_tokens t WHERE t.authorization_id = s.authorization_id
+                  AND NOT EXISTS (SELECT 1 FROM plugin_kun_identity.open_iddict_tokens t WHERE t.authorization_id = s.authorization_id
                     AND t.type IN (@access, @refresh) AND t.status = 'valid' AND (t.expiration_date IS NULL OR t.expiration_date > @now))
                 """, ("p", Id(person)), ("access", TokenTypeIdentifiers.AccessToken), ("refresh", TokenTypeIdentifiers.RefreshToken), ("now", host.Clock.GetUtcNow())));
             if (winners.Length == 1)
@@ -421,8 +421,8 @@ public sealed class ClientSessionTests(PostgresFixture postgres) : IClassFixture
                 var signed = Signed.From(winners[0]);
                 // 这一轮至多签发一枚刷新令牌。会话可能因有效的访问令牌而保留，刷新另核它自己的状态。
                 var canRefresh = await host.Text($"""
-                    SELECT count(*) FROM {Sessions} s JOIN plugin_qian_identity.open_iddict_tokens t ON t.authorization_id = s.authorization_id
-                    JOIN plugin_qian_identity.open_iddict_authorizations a ON a.id = s.authorization_id
+                    SELECT count(*) FROM {Sessions} s JOIN plugin_kun_identity.open_iddict_tokens t ON t.authorization_id = s.authorization_id
+                    JOIN plugin_kun_identity.open_iddict_authorizations a ON a.id = s.authorization_id
                     WHERE s.id = @s::uuid AND s.revoked_at IS NULL AND a.status = 'valid' AND t.type = @type AND t.status = 'valid'
                       AND (t.expiration_date IS NULL OR t.expiration_date > @now)
                     """, ("s", Id(signed.Sid)), ("type", TokenTypeIdentifiers.RefreshToken), ("now", host.Clock.GetUtcNow()));
@@ -442,7 +442,7 @@ public sealed class ClientSessionTests(PostgresFixture postgres) : IClassFixture
         var first = await DesktopSignIn(browser);
         var second = await DesktopSignIn(browser);
         await host.Exec($"""
-            UPDATE plugin_qian_identity.open_iddict_tokens t SET status = 'revoked' FROM {Sessions} s
+            UPDATE plugin_kun_identity.open_iddict_tokens t SET status = 'revoked' FROM {Sessions} s
             WHERE s.authorization_id = t.authorization_id AND
               ((s.id = @first::uuid AND t.type <> @identity) OR (s.id = @second::uuid AND t.type <> @access))
             """, ("first", Id(first.Sid)), ("second", Id(second.Sid)), ("identity", TokenTypeIdentifiers.IdentityToken), ("access", TokenTypeIdentifiers.AccessToken));
@@ -452,9 +452,9 @@ public sealed class ClientSessionTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal("1", await host.Text($"SELECT count(*) FROM {Sessions} WHERE id = @s::uuid AND revoked_at IS NULL", ("s", Id(second.Sid))));
         var now = host.Clock.GetUtcNow();
         await host.Exec($"""
-            UPDATE plugin_qian_identity.open_iddict_tokens t SET expiration_date = @now
+            UPDATE plugin_kun_identity.open_iddict_tokens t SET expiration_date = @now
               FROM {Sessions} s WHERE s.id = @s::uuid AND t.authorization_id = s.authorization_id AND t.type = @access;
-            UPDATE plugin_qian_identity.open_iddict_tokens t SET status = 'redeemed', redemption_date = @now
+            UPDATE plugin_kun_identity.open_iddict_tokens t SET status = 'redeemed', redemption_date = @now
               FROM {Sessions} s WHERE s.id = @s::uuid AND t.authorization_id = s.authorization_id AND t.type = @refresh
             """, ("s", Id(second.Sid)), ("now", now), ("access", TokenTypeIdentifiers.AccessToken), ("refresh", TokenTypeIdentifiers.RefreshToken));
         await host.Service.Sessions.ReconcileTenantsAsync(Ct);
@@ -576,7 +576,7 @@ public sealed class ClientSessionTests(PostgresFixture postgres) : IClassFixture
             await Processed(tight, cookie);
             var refreshed = await Refreshed(browser, Desktop, desktop.Refresh);
             Assert.True(refreshed.Status == HttpStatusCode.OK, refreshed.Body.ToString());
-            Assert.Equal("valid", await tight.Text($"SELECT a.status FROM plugin_qian_identity.open_iddict_authorizations a JOIN {Sessions} s ON s.authorization_id = a.id WHERE s.id = @s::uuid", ("s", Id(desktop.Sid))));
+            Assert.Equal("valid", await tight.Text($"SELECT a.status FROM plugin_kun_identity.open_iddict_authorizations a JOIN {Sessions} s ON s.authorization_id = a.id WHERE s.id = @s::uuid", ("s", Id(desktop.Sid))));
         }
     }
 
@@ -638,10 +638,10 @@ public sealed class ClientSessionTests(PostgresFixture postgres) : IClassFixture
         async Task Run(string sql) { await using var command = new NpgsqlCommand(sql, db); await command.ExecuteNonQueryAsync(Ct); }
         async Task<string> Scalar(string sql) { await using var command = new NpgsqlCommand(sql, db); return Convert.ToString(await command.ExecuteScalarAsync(Ct), System.Globalization.CultureInfo.InvariantCulture) ?? ""; }
         // 库停在上一个迁移，里面已有一个人和他的两份会话（一份有效、一份已吊销）。
-        await Run("DROP SCHEMA IF EXISTS plugin_qian_identity CASCADE;" + migrator.GenerateScript(null, previous));
+        await Run("DROP SCHEMA IF EXISTS plugin_kun_identity CASCADE;" + migrator.GenerateScript(null, previous));
         var person = Guid.CreateVersion7(); var live = Guid.NewGuid(); var gone = Guid.NewGuid();
         await Run($"""
-            INSERT INTO plugin_qian_identity.persons (id, display_name, status, platform_access, must_change_password, failed_attempts, identity_revision, tenant_ids, created_at)
+            INSERT INTO plugin_kun_identity.persons (id, display_name, status, platform_access, must_change_password, failed_attempts, identity_revision, tenant_ids, created_at)
             VALUES ('{person:D}', '旧数据', 'active', false, false, 0, 0, ARRAY[]::text[], now());
             INSERT INTO {Sessions} (id, person_id, client_id, device_type, amr, identity_revision, created_at, authenticated_at, last_seen_at, absolute_expires_at, revoked_at, revoke_reason)
             VALUES ('{live:D}', '{person:D}', 'desktop', 'pc', ARRAY['pwd'], 0, now(), now(), now(), now() + interval '30 days', NULL, NULL),
@@ -653,7 +653,7 @@ public sealed class ClientSessionTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal("1", await Scalar($"SELECT count(*) FROM {Sessions} WHERE person_id = '{person:D}' AND revoked_at IS NULL"));
         Assert.Equal("authorization_id:character varying:YES,origin_session_id:uuid:YES", await Scalar("""
             SELECT string_agg(column_name || ':' || data_type || ':' || is_nullable, ',' ORDER BY column_name) FROM information_schema.columns
-            WHERE table_schema = 'plugin_qian_identity' AND table_name = 'sessions' AND column_name IN ('origin_session_id', 'authorization_id')
+            WHERE table_schema = 'plugin_kun_identity' AND table_name = 'sessions' AND column_name IN ('origin_session_id', 'authorization_id')
             """));
     }
 
@@ -683,7 +683,7 @@ public sealed class ClientSessionTests(PostgresFixture postgres) : IClassFixture
             ["client_id"] = Desktop,
             ["redirect_uri"] = Redirect,
             ["response_type"] = "code",
-            ["scope"] = "openid offline_access qian.api",
+            ["scope"] = "openid offline_access kun.api",
             ["state"] = State,
             ["nonce"] = Nonce,
             ["code_challenge_method"] = "S256",

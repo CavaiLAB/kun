@@ -1,0 +1,65 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.events",
+  "version": "1.2.1",
+  "description": "提供 kun.events 的实际代码入口与配置契约；安装状态按组件验收门管理。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "events",
+    "category": "platform"
+  },
+  "inject": [],
+  "provides": [
+    "Events"
+  ],
+  "policy": {
+    "tier": "system",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false
+  },
+  "scopes": [
+    "global",
+    "tenant"
+  ],
+  "engines": {
+    "kun": ">=2026.10.14"
+  },
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.EventBus.EntityFrameworkCore.EventsPlugin, Kun.EventBus.EntityFrameworkCore",
+    "nuget": [
+      {
+        "id": "Kun.EventBus.EntityFrameworkCore",
+        "version": "2026.11.24",
+        "digest": "sha256:faca04846c9cc5d242e6ebde4285ee8315290158fa547609dbdcd5ead2152566"
+      }
+    ],
+    "configSchema": "./schemas/config.schema.json"
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [],
+    "metadata": {
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "kun.events",
+        "source": "Kun.EventBus.EntityFrameworkCore.EventsPlugin, Kun.EventBus.EntityFrameworkCore",
+        "sha256": "0e4e1b5807a2f9a6e5b7eb16718f6fdb91e5b5c12dde701493bdc9444d5b34bb",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
+}

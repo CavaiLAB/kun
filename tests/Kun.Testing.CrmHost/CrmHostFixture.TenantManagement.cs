@@ -43,15 +43,15 @@ public abstract partial class CrmHostFixture
         string? expectedIssuer = null, string? expectedAudience = null, Action<WebApplication>? configurePipeline = null, IReadOnlyList<PermissionCatalog>? catalogs = null)
     {
         var loader = business.App.Services.GetRequiredService<CrmCommandRuntime>().Loader;
-        var permissions = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/qian.tenancy/metadata/permissions.json")));
-        var catalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("qian.tenancy", "1.0.0", permissions, JsonSerializer.SerializeToElement(Array.Empty<object>()));
-        var registryCatalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("qian.registry", "1.0.0",
-            JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/qian.registry/metadata/permissions.json"))),
-            JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/qian.registry/metadata/roles.json"))));
+        var permissions = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/kun.tenancy/metadata/permissions.json")));
+        var catalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("kun.tenancy", "1.0.0", permissions, JsonSerializer.SerializeToElement(Array.Empty<object>()));
+        var registryCatalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("kun.registry", "1.0.0",
+            JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/kun.registry/metadata/permissions.json"))),
+            JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/kun.registry/metadata/roles.json"))));
         await loader.UnmountAsync("authz", ScopeKey.Global, Ct); await loader.UnmountAsync("audit", ScopeKey.Global, Ct);
         await loader.MountAsync([
-            new PluginDefinition(new PluginEntry("audit", "qian.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { chain = new { platformRole = platform.AuditRole } })), new AuditPlugin(), [AuditDefinition.Key, Kun.Plugin.Sdk.CommandPolicies.AuditKey]),
-            new PluginDefinition(new PluginEntry("authz", "qian.authz", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { platformRole = platform.AuthzRole })), new AuthzPlugin([CrmPermissions.Compile(), catalog, registryCatalog, .. catalogs ?? []]), [AuthzDefinition.Key, Kun.Plugin.Sdk.CommandPolicies.AuthorizationKey])], Ct);
+            new PluginDefinition(new PluginEntry("audit", "kun.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { chain = new { platformRole = platform.AuditRole } })), new AuditPlugin(), [AuditDefinition.Key, Kun.Plugin.Sdk.CommandPolicies.AuditKey]),
+            new PluginDefinition(new PluginEntry("authz", "kun.authz", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { platformRole = platform.AuthzRole })), new AuthzPlugin([CrmPermissions.Compile(), catalog, registryCatalog, .. catalogs ?? []]), [AuthzDefinition.Key, Kun.Plugin.Sdk.CommandPolicies.AuthorizationKey])], Ct);
         Assert.Equal(PluginState.Ready, loader.GetState("authz", ScopeKey.Global));
         await new PostgresPlatformRoleStore(business.App.Services.GetRequiredService<IDataService>(), business.App.Services.GetRequiredService<ITenantContext>(), platform.AuthzRole).AssignSuperadminAsync("root", "operator", Ct);
         var lifecycle = LifecyclePlatform.Lifecycle(business);

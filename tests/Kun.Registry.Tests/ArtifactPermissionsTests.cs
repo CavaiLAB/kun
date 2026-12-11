@@ -21,7 +21,7 @@ namespace Kun.Registry.Tests;
 public sealed partial class PatchPersistenceTests
 {
     private static readonly string[] DeclaredPlatform = ["tenant:read", "notify:send"];
-    private static readonly string[] DeclaredData = ["qian.sample.crm:customer"];
+    private static readonly string[] DeclaredData = ["kun.sample.crm:customer"];
     private static readonly object[] DeclaredSecrets = [new { name = "oss/*", scope = "platform" }, new { name = "db/token", scope = "tenant" }];
     private static readonly string[] DeclaredConnectSrc = ["https://api.example.test"];
     private static readonly object DeclaredPermissions = new { platform = DeclaredPlatform, data = DeclaredData, secrets = DeclaredSecrets, ui = new { connectSrc = DeclaredConnectSrc } };
@@ -113,7 +113,7 @@ public sealed partial class PatchPersistenceTests
     [Fact]
     public async Task 平台超管经真实JWT读取组件反向权限_目标租户审计记下权限点与组件版本资源_非超管与另一目标租户为404()
     {
-        var role = "qian_authz_platform_" + Guid.NewGuid().ToString("N")[..8]; var platform = await CreatePlatformLogin(role);
+        var role = "kun_authz_platform_" + Guid.NewGuid().ToString("N")[..8]; var platform = await CreatePlatformLogin(role);
         var tenant = new AsyncLocalTenantContext();
         await using var running = await CreateRunningRegistry(tenant, services: services =>
         {
@@ -126,8 +126,8 @@ public sealed partial class PatchPersistenceTests
         await SubmitPermissions(running, "acme.connector", "1.0.0", DeclaredPermissions, DeclaredEgress, install: true);
         await new PostgresPlatformRoleStore(running.Host.Services.GetRequiredService<IDataService>(), tenant, role).AssignSuperadminAsync("root", "operator", Ct);
         await running.Runtime.MountAsync([
-            new PluginDefinition(new PluginEntry("audit", "qian.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new AuditPlugin(), [AuditDefinition.Key]),
-            new PluginDefinition(new PluginEntry("authz", "qian.authz", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { platformRole = role })), new AuthzPlugin(),
+            new PluginDefinition(new PluginEntry("audit", "kun.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new AuditPlugin(), [AuditDefinition.Key]),
+            new PluginDefinition(new PluginEntry("authz", "kun.authz", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { platformRole = role })), new AuthzPlugin(),
                 [AuthzDefinition.Key, AuthzDefinition.PermissionsKey, AuthzDefinition.ResourceTypesKey, AuthzDefinition.SuperadminBypassKey])], Ct);
         Assert.Equal(PluginState.Ready, running.Runtime.GetState("authz", ScopeKey.Global));
         // 运营宿主预先选定已验证的目标租户 A；路径与伪造的 X-Tenant-Id 都不能改变它。
@@ -176,7 +176,7 @@ public sealed partial class PatchPersistenceTests
             ["policy"] = policy,
             ["scopes"] = PermissionScopes
         });
-        var files = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal) { [".qian-plugin/plugin.json"] = Encoding.UTF8.GetBytes(manifest) };
+        var files = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal) { [".kun-plugin/plugin.json"] = Encoding.UTF8.GetBytes(manifest) };
         var digest = TestDigest(files);
         Assert.Equal("Submitted", (await running.Registry.SubmitArtifactAsync(files, digest, "tck", Ct)).State);
         if (install) Assert.Equal("Installed", (await running.Registry.RecordArtifactStateAsync(digest, "Installed", PermissionSigner, Ct)).State);

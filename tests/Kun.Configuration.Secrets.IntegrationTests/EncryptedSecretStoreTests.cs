@@ -176,14 +176,14 @@ public sealed class EncryptedSecretStoreTests(PostgresFixture postgres) : IClass
         await using (var rotating = await SecretStoreTestHost.Create(database, Keys(_keys, "k2", ("k1", first), ("k2", second)), Ct))
         {
             Assert.Equal("synthetic-platform-2", await Resolve(rotating.Resolvers.ForHost(Consumer), "secretRef://platform/models/key"));
-            Assert.Equal(new SecretRewrapResult(1, 0), await rotating.Store.RewrapAsync("qian.host", cancellationToken: Ct));
-            Assert.Equal(new SecretRewrapResult(0, 0), await rotating.Store.RewrapAsync("qian.host", cancellationToken: Ct));
-            using (rotating.In(TenantA)) Assert.Equal(new SecretRewrapResult(1, 0), await rotating.Store.RewrapAsync("qian.host", rotating.Tenant, Ct));
+            Assert.Equal(new SecretRewrapResult(1, 0), await rotating.Store.RewrapAsync("kun.host", cancellationToken: Ct));
+            Assert.Equal(new SecretRewrapResult(0, 0), await rotating.Store.RewrapAsync("kun.host", cancellationToken: Ct));
+            using (rotating.In(TenantA)) Assert.Equal(new SecretRewrapResult(1, 0), await rotating.Store.RewrapAsync("kun.host", rotating.Tenant, Ct));
             using (rotating.In(TenantA))
             {
                 var entries = await rotating.Audit.ReadAsync(0, 100, cancellationToken: Ct);
                 var rewrap = Assert.Single(entries, entry => entry.Record.CapabilityId == ConfigEvents.SecretRewrapCapabilityId);
-                Assert.Equal(("rewrapped", "qian.host"), (rewrap.Record.Result, rewrap.Record.ActorId));
+                Assert.Equal(("rewrapped", "kun.host"), (rewrap.Record.Result, rewrap.Record.ActorId));
             }
         }
         Assert.Empty(await SecretStoreTestHost.AdminRowsAsync(database.Admin, $"SELECT key_id FROM {Table} WHERE key_id <> 'k2'", Ct));
@@ -229,9 +229,9 @@ public sealed class EncryptedSecretStoreTests(PostgresFixture postgres) : IClass
         Assert.Equal(1, await AdminAsync(database.Admin, $"UPDATE {Table} SET wrapped_key = set_byte(wrapped_key, 60, get_byte(wrapped_key, 60) # 1) WHERE path = 'models/bad'", Ct));
         await using (var rotating = await SecretStoreTestHost.Create(database, Keys(_keys, "k2", ("k1", first), ("k2", second)), Ct))
         {
-            Assert.Equal(new SecretRewrapResult(1, 1), await rotating.Store.RewrapAsync("qian.host", cancellationToken: Ct));
+            Assert.Equal(new SecretRewrapResult(1, 1), await rotating.Store.RewrapAsync("kun.host", cancellationToken: Ct));
             // 坏的那把还在旧编号上；重跑只失败它一把，不会卡住别的。
-            Assert.Equal(new SecretRewrapResult(0, 1), await rotating.Store.RewrapAsync("qian.host", cancellationToken: Ct));
+            Assert.Equal(new SecretRewrapResult(0, 1), await rotating.Store.RewrapAsync("kun.host", cancellationToken: Ct));
             var platform = await rotating.Audit.ReadPlatformAsync(rotating.Owner, 0, 100, cancellationToken: Ct);
             var rewraps = platform.Where(entry => entry.Record.CapabilityId == ConfigEvents.SecretRewrapCapabilityId)
                 .Select(entry => (entry.Record.Payload.GetProperty("reference").GetString(), entry.Record.Result)).ToArray();
@@ -311,7 +311,7 @@ public sealed class EncryptedSecretStoreTests(PostgresFixture postgres) : IClass
         await first.Platform.WriteAsync("secretRef://platform/models/second", value, Ct);
         await first.AdminAsync($"UPDATE {Table} SET path = 'invalid:path' WHERE path = 'models/first'", Ct);
         await using var next = await SecretStoreTestHost.Create(database, Keys(_keys, "v2", ("v1", old), ("v2", Key())), Ct);
-        Assert.Equal(new SecretRewrapResult(1, 1), await next.Store.RewrapAsync("qian.host", cancellationToken: Ct));
+        Assert.Equal(new SecretRewrapResult(1, 1), await next.Store.RewrapAsync("kun.host", cancellationToken: Ct));
         var entries = await next.Audit.ReadPlatformAsync(next.Owner, 0, 100, cancellationToken: Ct);
         var failure = Assert.Single(entries, e => e.Record.CapabilityId == ConfigEvents.SecretRewrapCapabilityId &&
             e.Record.Result == SecretErrors.InvalidReference.Code).Record;
@@ -420,9 +420,9 @@ public sealed class EncryptedSecretStoreTests(PostgresFixture postgres) : IClass
         using var scope = host.In(TenantA);
         const string reference = "secretRef://tenant/db/context";
         using var value = new SecretValue(Key());
-        await Expect("SECRET_ACCESS_DENIED", async () => await host.Store.ForHost("qian.host", other).WriteAsync(reference, value, Ct));
+        await Expect("SECRET_ACCESS_DENIED", async () => await host.Store.ForHost("kun.host", other).WriteAsync(reference, value, Ct));
         await Expect("SECRET_ACCESS_DENIED", async () => await host.Resolvers.ForHost(Consumer, other).ResolveAsync(reference, Ct));
-        await Expect("SECRET_ACCESS_DENIED", async () => await host.Store.RewrapAsync("qian.host", other, Ct));
+        await Expect("SECRET_ACCESS_DENIED", async () => await host.Store.RewrapAsync("kun.host", other, Ct));
         var entries = await host.Audit.ReadAsync(0, 10, cancellationToken: Ct);
         Assert.Equal(3, entries.Count);
         Assert.All(entries, e =>

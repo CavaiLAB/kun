@@ -46,7 +46,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
         await AssertCode(PlatformErrors.Unauthenticated, () => repository.ListAsync(TenantA, Ct));
         using (tenant.BeginScope(Tenants.A))
         {
-            var first = await repository.PutAsync(TenantA, "files", Patch("""{"id":"files","plugin":"qian.files@1.0.0","config":{"nested":{"value":1}},"disabled":false,"x-origin":{"note":"opaque"}}"""), 0, "operator-a", Ct);
+            var first = await repository.PutAsync(TenantA, "files", Patch("""{"id":"files","plugin":"kun.files@1.0.0","config":{"nested":{"value":1}},"disabled":false,"x-origin":{"note":"opaque"}}"""), 0, "operator-a", Ct);
             Assert.Equal(1, first.Revision);
             Assert.False(first.Patch.GetProperty("disabled").GetBoolean());
             Assert.Equal("opaque", first.Patch.GetProperty("x-origin").GetProperty("note").GetString());
@@ -67,10 +67,10 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
         }
         await using var app = new NpgsqlConnection(postgres.AppConnectionString); await app.OpenAsync(Ct);
         await using (var flags = new NpgsqlCommand("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user", app)) Assert.Equal(false, await flags.ExecuteScalarAsync(Ct));
-        await using (var none = new NpgsqlCommand("SELECT count(*) FROM plugin_qian_registry.scope_patches", app)) Assert.Equal(0L, await none.ExecuteScalarAsync(Ct));
+        await using (var none = new NpgsqlCommand("SELECT count(*) FROM plugin_kun_registry.scope_patches", app)) Assert.Equal(0L, await none.ExecuteScalarAsync(Ct));
         await using (var set = new NpgsqlCommand("SELECT set_config('app.current_tenant_id', @tenant, false)", app)) { set.Parameters.AddWithValue("tenant", Tenants.AText); await set.ExecuteNonQueryAsync(Ct); }
-        await using (var own = new NpgsqlCommand("SELECT tenant_id FROM plugin_qian_registry.scope_patches", app)) Assert.Equal(Tenants.AText, await own.ExecuteScalarAsync(Ct));
-        await using var other = new NpgsqlCommand("UPDATE plugin_qian_registry.scope_patches SET tenant_id = @other WHERE tenant_id = @own", app);
+        await using (var own = new NpgsqlCommand("SELECT tenant_id FROM plugin_kun_registry.scope_patches", app)) Assert.Equal(Tenants.AText, await own.ExecuteScalarAsync(Ct));
+        await using var other = new NpgsqlCommand("UPDATE plugin_kun_registry.scope_patches SET tenant_id = @other WHERE tenant_id = @own", app);
         other.Parameters.AddWithValue("other", Tenants.BText);
         other.Parameters.AddWithValue("own", Tenants.AText);
         var denied = await Assert.ThrowsAsync<PostgresException>(() => other.ExecuteNonQueryAsync(Ct)); Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, denied.SqlState);
@@ -193,7 +193,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
             Assert.DoesNotContain(result.Snapshot!.Entries, e => e.Scope == "tenant:" + Tenants.AText);
             Assert.Equal(3, Assert.Single(result.Snapshot.Entries, e => e.Id == "settings").Config.GetProperty("port").GetInt32());
         }
-        Assert.Equal(profile.OriginalPatch, File.ReadAllText(Path.Combine(profile.Directory, "profiles/test/qian.patch.yml")));
+        Assert.Equal(profile.OriginalPatch, File.ReadAllText(Path.Combine(profile.Directory, "profiles/test/kun.patch.yml")));
     }
 
     [Fact]
@@ -375,7 +375,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
 
     private sealed class TestProfile : IDisposable
     {
-        internal string Directory { get; } = Path.Combine(Path.GetTempPath(), "qian-registry-profile-" + Guid.NewGuid().ToString("N"));
+        internal string Directory { get; } = Path.Combine(Path.GetTempPath(), "kun-registry-profile-" + Guid.NewGuid().ToString("N"));
         internal string OriginalPatch { get; }
         internal ProfileLoadOptions Options => new() { WorkingDirectory = Directory, Profile = "test", IncludeHomePatch = false };
         internal TestProfile()
@@ -388,7 +388,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
                 var target = Path.Combine(Directory, Path.GetRelativePath(template, source));
                 System.IO.Directory.CreateDirectory(Path.GetDirectoryName(target)!); File.Copy(source, target);
             }
-            OriginalPatch = File.ReadAllText(Path.Combine(Directory, "profiles/test/qian.patch.yml"));
+            OriginalPatch = File.ReadAllText(Path.Combine(Directory, "profiles/test/kun.patch.yml"));
         }
         public void Dispose() => System.IO.Directory.Delete(Directory, true);
     }
@@ -410,7 +410,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
             if (interceptor is not null) options.AddInterceptors(interceptor);
         });
         // 公开挂载 / 卸载的平台接线：领域事件处理器 + 写信封的 Outbox 端口（替换 AddKunData 登记的 Kun 累加器）。
-        // qian.authz 的授权变更事件处理器始终登记：装载 qian.authz 与写入角色授予都要求它在场（S1-AZ-004）。
+        // kun.authz 的授权变更事件处理器始终登记：装载 kun.authz 与写入角色授予都要求它在场（S1-AZ-004）。
         builder.Services.AddKunMediator(mediator => { mediator.AddKunAuthzEvents(); if (events) mediator.AddKunRegistryEvents(); });
         if (events) builder.Services.AddKunEvents();
         services?.Invoke(builder.Services);
@@ -423,7 +423,7 @@ public sealed partial class PatchPersistenceTests(PostgresFixture postgres) : IC
         var sql = db.GetService<IMigrator>().GenerateScript();
         Assert.Contains("FORCE ROW LEVEL SECURITY", sql, StringComparison.Ordinal);
         await using var admin = new NpgsqlConnection(postgres.ConnectionString); await admin.OpenAsync(Ct);
-        await using var create = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_qian_registry CASCADE;\n" + sql + "\nGRANT USAGE ON SCHEMA plugin_qian_registry TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_registry TO qian_app;", admin);
+        await using var create = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_kun_registry CASCADE;\n" + sql + "\nGRANT USAGE ON SCHEMA plugin_kun_registry TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_registry TO kun_app;", admin);
         await create.ExecuteNonQueryAsync(Ct);
     }
     private static async Task AssertCode(ErrorCode code, Func<Task> action)

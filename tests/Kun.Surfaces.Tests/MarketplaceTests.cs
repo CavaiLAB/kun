@@ -24,7 +24,7 @@ public sealed class MarketplaceTests
         foreach (var code in SurfaceErrors.All)
         {
             Assert.Equal(ErrorKind.Field, code.Kind);
-            Assert.Equal("qian.surfaces", code.Owner);
+            Assert.Equal("kun.surfaces", code.Owner);
             Assert.False(catalog.Contains(code));
             catalog.Register(code);
             Assert.True(catalog.Contains(code));
@@ -33,7 +33,7 @@ public sealed class MarketplaceTests
         foreach (var vector in vectors.RootElement.EnumerateArray())
         {
             var name = vector.GetProperty("name").GetString()!;
-            var result = validator.ValidateMarketplace(".qian/marketplace.json", vector.GetProperty("content").GetString()!, new string('0', 32));
+            var result = validator.ValidateMarketplace(".kun/marketplace.json", vector.GetProperty("content").GetString()!, new string('0', 32));
             var diagnostics = new JsonArray(result.Diagnostics.Select(d => (JsonNode)new JsonObject
             { ["file"] = d.File, ["line"] = d.Line, ["severity"] = d.Severity, ["pointer"] = d.Error.Pointer, ["code"] = d.Error.Errors![0].Code }).ToArray());
             var normalized = new JsonObject { ["valid"] = result.IsValid, ["diagnostics"] = diagnostics };
@@ -41,7 +41,7 @@ public sealed class MarketplaceTests
             Assert.DoesNotContain("DO-NOT-LEAK", JsonSerializer.Serialize(result));
             report[name] = normalized;
         }
-        if (Environment.GetEnvironmentVariable("QIAN_MARKET_REPORT") is { } output)
+        if (Environment.GetEnvironmentVariable("KUN_MARKET_REPORT") is { } output)
         { Directory.CreateDirectory(Path.GetDirectoryName(output)!); File.WriteAllText(output, report.ToJsonString()); }
     }
 }

@@ -18,10 +18,10 @@ public sealed class TenantInitializationHookTests
         using var services = new ServiceCollection().BuildServiceProvider();
         await using var loader = new PluginLoader(services);
         var fixture = new HookProvider(sideEffect);
-        await loader.MountAsync([Define("producer", "qian.tenancy", new Producer()), Define("target", "qian.sdk-tests", fixture)], TestContext.Current.CancellationToken);
+        await loader.MountAsync([Define("producer", "kun.tenancy", new Producer()), Define("target", "kun.sdk-tests", fixture)], TestContext.Current.CancellationToken);
         Assert.Equal(PluginState.Ready, loader.GetState("target", ScopeKey.Global));
         var source = loader.GetContext("producer", ScopeKey.Global).Scoped(new ScopeKey("tenant", Guid.NewGuid().ToString()));
-        var target = loader.GetContext("target", ScopeKey.Global).Inject<IHookHandler>(HookDefinition.Handlers, "qian.sdk-tests/init");
+        var target = loader.GetContext("target", ScopeKey.Global).Inject<IHookHandler>(HookDefinition.Handlers, "kun.sdk-tests/init");
         using var grant = TenantInitializationAccess.Begin(source, "operator", new HashSet<string> { fixture.Binding.Contract.Id });
         var error = await Assert.ThrowsAsync<ErrorException>(() => target.InvokeAsync(new HookNotification(source, source.Scope.Id!,
             JsonSerializer.SerializeToElement(new { }), TestContext.Current.CancellationToken), TestContext.Current.CancellationToken).AsTask());

@@ -13,7 +13,7 @@ internal static class TenantInitializationAuthorization
 
     internal static IDisposable Begin(IPluginContext source, string actor, IReadOnlySet<string> capabilities, string actorKind = "user")
     {
-        if (source.Entry.Plugin != "qian.tenancy" || source.Scope.Kind != "tenant" || !Guid.TryParseExact(source.Scope.Id, "D", out var id) ||
+        if (source.Entry.Plugin != "kun.tenancy" || source.Scope.Kind != "tenant" || !Guid.TryParseExact(source.Scope.Id, "D", out var id) ||
             id == Guid.Empty || actorKind is not ("user" or "service") || string.IsNullOrWhiteSpace(actor) || CurrentGrant.Value is not null) throw Denied();
         var grant = new Grant(source, actor, actorKind, capabilities.ToHashSet(StringComparer.Ordinal));
         CurrentGrant.Value = grant;

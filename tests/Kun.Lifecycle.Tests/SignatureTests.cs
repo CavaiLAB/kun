@@ -38,22 +38,22 @@ public sealed class SignatureTests(PostgresFixture postgres) : IClassFixture<Pos
 
         // 失败的安装不经 Registry 登记，也不写修订。
         Assert.Empty(await host.Lifecycle.GetRevisionsAsync("acme.notes", Ct));
-        Assert.Equal(0, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_qian_registry.plugin_artifacts", Ct));
-        Assert.Equal(0, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_qian_lifecycle.plugin_revisions", Ct));
+        Assert.Equal(0, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_kun_registry.plugin_artifacts", Ct));
+        Assert.Equal(0, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_kun_lifecycle.plugin_revisions", Ct));
 
         var installed = await host.Lifecycle.InstallAsync(new PluginArtifact(files, digest, platform.Sign(digest)), "operator", Ct);
         Assert.Equal(("acme.notes", 1, "1.0.0", PluginRevisionStates.Installed, "declarative", platform.Fingerprint, digest),
             (installed.PluginId, installed.Revision, installed.Version, installed.State, installed.Form, installed.SignedBy, installed.ArtifactDigest));
         // 验签结论与安装状态回写 Registry 的制品目录记录。
-        Assert.Equal(RegistryArtifactStates.Installed, await LifecycleHost.ScalarAsync(postgres, $"SELECT state FROM plugin_qian_registry.plugin_artifacts WHERE digest = '{digest}'", Ct));
+        Assert.Equal(RegistryArtifactStates.Installed, await LifecycleHost.ScalarAsync(postgres, $"SELECT state FROM plugin_kun_registry.plugin_artifacts WHERE digest = '{digest}'", Ct));
         var verification = JsonSerializer.Deserialize<JsonElement>((await LifecycleHost.ScalarAsync(postgres,
-            $"SELECT signature_verification FROM plugin_qian_registry.plugin_artifacts WHERE digest = '{digest}'", Ct))!);
+            $"SELECT signature_verification FROM plugin_kun_registry.plugin_artifacts WHERE digest = '{digest}'", Ct))!);
         Assert.Equal(("ed25519", platform.Fingerprint), (verification.GetProperty("algorithm").GetString(), verification.GetProperty("keyId").GetString()));
         // 同一摘要重复安装返回已有修订，不新增记录。
         Assert.Equal(1, (await host.Lifecycle.InstallAsync(new PluginArtifact(files, digest, platform.Sign(digest)), "operator", Ct)).Revision);
         Assert.Single(await host.Lifecycle.GetRevisionsAsync("acme.notes", Ct));
         // 秘密解析留有审计记录（只有引用与结论，不含公钥内容）。
-        Assert.Contains(host.Secrets.Events, access => access is { Caller: "qian.lifecycle", Reference: "secretRef://platform/trust/k1", Allowed: true });
+        Assert.Contains(host.Secrets.Events, access => access is { Caller: "kun.lifecycle", Reference: "secretRef://platform/trust/k1", Allowed: true });
     }
 
     [Fact]

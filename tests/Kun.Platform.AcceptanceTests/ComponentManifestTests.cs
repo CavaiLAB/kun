@@ -19,8 +19,8 @@ public sealed partial class CatalogContractTests
     {
         await using var host = await Start();
         var loader = host.App.Services.GetRequiredService<CrmCommandRuntime>().Loader;
-        var crm = Metadata(typeof(CrmPlugin), "qian.sample.crm");
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "samples/Kun.Sample.Crm/.qian-plugin/plugin.json")));
+        var crm = Metadata(typeof(CrmPlugin), "kun.sample.crm");
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "samples/Kun.Sample.Crm/.kun-plugin/plugin.json")));
         Assert.Equal(crm.RuntimeEntry, manifest.RootElement.GetProperty("runtime").GetProperty("entry").GetString());
         Assert.Equal(crm.Provides, manifest.RootElement.GetProperty("provides").EnumerateArray().Select(item => item.GetString()!));
         await loader.UnmountAsync("crm", ScopeKey.Global, Ct);
@@ -29,7 +29,7 @@ public sealed partial class CatalogContractTests
             entry, crm.Provides.Select(key => new ServiceKey(key)).ToArray())], Ct);
         Assert.Equal(PluginState.Ready, loader.GetState("crm", ScopeKey.Global));
         AssertTools(crm, loader.GetContext("crm", ScopeKey.Global), "samples/Kun.Sample.Crm");
-        AssertTools(Metadata(typeof(TenancyComponent), "qian.tenancy"), loader.GetContext("tenancy", ScopeKey.Global), "plugins/qian.tenancy");
+        AssertTools(Metadata(typeof(TenancyComponent), "kun.tenancy"), loader.GetContext("tenancy", ScopeKey.Global), "plugins/kun.tenancy");
 
         using (var created = await host.Post(A, new CreateCustomerCommand(Guid.CreateVersion7(), "manifest customer")))
             Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync(Ct));
@@ -44,7 +44,7 @@ public sealed partial class CatalogContractTests
     {
         await using var host = await Start(identity: true);
         var loader = host.App.Services.GetRequiredService<CrmCommandRuntime>().Loader;
-        var identity = Metadata(typeof(IdentityServerComponent), "qian.identity.server");
+        var identity = Metadata(typeof(IdentityServerComponent), "kun.identity.server");
         Assert.Equal(7, identity.Provides.Count);
         Assert.Contains("IdentityDirectory", identity.Provides);
         Assert.IsAssignableFrom<IIdentityDirectory>(loader.GetContext("data", ScopeKey.Global).TryInject<object>(IdentityDefinition.DirectoryKey));

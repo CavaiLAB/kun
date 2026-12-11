@@ -13,6 +13,6 @@ Kun.Scheduler.SchedulerPlugin.SchedulerPlugin() -> void
 Kun.Scheduler.SchedulerWorkerAccess
 Kun.Scheduler.SchedulerWorkerDbContext
 Kun.Scheduler.SchedulerWorkerDbContext.SchedulerWorkerDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Kun.Scheduler.SchedulerWorkerDbContext!>! options, Kun.Core.MultiTenancy.ITenantContext! tenant) -> void
-const Kun.Scheduler.SchedulerDbContext.Schema = "plugin_qian_scheduler" -> string!
+const Kun.Scheduler.SchedulerDbContext.Schema = "plugin_kun_scheduler" -> string!
 override Kun.Scheduler.SchedulerDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
 static Kun.Scheduler.SchedulerWorkerAccess.CreateMigrationSql(string! workerRole) -> string!

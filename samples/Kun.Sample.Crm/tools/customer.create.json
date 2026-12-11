@@ -19,10 +19,10 @@
   },
   "binding": {
     "kind": "command",
-    "id": "qian.sample.crm/customer.create"
+    "id": "kun.sample.crm/customer.create"
   },
-  "requiredPermission": "qian.sample.crm:customer:write",
-  "$schema": "https://qian.dev/schemas/tool/v2",
+  "requiredPermission": "kun.sample.crm:customer:write",
+  "$schema": "https://kun.dev/schemas/tool/v2",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -65,8 +65,8 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema"
   },
   "schemaSha256": "cf5520251e8a80c49b3c5b7104ea02401d7fd3fe6cd8d5187a420e9498e421dc",
-  "x-qian-generated": {
+  "x-kun-generated": {
     "$generated": true,
-    "component": "qian.sample.crm"
+    "component": "kun.sample.crm"
   }
 }

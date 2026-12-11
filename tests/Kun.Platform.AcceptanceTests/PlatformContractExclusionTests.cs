@@ -18,7 +18,7 @@ public sealed partial class CapabilityTests
         var visible = (await response.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("paths");
         Assert.True(visible.TryGetProperty("/api/exclusion/tenant", out _));
         Assert.False(visible.TryGetProperty("/api/exclusion/platform", out _));
-        var complete = (await host.App.Services.GetRequiredService<IHttpContractSource>().CompileDocumentAsync("qian.sample.crm", Ct)).GetProperty("paths");
+        var complete = (await host.App.Services.GetRequiredService<IHttpContractSource>().CompileDocumentAsync("kun.sample.crm", Ct)).GetProperty("paths");
         Assert.True(complete.TryGetProperty("/api/exclusion/tenant", out _));
         Assert.True(complete.TryGetProperty("/api/exclusion/platform", out _));
     }

@@ -42,7 +42,7 @@ public sealed class DataConventionTests(PostgresFixture postgres) : IClassFixtur
         {
             await admin.OpenAsync(ct);
             await using (var ddl = new NpgsqlCommand(db.Database.GenerateCreateScript(), admin)) await ddl.ExecuteNonQueryAsync(ct);
-            await using var grant = new NpgsqlCommand("GRANT USAGE ON SCHEMA plugin_deletion TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_deletion TO qian_app;", admin);
+            await using var grant = new NpgsqlCommand("GRANT USAGE ON SCHEMA plugin_deletion TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_deletion TO kun_app;", admin);
             await grant.ExecuteNonQueryAsync(ct);
         }
         var soft = new Customer { DisplayName = "soft" };
@@ -122,7 +122,7 @@ public sealed class DataConventionTests(PostgresFixture postgres) : IClassFixtur
                 if (!(bool)(await exists.ExecuteScalarAsync(ct))!)
                 {
                     await using (var ddl = new NpgsqlCommand(db.Database.GenerateCreateScript(), admin)) await ddl.ExecuteNonQueryAsync(ct);
-                    await using var grant = new NpgsqlCommand("GRANT USAGE ON SCHEMA plugin_actor_port TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_actor_port TO qian_app;", admin);
+                    await using var grant = new NpgsqlCommand("GRANT USAGE ON SCHEMA plugin_actor_port TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_actor_port TO kun_app;", admin);
                     await grant.ExecuteNonQueryAsync(ct);
                 }
             }
@@ -203,8 +203,8 @@ public sealed class DataConventionTests(PostgresFixture postgres) : IClassFixtur
             await admin.OpenAsync(ct);
             await using (var ddl = new NpgsqlCommand(db.Database.GenerateCreateScript(), admin)) await ddl.ExecuteNonQueryAsync(ct);
             await using var policy = new NpgsqlCommand("""
-                GRANT USAGE ON SCHEMA plugin_conventions TO qian_app;
-                GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_conventions TO qian_app;
+                GRANT USAGE ON SCHEMA plugin_conventions TO kun_app;
+                GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_conventions TO kun_app;
                 ALTER TABLE plugin_conventions.customer_records ENABLE ROW LEVEL SECURITY;
                 ALTER TABLE plugin_conventions.customer_records FORCE ROW LEVEL SECURITY;
                 CREATE POLICY tenant_scope ON plugin_conventions.customer_records

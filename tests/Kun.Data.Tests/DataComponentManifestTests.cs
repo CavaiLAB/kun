@@ -9,27 +9,27 @@ using Npgsql;
 
 namespace Kun.Data.Tests;
 
-// S1-RT-014 验收 1（按 S1-DEC-018 回验 DATA-001）：仓库里 qian.data 唯一清单的代码字段由源生成器派生；宿主按清单的 runtime.entry
+// S1-RT-014 验收 1（按 S1-DEC-018 回验 DATA-001）：仓库里 kun.data 唯一清单的代码字段由源生成器派生；宿主按清单的 runtime.entry
 // 装载真实 Provider（不直接 new 具体类型），挂载后的数据会话默认带 AddKunData 的安全装配，组件自身不需要再 opt-in。
 public sealed partial class DataSessionTests
 {
     [Fact]
-    public async Task 按仓库清单的代码派生入口装载真实qian_data_清单字段与生成元数据一致_数据会话默认带租户填充过滤与RLS_骨架标记已移除()
+    public async Task 按仓库清单的代码派生入口装载真实kun_data_清单字段与生成元数据一致_数据会话默认带租户填充过滤与RLS_骨架标记已移除()
     {
         var ct = TestContext.Current.CancellationToken;
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/qian.data/.qian-plugin/plugin.json")));
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/kun.data/.kun-plugin/plugin.json")));
         var root = manifest.RootElement;
         var factory = typeof(DataPlugin).Assembly.GetCustomAttribute<KunCodeMetadataAttribute>()!.FactoryType;
         var code = ((IComponentCodeMetadataFactory)Activator.CreateInstance(factory)!).Create();
         var entry = root.GetProperty("runtime").GetProperty("entry").GetString()!;
-        Assert.Equal(("qian.data", "qian.data"), (code.ComponentId, root.GetProperty("id").GetString()));
+        Assert.Equal(("kun.data", "kun.data"), (code.ComponentId, root.GetProperty("id").GetString()));
         Assert.Equal((code.RuntimeEntry, "module"), (entry, root.GetProperty("runtime").GetProperty("form").GetString()));
         Assert.Equal(code.Inject, root.GetProperty("inject").EnumerateArray().Select(item => item.GetString()!));
         Assert.Equal(code.Provides, root.GetProperty("provides").EnumerateArray().Select(item => item.GetString()!));
-        var generated = root.GetProperty("x-qian-generated");
+        var generated = root.GetProperty("x-kun-generated");
         Assert.True(generated.GetProperty("$generated").GetBoolean());
         Assert.Equal(["/inject", "/provides", "/runtime/form", "/runtime/entry", "/runtime/configSchema"], generated.GetProperty("fields").EnumerateArray().Select(item => item.GetString()!));
-        // S1-DEC-018：S1-RT-011 已从私有源真实安装 qian.data 并运行 Provider（private-feed.e2e.mjs），清单不再带骨架标记。
+        // S1-DEC-018：S1-RT-011 已从私有源真实安装 kun.data 并运行 Provider（private-feed.e2e.mjs），清单不再带骨架标记。
         Assert.False(root.TryGetProperty("x-skeleton", out _));
 
         var type = Type.GetType(entry, throwOnError: true)!;

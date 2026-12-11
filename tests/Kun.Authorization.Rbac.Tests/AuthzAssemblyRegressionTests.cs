@@ -44,7 +44,7 @@ public sealed partial class SuperadminBypassTests
     [Fact]
     public async Task 超管旁路审计真实数据库追加抛错时拒绝_事务不留半条链_恢复后同一请求放行()
     {
-        var role = Login("qian_authz_platform_"); var platform = await CreateLogin(role);
+        var role = Login("kun_authz_platform_"); var platform = await CreateLogin(role);
         var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant, platform); await Prepare(host, role); await host.StartAsync(Ct);
         var data = host.Services.GetRequiredService<IDataService>(); var catalog = Catalog();
         await using var runtime = new PluginLoader(host.Services); var consumer = new Consumer();
@@ -55,10 +55,10 @@ public sealed partial class SuperadminBypassTests
         { await roles.EnsureBuiltinsAsync("operator", Ct); await roles.InstallDefaultsAsync(catalog.PluginId, catalog.Version, null, "operator", Ct); }
         await new PostgresPlatformRoleStore(data, tenant, role).AssignSuperadminAsync("root", "platform-operator", Ct);
         await AdminScalar("""
-            CREATE FUNCTION plugin_qian_audit.reject_bypass() RETURNS trigger LANGUAGE plpgsql AS $$
+            CREATE FUNCTION plugin_kun_audit.reject_bypass() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN RAISE EXCEPTION 'audit write failure'; END $$;
-            CREATE TRIGGER reject_bypass BEFORE INSERT ON plugin_qian_audit.audit_entries FOR EACH ROW
-              EXECUTE FUNCTION plugin_qian_audit.reject_bypass(); SELECT 1;
+            CREATE TRIGGER reject_bypass BEFORE INSERT ON plugin_kun_audit.audit_entries FOR EACH ROW
+              EXECUTE FUNCTION plugin_kun_audit.reject_bypass(); SELECT 1;
             """);
         var bypass = ctx.Inject<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey);
         var access = new SuperadminAccess(Root, Read, A, "customer/42", "api");
@@ -67,10 +67,10 @@ public sealed partial class SuperadminBypassTests
             var denied = await bypass.AuthorizeAsync(access, Ct);
             Assert.False(denied.Allow); Assert.Equal("audit_failed", denied.Reason);
             Assert.Empty(await ctx.Audit().ReadAsync(0, 10, cancellationToken: Ct));
-            Assert.Equal(0L, await AdminScalar("SELECT count(*) FROM plugin_qian_audit.audit_entries"));
-            Assert.Equal(0L, await AdminScalar("SELECT count(*) FROM plugin_qian_audit.audit_chain_state"));
+            Assert.Equal(0L, await AdminScalar("SELECT count(*) FROM plugin_kun_audit.audit_entries"));
+            Assert.Equal(0L, await AdminScalar("SELECT count(*) FROM plugin_kun_audit.audit_chain_state"));
         }
-        await AdminScalar("DROP TRIGGER reject_bypass ON plugin_qian_audit.audit_entries; DROP FUNCTION plugin_qian_audit.reject_bypass(); SELECT 1;");
+        await AdminScalar("DROP TRIGGER reject_bypass ON plugin_kun_audit.audit_entries; DROP FUNCTION plugin_kun_audit.reject_bypass(); SELECT 1;");
         using (tenant.BeginScope(Guid.ParseExact(A, "D")))
         {
             var allowed = await bypass.AuthorizeAsync(access, Ct); Assert.True(allowed.Allow);

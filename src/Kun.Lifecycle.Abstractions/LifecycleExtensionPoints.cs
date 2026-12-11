@@ -17,7 +17,7 @@ public static class LifecycleHooks
 }
 
 /// <summary>
-/// module 形态组件的进程内生命周期钩子（扩展点 qian.lifecycle.hook/v1；service 形态对应 gRPC qian.lifecycle.v1.Lifecycle）。宿主按已安装的组件版本
+/// module 形态组件的进程内生命周期钩子（扩展点 kun.lifecycle.hook/v1；service 形态对应 gRPC kun.lifecycle.v1.Lifecycle）。宿主按已安装的组件版本
 /// 把实现交给 Lifecycle，钩子不要求组件已挂载。同一幂等键成功后不再调用；失败可重试，实现必须幂等（可用 <see cref="LifecycleHookContext.IdempotencyKey"/> 去重）。
 /// </summary>
 public interface IPluginLifecycleHooks
@@ -48,7 +48,7 @@ public sealed class LifecycleHookContext
 }
 
 /// <summary>
-/// 部署执行器（扩展点 qian.lifecycle.deployment-executor/v1）：为 runtime.form: service 的组件修订产出期望状态，并以工作负载状态 + 组件 /health
+/// 部署执行器（扩展点 kun.lifecycle.deployment-executor/v1）：为 runtime.form: service 的组件修订产出期望状态，并以工作负载状态 + 组件 /health
 /// 双条件观测健康。GitOps 实现提交 Kustomize 片段到部署仓库由 Argo 收敛；Local 实现供开发态使用，语义相同。
 /// </summary>
 public interface IDeploymentExecutor

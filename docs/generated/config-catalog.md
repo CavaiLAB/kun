@@ -1,12 +1,12 @@
 # 配置目录
 
-由 `qian docs generate` 派生；profile：` platform `。请修改输入后重新生成。
+由 `kun docs generate` 派生；profile：` platform `。请修改输入后重新生成。
 
 配置来自最终活动条目；整段替换后再补 Schema 默认值。secretRef 原样保留，敏感 Schema 的示例和默认值不导出。
 
 ## global/registry
 
-组件：` qian.registry@1.2.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.registry@1.2.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 ### 生效配置
 
@@ -18,7 +18,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.registry/schemas/config.schema.json `。
+来源：` plugins/kun.registry/schemas/config.schema.json `。
 
 ```json
 {
@@ -36,7 +36,7 @@
 
 ## global/lifecycle
 
-组件：` qian.lifecycle@1.1.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.lifecycle@1.1.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 ### 生效配置
 
@@ -48,7 +48,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.lifecycle/schemas/config.schema.json `。
+来源：` plugins/kun.lifecycle/schemas/config.schema.json `。
 
 ```json
 {
@@ -81,12 +81,12 @@
             },
             "path": {
               "type": "string",
-              "default": "apps/qian-plugins",
+              "default": "apps/kun-plugins",
               "description": "仓库内放组件片段的目录；目录下的 kustomization.yaml 由执行器维护。"
             },
             "namespace": {
               "type": "string",
-              "default": "qian-plugins",
+              "default": "kun-plugins",
               "pattern": "^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$"
             },
             "workingDirectory": {
@@ -110,13 +110,13 @@
                 "token": {
                   "type": "string",
                   "pattern": "^secretRef://platform/[^\\s?#]\u002B$",
-                  "x-qian-sensitive": true,
+                  "x-kun-sensitive": true,
                   "description": "只读令牌的引用：需要目标命名空间 deployments 的 get 与 services/proxy 的 get。"
                 },
                 "certificateAuthority": {
                   "type": "string",
                   "pattern": "^secretRef://platform/[^\\s?#]\u002B$",
-                  "x-qian-sensitive": true,
+                  "x-kun-sensitive": true,
                   "description": "集群 CA（PEM）的引用；配置后只信任它签发的证书链。"
                 }
               },
@@ -174,7 +174,7 @@
 
 ## global/capabilities
 
-组件：` qian.capabilities@1.1.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.capabilities@1.1.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 ### 生效配置
 
@@ -187,7 +187,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.capabilities/schemas/config.schema.json `。
+来源：` plugins/kun.capabilities/schemas/config.schema.json `。
 
 ```json
 {
@@ -215,7 +215,7 @@
 
 ## global/hooks
 
-组件：` qian.hooks@1.0.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.hooks@1.0.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 此条目为业务配置骨架，未证明 Provider 已实现或 Ready。
 
@@ -227,7 +227,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.hooks/schemas/config.schema.json `。
+来源：` plugins/kun.hooks/schemas/config.schema.json `。
 
 ```json
 {
@@ -240,7 +240,7 @@
 
 ## global/tenancy
 
-组件：` qian.tenancy@2.3.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.tenancy@2.3.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 ### 生效配置
 
@@ -256,7 +256,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.tenancy/schemas/config.schema.json `。
+来源：` plugins/kun.tenancy/schemas/config.schema.json `。
 
 ```json
 {
@@ -296,21 +296,21 @@
 
 ## global/identity
 
-组件：` qian.identity.client@1.2.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.identity.client@1.2.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 ### 生效配置
 
 ```json
 {
   "issuer": "https://id.example.internal",
-  "clientId": "qian-platform",
+  "clientId": "jiangxin-platform",
   "clientSecret": "secretRef://platform/identity/client-secret"
 }
 ```
 
 ### 配置 Schema
 
-来源：` plugins/qian.identity.client/schemas/config.schema.json `。
+来源：` plugins/kun.identity.client/schemas/config.schema.json `。
 
 ```json
 {
@@ -331,7 +331,7 @@
       "type": "string",
       "description": "机密客户端的密钥引用（secretRef，platform 或 dev），第一次换码时经 Config 的密钥策略解析，不写进组件配置；公开客户端省略。",
       "pattern": "^secretRef://(platform|dev)/[^\\s?#]\u002B$",
-      "x-qian-sensitive": true
+      "x-kun-sensitive": true
     }
   },
   "required": [
@@ -344,7 +344,7 @@
 
 ## global/authz
 
-组件：` qian.authz@1.2.0 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.authz@1.2.0 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 ### 生效配置
 
@@ -357,7 +357,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.authz/schemas/config.schema.json `。
+来源：` plugins/kun.authz/schemas/config.schema.json `。
 
 ```json
 {
@@ -392,14 +392,14 @@
 
 ## global/data
 
-组件：` qian.data@1.2.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.data@1.2.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 ### 生效配置
 
 ```json
 {
   "dialect": "pg",
-  "connection": "secretRef://platform/pg/qian-platform",
+  "connection": "secretRef://platform/pg/jiangxin-platform",
   "rls": {
     "enforce": true
   }
@@ -408,7 +408,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.data/schemas/config.schema.json `。
+来源：` plugins/kun.data/schemas/config.schema.json `。
 
 ```json
 {
@@ -424,7 +424,7 @@
       "type": "string",
       "description": "选择由宿主显式绑定此引用的业务上下文；省略时使用各上下文自身的连接。凭据按上下文创建读取，不写入清单。",
       "pattern": "^secretRef://(platform|dev)/[^\\s?#]\u002B$",
-      "x-qian-sensitive": true
+      "x-kun-sensitive": true
     },
     "rls": {
       "type": "object",
@@ -446,7 +446,7 @@
 
 ## global/files
 
-组件：` qian.files@2.1.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.files@2.1.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 ### 生效配置
 
@@ -454,7 +454,7 @@
 {
   "storage": {
     "kind": "local",
-    "root": "/var/lib/qian/files",
+    "root": "/var/lib/kun/files",
     "endpoint": "https://platform.example.internal/files/blobs/"
   },
   "quota": {
@@ -465,7 +465,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.files/schemas/config.schema.json `。
+来源：` plugins/kun.files/schemas/config.schema.json `。
 
 ```json
 {
@@ -498,11 +498,11 @@
         },
         "accessKey": {
           "type": "string",
-          "x-qian-sensitive": true
+          "x-kun-sensitive": true
         },
         "secretKey": {
           "type": "string",
-          "x-qian-sensitive": true
+          "x-kun-sensitive": true
         }
       },
       "additionalProperties": false
@@ -570,7 +570,7 @@
 
 ## global/config
 
-组件：` qian.config.apollo@1.0.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.config.apollo@1.0.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 此条目为业务配置骨架，未证明 Provider 已实现或 Ready。
 
@@ -579,17 +579,17 @@
 ```json
 {
   "meta": "http://apollo-config.apollo:8080",
-  "appId": "qian-platform",
+  "appId": "jiangxin-platform",
   "namespaces": [
     "application",
-    "qian.common.trust"
+    "kun.common.trust"
   ]
 }
 ```
 
 ### 配置 Schema
 
-来源：` plugins/qian.config.apollo/schemas/config.schema.json `。
+来源：` plugins/kun.config.apollo/schemas/config.schema.json `。
 
 ```json
 {
@@ -618,7 +618,7 @@
 
 ## global/events
 
-组件：` qian.events@1.2.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.events@1.2.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 ### 生效配置
 
@@ -633,7 +633,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.events/schemas/config.schema.json `。
+来源：` plugins/kun.events/schemas/config.schema.json `。
 
 ```json
 {
@@ -644,7 +644,7 @@
       "type": "string",
       "description": "RabbitMQ 的 AMQP 地址引用（secretRef），必须与宿主 AddKunEventsBroker 登记的引用一致；凭据只在连接时读取，不写进清单。省略时不核对 broker，是否投递由宿主装配决定。",
       "pattern": "^secretRef://(platform|dev)/[^\\s?#]\u002B$",
-      "x-qian-sensitive": true
+      "x-kun-sensitive": true
     },
     "outbox": {
       "type": "object",
@@ -668,7 +668,7 @@
 
 ## global/audit
 
-组件：` qian.audit@1.1.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.audit@1.1.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 ### 生效配置
 
@@ -682,7 +682,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.audit/schemas/config.schema.json `。
+来源：` plugins/kun.audit/schemas/config.schema.json `。
 
 ```json
 {
@@ -717,7 +717,7 @@
 
 ## global/observability
 
-组件：` qian.observability@1.0.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.observability@1.0.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 此条目为业务配置骨架，未证明 Provider 已实现或 Ready。
 
@@ -731,7 +731,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.observability/schemas/config.schema.json `。
+来源：` plugins/kun.observability/schemas/config.schema.json `。
 
 ```json
 {
@@ -748,7 +748,7 @@
 
 ## global/notify
 
-组件：` qian.notify@1.0.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.notify@1.0.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 此条目为业务配置骨架，未证明 Provider 已实现或 Ready。
 
@@ -766,7 +766,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.notify/schemas/config.schema.json `。
+来源：` plugins/kun.notify/schemas/config.schema.json `。
 
 ```json
 {
@@ -786,7 +786,7 @@
 
 ## global/notify.inbox
 
-组件：` qian.notify.channel.inbox@1.0.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.notify.channel.inbox@1.0.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 此条目为业务配置骨架，未证明 Provider 已实现或 Ready。
 
@@ -798,7 +798,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.notify.channel.inbox/schemas/config.schema.json `。
+来源：` plugins/kun.notify.channel.inbox/schemas/config.schema.json `。
 
 ```json
 {
@@ -811,7 +811,7 @@
 
 ## global/notify.email
 
-组件：` qian.notify.channel.email@1.0.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.notify.channel.email@1.0.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 此条目为业务配置骨架，未证明 Provider 已实现或 Ready。
 
@@ -825,7 +825,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.notify.channel.email/schemas/config.schema.json `。
+来源：` plugins/kun.notify.channel.email/schemas/config.schema.json `。
 
 ```json
 {
@@ -833,7 +833,7 @@
   "properties": {
     "smtp": {
       "type": "string",
-      "x-qian-sensitive": true
+      "x-kun-sensitive": true
     }
   },
   "additionalProperties": false,
@@ -843,7 +843,7 @@
 
 ## global/notify.sms
 
-组件：` qian.notify.channel.sms@1.0.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.notify.channel.sms@1.0.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 此条目为业务配置骨架，未证明 Provider 已实现或 Ready。
 
@@ -857,7 +857,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.notify.channel.sms/schemas/config.schema.json `。
+来源：` plugins/kun.notify.channel.sms/schemas/config.schema.json `。
 
 ```json
 {
@@ -865,7 +865,7 @@
   "properties": {
     "provider": {
       "type": "string",
-      "x-qian-sensitive": true
+      "x-kun-sensitive": true
     }
   },
   "additionalProperties": false,
@@ -875,7 +875,7 @@
 
 ## global/scheduler
 
-组件：` qian.scheduler@1.1.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.scheduler@1.1.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 此条目为业务配置骨架，未证明 Provider 已实现或 Ready。
 
@@ -884,7 +884,7 @@
 ```json
 {
   "store": "pg",
-  "workerRole": "qian_scheduler_worker",
+  "workerRole": "kun_scheduler_worker",
   "leaseSeconds": 30,
   "maxParallel": 16
 }
@@ -892,7 +892,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.scheduler/schemas/config.schema.json `。
+来源：` plugins/kun.scheduler/schemas/config.schema.json `。
 
 ```json
 {
@@ -907,7 +907,7 @@
     "workerRole": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]{0,62}$",
-      "default": "qian_scheduler_worker"
+      "default": "kun_scheduler_worker"
     },
     "leaseSeconds": {
       "type": "integer",
@@ -927,7 +927,7 @@
 
 ## global/realtime
 
-组件：` qian.realtime@1.0.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.realtime@1.0.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 此条目为业务配置骨架，未证明 Provider 已实现或 Ready。
 
@@ -941,7 +941,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.realtime/schemas/config.schema.json `。
+来源：` plugins/kun.realtime/schemas/config.schema.json `。
 
 ```json
 {
@@ -958,7 +958,7 @@
 
 ## global/entitlement
 
-组件：` qian.entitlement@1.0.1 `；来源：` bundle ` / ` plugins/qian.bundle.base/config/qian.patch.yml `。
+组件：` kun.entitlement@1.0.1 `；来源：` bundle ` / ` plugins/kun.bundle.base/config/kun.patch.yml `。
 
 此条目为业务配置骨架，未证明 Provider 已实现或 Ready。
 
@@ -970,7 +970,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.entitlement/schemas/config.schema.json `。
+来源：` plugins/kun.entitlement/schemas/config.schema.json `。
 
 ```json
 {
@@ -983,7 +983,7 @@
 
 ## global/shell
 
-组件：` qian.shell@1.0.1 `；来源：` bundle ` / ` plugins/qian.bundle.shell/config/qian.patch.yml `。
+组件：` kun.shell@1.0.1 `；来源：` bundle ` / ` plugins/kun.bundle.shell/config/kun.patch.yml `。
 
 此条目为业务配置骨架，未证明 Provider 已实现或 Ready。
 
@@ -995,7 +995,7 @@
 
 ### 配置 Schema
 
-来源：` plugins/qian.shell/schemas/config.schema.json `。
+来源：` plugins/kun.shell/schemas/config.schema.json `。
 
 ```json
 {

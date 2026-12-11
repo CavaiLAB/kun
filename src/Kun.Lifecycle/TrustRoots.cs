@@ -9,7 +9,7 @@ using Org.BouncyCastle.Crypto.Signers;
 
 namespace Kun.Lifecycle;
 
-// 平台信任根（PRD 7.2.1 / 7.17）：Apollo 公共 namespace qian.common.trust 的 Trust:PlatformKeys 节逐项给出公钥的 secretRef 与有效期，
+// 平台信任根（PRD 7.2.1 / 7.17）：Apollo 公共 namespace kun.common.trust 的 Trust:PlatformKeys 节逐项给出公钥的 secretRef 与有效期，
 // 公钥本身在 K8s Secret。每次验签重新读取配置与秘密，轮换不重启；有效期重叠时新旧公钥同时可信。
 internal sealed class TrustRoots(IPluginContext context, TimeProvider time)
 {

@@ -10,10 +10,10 @@ public sealed class GeneratedContractTests
     public void 实际编译生成契约保留描述权限和Agent字段_输入响应来自JsonTypeInfo()
     {
         var contract = CreateRequest.KunCapability; var metadata = contract.Metadata;
-        Assert.Equal("qian.sdk-tests/customer.create", contract.Id);
+        Assert.Equal("kun.sdk-tests/customer.create", contract.Id);
         Assert.Equal("为当前租户创建客户，已有客户请使用查询。", metadata.GetProperty("description").GetString());
-        Assert.Equal("qian.sdk-tests:customer:create", metadata.GetProperty("requiredPermission").GetString());
-        Assert.Equal("qian.sdk-tests:write", Assert.Single(metadata.GetProperty("requiredScopes").EnumerateArray()).GetString());
+        Assert.Equal("kun.sdk-tests:customer:create", metadata.GetProperty("requiredPermission").GetString());
+        Assert.Equal("kun.sdk-tests:write", Assert.Single(metadata.GetProperty("requiredScopes").EnumerateArray()).GetString());
         Assert.True(metadata.GetProperty("audit").GetBoolean()); Assert.False(metadata.GetProperty("agent").GetProperty("expose").GetBoolean());
         Assert.Equal(typeof(CreateRequest), contract.RequestTypeInfo.Type); Assert.Equal(typeof(CustomerResponse), contract.ResponseTypeInfo.Type);
         const string dialect = "https://json-schema.org/draft/2020-12/schema";
@@ -24,14 +24,14 @@ public sealed class GeneratedContractTests
         Assert.True(contract.InputSchema["properties"]!["name"]!["sensitive"]!.GetValue<bool>());
         Assert.NotNull(contract.InputSchema["properties"]!["idempotencyKey"]); Assert.NotNull(contract.OutputSchema["properties"]!["id"]);
         var input = JsonSerializer.SerializeToElement(new CreateRequest(Guid.NewGuid(), "测试客户"), ContractJson.Default.CreateRequest);
-        Assert.Equal(2, input.EnumerateObject().Count()); Assert.False(input.TryGetProperty("qianCapability", out _));
+        Assert.Equal(2, input.EnumerateObject().Count()); Assert.False(input.TryGetProperty("kunCapability", out _));
     }
 
     [Fact]
     public void 组件入口和服务键从实际代码派生_不会实例化业务插件()
     {
         var metadata = GeneratedMetadata.For<ContractPlugin>();
-        Assert.Equal("qian.sdk-tests", metadata.ComponentId);
+        Assert.Equal("kun.sdk-tests", metadata.ComponentId);
         Assert.Equal("Kun.Plugin.Sdk.Tests.ContractPlugin, Kun.Plugin.Sdk.Tests", metadata.RuntimeEntry);
         Assert.Equal("TestInput", Assert.Single(metadata.Inject)); Assert.Equal("TestOutput", Assert.Single(metadata.Provides));
         Assert.Equal(3, metadata.Capabilities.Count);
@@ -50,7 +50,7 @@ public sealed class GeneratedContractTests
     }
 }
 
-[KunPlugin("qian.sdk-tests")]
+[KunPlugin("kun.sdk-tests")]
 internal sealed class ContractPlugin : IKunPlugin
 {
     public IReadOnlyList<ServiceKey> Inject => [ContractKeys.Input];
@@ -62,7 +62,7 @@ internal sealed class ContractPlugin : IKunPlugin
 
 [Capability("customer.create", typeof(CustomerResponse), typeof(ContractJson),
     Description = "为当前租户创建客户，已有客户请使用查询。", SideEffect = "write", Idempotent = true,
-    RequiredPermission = "qian.sdk-tests:customer:create", RequiredScopes = ["qian.sdk-tests:write"], ContractVersion = "customers-v1")]
+    RequiredPermission = "kun.sdk-tests:customer:create", RequiredScopes = ["kun.sdk-tests:write"], ContractVersion = "customers-v1")]
 internal sealed partial record CreateRequest(Guid IdempotencyKey, [property: Sensitive] string Name);
 [Capability("customer.read", typeof(CustomerResponse), typeof(ContractJson), Description = "查询当前租户已有客户信息，不会修改客户数据。")]
 internal sealed partial record ReadRequest(Guid Id);

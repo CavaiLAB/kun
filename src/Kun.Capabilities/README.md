@@ -1,8 +1,8 @@
 # 平台能力目录
 
-本目录是 Capabilities seam 的 Provider；Definition 在 `Kun.Capabilities.Abstractions`，HTTP 适配器在 `Kun.Capabilities.AspNetCore`。平台声明式表面位于 `plugins/qian.capabilities`，只装入 `platform`。按 R34，它不是消费者 standalone 中独立安装的组件；插件目录的清单由 S1-RT-014 合并生成，完整平台安装与私有包发布归 S1-RT-005 / S1-RT-013。
+本目录是 Capabilities seam 的 Provider；Definition 在 `Kun.Capabilities.Abstractions`，HTTP 适配器在 `Kun.Capabilities.AspNetCore`。平台声明式表面位于 `plugins/kun.capabilities`，只装入 `platform`。按 R34，它不是消费者 standalone 中独立安装的组件；插件目录的清单由 S1-RT-014 合并生成，完整平台安装与私有包发布归 S1-RT-005 / S1-RT-013。
 
-组件配置（`plugins/qian.capabilities/schemas/config.schema.json`）有两项，宿主未经 profile 装载时 Provider 按同一规则校验并取默认值：
+组件配置（`plugins/kun.capabilities/schemas/config.schema.json`）有两项，宿主未经 profile 装载时 Provider 按同一规则校验并取默认值：
 
 - `catalogTtlMs`：目录响应的 `ttlMs`，整数 0–3000，默认 1000。上限与 PRD 7.5「授权变更 ≤ 3 秒生效」一致；它只是客户端缓存提示，执行入口每次重新判定。
 - `receiptMaxBytes`：通用执行入口的幂等回执保存响应体的上限（UTF-8 字节），整数 0–1048576，默认 65536，0 表示从不保存。超限时只记「已执行」，见下文「回执策略」。
@@ -15,7 +15,7 @@
 
 目录、提示词和调用每次共享同一个判定：已认证主体与当前租户一致、主档为 active/trial、scope 中的组件可见、OAuth scope 满足、真实 RBAC 允许该权限。令牌中的 roles 不授予权限。被隐藏、禁用、撤权或不存在的能力在调用表面统一为 `NOT_FOUND`，不会返回 Registry 的管理原因。
 
-**主体类型**：目录、OpenAPI 与执行入口接受 User、Service、Agent 三类主体，带 `act` 的委托主体一律按不可见处理；Agent 主体只看到 `agent.expose: true` 的能力（R52），提示词同样只含这些能力。菜单与偏好（`Navigation`）只接受 User、Service：菜单是给人看的界面，偏好按真人或服务账号保存，Agent 不展示菜单也没有个人偏好；而能力目录在 S4 直接成为 Agent 的发现入口，S1 先让 Agent 主体按同一判定走通（PRD 7.2.1「Agent 契约」）。S1 的 RBAC 不授予 Agent 权限，`qian.authz` 的命令策略也拒绝 Agent 执行，所以 S1 里 Agent 实际看到的是空目录；`agent.expose` 过滤在授权开放前就已生效，不依赖 RBAC 兜底。
+**主体类型**：目录、OpenAPI 与执行入口接受 User、Service、Agent 三类主体，带 `act` 的委托主体一律按不可见处理；Agent 主体只看到 `agent.expose: true` 的能力（R52），提示词同样只含这些能力。菜单与偏好（`Navigation`）只接受 User、Service：菜单是给人看的界面，偏好按真人或服务账号保存，Agent 不展示菜单也没有个人偏好；而能力目录在 S4 直接成为 Agent 的发现入口，S1 先让 Agent 主体按同一判定走通（PRD 7.2.1「Agent 契约」）。S1 的 RBAC 不授予 Agent 权限，`kun.authz` 的命令策略也拒绝 Agent 执行，所以 S1 里 Agent 实际看到的是空目录；`agent.expose` 过滤在授权开放前就已生效，不依赖 RBAC 兜底。
 
 条目来自 SDK 生成的不可变 `CapabilityContract`，包括实际 JsonTypeInfo 派生 Schema、敏感字段、Agent 字段和共用 JCS/SHA-256 摘要。输出通过冻结 `capability-entry` 校验并检查嵌套输入租户字段，不包含内部 binding、配置或服务对象；条目在能力登记时生成并缓存（见下文「登记期契约检查」）。目录信封 `{ items, ttlMs, cacheScope }` 按 `contracts/v0/capability-catalog.schema.json` 以具名类型 `CapabilityCatalog` 输出。当前条目只有 command / query 两类：事件类目录归 S1-EVT-003，实体类目录待产品负责人分配（R77），交付前 `?kind=event` 与 `?kind=entity` 返回空集合。
 
@@ -58,13 +58,13 @@
 
 登记后、写完成前进程崩溃时，租约到期后的重试会再执行一次，写类能力仍须按 `inputSchema` 中的 `idempotencyKey` 做业务幂等（tool/v2 的强制要求）。回放前照样重做第 1 步的判定（可见性、OAuth scope、RBAC），撤权后不能靠旧回执取回结果。
 
-回执存 `plugin_qian_capabilities.invoke_receipts`（租户 RLS，保存请求指纹，以及按回执策略保存的首次响应原文）。回执过期后不再回放；物理删除靠本租户后续带键写调用登记时的惰性清理，每次最多 100 行，用 `FOR UPDATE SKIP LOCKED` 跳过其他请求正在清理的行。长期没有带键写调用的租户，过期回执会一直留在表里，由运维按[运维手册](../../docs/ops/configuration-runbook.md)「过期幂等回执清理」一节的 SQL 清理。没有用 R63 的 Redis 幂等键：Kun 的 `IProcessedMessageStore` 只记录「已处理」标记，HTTP 重放要原样返回首次响应，且回执要和租户行级隔离同库。未修改 Kun，不需要 KUN 任务。
+回执存 `plugin_kun_capabilities.invoke_receipts`（租户 RLS，保存请求指纹，以及按回执策略保存的首次响应原文）。回执过期后不再回放；物理删除靠本租户后续带键写调用登记时的惰性清理，每次最多 100 行，用 `FOR UPDATE SKIP LOCKED` 跳过其他请求正在清理的行。长期没有带键写调用的租户，过期回执会一直留在表里，由运维按[运维手册](../../docs/ops/configuration-runbook.md)「过期幂等回执清理」一节的 SQL 清理。没有用 R63 的 Redis 幂等键：Kun 的 `IProcessedMessageStore` 只记录「已处理」标记，HTTP 重放要原样返回首次响应，且回执要和租户行级隔离同库。未修改 Kun，不需要 KUN 任务。
 
 ApiExplorer 不列这条通用模板：它只能描述静态、与调用者无关的路由，而这里的请求与响应形状随能力而变，可见集合随调用者而变。`/api/capabilities/openapi.json` 按同一判定为每个可见能力列出具体路径（`/api/capabilities/<plugin>/<name>/invoke`）、真实输入 / 输出 Schema；写类能力另列 `Idempotency-Key` 参数与 `Idempotent-Replayed` 响应头，只读能力不列。
 
 ## 登记期契约检查
 
-平台宿主调用 `services.AddKunCapabilities()`（须已登记 `ISurfaceReader` 与 `IToolContractHasher`）后，组件 `Apply` 里的 `ctx.ProvideCapability<TRequest, TResponse>()` 在登记前检查契约：生成目录条目、预编译输入校验器，结果按契约实例缓存，目录与执行入口直接复用，不在首次调用时编译。不合格的契约抛 SDK 的 `CapabilityContractException`，组件 Apply 失败、挂载为 Failed，已登记的能力随作用域一起撤销。异常带组件 ID、能力短名、以能力 ID 为文件的 JSON Pointer（如 `qian.sample.crm/customer.tenant-probe#/inputSchema/properties/tenantId`）与规则名，`Data["reasonCode"]` 为 `INPUT_INVALID`；Registry 的 scope 装载失败（`RegistryScopeApplyException`）沿用这个原因码。
+平台宿主调用 `services.AddKunCapabilities()`（须已登记 `ISurfaceReader` 与 `IToolContractHasher`）后，组件 `Apply` 里的 `ctx.ProvideCapability<TRequest, TResponse>()` 在登记前检查契约：生成目录条目、预编译输入校验器，结果按契约实例缓存，目录与执行入口直接复用，不在首次调用时编译。不合格的契约抛 SDK 的 `CapabilityContractException`，组件 Apply 失败、挂载为 Failed，已登记的能力随作用域一起撤销。异常带组件 ID、能力短名、以能力 ID 为文件的 JSON Pointer（如 `kun.sample.crm/customer.tenant-probe#/inputSchema/properties/tenantId`）与规则名，`Data["reasonCode"]` 为 `INPUT_INVALID`；Registry 的 scope 装载失败（`RegistryScopeApplyException`）沿用这个原因码。
 
 | 规则 | 含义 |
 |---|---|
@@ -94,7 +94,7 @@ OpenAPI 聚合已覆盖 SDK 真实调用入口及宿主标注绑定的原生 HTT
 
 `OpenApiContractPlugin` 是平台装配器使用的普通包装，保持原业务插件依赖，在其 Apply 之前探测带 `/vN` 的同组件命名空间契约；破坏性变更导致挂载 Failed，业务注册不会公开。它不修改 Runtime，也不是调用者可绕过的请求参数。生产装配必须从已验证的版本化制品取得完整基线与候选，不能使用当前用户权限过滤后的 OpenAPI 返回值。宿主可用 FromRepository 选择已捕获的精确版本契约，候选版本必须与实际装载条目一致。平台挂载路径由 Registry scope Reconciler 经契约准入强制套用此包装（R76），宿主不再自行决定是否采用。
 
-测试通过 `QIAN_OASDIFF_PATH` 指向实际锁定工具；CI 会先校验下载，缺失工具不会跳过测试。相关测试覆盖说明与兼容响应扩展、输入类型破坏、路径删除、外部引用拒绝，以及真实客户组件挂载被拒/兼容恢复后实际执行。
+测试通过 `KUN_OASDIFF_PATH` 指向实际锁定工具；CI 会先校验下载，缺失工具不会跳过测试。相关测试覆盖说明与兼容响应扩展、输入类型破坏、路径删除、外部引用拒绝，以及真实客户组件挂载被拒/兼容恢复后实际执行。
 
 OpenAPI 文档格式按 [OpenAPI 3.1.1 规范](https://spec.openapis.org/oas/v3.1.1.html) 生成，使用 Microsoft.OpenApi 3.10.2 解析验证。平台发行镜像携带检查器与完整契约制品归 S1-DEP-003。
 
@@ -104,9 +104,9 @@ Capabilities 同时提供 `Contracts` 服务键（`ctx.Contracts()` / `IContract
 
 ```json
 [
-  { "id": "qian.sample.crm.api/v1", "kind": "openapi", "path": "./contracts/http-v1.openapi.json" },
-  { "id": "qian.sample.crm.wire/v1", "kind": "proto", "path": "./contracts/customer-v1.proto" },
-  { "id": "qian.sample.crm.item/v1", "kind": "json-schema", "path": "./schemas/customer-v1.schema.json" }
+  { "id": "kun.sample.crm.api/v1", "kind": "openapi", "path": "./contracts/http-v1.openapi.json" },
+  { "id": "kun.sample.crm.wire/v1", "kind": "proto", "path": "./contracts/customer-v1.proto" },
+  { "id": "kun.sample.crm.item/v1", "kind": "json-schema", "path": "./schemas/customer-v1.schema.json" }
 ]
 ```
 
@@ -119,9 +119,9 @@ Capabilities 同时提供 `Contracts` 服务键（`ctx.Contracts()` / `IContract
 ## 菜单贡献、资源引用与个人偏好
 
 `NavigationManifestPlugin` 从 `RegistryComponentBinding.FromArtifact` 捕获的 UI 文件读取 `pages[].route / expose / permission / nav`，与实际业务插件共同 Apply，并把菜单登记到 `NavigationItems` 具名集合，把清单原文登记到 `ShellRemotes` 具名集合（外壳目录的来源）。它是平台装配器使用的普通包装，不修改 Runtime，也不把清单里的声明自动当成已挂载状态。此包装验证自己消费的菜单字段，不代替完整 MF2 制品、UI 脚本或前端渲染验收。
-组件清单 `scopes` 只含 `global` 的是**平台组件**（如租户运营 `qian.tenancy`、开通申请 `qian.tenancy.signup`，S1-YUE-018）：它们的菜单与远程同样登记，但全局注册在租户 scope 里也可见，所以租户的菜单与外壳目录显式排除它们，只由下面的平台控制台目录交出。
+组件清单 `scopes` 只含 `global` 的是**平台组件**（如租户运营 `kun.tenancy`、开通申请 `kun.tenancy.signup`，S1-YUE-018）：它们的菜单与远程同样登记，但全局注册在租户 scope 里也可见，所以租户的菜单与外壳目录显式排除它们，只由下面的平台控制台目录交出。
 
-`Navigation` 服务先读取真实 Registry Ready 视图，再应用 scope 遮蔽、restriction 交集、租户状态和真实 RBAC。业务插件卸载或被租户禁用后，菜单不会从预装清单、个人偏好或被遮蔽的全局项恢复。菜单资源引用采用 `qian:{tenant}:{app}:page:{id}`；本期 tenant 菜单的 app 为组件 ID，id 是规范化编码后的路由，完整引用最多 512 字符。当前提供页面菜单；外壳的页面渲染、外链类型与 App scope 归属仍由相应外壳/应用能力接入。
+`Navigation` 服务先读取真实 Registry Ready 视图，再应用 scope 遮蔽、restriction 交集、租户状态和真实 RBAC。业务插件卸载或被租户禁用后，菜单不会从预装清单、个人偏好或被遮蔽的全局项恢复。菜单资源引用采用 `kun:{tenant}:{app}:page:{id}`；本期 tenant 菜单的 app 为组件 ID，id 是规范化编码后的路由，完整引用最多 512 字符。当前提供页面菜单；外壳的页面渲染、外链类型与 App scope 归属仍由相应外壳/应用能力接入。
 
 认证 HTTP 入口：
 
@@ -129,19 +129,19 @@ Capabilities 同时提供 `Contracts` 服务键（`ctx.Contracts()` / `IContract
 - `GET /api/capabilities/navigation/item?resourceRef=...` 解析当前有权限的资源，未知、无权限与未挂载统一 404。个人隐藏是展示偏好，不影响此访问判定。
 - `PUT /api/capabilities/navigation/preference?resourceRef=...` 只接受 `{ hidden, order? }`，修改当前主体的偏好。租户、主体类型和主体 ID 来自已验证的端口，不能从请求体指定。
 - `GET /api/capabilities/shell`（外壳目录，S1-YUE-012）：`{ tenant: { id, name }, remotes: [{ id, version, scope, manifest }], cacheScope: "private" }`，`private, no-store`。与菜单同一来源：Registry 的租户 scope 视图（已挂载、Ready、按遮蔽与 restrict 合入）与 Runtime 里实际登记的 UI 清单贡献取交集；`manifest` 是制品快照里 `ui/manifest.json` 的原文。未挂载、被 restrict 隐藏或已卸载的组件不出现，它们的远程清单地址也就不交给外壳；租户不在启用或试用状态时 `remotes` 为空。页面是否可见仍由外壳按有效权限过滤，网关的 bootstrap 聚合端点（Kun.Gateway.Shell 的 `MapKunShellBootstrap`）以它为远程来源。平台组件不在其中。
-- `GET /api/capabilities/console`（平台控制台目录，S1-YUE-018，`MapKunPlatformConsole` 单独登记）：`{ remotes: [{ id, version, scope: "global", manifest }], navigation: [{ resourceRef, pluginId, route, title, icon, order }], permissions: [...], cacheScope: "private" }`，`private, no-store`。只给人类平台用户（`tenant_id` 为 null、`principal_kind` 为 user、无委托）：租户主体、服务、Agent 与委托一律 404。来源是 Registry 的全局视图（`IRegistryService.GetGlobalEntriesAsync`：已挂载、Ready、属于已安装制品）与 Runtime 里实际登记的平台组件贡献的交集，再按 Authz 的**平台超管只读判定**（`ISuperadminCheck`，与超管旁路同一套条件：持有效 `platform.superadmin`、权限点已登记、审计可用、无租户上下文）过滤：组件清单里至少一个权限点可用才交出它的远程，菜单只留权限点可用的页面，`permissions` 是可用权限码。判定只读、不写任何审计，也不放行任何操作——页面里的每次操作仍由组件的运营端点逐次经超管旁路判定并写平台审计链。判定端口是可选依赖（清单 `optionalInject: AuthzSuperadminCheck`），缺席时与不持角色一样三者皆空；菜单资源引用写作 `qian:global:{组件}:page:{路由}`。端点归属平台契约（`PlatformHttpContract`），不进租户可见的组件 HTTP 聚合；宿主给它组件的全局上下文（参考宿主 `PlatformSurfaceHost` 只对不带租户的请求这样做）。网关的 bootstrap 对平台身份以它为来源（Kun.Gateway.Shell）。
+- `GET /api/capabilities/console`（平台控制台目录，S1-YUE-018，`MapKunPlatformConsole` 单独登记）：`{ remotes: [{ id, version, scope: "global", manifest }], navigation: [{ resourceRef, pluginId, route, title, icon, order }], permissions: [...], cacheScope: "private" }`，`private, no-store`。只给人类平台用户（`tenant_id` 为 null、`principal_kind` 为 user、无委托）：租户主体、服务、Agent 与委托一律 404。来源是 Registry 的全局视图（`IRegistryService.GetGlobalEntriesAsync`：已挂载、Ready、属于已安装制品）与 Runtime 里实际登记的平台组件贡献的交集，再按 Authz 的**平台超管只读判定**（`ISuperadminCheck`，与超管旁路同一套条件：持有效 `platform.superadmin`、权限点已登记、审计可用、无租户上下文）过滤：组件清单里至少一个权限点可用才交出它的远程，菜单只留权限点可用的页面，`permissions` 是可用权限码。判定只读、不写任何审计，也不放行任何操作——页面里的每次操作仍由组件的运营端点逐次经超管旁路判定并写平台审计链。判定端口是可选依赖（清单 `optionalInject: AuthzSuperadminCheck`），缺席时与不持角色一样三者皆空；菜单资源引用写作 `kun:global:{组件}:page:{路由}`。端点归属平台契约（`PlatformHttpContract`），不进租户可见的组件 HTTP 聚合；宿主给它组件的全局上下文（参考宿主 `PlatformSurfaceHost` 只对不带租户的请求这样做）。网关的 bootstrap 对平台身份以它为来源（Kun.Gateway.Shell）。
 
-偏好保存在 `CapabilitiesDbContext` 的 `plugin_qian_capabilities.navigation_preferences`。表强制租户 RLS，服务查询另按 `principal_kind + sub` 过滤；这也让同名用户与服务拥有独立空间。偏好行不会授予权限，另一租户的资源引用不能写入。
+偏好保存在 `CapabilitiesDbContext` 的 `plugin_kun_capabilities.navigation_preferences`。表强制租户 RLS，服务查询另按 `principal_kind + sub` 过滤；这也让同名用户与服务拥有独立空间。偏好行不会授予权限，另一租户的资源引用不能写入。
 
-`CapabilitiesDbContext` 的表（`navigation_preferences`、`invoke_receipts` 与 Kun 基类的 `outbox_messages`）随包以 EF 迁移交付（`Migrations/`），迁移由 `Kun.Data` 的迁移生成器自动生成两张业务表的 ENABLE / FORCE RLS 与 `qian_tenant_access` / `qian_tenant_guard` 策略。宿主用 `AddKunData<CapabilitiesDbContext>` 注册在线连接（受限应用角色），用 `AddKunDataMigrations` 为迁移指定属主角色连接；部署时由 `--migrate-only` 迁移任务（S1-DEP-004）调用 `IDataMigrator` 在 advisory lock 内执行，在线副本启动时只校验、发现未应用的迁移即拒绝启动。没有迁移的上下文会被迁移器跳过，所以宿主不能再用 `GenerateCreateScript` 代替。
+`CapabilitiesDbContext` 的表（`navigation_preferences`、`invoke_receipts` 与 Kun 基类的 `outbox_messages`）随包以 EF 迁移交付（`Migrations/`），迁移由 `Kun.Data` 的迁移生成器自动生成两张业务表的 ENABLE / FORCE RLS 与 `kun_tenant_access` / `kun_tenant_guard` 策略。宿主用 `AddKunData<CapabilitiesDbContext>` 注册在线连接（受限应用角色），用 `AddKunDataMigrations` 为迁移指定属主角色连接；部署时由 `--migrate-only` 迁移任务（S1-DEP-004）调用 `IDataMigrator` 在 advisory lock 内执行，在线副本启动时只校验、发现未应用的迁移即拒绝启动。没有迁移的上下文会被迁移器跳过，所以宿主不能再用 `GenerateCreateScript` 代替。
 
-偏好更新与 `qian.capabilities/navigation.preference` 审计在同一个 PostgreSQL Serializable 事务中提交。审计只写已知非敏感输入的规范化哈希，字段为 hidden、order 和 ASCII 资源引用，payload 不复制输入。审计失败时偏好回滚；序列化、死锁及目标键冲突会重新验证资格并重试整笔更新，耗尽后返回 CONFLICT。宿主需给本上下文的受限应用角色配置既有审计事务函数权限，不授予审计历史 DML。
+偏好更新与 `kun.capabilities/navigation.preference` 审计在同一个 PostgreSQL Serializable 事务中提交。审计只写已知非敏感输入的规范化哈希，字段为 hidden、order 和 ASCII 资源引用，payload 不复制输入。审计失败时偏好回滚；序列化、死锁及目标键冲突会重新验证资格并重试整笔更新，耗尽后返回 CONFLICT。宿主需给本上下文的受限应用角色配置既有审计事务函数权限，不授予审计历史 DML。
 
-真实 Kestrel/PostgreSQL 用例覆盖两个租户、两个服务主体的展示隔离，版本化租户菜单替换、禁用不回退、restriction、卸载、偏好恢复、审计失败回滚和并发更新单行；外壳目录另有用例覆盖只列本租户实际挂载的组件、restrict 与卸载后不出现、未挂载组件的远程地址不交出；平台控制台目录的用例（`tests/Kun.Platform.Host.Tests/PlatformConsoleTests.cs`）覆盖持角色的平台身份拿到两个平台组件的远程、菜单与权限码且不写审计，不持角色为空、撤销角色后立即为空，租户主体、服务与 Agent 404，租户外壳目录与菜单不含平台组件。前端远程模块的真实加载与用户交互登录由外壳的真实流程验收（`apps/qian-shell`，`pnpm shell:auth`）覆盖。
+真实 Kestrel/PostgreSQL 用例覆盖两个租户、两个服务主体的展示隔离，版本化租户菜单替换、禁用不回退、restriction、卸载、偏好恢复、审计失败回滚和并发更新单行；外壳目录另有用例覆盖只列本租户实际挂载的组件、restrict 与卸载后不出现、未挂载组件的远程地址不交出；平台控制台目录的用例（`tests/Kun.Platform.Host.Tests/PlatformConsoleTests.cs`）覆盖持角色的平台身份拿到两个平台组件的远程、菜单与权限码且不写审计，不持角色为空、撤销角色后立即为空，租户主体、服务与 Agent 404，租户外壳目录与菜单不含平台组件。前端远程模块的真实加载与用户交互登录由外壳的真实流程验收（`apps/kun-shell`，`pnpm shell:auth`）覆盖。
 
 ## proto 与实际 gRPC 服务探测
 
-`IProtoCompatibilityProbe` 由 `BufProtoCompatibilityProbe` 实现，使用锁定版本 [Buf 1.73.0](https://github.com/bufbuild/buf/releases/tag/v1.73.0)。同一安装脚本按 `proto-tools.lock.json` 校验原始二进制 SHA-256。运行环境用 `QIAN_BUF_PATH` 指向工具；CI 实际安装并执行，工具缺失不会跳过测试。
+`IProtoCompatibilityProbe` 由 `BufProtoCompatibilityProbe` 实现，使用锁定版本 [Buf 1.73.0](https://github.com/bufbuild/buf/releases/tag/v1.73.0)。同一安装脚本按 `proto-tools.lock.json` 校验原始二进制 SHA-256。运行环境用 `KUN_BUF_PATH` 指向工具；CI 实际安装并执行，工具缺失不会跳过测试。
 
 `ProtoContractSet` 只保存同一制品中的 proto 文件，复制字节并沿用制品路径、文件数和总大小限制。编译使用独立目录、固定配置、禁止符号链接、清空继承环境及受控缓存，不读取制品中的 Buf 配置、网络依赖或生成器。输出包含依赖的标准 FileDescriptorSet。版本升级按 FILE 规则检测源码、JSON 和 wire 破坏性变化；语法错误、缺少导入、检查异常和超时均关闭准入。
 
@@ -184,6 +184,6 @@ TenantInputContract 是能力 inputSchema 与 HTTP 契约检查共用的租户�
 
 ## 清单入口与代码派生
 
-`plugins/qian.capabilities/.qian-plugin/plugin.json` 的稳定入口是 `CapabilitiesComponent`，允许 global scope，依赖 `Data`、`Audit`、`Registry`、`Tenancy` 及三种命令策略键，提供 能力目录、契约仓库、契约准入与导航的四个 Definition 服务键。固定委托无参 `CapabilitiesPlugin`，宿主必须先调用 `AddKunCapabilities()`。OpenAPI / gRPC / 导航包装器和准入失败占位是实现构件，不是独立组件。
+`plugins/kun.capabilities/.kun-plugin/plugin.json` 的稳定入口是 `CapabilitiesComponent`，允许 global scope，依赖 `Data`、`Audit`、`Registry`、`Tenancy` 及三种命令策略键，提供 能力目录、契约仓库、契约准入与导航的四个 Definition 服务键。固定委托无参 `CapabilitiesPlugin`，宿主必须先调用 `AddKunCapabilities()`。OpenAPI / gRPC / 导航包装器和准入失败占位是实现构件，不是独立组件。
 
-入口的 `Inject`、独立服务声明与 `ComponentConfiguration.Schema` 是清单代码字段及配置 Schema 的来源；通过 `qian-plugin sync` 更新组件目录，再用 `check` 验证漂移。元数据补齐不替代真实安装验收：清单已去掉 `x-skeleton`（R144 ③），本组件只在平台宿主里运行，安装路径是平台镜像预装，启动证据是[平台生产宿主](../../hosts/Kun.Platform.Host/README.md)的 profile 装配与集成测试，不提供 `qian add` 独立安装。
+入口的 `Inject`、独立服务声明与 `ComponentConfiguration.Schema` 是清单代码字段及配置 Schema 的来源；通过 `kun-plugin sync` 更新组件目录，再用 `check` 验证漂移。元数据补齐不替代真实安装验收：清单已去掉 `x-skeleton`（R144 ③），本组件只在平台宿主里运行，安装路径是平台镜像预装，启动证据是[平台生产宿主](../../hosts/Kun.Platform.Host/README.md)的 profile 装配与集成测试，不提供 `kun add` 独立安装。

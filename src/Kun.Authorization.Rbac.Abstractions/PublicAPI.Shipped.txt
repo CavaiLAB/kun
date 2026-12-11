@@ -236,7 +236,7 @@ Kun.Authorization.Rbac.Abstractions.TenantRoleGrant
 abstract Kun.Authorization.Rbac.Abstractions.AuthzIntegrationEvent.<Clone>$() -> Kun.Authorization.Rbac.Abstractions.AuthzIntegrationEvent!
 const Kun.Authorization.Rbac.Abstractions.AuthzEnforcement.AuditUnavailable = "audit_unavailable" -> string!
 const Kun.Authorization.Rbac.Abstractions.AuthzEnforcement.CommandEntryPoint = "command" -> string!
-const Kun.Authorization.Rbac.Abstractions.AuthzEnforcement.DecisionCapabilityId = "qian.authz/decision" -> string!
+const Kun.Authorization.Rbac.Abstractions.AuthzEnforcement.DecisionCapabilityId = "kun.authz/decision" -> string!
 const Kun.Authorization.Rbac.Abstractions.AuthzEnforcement.GrpcEntryPoint = "grpc" -> string!
 const Kun.Authorization.Rbac.Abstractions.AuthzEnforcement.HttpEntryPoint = "http" -> string!
 const Kun.Authorization.Rbac.Abstractions.AuthzEnforcement.StaleIdentityRevision = "identity_revision_stale" -> string!

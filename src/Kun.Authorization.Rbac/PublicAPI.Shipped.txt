@@ -42,7 +42,7 @@ Kun.Authorization.Rbac.RbacPermissionChecker.ListAllowedActionsAsync(Kun.Authori
 Kun.Authorization.Rbac.RbacPermissionChecker.ListEffectivePermissionsAsync(Kun.Authorization.AuthorizationSubject! subject, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Kun.Authorization.Rbac.Abstractions.EffectiveGrant!>!>
 Kun.Authorization.Rbac.RbacPermissionChecker.ListPermissionsAsync(Kun.Authorization.AuthorizationSubject! subject, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<string!>!>
 Kun.Authorization.Rbac.RbacPermissionChecker.RbacPermissionChecker(Kun.EntityFrameworkCore.IDataService! data, Kun.Core.MultiTenancy.ITenantContext! tenant, Kun.Authorization.Rbac.Abstractions.IPermissionRegistry! registry, Kun.Authorization.Rbac.Abstractions.IAuthzExecutionConstraints? constraints = null, Kun.Caching.Abstractions.IKunCache? cache = null) -> void
-const Kun.Authorization.Rbac.AuthzDbContext.Schema = "plugin_qian_authz" -> string!
+const Kun.Authorization.Rbac.AuthzDbContext.Schema = "plugin_kun_authz" -> string!
 override Kun.Authorization.Rbac.AuthzDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
 static Kun.Authorization.Rbac.AuthzEventHandlers.AddKunAuthzEvents(this Kun.Mediator.KunMediatorBuilder! builder) -> Kun.Mediator.KunMediatorBuilder!
 static Kun.Authorization.Rbac.AuthzPlatformAccess.CreateMigrationSql(string! platformRole) -> string!

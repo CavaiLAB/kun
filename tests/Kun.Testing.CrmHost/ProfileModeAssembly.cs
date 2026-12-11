@@ -16,7 +16,7 @@ namespace Kun.Testing.CrmHost;
 internal sealed class ProfileModeAssembly(string profile, string repositoryRoot) : ICrmRuntimeAssembly, IDisposable
 {
     private static readonly string[] AllowedScopes = ["global", "tenant"];
-    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("qian-t23-host-");
+    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("kun-t23-host-");
     private readonly Dictionary<string, PluginDefinition> _definitions = new(StringComparer.Ordinal);
     internal ProfileSnapshot Snapshot { get; private set; } = null!;
     internal IReadOnlyDictionary<string, string> BusinessTypes { get; private set; } = null!;
@@ -33,7 +33,7 @@ internal sealed class ProfileModeAssembly(string profile, string repositoryRoot)
         var options = new ProfileLoadOptions { WorkingDirectory = _directory.FullName, Profile = profile, IncludeHomePatch = false };
         if (profile == "platform")
         {
-            Add("registry", "qian.registry", new RegistryPlugin(new RegistryRuntimeOptions
+            Add("registry", "kun.registry", new RegistryPlugin(new RegistryRuntimeOptions
             {
                 Runtime = runtime,
                 Profiles = composer,
@@ -42,17 +42,17 @@ internal sealed class ProfileModeAssembly(string profile, string repositoryRoot)
                 InstalledComponents = installed,
                 Resolve = entry => Resolve(entry)
             }), [RegistryDefinition.Key]);
-            Add("capabilities", "qian.capabilities", new CapabilitiesPlugin(), [CapabilitiesDefinition.Key, CapabilitiesDefinition.ContractsKey, CapabilitiesDefinition.NavigationKey]);
+            Add("capabilities", "kun.capabilities", new CapabilitiesPlugin(), [CapabilitiesDefinition.Key, CapabilitiesDefinition.ContractsKey, CapabilitiesDefinition.NavigationKey]);
         }
         foreach (var definition in _definitions.Values)
         {
             var platformPlugin = definition.Entry.Id is "registry" or "capabilities";
-            Write($"plugins/{definition.Entry.Id}/.qian-plugin/plugin.json", JsonSerializer.Serialize(new
+            Write($"plugins/{definition.Entry.Id}/.kun-plugin/plugin.json", JsonSerializer.Serialize(new
             {
                 id = definition.Entry.Plugin,
                 version = definition.Entry.Version,
                 description = "T23 宿主装载同一份已实现 Provider 的组件。",
-                author = new { name = "Qian" },
+                author = new { name = "Kun" },
                 license = "Apache-2.0",
                 @interface = new { displayName = definition.Entry.Id, category = "testing" },
                 inject = definition.Plugin.Inject.Select(key => key.Name),
@@ -65,19 +65,19 @@ internal sealed class ProfileModeAssembly(string profile, string repositoryRoot)
         var patch = JsonSerializer.Serialize(_definitions.Values.Select(item => new { id = item.Entry.Id, plugin = item.Entry.Plugin + "@" + item.Entry.Version, config = new { } }));
         if (profile == "minimal")
         {
-            Copy("profiles/minimal"); Copy("plugins/qian.bundle.minimal");
+            Copy("profiles/minimal"); Copy("plugins/kun.bundle.minimal");
             // 保留仓库交付的空 minimal 组合包，通过 profile patch 装入同组业务 Provider。
-            Write("profiles/minimal/qian.patch.yml", patch);
+            Write("profiles/minimal/kun.patch.yml", patch);
         }
         else
         {
-            Write("profiles/platform/qian.profile.yml", """{"name":"platform","bundles":["qian.bundle.tck-platform@1.0.0"],"patch":"./qian.patch.yml","hmr":{"surfaces":true,"code":false},"build":{"aot":false},"hooks":{"allowCommand":false}}""");
-            Write("profiles/platform/qian.patch.yml", "[]");
-            Write("plugins/qian.bundle.tck-platform/.qian-plugin/plugin.json", """{"id":"qian.bundle.tck-platform","version":"1.0.0","description":"T23 平台宿主的真实业务与 Registry/Capabilities 组合。","author":{"name":"Qian"},"license":"Apache-2.0","interface":{"displayName":"T23 平台","category":"testing"},"inject":[],"provides":[],"scopes":["global"],"policy":{"tier":"official","sandbox":"none","authentication":"ON_INSTALL"},"surfaces":{"patch":"./config/qian.patch.yml"}}""");
-            Write("plugins/qian.bundle.tck-platform/config/qian.patch.yml", patch);
+            Write("profiles/platform/kun.profile.yml", """{"name":"platform","bundles":["kun.bundle.tck-platform@1.0.0"],"patch":"./kun.patch.yml","hmr":{"surfaces":true,"code":false},"build":{"aot":false},"hooks":{"allowCommand":false}}""");
+            Write("profiles/platform/kun.patch.yml", "[]");
+            Write("plugins/kun.bundle.tck-platform/.kun-plugin/plugin.json", """{"id":"kun.bundle.tck-platform","version":"1.0.0","description":"T23 平台宿主的真实业务与 Registry/Capabilities 组合。","author":{"name":"Kun"},"license":"Apache-2.0","interface":{"displayName":"T23 平台","category":"testing"},"inject":[],"provides":[],"scopes":["global"],"policy":{"tier":"official","sandbox":"none","authentication":"ON_INSTALL"},"surfaces":{"patch":"./config/kun.patch.yml"}}""");
+            Write("plugins/kun.bundle.tck-platform/config/kun.patch.yml", patch);
         }
         var contract = CapabilityContractCompiler.CreateOpenApi([CreateCustomerCommand.KunCapability, ListCustomersQuery.KunCapability, GetCustomerQuery.KunCapability], validator, new ToolContractHasher());
-        Write("plugins/crm/metadata/contracts.json", """[{"id":"qian.sample.crm.api/v1","kind":"openapi","path":"./contracts/http-v1.openapi.json"}]""");
+        Write("plugins/crm/metadata/contracts.json", """[{"id":"kun.sample.crm.api/v1","kind":"openapi","path":"./contracts/http-v1.openapi.json"}]""");
         Write("plugins/crm/contracts/http-v1.openapi.json", contract.GetRawText());
         var composed = composer.Load(options);
         if (!composed.IsValid || composed.Diagnostics.Count != 0) throw new InvalidOperationException(JsonSerializer.Serialize(composed.Diagnostics));

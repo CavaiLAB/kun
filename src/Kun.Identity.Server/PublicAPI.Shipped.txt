@@ -145,7 +145,7 @@ Kun.Identity.Server.TenantExpiredSessionHandler.TenantExpiredSessionHandler(Syst
 Kun.Identity.Server.TenantSuspendedSessionHandler
 Kun.Identity.Server.TenantSuspendedSessionHandler.HandleAsync(Kun.Tenancy.TenantSuspended! event, Kun.EventBus.MessageContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Kun.Identity.Server.TenantSuspendedSessionHandler.TenantSuspendedSessionHandler(System.IServiceProvider! services) -> void
-const Kun.Identity.Server.IdentityDbContext.Schema = "plugin_qian_identity" -> string!
+const Kun.Identity.Server.IdentityDbContext.Schema = "plugin_kun_identity" -> string!
 const Kun.Identity.Server.IdentityPagesHosting.PagesPath = "/login" -> string!
 override Kun.Identity.Server.IdentityAccountOptions.ToString() -> string!
 override Kun.Identity.Server.IdentityClientRegistration.ToString() -> string!

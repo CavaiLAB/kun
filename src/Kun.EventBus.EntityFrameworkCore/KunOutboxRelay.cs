@@ -51,7 +51,7 @@ internal sealed partial class KunOutboxRelay(IServiceScopeFactory scopes, IReadO
         IAsyncDisposable? lease = null;
         if (redis is not null)
         {
-            lease = await redis.TryAcquireAsync("qian-outbox:" + table.Schema, _options.LeaseDuration, stoppingToken).ConfigureAwait(false);
+            lease = await redis.TryAcquireAsync("kun-outbox:" + table.Schema, _options.LeaseDuration, stoppingToken).ConfigureAwait(false);
             if (lease is null) return 0;
         }
         await using (lease)
@@ -88,7 +88,7 @@ internal sealed partial class KunOutboxRelay(IServiceScopeFactory scopes, IReadO
         activity?.SetTag("messaging.system", "outbox");
         activity?.SetTag("messaging.destination", row.EventTypeId);
         activity?.SetTag("messaging.message_id", row.Id.ToString());
-        var tags = new TagList { { "qian.events.relay", _options.RelayInstance }, { "qian.events.schema", table.Schema }, { "qian.events.type", row.EventTypeId } };
+        var tags = new TagList { { "kun.events.relay", _options.RelayInstance }, { "kun.events.schema", table.Schema }, { "kun.events.type", row.EventTypeId } };
         try
         {
             using var timeout = new CancellationTokenSource(_options.PublishTimeout);
@@ -138,7 +138,7 @@ internal static class EventsMetrics
 {
     public const string MeterName = "Kun.EventBus.EntityFrameworkCore";
     private static readonly Meter Meter = new(MeterName);
-    public static readonly Counter<long> Confirmed = Meter.CreateCounter<long>("qian.events.outbox.confirmed", description: "broker 已确认的集成事件条数");
-    public static readonly Counter<long> Retried = Meter.CreateCounter<long>("qian.events.outbox.retried", description: "发布失败并安排重试的条数");
-    public static readonly Counter<long> Failed = Meter.CreateCounter<long>("qian.events.outbox.failed", description: "发布失败并标记为失败的条数");
+    public static readonly Counter<long> Confirmed = Meter.CreateCounter<long>("kun.events.outbox.confirmed", description: "broker 已确认的集成事件条数");
+    public static readonly Counter<long> Retried = Meter.CreateCounter<long>("kun.events.outbox.retried", description: "发布失败并安排重试的条数");
+    public static readonly Counter<long> Failed = Meter.CreateCounter<long>("kun.events.outbox.failed", description: "发布失败并标记为失败的条数");
 }

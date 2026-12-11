@@ -32,7 +32,7 @@ public abstract partial class CrmHostFixture
         var lifecycle = LifecyclePlatform.Lifecycle(host);
         var files = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal)
         {
-            [".qian-plugin/plugin.json"] = JsonSerializer.SerializeToUtf8Bytes(new
+            [".kun-plugin/plugin.json"] = JsonSerializer.SerializeToUtf8Bytes(new
             {
                 id = Connector,
                 version = "1.0.0",
@@ -70,7 +70,7 @@ public abstract partial class CrmHostFixture
         using (host.App.Services.GetRequiredService<ITenantContext>().BeginScope(Guid.ParseExact(tenantId, "D")))
         {
             Assert.True((await audit.VerifyAsync(Ct)).Valid);
-            return [.. (await ReadTenantChain(audit)).Where(entry => entry.Record.CapabilityId == "qian.lifecycle/permissions.approve")];
+            return [.. (await ReadTenantChain(audit)).Where(entry => entry.Record.CapabilityId == "kun.lifecycle/permissions.approve")];
         }
     }
 

@@ -42,13 +42,13 @@ public sealed class SchedulerTakeoverTests(SchedulerFixture fixture) : IClassFix
             var leaseUntil = SchedulerFixture.AssertLiveFirstLease(frozenLease, run, originalOwner).UtcDateTime;
             phases["leaseObservedExpiresAt"] = new DateTimeOffset(leaseUntil);
             phases["beforeRecoveryWait"] = DateTimeOffset.UtcNow;
-            await SchedulerFixture.WaitUntil(async () => await fixture.Scalar<long>("SELECT count(*) FROM plugin_qian_scheduler.job_runs WHERE status='succeeded'") == 1, fixture.Leases(3, config));
+            await SchedulerFixture.WaitUntil(async () => await fixture.Scalar<long>("SELECT count(*) FROM plugin_kun_scheduler.job_runs WHERE status='succeeded'") == 1, fixture.Leases(3, config));
             Assert.Equal(2, await fixture.Scalar<long>("SELECT count(*) FROM public.sch_probe_attempts"));
             Assert.Equal(1, await fixture.Scalar<long>("SELECT count(*) FROM public.sch_probe_effects"));
-            Assert.Equal(run, await fixture.Scalar<Guid>("SELECT id FROM plugin_qian_scheduler.job_runs"));
-            Assert.Equal(2, await fixture.Scalar<int>("SELECT attempts FROM plugin_qian_scheduler.job_runs"));
+            Assert.Equal(run, await fixture.Scalar<Guid>("SELECT id FROM plugin_kun_scheduler.job_runs"));
+            Assert.Equal(2, await fixture.Scalar<int>("SELECT attempts FROM plugin_kun_scheduler.job_runs"));
             Assert.NotEqual(pid, await fixture.Scalar<int>("SELECT process_id FROM public.sch_probe_attempts ORDER BY id DESC LIMIT 1"));
-            var recoveredStartedAt = await fixture.Scalar<DateTime>("SELECT started_at FROM plugin_qian_scheduler.job_runs");
+            var recoveredStartedAt = await fixture.Scalar<DateTime>("SELECT started_at FROM plugin_kun_scheduler.job_runs");
             Assert.True(recoveredStartedAt >= leaseUntil, "接管的持久 StartedAt 不得早于冻结的租约到期点。");
             SchedulerFixture.Evidence(mode, new
             {
@@ -62,7 +62,7 @@ public sealed class SchedulerTakeoverTests(SchedulerFixture fixture) : IClassFix
                 frozenLease,
                 attempts = await fixture.Scalar<long>("SELECT count(*) FROM public.sch_probe_attempts"),
                 effects = await fixture.Scalar<long>("SELECT count(*) FROM public.sch_probe_effects"),
-                runRows = await fixture.Scalar<long>("SELECT count(*) FROM plugin_qian_scheduler.job_runs")
+                runRows = await fixture.Scalar<long>("SELECT count(*) FROM plugin_kun_scheduler.job_runs")
             });
         }
         catch
@@ -96,7 +96,7 @@ public sealed class SchedulerTakeoverTests(SchedulerFixture fixture) : IClassFix
             await SchedulerFixture.WaitUntil(async () => await fixture.Scalar<long>("SELECT count(*) FROM public.sch_probe_attempts") == 1, fixture.Leases(2, config));
             phases["firstHandlerObserved"] = DateTimeOffset.UtcNow;
             await SchedulerFixture.WaitUntil(async () => await fixture.Scalar<long>("SELECT count(*) FROM public.sch_probe_effects") == effectsBeforeStop, TimeSpan.FromSeconds(3));
-            var run = await fixture.Scalar<Guid>("SELECT active_run_id FROM plugin_qian_scheduler.job_triggers");
+            var run = await fixture.Scalar<Guid>("SELECT active_run_id FROM plugin_kun_scheduler.job_triggers");
             // 第二副本先完成真实预热，不能把它的启动时间算进“到期前尚未接管”观测。
             second = await WorkerProcess.Start(config, TenantA);
             phases["secondReady"] = DateTimeOffset.UtcNow;
@@ -110,13 +110,13 @@ public sealed class SchedulerTakeoverTests(SchedulerFixture fixture) : IClassFix
             Assert.DoesNotContain("收尾失败", errors, StringComparison.Ordinal);
             var frozenLease = await fixture.LeaseSnapshot(run);
             var leaseUntil = SchedulerFixture.AssertLiveFirstLease(frozenLease, run, owner).UtcDateTime;
-            await SchedulerFixture.WaitUntil(async () => await fixture.Scalar<long>("SELECT count(*) FROM plugin_qian_scheduler.job_runs WHERE status='succeeded'") == 1, fixture.Leases(3, config));
+            await SchedulerFixture.WaitUntil(async () => await fixture.Scalar<long>("SELECT count(*) FROM plugin_kun_scheduler.job_runs WHERE status='succeeded'") == 1, fixture.Leases(3, config));
             Assert.Equal(2, await fixture.Scalar<long>("SELECT count(*) FROM public.sch_probe_attempts"));
             Assert.Equal(1, await fixture.Scalar<long>("SELECT count(*) FROM public.sch_probe_effects"));
-            Assert.Equal(run, await fixture.Scalar<Guid>("SELECT id FROM plugin_qian_scheduler.job_runs"));
-            Assert.Equal(2, await fixture.Scalar<int>("SELECT attempts FROM plugin_qian_scheduler.job_runs"));
+            Assert.Equal(run, await fixture.Scalar<Guid>("SELECT id FROM plugin_kun_scheduler.job_runs"));
+            Assert.Equal(2, await fixture.Scalar<int>("SELECT attempts FROM plugin_kun_scheduler.job_runs"));
             Assert.Equal(second.Id, await fixture.Scalar<int>("SELECT process_id FROM public.sch_probe_attempts ORDER BY id DESC LIMIT 1"));
-            var recoveredStartedAt = await fixture.Scalar<DateTime>("SELECT started_at FROM plugin_qian_scheduler.job_runs");
+            var recoveredStartedAt = await fixture.Scalar<DateTime>("SELECT started_at FROM plugin_kun_scheduler.job_runs");
             Assert.True(recoveredStartedAt >= leaseUntil, "接管的持久 StartedAt 不得早于冻结的租约到期点。");
             SchedulerFixture.Evidence("normal-stop-" + mode, new { stoppedProcess, recoveredProcess = second.Id, runId = run, leaseExpiresAtUtc = leaseUntil, recoveredStartedAt, beforeStop, frozenLease, attempts = 2, effects = 1, shutdownErrors = errors });
         }

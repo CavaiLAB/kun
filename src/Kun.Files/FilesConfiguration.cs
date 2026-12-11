@@ -6,7 +6,7 @@ namespace Kun.Files;
 
 internal sealed record FilesSettings(string Kind, JsonElement Storage, long QuotaPerTenantBytes, IReadOnlyList<UploadPolicy> Policies);
 
-// 组件配置（plugins/qian.files/schemas/config.schema.json）：storage 必填，kind 按名称选用 Backends 里的后端；quota 缺省 10 GiB；policies 为平台默认上传策略。
+// 组件配置（plugins/kun.files/schemas/config.schema.json）：storage 必填，kind 按名称选用 Backends 里的后端；quota 缺省 10 GiB；policies 为平台默认上传策略。
 internal static partial class FilesConfiguration
 {
     internal const long DefaultQuotaBytes = 10L * 1024 * 1024 * 1024;

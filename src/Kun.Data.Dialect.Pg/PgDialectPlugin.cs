@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Kun.Data.Dialect.Pg;
 
 /// <summary>PostgreSQL 方言组件入口；具名运行时贡献与宿主数据目录登记随卸载一起撤销。</summary>
-[KunPlugin("qian.data.dialect.pg")]
+[KunPlugin("kun.data.dialect.pg")]
 [KunConfigSchema("""{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false}""")]
 [Contributes(typeof(DataDialectContract), nameof(DataDialectContract.Key), "pg", RegistryType = typeof(IDataDialectRegistry))]
 public sealed class PgDialectPlugin : IKunPlugin

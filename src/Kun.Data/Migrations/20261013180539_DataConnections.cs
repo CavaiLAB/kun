@@ -13,7 +13,7 @@ namespace Kun.Data.Migrations
         {
             migrationBuilder.CreateTable(
                 name: "data_connections",
-                schema: "plugin_qian_data",
+                schema: "plugin_kun_data",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -43,13 +43,13 @@ namespace Kun.Data.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_data_connections_tenant_id",
-                schema: "plugin_qian_data",
+                schema: "plugin_kun_data",
                 table: "data_connections",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ux_data_connections_tenant_id_name",
-                schema: "plugin_qian_data",
+                schema: "plugin_kun_data",
                 table: "data_connections",
                 columns: new[] { "tenant_id", "name" },
                 unique: true,
@@ -61,7 +61,7 @@ namespace Kun.Data.Migrations
         {
             migrationBuilder.DropTable(
                 name: "data_connections",
-                schema: "plugin_qian_data");
+                schema: "plugin_kun_data");
         }
     }
 }

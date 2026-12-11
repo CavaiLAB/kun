@@ -34,7 +34,7 @@ public sealed partial class SurfaceValidator : ISurfaceValidator
 
     private sealed partial class Validation(SurfaceValidator validator, string root, SurfaceValidationOptions options, string trace)
     {
-        private const string ManifestFile = ".qian-plugin/plugin.json";
+        private const string ManifestFile = ".kun-plugin/plugin.json";
         private readonly List<SurfaceDiagnostic> _diagnostics = [];
         private readonly List<SurfaceDocument> _documents = [];
         private readonly Dictionary<string, SurfaceSyntax> _sources = new(StringComparer.Ordinal);

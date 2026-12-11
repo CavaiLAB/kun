@@ -87,13 +87,13 @@ public sealed partial class OutboxRelayTests
         {
             _listener.InstrumentPublished = (instrument, listener) =>
             {
-                if (instrument.Meter.Name == "Kun.EventBus.EntityFrameworkCore" && instrument.Name.StartsWith("qian.events.outbox.", StringComparison.Ordinal)) listener.EnableMeasurementEvents(instrument);
+                if (instrument.Meter.Name == "Kun.EventBus.EntityFrameworkCore" && instrument.Name.StartsWith("kun.events.outbox.", StringComparison.Ordinal)) listener.EnableMeasurementEvents(instrument);
             };
             _listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
             {
                 foreach (var tag in tags)
-                    if (tag.Key == "qian.events.relay" && Equals(tag.Value, relay))
-                        _counts.AddOrUpdate(instrument.Name["qian.events.outbox.".Length..], value, (_, current) => current + value);
+                    if (tag.Key == "kun.events.relay" && Equals(tag.Value, relay))
+                        _counts.AddOrUpdate(instrument.Name["kun.events.outbox.".Length..], value, (_, current) => current + value);
             });
             _listener.Start();
         }

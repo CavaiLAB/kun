@@ -23,30 +23,30 @@
 
 | profile / 组件 | 形态 | 职责 | 级别 |
 |---|---|---|---|
-| `marketplace` profile（镜像 `qian-marketplace`） | service | 市场目录、详情、安装向导、试用、升级中心、审核台、ISV 开发者中心、评分 | P0 |
-| `qian.marketplace` | module@`qian-marketplace`，普通组件（私有化客户可换成内网目录，或只用 S1 的 marketplace.json） | 同上；读 S1 的 `.qian/marketplace.json`（§07 7.2.4），商业字段以条目 `name@version` 为外键存平台库（R36） | P0 |
-| `qian.entitlement`（S3 完整） | module | Plan / Entitlement / Seat / Meter / Trial 完整模型、套餐下发、权益 API 与事件 | P0 |
-| `qian.billing` | module | 订单、计量聚合、账单、分成结算（支付对接 P2） | P1 |
-| `qian.tenant-selfservice` | module + ui | 申请/审核/加入/切换/退出、邀请、企业信息、自助 IdP 与品牌 | P0 |
-| `qian.tenancy`（S3 完整） | module | 完整生命周期状态机与数据销毁、套餐、多管理员、独立库开通编排 | P0 |
-| `qian.identity`（S3 增量） | module + 连接器 Provider 组件（`provides[]` + `policy.egress`，R31） | 安装即建 client、租户级多连接 + HRD + 域名验证、SAML/CAS/LDAP 代理连接器（P2）、Passkey（P2）、自助注销与导出、授权服务器对齐 MCP（RFC 8414/9728/8707） | P0/P2 |
-| `qian.directory-sync.*` | 为目录同步 seam 提供 Provider 的组件（`provides[]` + `policy.egress`） | 企微/钉钉/飞书通讯录、SCIM 2.0 Server、LDAP（P2） | P1 |
-| `qian.identity.connector.*`（ISV 模式） | 为 `ctx.Identity` seam 提供 Provider 的组件（`provides[]` + `policy.egress`） | 钉钉/飞书/企微 ISV 第三方应用模式 | P1 |
-| `qian.gateway`（S3 增量） | module | 租户 × 已安装应用的动态路由 provider、按租户域名解析 | P0 |
-| `qian.portal` | module + ui | 门户设计型全套 | P1 |
-| `qian.report` | module + ui | 表格报表（子集 → 分组汇总 → 评估交叉表） | P1 |
-| `qian.open-api` | module | 开放接口分组、应用级客户端凭据、配额与白名单、调用日志、登记到网关 | P1 |
-| `qian.share-link` | module（横切平台插件，`platform` profile） | 分享链接与匿名能力令牌 | P1 |
-| `qian.workbench` | module + ui | 面向客户的工作台（Widget 契约 S2 已定） | P0 |
-| `qian.shell`（S3 增量） | ui | 不可信 UI 沙箱（Worker 远程渲染白名单、iframe + CSP 由清单生成）、多布局与偏好抽屉（P2） | P1 |
-| `qian.authz`（S3 增量） | module + 适配插件 | OpenFGA 资源实例共享与市场授权；组织角色/身份切换/约束（P2）；Explain 工具 | P1/P2 |
-| `qian.print`（服务端 PDF）、`qian.screen`（大屏） | module | 见 9.11 | P2 |
-| `qian.model-gateway`（S3 必做：租户可见） | service adapter | 租户级配额与计量、模型目录对租户可见 | P1，详见 §10.5 |
+| `marketplace` profile（镜像 `kun-marketplace`） | service | 市场目录、详情、安装向导、试用、升级中心、审核台、ISV 开发者中心、评分 | P0 |
+| `kun.marketplace` | module@`kun-marketplace`，普通组件（私有化客户可换成内网目录，或只用 S1 的 marketplace.json） | 同上；读 S1 的 `.kun/marketplace.json`（§07 7.2.4），商业字段以条目 `name@version` 为外键存平台库（R36） | P0 |
+| `kun.entitlement`（S3 完整） | module | Plan / Entitlement / Seat / Meter / Trial 完整模型、套餐下发、权益 API 与事件 | P0 |
+| `kun.billing` | module | 订单、计量聚合、账单、分成结算（支付对接 P2） | P1 |
+| `kun.tenant-selfservice` | module + ui | 申请/审核/加入/切换/退出、邀请、企业信息、自助 IdP 与品牌 | P0 |
+| `kun.tenancy`（S3 完整） | module | 完整生命周期状态机与数据销毁、套餐、多管理员、独立库开通编排 | P0 |
+| `kun.identity`（S3 增量） | module + 连接器 Provider 组件（`provides[]` + `policy.egress`，R31） | 安装即建 client、租户级多连接 + HRD + 域名验证、SAML/CAS/LDAP 代理连接器（P2）、Passkey（P2）、自助注销与导出、授权服务器对齐 MCP（RFC 8414/9728/8707） | P0/P2 |
+| `kun.directory-sync.*` | 为目录同步 seam 提供 Provider 的组件（`provides[]` + `policy.egress`） | 企微/钉钉/飞书通讯录、SCIM 2.0 Server、LDAP（P2） | P1 |
+| `kun.identity.connector.*`（ISV 模式） | 为 `ctx.Identity` seam 提供 Provider 的组件（`provides[]` + `policy.egress`） | 钉钉/飞书/企微 ISV 第三方应用模式 | P1 |
+| `kun.gateway`（S3 增量） | module | 租户 × 已安装应用的动态路由 provider、按租户域名解析 | P0 |
+| `kun.portal` | module + ui | 门户设计型全套 | P1 |
+| `kun.report` | module + ui | 表格报表（子集 → 分组汇总 → 评估交叉表） | P1 |
+| `kun.open-api` | module | 开放接口分组、应用级客户端凭据、配额与白名单、调用日志、登记到网关 | P1 |
+| `kun.share-link` | module（横切平台插件，`platform` profile） | 分享链接与匿名能力令牌 | P1 |
+| `kun.workbench` | module + ui | 面向客户的工作台（Widget 契约 S2 已定） | P0 |
+| `kun.shell`（S3 增量） | ui | 不可信 UI 沙箱（Worker 远程渲染白名单、iframe + CSP 由清单生成）、多布局与偏好抽屉（P2） | P1 |
+| `kun.authz`（S3 增量） | module + 适配插件 | OpenFGA 资源实例共享与市场授权；组织角色/身份切换/约束（P2）；Explain 工具 | P1/P2 |
+| `kun.print`（服务端 PDF）、`kun.screen`（大屏） | module | 见 9.11 | P2 |
+| `kun.model-gateway`（S3 必做：租户可见） | service adapter | 租户级配额与计量、模型目录对租户可见 | P1，详见 §10.5 |
 | 高隔离档交付物 | ApplicationSet 生成的租户 overlay | 独立 ns + 独立 PG/Redis | P1 |
 
 #### 9.0.4 S3 的横切约束
 
-- 市场、权益、隔离三者中，**包格式与可定制性契约、升级与冲突处理、授权与权益 API** 在 S1/S2 已定且之后几乎改不了（ADR-014，经 ADR-020 修订）；S3 只在其上加 UI 与交易，不改契约。按 ADR-020 D20.8：应用包格式 = 组件文件夹 + marketplace 条目，OCI 制品只用于代码部分；商业市场（授权、计费、审核、ISV 入驻）叠在 `.qian/marketplace.json` 之上，不另起格式；授权状态机只管「买没买」，「开没开」由租户 scope patch 表达（§07 7.14）。
+- 市场、权益、隔离三者中，**包格式与可定制性契约、升级与冲突处理、授权与权益 API** 在 S1/S2 已定且之后几乎改不了（ADR-014，经 ADR-020 修订）；S3 只在其上加 UI 与交易，不改契约。按 ADR-020 D20.8：应用包格式 = 组件文件夹 + marketplace 条目，OCI 制品只用于代码部分；商业市场（授权、计费、审核、ISV 入驻）叠在 `.kun/marketplace.json` 之上，不另起格式；授权状态机只管「买没买」，「开没开」由租户 scope patch 表达（§07 7.14）。
 - 所有面向客户的入口（市场、自助、工作台、开放 API、分享链接）都走 §07 的统一鉴权与审计；匿名访问只能经能力令牌，没有免鉴权资源类型。
 - 第三方代码永不进共享进程（ADR-002）；对第三方生效的运行时强制点（独立工作负载身份、独立 schema 与数据库角色、事件主题 ACL、出口 NetworkPolicy、CSP）在 S3 首次被真实第三方触发，S1 的规范在此验收。
 - 租户主数据权威归平台（Q15）；凡与下游智能体平台共用的设施（Higress、运维侧 Authentik）只共用数据面与运维面，不共用租户模型。
@@ -55,15 +55,15 @@
 
 #### 设计理念
 
-市场本身是普通组件；它依赖的「包格式、授权、隔离」在 S1/S2 已定：应用包格式 = 组件文件夹 + marketplace 条目，OCI 制品只用于代码部分（ADR-020 D20.8 对 ADR-014 的修订）；S1 的目录市场是 git 仓库里的 `.qian/marketplace.json`（§07 7.2.4），S3 的商业市场（授权、计费、审核、ISV 入驻）叠在同一份文件之上：商业字段（价格、套餐、席位、审核状态）由 `qian.marketplace` 以条目 `name@version` 为外键存平台库，不写进 marketplace.json，不另起格式（R36）。S3 初先做私有目录型（租户自助浏览与安装、受邀 ISV 线下结算），S3 中再开放 ISV 自助入驻与在线交易。第三方任意代码容器（`service`）本期不上架，只开放 `package / function / connector / 受限 ui`（Q9）。
+市场本身是普通组件；它依赖的「包格式、授权、隔离」在 S1/S2 已定：应用包格式 = 组件文件夹 + marketplace 条目，OCI 制品只用于代码部分（ADR-020 D20.8 对 ADR-014 的修订）；S1 的目录市场是 git 仓库里的 `.kun/marketplace.json`（§07 7.2.4），S3 的商业市场（授权、计费、审核、ISV 入驻）叠在同一份文件之上：商业字段（价格、套餐、席位、审核状态）由 `kun.marketplace` 以条目 `name@version` 为外键存平台库，不写进 marketplace.json，不另起格式（R36）。S3 初先做私有目录型（租户自助浏览与安装、受邀 ISV 线下结算），S3 中再开放 ISV 自助入驻与在线交易。第三方任意代码容器（`service`）本期不上架，只开放 `package / function / connector / 受限 ui`（Q9）。
 
 #### 范围与边界
 
 **目录与详情（M2，P0）**
 - ✅ 分类/标签/搜索/精选；详情页：截图、示例数据预览、**权限清单**（反向权限 `permissions.platform/data/egress/secrets`）、外发域名、兼容性（`engines` 区间）、版本日志、价格结构、ISV 信息、评分（M3）。目录 API 机器可读（S4 Agent 检索）。
 - ✅ 自营应用与平台能力包（流程模板、决策表节点包、打印模板包）同样作为商品上架，走同一流水线（补充裁决 Q27）。
-- ✅ **租户私有市场**（ADR-020 D20.8）：S3 默认平台托管——租户上传组件文件夹，平台生成其私有 `marketplace.json`（格式与官方市场相同）；租户自带 git 仓库为 S3 可选（R36）；`qian.marketplace` 聚合官方 / 租户私有 / 社区三类来源并标注来源，租户管理员决定信任哪些市场；私有市场里的组件不经平台审核台，但同样过校验器与验签。
-- ✅ **`policy.authentication: ON_USE` 的连接器组件**：安装时不要求凭据，首次使用时由租户管理员在 `qian.identity` 连接器设置卡（`ui` 表面，R36）于租户 scope 填入 secretRef（`ON_INSTALL` 的组件在安装向导即要求）；凭据永不出现在 marketplace 条目与组件文件夹中。
+- ✅ **租户私有市场**（ADR-020 D20.8）：S3 默认平台托管——租户上传组件文件夹，平台生成其私有 `marketplace.json`（格式与官方市场相同）；租户自带 git 仓库为 S3 可选（R36）；`kun.marketplace` 聚合官方 / 租户私有 / 社区三类来源并标注来源，租户管理员决定信任哪些市场；私有市场里的组件不经平台审核台，但同样过校验器与验签。
+- ✅ **`policy.authentication: ON_USE` 的连接器组件**：安装时不要求凭据，首次使用时由租户管理员在 `kun.identity` 连接器设置卡（`ui` 表面，R36）于租户 scope 填入 secretRef（`ON_INSTALL` 的组件在安装向导即要求）；凭据永不出现在 marketplace 条目与组件文件夹中。
 
 **安装向导与试用（P0）**
 - ✅ 安装向导：依赖包展示与自动安装、所需反向权限逐项批准、外发域名确认、成员与数据范围初始授权；安装到租户复用 §08 8.10 链路。
@@ -82,7 +82,7 @@
 - ✅ 发布者撤销与黑名单自动卸载；强制下架与安全补丁强制升级。
 
 **席位与权益（M3，P0 模型 / P1 交易）**
-- ✅ `Plan / Entitlement / Seat / Meter / Trial` 完整模型（S1 v0 升级）：免费、买断、按组织年付、按人年付、试用、线下授权；席位双轨（平台席位 + 应用席位），按部门或用户组动态分配；权益 API（有效、席位、功能开关、用量额度）与变更事件（开通、续费、到期、退款、席位变化）；Entitled（权益，`qian.entitlement` 状态机只管「买没买、能不能」）与 Enabled（租户 scope 是否挂载，scope patch）继续分开存：权益到期或撤销触发的「停用」= `qian.lifecycle` 自动写一条卸载该租户 scope 挂载条目的 patch，重新开通 = 重新挂载（ADR-020 D20.5、§07 7.14）。
+- ✅ `Plan / Entitlement / Seat / Meter / Trial` 完整模型（S1 v0 升级）：免费、买断、按组织年付、按人年付、试用、线下授权；席位双轨（平台席位 + 应用席位），按部门或用户组动态分配；权益 API（有效、席位、功能开关、用量额度）与变更事件（开通、续费、到期、退款、席位变化）；Entitled（权益，`kun.entitlement` 状态机只管「买没买、能不能」）与 Enabled（租户 scope 是否挂载，scope patch）继续分开存：权益到期或撤销触发的「停用」= `kun.lifecycle` 自动写一条卸载该租户 scope 挂载条目的 patch，重新开通 = 重新挂载（ADR-020 D20.5、§07 7.14）。
 - ✅ ISV 侧：定价配置（改价与付费模式变更复审）、版本安装分布与升级失败视图、安装量/活跃度/收入分析；分成规则、对账单、结算周期（细则属产品决策，本章不裁决）。
 - ✅ 评分评价只对真实安装/购买的租户开放；工单直达 ISV。
 - ❌ 第三方任意代码 `service` 上架（Q9）；充值/兑换码；私有化租户的离线包 + 授权文件（P2，随私有化交付方案）；质量徽章/广告位/伙伴分级（P2）。
@@ -97,7 +97,7 @@
 
 #### 技术落点 / 插件化定位
 
-`qian.marketplace`（可替换）+ `qian.entitlement` + `qian.billing`；商业字段（价格、套餐、席位、审核状态、ISV、评分）由 `qian.marketplace` 以 `.qian/marketplace.json` 条目 `name@version` 为外键存平台库，不写进 marketplace.json、不复制条目字段，官方 / 私有 / 社区市场文件仍是目录的真相源（§07 7.2.4，R36）；注册表形状对齐下游智能体平台的 Package / Release / Publication / Installation 四层与 `pending → approve/sign → active`（ADR-016）；S3 预留 `server.json` 兼容字段，S4 市场兼任私有 MCP registry（「应用上架」与「MCP Server 发布」合成同一 publish 动作）。
+`kun.marketplace`（可替换）+ `kun.entitlement` + `kun.billing`；商业字段（价格、套餐、席位、审核状态、ISV、评分）由 `kun.marketplace` 以 `.kun/marketplace.json` 条目 `name@version` 为外键存平台库，不写进 marketplace.json、不复制条目字段，官方 / 私有 / 社区市场文件仍是目录的真相源（§07 7.2.4，R36）；注册表形状对齐下游智能体平台的 Package / Release / Publication / Installation 四层与 `pending → approve/sign → active`（ADR-016）；S3 预留 `server.json` 兼容字段，S4 市场兼任私有 MCP registry（「应用上架」与「MCP Server 发布」合成同一 publish 动作）。
 
 #### Agent 契约
 
@@ -108,10 +108,10 @@
 - [ ] 租户管理员在目录搜索到应用 → 详情页看到完整反向权限与外发域名 → 安装向导逐项批准 → 试用 7 天 → 到期自动停用 → 输入授权码开通恢复。**测法**：端到端 + 时钟注入。
 - [ ] ISV 发布 v2（新增 `egress` 域名）：无重批的租户升级被阻止；已有租户定制与新版冲突 3 项在预检报告中列出，选择「保留我的」后升级成功且可回滚。**测法**：两租户脚本。
 - [ ] 修改已上架能力的 `inputSchema` 而不发新版：能力自动下线并进入复审队列。**测法**：注册表接口。
-- [ ] 席位 10 人的应用第 11 人分配被拒并返回 `SEAT_EXCEEDED`；权益到期事件触发 `qian.lifecycle` 自动卸载该租户 scope 的挂载 patch，三处拦截（网关/SDK/外壳）同时生效且权益状态机不出现「Disabled」态。**测法**：接口 + 时钟。
+- [ ] 席位 10 人的应用第 11 人分配被拒并返回 `SEAT_EXCEEDED`；权益到期事件触发 `kun.lifecycle` 自动卸载该租户 scope 的挂载 patch，三处拦截（网关/SDK/外壳）同时生效且权益状态机不出现「Disabled」态。**测法**：接口 + 时钟。
 - [ ] 上传含 `service` 组件的第三方包被审核台拒绝并说明策略。**测法**：坏样例。
 - [ ] 租户管理员向平台托管的私有市场上传一个组件文件夹后，平台生成其私有 marketplace.json，条目出现在该租户的市场目录并标注「私有」，其他租户不可见；条目指向的组件未过校验器或验签时不可安装。**测法**：两租户 + 坏样例。
-- [ ] 安装一个 `policy.authentication: ON_USE` 的连接器组件：安装向导不要求凭据，首次调用返回 `CREDENTIAL_REQUIRED` 并引导租户管理员到 `qian.identity` 连接器设置卡填入 secretRef，填入后调用成功且凭据不出现在任何契约、日志与市场条目中。**测法**：接口 + 密钥扫描。
+- [ ] 安装一个 `policy.authentication: ON_USE` 的连接器组件：安装向导不要求凭据，首次调用返回 `CREDENTIAL_REQUIRED` 并引导租户管理员到 `kun.identity` 连接器设置卡填入 secretRef，填入后调用成功且凭据不出现在任何契约、日志与市场条目中。**测法**：接口 + 密钥扫描。
 
 ### 9.2 租户自助（P0 · S3）
 
@@ -159,7 +159,7 @@
 - ✅ **独立库**（`DatabasePerTenant`，ADR-004 付费选项）：开通编排建库 + 迁移 + RLS 仍作兜底；Kun 的 `DatabasePerTenantProvisioner` 不建库、`Deprovision` no-op，平台补齐并补真库集成测试。
 - ✅ **独立命名空间**：高隔离租户独立 ns + 独立 PG/Redis，由 ArgoCD ApplicationSet 生成租户 overlay（ADR-017），default-deny NetworkPolicy 与 ResourceQuota；不以 per-tenant namespace 为默认。
 - ✅ **接线 Application 生成器**：从租户主档 + 已安装插件清单生成该租户的 Kustomize/Helm 片段（服务实例、连接串 secretRef、路由），写入 GitOps 仓库由 ArgoCD 收敛；按 digest 写回。
-- ✅ **动态路由**：`qian.gateway` 的 `IProxyConfigProvider` 按「租户 × 已安装应用 × 部署拓扑（共享/专属）」生成 routes/clusters；域名 → 租户解析；专属实例的路由与共享实例隔离。
+- ✅ **动态路由**：`kun.gateway` 的 `IProxyConfigProvider` 按「租户 × 已安装应用 × 部署拓扑（共享/专属）」生成 routes/clusters；域名 → 租户解析；专属实例的路由与共享实例隔离。
 - ✅ 私有化客户：整套 overlay 复制（第三档），离线包与授权文件随私有化交付方案。
 - ❌ 共享库租户在线迁移到独立库（评估是否作付费服务）；跨租户数据同步。
 
@@ -173,12 +173,12 @@
 #### 范围与边界
 
 - ✅ 门户实体两种类型（设计型 / 配置路径型，后者 S2 已有）、编码 `MH+日期+序列`、发布状态机复用可发布元数据框架、发布即挂菜单（选当前应用目录）。
-- ✅ 三栏设计器（与打印/大屏共用前端框架设计器基座）：布局控件（卡片面板、标签面板）、基础控件（文本/图片/轮播；视频与 iframe P2，iframe 需 CSP 白名单与令牌传递策略）、系统控件由 `qian.workflow`（待办/待签/在办）与公告插件经贡献点注入、图表控件（数据面板、表格、柱/饼/折线必做；雷达/时间轴/排行榜/地图 P2）基于 `图表组件`（ECharts 6 封装）、自定义图表 option（JSON，禁函数字符串，S4 模型生成图表的落点）。
+- ✅ 三栏设计器（与打印/大屏共用前端框架设计器基座）：布局控件（卡片面板、标签面板）、基础控件（文本/图片/轮播；视频与 iframe P2，iframe 需 CSP 白名单与令牌传递策略）、系统控件由 `kun.workflow`（待办/待签/在办）与公告插件经贡献点注入、图表控件（数据面板、表格、柱/饼/折线必做；雷达/时间轴/排行榜/地图 P2）基于 `图表组件`（ECharts 6 封装）、自定义图表 option（JSON，禁函数字符串，S4 模型生成图表的落点）。
 - ✅ 控件注册表与控件契约（类型 id、属性 Schema 含端差异与默认值、数据需求、事件、可注入参数位）；数据源选择器（静态/接口 → 参数来源三态 → 字段映射 → 自动刷新）复用 §08 8.11.4。
-- ✅ 筛选器与参数联动（门户级查询条件绑定到多个控件接口参数）由 `@cavailab/qian-runtime` 的页面事件 / 参数总线实现，列表设计同样消费。
+- ✅ 筛选器与参数联动（门户级查询条件绑定到多个控件接口参数）由 `@cavailab/kun-runtime` 的页面事件 / 参数总线实现，列表设计同样消费。
 - ✅ 多端（PC/APP）按「响应式 + 端差异覆盖」，不做独立 APP 配置；预览（Web / App 二维码）、复制、导入导出复用 §07 7.2.1 的导入导出框架契约。
 - ✅ 运行态：默认门户、按租户/角色/用户分配与切换；锁定与使用者自定义布局、自动刷新（P2）。
-- ❌ 门户地图数据与大屏地图数据各存一份（统一 `qian.geo` 平台级共享，P2）。
+- ❌ 门户地图数据与大屏地图数据各存一份（统一 `kun.geo` 平台级共享，P2）。
 
 #### 验收标准
 
@@ -207,9 +207,9 @@
 
 #### 范围与边界
 
-- ✅ **开放接口分组**：把若干数据接口/能力打包为开放分组，系统生成路径前缀，自动产出 OpenAPI 3.1 文档 + scope，登记到 `qian.gateway`（业务 API 边界，ADR-010；Higress 不承担业务 API）。
-- ✅ **凭据模型**（补充裁决 Q35）：废弃用户级 AppSecret，统一为**应用级客户端凭据**（`client_credentials`，由 `qian.identity` 客户端注册表签发；应用安装即建 client、卸载吊销）；取消「公有」免鉴权——匿名访问只能经分享链接的能力令牌；IP 白名单、有效期、配额与限流按分组配置；调用日志。
-- ✅ **分享链接 / 能力令牌**（横切平台插件 `qian.share-link`）：目标类型与 id、令牌、可选密码、有效期、租户边界、访问计数与审计；服务端签发并校验「功能 + 动作 + 版本 + 过滤 + 有效期」；用于报表/打印文件/门户外链/匿名填单与公开查询（§08 8.15 延期项在此落地）；控件白名单（匿名上下文只能访问不依赖身份的数据源，「匿名可用」标志）。
+- ✅ **开放接口分组**：把若干数据接口/能力打包为开放分组，系统生成路径前缀，自动产出 OpenAPI 3.1 文档 + scope，登记到 `kun.gateway`（业务 API 边界，ADR-010；Higress 不承担业务 API）。
+- ✅ **凭据模型**（补充裁决 Q35）：废弃用户级 AppSecret，统一为**应用级客户端凭据**（`client_credentials`，由 `kun.identity` 客户端注册表签发；应用安装即建 client、卸载吊销）；取消「公有」免鉴权——匿名访问只能经分享链接的能力令牌；IP 白名单、有效期、配额与限流按分组配置；调用日志。
+- ✅ **分享链接 / 能力令牌**（横切平台插件 `kun.share-link`）：目标类型与 id、令牌、可选密码、有效期、租户边界、访问计数与审计；服务端签发并校验「功能 + 动作 + 版本 + 过滤 + 有效期」；用于报表/打印文件/门户外链/匿名填单与公开查询（§08 8.15 延期项在此落地）；控件白名单（匿名上下文只能访问不依赖身份的数据源，「匿名可用」标志）。
 - ✅ 短链（点击即失效 / 最大点击数 / 有效小时）归消息域复用。
 - ❌ 自建对称加密的 enCode 方案；部署级共享密钥；匿名上传与任意 URL 代理。
 
@@ -220,7 +220,7 @@
 
 ### 9.7 身份源同步（P1 · S3）
 
-- ✅ 至少一个国内源（企微/钉钉/飞书通讯录）+ SCIM Server（9.2）：入站全量 + 变更事件回调增量，按外部稳定 id 映射而非手机号，删除只置禁用，冲突策略，对账报告；出站订阅 Directory 事件经 Outbox 推送，带重试与对账（P2）；外部身份映射表归 `qian.identity` 身份域，被 SSO、消息寻址、同步三者共用。
+- ✅ 至少一个国内源（企微/钉钉/飞书通讯录）+ SCIM Server（9.2）：入站全量 + 变更事件回调增量，按外部稳定 id 映射而非手机号，删除只置禁用，冲突策略，对账报告；出站订阅 Directory 事件经 Outbox 推送，带重试与对账（P2）；外部身份映射表归 `kun.identity` 身份域，被 SSO、消息寻址、同步三者共用。
 - ✅ 同步配置状态机：`未绑定 → 已选组织 → 组织已同步（绑定锁定，可同步用户）→ 解除同步（清映射）→ 未绑定`；凭据只经凭证保管 secretRef。
 - ❌ LDAP 同步（P2，随 SAML/CAS/LDAP 代理连接器）。
 - **验收** - [ ] 对接一个国内源：首次全量 2000 人 → 增量回调改岗 → 平台组织树与岗位同步；源侧删除用户 → 平台置禁用；对账差异 0。**测法**：源侧 Mock。
@@ -246,15 +246,15 @@
 
 ### 9.11 服务端 PDF 与大屏（P2 · S3）
 
-- **服务端 PDF（P2，补充裁决 Q33）** ✅ 无头浏览器或 PDF 库做 HTML→PDF 作为 `qian.print` 的服务端渲染提供者（归档、邮件、Agent 自检需要）；K3s 资源与冷启动成本在 S3 评估后决定是否启用；服务端出图只用跨平台图形库并有失败告警。❌ 把浏览器打印下线。
-- **大屏（P2，补充裁决 Q31）** ✅ 若做：React 栈重新选型，集成宽松许可的开源大屏或自研轻量查看器；只消费平台数据接口与分享链接；组件配置 = 声明式绑定 + 受限表达式（禁函数字符串）；地图数据走 `qian.geo` 平台级共享；分享与访问密码走 `qian.share-link`。❌ **不复用参考平台大屏源码**（许可证高风险）；大屏自有数据库数据源与任意 SQL；用户自写 Vue/HTML 代码组件（HTML 仅 iframe 沙箱 + 声明式参数可选）。
+- **服务端 PDF（P2，补充裁决 Q33）** ✅ 无头浏览器或 PDF 库做 HTML→PDF 作为 `kun.print` 的服务端渲染提供者（归档、邮件、Agent 自检需要）；K3s 资源与冷启动成本在 S3 评估后决定是否启用；服务端出图只用跨平台图形库并有失败告警。❌ 把浏览器打印下线。
+- **大屏（P2，补充裁决 Q31）** ✅ 若做：React 栈重新选型，集成宽松许可的开源大屏或自研轻量查看器；只消费平台数据接口与分享链接；组件配置 = 声明式绑定 + 受限表达式（禁函数字符串）；地图数据走 `kun.geo` 平台级共享；分享与访问密码走 `kun.share-link`。❌ **不复用参考平台大屏源码**（许可证高风险）；大屏自有数据库数据源与任意 SQL；用户自写 Vue/HTML 代码组件（HTML 仅 iframe 沙箱 + 声明式参数可选）。
 - **验收** - [ ] （若启用 PDF）同一打印模板浏览器打印与服务端 PDF 版式一致（视觉回归阈值内）。 - [ ] （若做大屏）大屏数据集只能选择已启用的数据接口，SQL 文本不可用。
 
 ### 9.12 计量计费（P0 模型 · S3）
 
 #### 范围与边界
 
-- ✅ **计量事件**（S1 `qian.observability` 计量事件规范的 S3 落地）：统一以**租户 / 项目双键**计量——`tenant_id` 必填、`project_id?` 可选（对齐下游智能体平台 S2S claim 形状，ADR-016），再细分 `plugin_id / principal_kind(user|service|agent) / capability_id`；计量维度：席位（用户数）、存储、API 调用、Operation 运行、模型用量（§10.5 的消费者用量按租户归集）。
+- ✅ **计量事件**（S1 `kun.observability` 计量事件规范的 S3 落地）：统一以**租户 / 项目双键**计量——`tenant_id` 必填、`project_id?` 可选（对齐下游智能体平台 S2S claim 形状，ADR-016），再细分 `plugin_id / principal_kind(user|service|agent) / capability_id`；计量维度：席位（用户数）、存储、API 调用、Operation 运行、模型用量（§10.5 的消费者用量按租户归集）。
 - ✅ **聚合与账单**：计量事件进时序/日志栈 → 按天聚合 → 与套餐配额比对 → 预算告警 → 周账单/月结；Usage Ledger 是否与下游智能体平台共用待 S3 拍板（Q15），本章先按「平台自有 Ledger + 对账接口」写。
 - ✅ **配额执行**：超额策略按套餐配置（告警 / 限流 / 只读）；配额口径与 9.2 一致。
 - ✅ **结算**：ISV 分成规则、对账单、结算周期；在线支付与发票对接 P2（国内增值税发票流程属推断，待产品决策）。
@@ -290,5 +290,5 @@
 5. **报表深度**：S3 末是否自研展开引擎到交叉表/父子格（补充裁决 Q30），取决于子集上线后的客户反馈。
 6. **服务端 PDF 与大屏**是否启用（补充裁决 Q31/Q33），取决于 S3 中期的成本评估与客户需求。
 7. **门户/报表/打印多端策略**：本章按「响应式 + 端差异覆盖」写，与 §08 表单一致；若客户要求独立 APP 配置需重估前端框架控件属性 Schema。
-8. **工具描述哈希钉死**的实现位置（`qian.registry` / `qian.capabilities` 注册表（原 `qian.kernel`，ADR-020）vs `qian.marketplace`）与 §07 能力目录的 `schemaSha256` 字段需对齐，避免两处计算口径不同。
-9. **组件模型 v2 对本章的影响（ADR-020）**：(a)–(c) 已裁决（R36）——商业字段（价格、套餐、席位、审核状态）由 `qian.marketplace` 以 marketplace 条目 `name@version` 为外键存平台库，不写进 marketplace.json；租户私有市场 S3 默认平台托管（租户上传组件文件夹，平台生成其私有 marketplace.json），租户自带 git 仓库为 S3 可选；`ON_USE` 凭据录入 UI 归 `qian.identity` 连接器设置卡（`ui` 表面）。本章 9.0.3、9.1 已按此改。(d) 已拍板（ADR-020 §7 第 4、6 条）：官方市场仓库 `qian-plugins` S1 私有、S3 随许可证评估公开；Qian 包族、CLI、前端框架一律 Apache-2.0，公开 feed S1 GitHub Packages 私有、S2 末或首个外部宿主试用时公开到 nuget.org / npm；社区市场与 ISV 再分发据此成立，S3 商业市场与计费组件的许可证到 S3 再定。
+8. **工具描述哈希钉死**的实现位置（`kun.registry` / `kun.capabilities` 注册表（原 `kun.kernel`，ADR-020）vs `kun.marketplace`）与 §07 能力目录的 `schemaSha256` 字段需对齐，避免两处计算口径不同。
+9. **组件模型 v2 对本章的影响（ADR-020）**：(a)–(c) 已裁决（R36）——商业字段（价格、套餐、席位、审核状态）由 `kun.marketplace` 以 marketplace 条目 `name@version` 为外键存平台库，不写进 marketplace.json；租户私有市场 S3 默认平台托管（租户上传组件文件夹，平台生成其私有 marketplace.json），租户自带 git 仓库为 S3 可选；`ON_USE` 凭据录入 UI 归 `kun.identity` 连接器设置卡（`ui` 表面）。本章 9.0.3、9.1 已按此改。(d) 已拍板（ADR-020 §7 第 4、6 条）：官方市场仓库 `kun-plugins` S1 私有、S3 随许可证评估公开；Kun 包族、CLI、前端框架一律 Apache-2.0，公开 feed S1 GitHub Packages 私有、S2 末或首个外部宿主试用时公开到 nuget.org / npm；社区市场与 ISV 再分发据此成立，S3 商业市场与计费组件的许可证到 S3 再定。

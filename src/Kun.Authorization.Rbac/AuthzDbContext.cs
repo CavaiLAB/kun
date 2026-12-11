@@ -14,7 +14,7 @@ public class AuthzDbContext : KunStrictDbContext
     private bool PlatformMode { get; }
 
     /// <summary>Authz 拥有的独立 schema。</summary>
-    public const string Schema = "plugin_qian_authz";
+    public const string Schema = "plugin_kun_authz";
     internal DbSet<PermissionCatalogRow> Catalogs => Set<PermissionCatalogRow>();
     internal DbSet<PermissionRow> Permissions => Set<PermissionRow>();
     internal DbSet<ResourceTypeRow> ResourceTypes => Set<ResourceTypeRow>();
@@ -39,7 +39,7 @@ public class AuthzDbContext : KunStrictDbContext
             entity.Property(row => row.PlatformPermissions).HasDefaultValueSql("'{}'::text[]");
             // 平台角色的 tenant_id 为 null，唯一性须把 null 视为同一值，否则平台角色可重复建出。
             entity.HasIndex(row => new { row.TenantId, row.Code }).IsUnique().AreNullsDistinct(false);
-            entity.HasAnnotation("Qian:MultiTenant", true);
+            entity.HasAnnotation("Kun:MultiTenant", true);
             entity.HasQueryFilter(row => PlatformMode ? row.TenantId == null : row.TenantId != null && row.TenantId == ScopeTenant);
         });
         modelBuilder.Entity<RoleAssignmentRow>(entity =>
@@ -50,7 +50,7 @@ public class AuthzDbContext : KunStrictDbContext
             entity.Property(row => row.AssignedBy).HasMaxLength(200).IsRequired();
             entity.HasIndex(row => new { row.TenantId, row.RoleId, row.SubjectType, row.SubjectId }).IsUnique().AreNullsDistinct(false);
             entity.HasOne<AuthzRoleRow>().WithMany().HasForeignKey(row => row.RoleId).OnDelete(DeleteBehavior.Cascade);
-            entity.HasAnnotation("Qian:MultiTenant", true);
+            entity.HasAnnotation("Kun:MultiTenant", true);
             entity.HasQueryFilter(row => PlatformMode ? row.TenantId == null : row.TenantId != null && row.TenantId == ScopeTenant);
         });
         modelBuilder.Entity<RoleGrantRow>(entity =>
@@ -62,7 +62,7 @@ public class AuthzDbContext : KunStrictDbContext
             entity.Property(row => row.GrantedBy).HasMaxLength(200).IsRequired(); entity.Property(row => row.ResourceRef).HasMaxLength(512);
             entity.HasIndex(row => new { row.TenantId, row.RoleId, row.PluginId, row.PermissionCode, row.Source }).IsUnique();
             entity.HasOne<AuthzRoleRow>().WithMany().HasForeignKey(row => row.RoleId).OnDelete(DeleteBehavior.Cascade);
-            entity.HasAnnotation("Qian:MultiTenant", true);
+            entity.HasAnnotation("Kun:MultiTenant", true);
             // 平台角色不经授权表放行（超管只走显式旁路），平台模式下授权表恒为空。
             entity.HasQueryFilter(row => !PlatformMode && row.TenantId != null && row.TenantId == ScopeTenant);
         });

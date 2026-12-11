@@ -20,7 +20,7 @@ internal static class ComponentConfiguration
           "streaming":{"type":"boolean","default":false,"description":"长连接的流式路由：响应不缓冲，活动超时缺省 600 秒，cluster 上配得更长时取 cluster 的。"},
           "activityTimeoutSeconds":{"type":"integer","minimum":1,"maximum":3600,"description":"本路由转发的活动超时秒数，写了就只用它；省略时流式路由按 streaming 的缺省，别的路由沿用 cluster 的。"}}}},
         "rateLimits": {"type":"object","additionalProperties":false,"properties":{
-          "keyPrefix":{"type":"string","minLength":1,"maxLength":128,"pattern":"^[A-Za-z0-9:_-]+$","default":"qian:gateway:rate"},
+          "keyPrefix":{"type":"string","minLength":1,"maxLength":128,"pattern":"^[A-Za-z0-9:_-]+$","default":"kun:gateway:rate"},
           "windowSeconds":{"type":"integer","minimum":1,"maximum":86400,"default":60},
           "ipPermitLimit":{"type":"integer","minimum":1,"maximum":1000000,"default":100},
           "tenantPermitLimit":{"type":"integer","minimum":1,"maximum":1000000,"default":100},

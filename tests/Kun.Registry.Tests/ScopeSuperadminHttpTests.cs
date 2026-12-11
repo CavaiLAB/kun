@@ -18,7 +18,7 @@ public sealed partial class PatchPersistenceTests
     [Fact]
     public async Task 平台超管经真实JWT和HTTP读取scope_目标租户留审计_非超管错租户和未配置平台角色均拒绝()
     {
-        var role = "qian_authz_platform_" + Guid.NewGuid().ToString("N")[..8]; var platform = await CreatePlatformLogin(role);
+        var role = "kun_authz_platform_" + Guid.NewGuid().ToString("N")[..8]; var platform = await CreatePlatformLogin(role);
         var tenant = new AsyncLocalTenantContext();
         await using var running = await CreateRunningRegistry(tenant, services: services =>
         {
@@ -33,7 +33,7 @@ public sealed partial class PatchPersistenceTests
                 Patch("""{"id":"private","plugin":"test.private","config":{}}"""), 0, "operator-a", Ct);
         await new PostgresPlatformRoleStore(running.Host.Services.GetRequiredService<IDataService>(), tenant, role).AssignSuperadminAsync("root", "operator", Ct);
         await running.Runtime.MountAsync([
-            new PluginDefinition(new PluginEntry("audit", "qian.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new AuditPlugin(), [AuditDefinition.Key]),
+            new PluginDefinition(new PluginEntry("audit", "kun.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new AuditPlugin(), [AuditDefinition.Key]),
             Authz(new { platformRole = role })], Ct);
         Assert.Equal(PluginState.Ready, running.Runtime.GetState("authz", ScopeKey.Global));
         // 与生产适配器契约一致：宿主先建立已验证目标租户。路径与伪造 X-Tenant-Id 都不能改变它。
@@ -56,7 +56,7 @@ public sealed partial class PatchPersistenceTests
             Assert.True((await running.Root.Audit().VerifyAsync(Ct)).Valid);
         }
         using (tenant.BeginScope(Guid.ParseExact(HttpTenantB, "D"))) Assert.Empty(await running.Root.Audit().ReadAsync(0, 20, cancellationToken: Ct));
-        static PluginDefinition Authz(object config) => new(new PluginEntry("authz", "qian.authz", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(config)),
+        static PluginDefinition Authz(object config) => new(new PluginEntry("authz", "kun.authz", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(config)),
             new AuthzPlugin(), [AuthzDefinition.Key, AuthzDefinition.PermissionsKey, AuthzDefinition.ResourceTypesKey, AuthzDefinition.SuperadminBypassKey]);
     }
 }

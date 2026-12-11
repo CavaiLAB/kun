@@ -57,7 +57,7 @@ internal sealed class ModelGatewayHost(string patch, Dictionary<string, string?>
         var bindings = new List<object> { new { id = "fixture", provider = "openai-compatible", baseUrl = upstream } };
         if (gpuWorks)
         {
-            var secretDirectory = Path.Combine(directory, "qian", "model-upstreams");
+            var secretDirectory = Path.Combine(directory, "kun", "model-upstreams");
             Directory.CreateDirectory(secretDirectory);
             await File.WriteAllTextAsync(Path.Combine(secretDirectory, "inference-fixture"), "sk-fixture-inference", ct);
             await File.WriteAllTextAsync(Path.Combine(secretDirectory, "platform-fixture"), "gwp_fixture-management", ct);

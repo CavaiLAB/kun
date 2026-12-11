@@ -9,7 +9,7 @@ public sealed class ErrorCatalogTests
     private const string TraceId = "4bf92f3577b34da6a3ce929d0e0e4736";
 
     internal static readonly ErrorCode QuotaExceeded = ErrorCode.Business(
-        "QUOTA_EXCEEDED", 422, "qian.files",
+        "QUOTA_EXCEEDED", 422, "kun.files",
         Text("超出配额", "Quota exceeded"),
         Text("文件大小超出租户配额（剩余 {remaining} 字节）。", "The file exceeds the tenant quota ({remaining} bytes left)."));
 
@@ -68,23 +68,23 @@ public sealed class ErrorCatalogTests
         Assert.Empty(Contracts.Validate("error-catalog", doc.RootElement));
         Assert.Empty(Contracts.CheckSemantics("error-catalog", doc.RootElement));
         var quota = doc.RootElement.GetProperty("codes").EnumerateArray().Single(e => e.GetProperty("code").GetString() == "QUOTA_EXCEEDED");
-        Assert.Equal("qian.files", quota.GetProperty("owner").GetString());
+        Assert.Equal("kun.files", quota.GetProperty("owner").GetString());
         Assert.Equal("The file exceeds the tenant quota ({remaining} bytes left).", quota.GetProperty("message").GetProperty("en").GetString());
     }
 
     /// <summary>
     /// contracts/v0/error-codes.json 是平台内置目录的冻结导出。改了 <see cref="PlatformErrors"/> 后
-    /// 设置 QIAN_UPDATE_CONTRACTS=1 运行本测试重新生成，并在 PR 里说明变更。
+    /// 设置 KUN_UPDATE_CONTRACTS=1 运行本测试重新生成，并在 PR 里说明变更。
     /// </summary>
     [Fact]
     public void Frozen_platform_catalog_matches_the_code()
     {
         var path = Path.Combine(Contracts.V0, "error-codes.json");
         var exported = ErrorCatalog.CreateDefault().ExportJson();
-        if (Environment.GetEnvironmentVariable("QIAN_UPDATE_CONTRACTS") == "1")
+        if (Environment.GetEnvironmentVariable("KUN_UPDATE_CONTRACTS") == "1")
             File.WriteAllText(path, exported);
 
-        Assert.True(File.Exists(path), "缺少 contracts/v0/error-codes.json；以 QIAN_UPDATE_CONTRACTS=1 运行本测试生成。");
+        Assert.True(File.Exists(path), "缺少 contracts/v0/error-codes.json；以 KUN_UPDATE_CONTRACTS=1 运行本测试生成。");
         Assert.Equal(File.ReadAllText(path), exported);
         using var frozen = Contracts.ReadJson(path);
         Assert.Empty(Contracts.Validate("error-catalog", frozen.RootElement));
@@ -97,7 +97,7 @@ public sealed class ErrorCatalogTests
         var catalog = new ErrorCatalog();
         var first = catalog.Register(QuotaExceeded);
         var second = catalog.Register(ErrorCode.Business(
-            "QUOTA_EXCEEDED", 422, "qian.files",
+            "QUOTA_EXCEEDED", 422, "kun.files",
             Text("超出配额", "Quota exceeded"),
             Text("文件大小超出租户配额（剩余 {remaining} 字节）。", "The file exceeds the tenant quota ({remaining} bytes left).")));
 
@@ -113,10 +113,10 @@ public sealed class ErrorCatalogTests
     {
         var catalog = new ErrorCatalog();
         catalog.Register(QuotaExceeded);
-        var other = ErrorCode.Business("QUOTA_EXCEEDED", 409, "qian.entitlement", Text("超出配额", "Quota exceeded"), Text("超出配额。", "Quota exceeded."));
+        var other = ErrorCode.Business("QUOTA_EXCEEDED", 409, "kun.entitlement", Text("超出配额", "Quota exceeded"), Text("超出配额。", "Quota exceeded."));
 
         var ex = Assert.Throws<InvalidOperationException>(() => catalog.Register(other));
-        Assert.Contains("qian.files", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("kun.files", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -124,15 +124,15 @@ public sealed class ErrorCatalogTests
     {
         var title = Text("标题", "Title");
         var message = Text("文案。", "Message.");
-        Assert.Throws<ArgumentException>(() => ErrorCode.Business("quota_exceeded", 422, "qian.files", title, message));
-        Assert.Throws<ArgumentException>(() => ErrorCode.Business("QUOTA__EXCEEDED", 422, "qian.files", title, message));
+        Assert.Throws<ArgumentException>(() => ErrorCode.Business("quota_exceeded", 422, "kun.files", title, message));
+        Assert.Throws<ArgumentException>(() => ErrorCode.Business("QUOTA__EXCEEDED", 422, "kun.files", title, message));
         Assert.Throws<ArgumentException>(() => ErrorCode.Business("QUOTA_EXCEEDED", 422, "Files", title, message));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ErrorCode.Business("QUOTA_EXCEEDED", 400, "qian.files", title, message));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ErrorCode.Protocol("SOMETHING", 422, "qian.files", title, message));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ErrorCode.Protocol("SOMETHING", 302, "qian.files", title, message));
-        Assert.Throws<ArgumentException>(() => ErrorCode.Business("QUOTA_EXCEEDED", 422, "qian.files", new Dictionary<string, string> { ["en"] = "Title" }, message));
-        Assert.Throws<ArgumentException>(() => ErrorCode.Business("QUOTA_EXCEEDED", 422, "qian.files", new Dictionary<string, string> { ["zh-CN"] = "标题", ["zh_TW"] = "標題" }, message));
-        var drift = Assert.Throws<ArgumentException>(() => ErrorCode.Business("QUOTA_EXCEEDED", 422, "qian.files", title, Text("剩余 {remaining} 字节。", "Quota exceeded.")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ErrorCode.Business("QUOTA_EXCEEDED", 400, "kun.files", title, message));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ErrorCode.Protocol("SOMETHING", 422, "kun.files", title, message));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ErrorCode.Protocol("SOMETHING", 302, "kun.files", title, message));
+        Assert.Throws<ArgumentException>(() => ErrorCode.Business("QUOTA_EXCEEDED", 422, "kun.files", new Dictionary<string, string> { ["en"] = "Title" }, message));
+        Assert.Throws<ArgumentException>(() => ErrorCode.Business("QUOTA_EXCEEDED", 422, "kun.files", new Dictionary<string, string> { ["zh-CN"] = "标题", ["zh_TW"] = "標題" }, message));
+        var drift = Assert.Throws<ArgumentException>(() => ErrorCode.Business("QUOTA_EXCEEDED", 422, "kun.files", title, Text("剩余 {remaining} 字节。", "Quota exceeded.")));
         Assert.Contains("占位符", drift.Message, StringComparison.Ordinal);
     }
 
@@ -217,7 +217,7 @@ public sealed class ErrorCatalogTests
         Assert.Equal("#", ErrorPointer.Input());
         Assert.Equal("#/items/0/a~1b~0c", ErrorPointer.Input("items", 0, "a/b~c"));
         Assert.Equal("#/%E5%90%8D%E7%A7%B0/a%20b", ErrorPointer.Input("名称", "a b"));
-        Assert.Equal(".qian-plugin/plugin.json#/runtime/nuget/0", ErrorPointer.InFile(".qian-plugin/plugin.json", "runtime", "nuget", 0));
+        Assert.Equal(".kun-plugin/plugin.json#/runtime/nuget/0", ErrorPointer.InFile(".kun-plugin/plugin.json", "runtime", "nuget", 0));
         Assert.Throws<ArgumentException>(() => ErrorPointer.InFile("a b.json"));
         Assert.True(ErrorPointer.IsValid("#/a~1b"));
         Assert.False(ErrorPointer.IsValid("#/a~2b"));

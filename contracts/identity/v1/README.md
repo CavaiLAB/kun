@@ -11,7 +11,7 @@
 
 ## 登录方式的平台级设置（运营接口）
 
-[login-methods-admin.openapi.json](login-methods-admin.openapi.json) 是 `GET`/`PUT /api/integrations/login-methods` 的契约（S1-IDP-053）：五种登录方式的顺序与在网页登录页、客户端上开不开，企业单点登录的默认企业域名、域名后缀与按企业名称搜索，协议链接。挂在集成中心的运营接口下，经网关进来（运营受众 `qian-operations`），只收平台超管，权限点与审计与集成中心相同；字段 camelCase，与集成中心其余的运营接口一致。
+[login-methods-admin.openapi.json](login-methods-admin.openapi.json) 是 `GET`/`PUT /api/integrations/login-methods` 的契约（S1-IDP-053）：五种登录方式的顺序与在网页登录页、客户端上开不开，企业单点登录的默认企业域名、域名后缀与按企业名称搜索，协议链接。挂在集成中心的运营接口下，经网关进来（运营受众 `jiangxin-operations`），只收平台超管，权限点与审计与集成中心相同；字段 camelCase，与集成中心其余的运营接口一致。
 
 - **读**：设置加每种方式此刻能不能用、不能用的原因，以及默认企业域名对应的企业的状态；从没配过时 `revision` 为 0、内容是缺省值。
 - **写**：整份替换，带读取时的 `revision`，对不上回 409 `CONFLICT`（`#/revision`）；字段不合规回 400 `INPUT_INVALID`，pointer 指到字段。
@@ -23,7 +23,7 @@
 
 [session-end.openapi.json](session-end.openapi.json) 是 `POST /connect/session/end` 的 OpenAPI 3.1 契约（S1-IDP-046）：依赖方的服务端（比如网关）在人点「退出登录」时不靠浏览器结束身份服务里的那次登录。这是 Kun 私有的端点，不是 OIDC 标准的一部分；标准的结束会话端点 `/connect/logout`（浏览器里的确认表单）照旧保留，不在本契约里。
 
-- **地址的发现**：发现文档以私有元数据 `kun_session_end_endpoint` 公布端点地址（契约里的 `x-qian-discovery-metadata`）。没有这一项的身份服务没有这条路，依赖方只结束自己的会话。
+- **地址的发现**：发现文档以私有元数据 `kun_session_end_endpoint` 公布端点地址（契约里的 `x-kun-discovery-metadata`）。没有这一项的身份服务没有这条路，依赖方只结束自己的会话。
 - **请求**：表单，必填 `sub` 与 `sid`（客户端登录时验过签的 id_token 里的两项），不带任何令牌。客户端用登记的密钥认证：`Authorization: Basic`，或者表单里的 `client_id` 加 `client_secret`，只能用一种。
 - **响应**：204 表示会话已经结束，此前已经结束的也是 204。
 - **错误**：一律是 ErrorDetail。客户端认证没过 401 `UNAUTHENTICATED`（公开客户端也是）；没有结束会话端点的权限 403 `AUTHZ_DENIED`；这个客户端名下没有这个会话 404 `NOT_FOUND`（不存在与只签给别的客户端答复相同）；请求不合规 400 `INPUT_INVALID`；请求体不是表单 415 `UNSUPPORTED_MEDIA_TYPE`。
@@ -55,12 +55,12 @@
 
 [directory.openapi.json](directory.openapi.json) 是目录只读接口的 OpenAPI 3.1 契约：组织类型、组织树、岗位、用户组、成员检索与按 id 批量、部门成员、岗位任职、成员归属、成员档案，以及派生查询——按岗位链的上级责任人、直属主管、部门负责人、我的下属（S1-IDP-010）。每个查询带意图式 description（回答什么问题、什么时候用、什么时候改用别的查询）与请求 / 响应示例，供 Agent 选用查询。
 
-`Kun.Identity.Server.Tests` 的 `DirectoryAgentContractTests` 核对契约登记的路径与 Identity Server 实际的 GET 端点逐一对应、每个查询都有描述与示例、示例符合 Schema、Schema 与目录记录的序列化逐字段一致，以及前端框架业务组件包的契约（`@cavailab/qian-biz` 的 `contracts/biz.openapi.json`，测试读钉住的仓库根的副本 `tests/Kun.Identity.Server.Tests/Contracts/biz.openapi.json`）的目录部分与本契约逐字段一致；`DirectoryQueryTests` 用真实会话调遍每个端点与查询参数，响应都要通过契约 Schema 的严格校验。
+`Kun.Identity.Server.Tests` 的 `DirectoryAgentContractTests` 核对契约登记的路径与 Identity Server 实际的 GET 端点逐一对应、每个查询都有描述与示例、示例符合 Schema、Schema 与目录记录的序列化逐字段一致，以及前端框架业务组件包的契约（`@cavailab/kun-biz` 的 `contracts/biz.openapi.json`，测试读钉住的仓库根的副本 `tests/Kun.Identity.Server.Tests/Contracts/biz.openapi.json`）的目录部分与本契约逐字段一致；`DirectoryQueryTests` 用真实会话调遍每个端点与查询参数，响应都要通过契约 Schema 的严格校验。
 
 ## 成员管理契约
 
 [directory-members.openapi.json](directory-members.openapi.json) 是「新增成员」的 OpenAPI 3.1 契约（S1-IDP-017）：
-- **操作**：`POST /api/directory/members`，标 `x-qian-side-effect: write`；`x-qian-capability` 指向规则相同的标准能力 `qian.identity.server/directory.member.add`。
+- **操作**：`POST /api/directory/members`，标 `x-kun-side-effect: write`；`x-kun-capability` 指向规则相同的标准能力 `kun.identity.server/directory.member.add`。
 - **请求**：标识、显示名、初始密码（必填，writeOnly）与可选账号，不允许多余字段，所以也没有租户字段。
 - **响应**：`membership`、`person_created`、`restored`、`granted_roles`。`membership` 与目录查询契约的 `Membership` 是同一份定义。`restored` 为 true 表示恢复了本租户从目录删除的原成员，恢复后角色只保留 `tenant.user`（R163）。
 - **错误**：一律是 ErrorDetail，字段错误的位置用请求字段名。满额返回 422 `CARDINALITY_USER_LIMIT`；标识已被占用返回 409 `IDENTIFIER_IN_USE`；指定的账号已被本租户别的成员占用返回 409 `ACCOUNT_IN_USE`，先于标识判定（R163）。
@@ -74,9 +74,9 @@
 现状：契约已定稿，接口还没有实现（规划）。身份服务还没有映射这些路径，查询、管理与连接由 S1-IDP-049 实现，代发与计数由 S1-IDP-050 实现，网关的两条路由由 S1-GW-006 加。
 
 - **账号页用的**（`connections-account`）：成员在身份服务域名下的账号页列出本人的连接、发起连接、读连接的结果、断开，看本人的代发计数；回调 `/connect/grant/callback/{connectorId}` 与登录连接器的回调分开。认身份服务的账号 Cookie，写接口要 JSON 与防伪令牌（先 `GET /api/identity/csrf`），规矩与现有的账号接口相同。
-- **经网关的**（`connections-gateway`）：成员查本人的连接；本租户的管理员看、开关本租户的连接器，看、收回本租户成员的连接，看本租户的计数合计；代发 `/api/connections/{connectorId}/mcp`。都经网关的平台受众进来，认网关的登录会话或这个人的访问令牌，代发只认访问令牌（`security` 里只有 `bearerAuth`）。管理接口的权限点写在 `x-qian-permission`：读是 `qian.identity.server:connection:read`，写是 `qian.identity.server:connection:manage`。
+- **经网关的**（`connections-gateway`）：成员查本人的连接；本租户的管理员看、开关本租户的连接器，看、收回本租户成员的连接，看本租户的计数合计；代发 `/api/connections/{connectorId}/mcp`。都经网关的平台受众进来，认网关的登录会话或这个人的访问令牌，代发只认访问令牌（`security` 里只有 `bearerAuth`）。管理接口的权限点写在 `x-kun-permission`：读是 `kun.identity.server:connection:read`，写是 `kun.identity.server:connection:manage`。
 - **代发**只写路径、方法、认人与 Kun 自己的错误。MCP 的消息体不给 Schema，对方的答复写成 `default`、不描述内容；转发哪些头写在路径的说明里。
-- **错误**：Kun 自己的错误一律是 ErrorDetail。新增的七个码在 `Kun.Identity.Abstractions` 的 `IdentityErrors` 里定义，归 `qian.identity`，随 `IdentityErrors.Register` 登记：业务类 `CONNECTION_NOT_ENABLED`、`CONNECTION_REQUIRED`、`CONNECTION_REAUTH_REQUIRED`、`CONNECTION_SCOPE_INSUFFICIENT`（都是 409），`CONNECTION_FLOW_STATE_INVALID`、`CONNECTION_DENIED`（都是 422），协议类 `CONNECTION_ADDRESS_NOT_ALLOWED`（502，不可原样重试，错误体里不写地址）。导出样例在 `contracts/v0/fixtures/error-catalog.valid.json`。
+- **错误**：Kun 自己的错误一律是 ErrorDetail。新增的七个码在 `Kun.Identity.Abstractions` 的 `IdentityErrors` 里定义，归 `kun.identity`，随 `IdentityErrors.Register` 登记：业务类 `CONNECTION_NOT_ENABLED`、`CONNECTION_REQUIRED`、`CONNECTION_REAUTH_REQUIRED`、`CONNECTION_SCOPE_INSUFFICIENT`（都是 409），`CONNECTION_FLOW_STATE_INVALID`、`CONNECTION_DENIED`（都是 422），协议类 `CONNECTION_ADDRESS_NOT_ALLOWED`（502，不可原样重试，错误体里不写地址）。导出样例在 `contracts/v0/fixtures/error-catalog.valid.json`。
 - **三条已定的裁定落在哪里**：租户关掉连接器后成员已有的连接收回（D25.12），在启用状态的 `PUT` 说明里，答复带 `revoking`，收回进行中的连接在管理员的列表里是 `disconnecting`，审计原因是 `tenant_disabled`；内网地址只放行登记里明写的、云元数据地址一律不放行（D25.13），落到 `CONNECTION_ADDRESS_NOT_ALLOWED`，出现在发起、回调、读结果与代发里，断开与收回遇到时不去吊销、本地照删、结果是 `failed`；代发的计数成员看自己的、本租户管理员看合计、平台运营这一步不看（D25.14），计数的查询只有账号页的本人计数与经网关的本租户合计两个，运营受众下没有计数接口。2026-12-03 又定了三条：管理员看成员的连接列表时，不显示单人的用量和最近一次使用时间（D25.15）；管理员看的用量合计不按成员分，只按连接器合计，另给连着的人数（D25.16），人数照整理者的读法就是连接器列表里的 `connected_members`；用量计数保留 180 天（D25.17）。见契约草案第 5.8、6.4、6.6、6.8 节。
 - **令牌**：第三方令牌与它在密钥库里的引用不出现在任何请求与响应里。
 

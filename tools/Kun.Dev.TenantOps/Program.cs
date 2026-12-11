@@ -2,13 +2,13 @@ using Kun.Dev.TenantOps;
 
 // 本机租户运营手测环境（S1-QA-012）的宿主与令牌小工具；一般经 scripts/dev-tenant-ops.sh 调用，用法见 README.md。
 var options = Options(args.Skip(1));
-var state = options.GetValueOrDefault("state") ?? Path.Combine(DevHost.RepositoryRoot(), ".qian-dev", "tenant-ops");
+var state = options.GetValueOrDefault("state") ?? Path.Combine(DevHost.RepositoryRoot(), ".kun-dev", "tenant-ops");
 switch (args.FirstOrDefault())
 {
     case "serve":
         // 管理员连接含口令，只经环境变量传入，不放命令行参数。
-        var admin = Environment.GetEnvironmentVariable("QIAN_DEV_PG_ADMIN");
-        if (string.IsNullOrWhiteSpace(admin)) return Fail("缺少环境变量 QIAN_DEV_PG_ADMIN（开发 PostgreSQL 的管理员连接串）；请用 scripts/dev-tenant-ops.sh up 启动。");
+        var admin = Environment.GetEnvironmentVariable("KUN_DEV_PG_ADMIN");
+        if (string.IsNullOrWhiteSpace(admin)) return Fail("缺少环境变量 KUN_DEV_PG_ADMIN（开发 PostgreSQL 的管理员连接串）；请用 scripts/dev-tenant-ops.sh up 启动。");
         // 身份发行方只接受回环 http 地址：手测宿主放行了明文发行方，不得暴露到本机之外。
         if (!Uri.TryCreate(options.GetValueOrDefault("identity-urls") ?? "http://127.0.0.1:5081", UriKind.Absolute, out var identity) || identity.Scheme != "http" ||
             identity.PathAndQuery != "/" || !(identity.Host == "localhost" || System.Net.IPAddress.TryParse(identity.Host, out var address) && System.Net.IPAddress.IsLoopback(address)))
@@ -26,7 +26,7 @@ switch (args.FirstOrDefault())
         Console.Error.WriteLine("""
             用法：
               serve [--urls http://127.0.0.1:5080] [--identity-urls http://127.0.0.1:5081] [--state 目录]
-                                                                       重建开发库并启动运营宿主与身份发行方（需 QIAN_DEV_PG_ADMIN）
+                                                                       重建开发库并启动运营宿主与身份发行方（需 KUN_DEV_PG_ADMIN）
               token [--sub root] [--tenant 租户UUID] [--kind user] [--ttl 480] [--state 目录]
                                                                        签发本机开发令牌；默认是平台超管 root
             """);

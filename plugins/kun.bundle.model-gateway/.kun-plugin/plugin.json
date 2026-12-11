@@ -1,0 +1,29 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.bundle.model-gateway",
+  "version": "1.0.1",
+  "description": "组合包装配骨架：kun.bundle.model-gateway",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "bundle.model-gateway",
+    "category": "bundle"
+  },
+  "inject": [],
+  "provides": [],
+  "policy": {
+    "tier": "system",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false
+  },
+  "scopes": [
+    "global"
+  ],
+  "x-skeleton": true,
+  "surfaces": {
+    "patch": "./config/kun.patch.yml"
+  }
+}

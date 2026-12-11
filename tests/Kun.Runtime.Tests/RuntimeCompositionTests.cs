@@ -18,7 +18,7 @@ public sealed class RuntimeCompositionTests
         using var scenarios = JsonDocument.Parse(File.ReadAllText(Path.Combine(root.FullName, "tck/runtime/assembly.json")));
         foreach (var item in scenarios.RootElement.EnumerateArray())
         {
-            var directory = Path.Combine(Path.GetTempPath(), "qian-runtime-assembly-" + Guid.NewGuid().ToString("N"));
+            var directory = Path.Combine(Path.GetTempPath(), "kun-runtime-assembly-" + Guid.NewGuid().ToString("N"));
             try
             {
                 var template = Path.Combine(root.FullName, "tck/profiles/base");

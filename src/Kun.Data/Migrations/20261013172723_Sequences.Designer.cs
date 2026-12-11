@@ -20,7 +20,7 @@ namespace Kun.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasDefaultSchema("plugin_qian_data")
+                .HasDefaultSchema("plugin_kun_data")
                 .HasAnnotation("ProductVersion", "10.0.0")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
@@ -90,7 +90,7 @@ namespace Kun.Data.Migrations
                     b.HasIndex("Status", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_status_occurred_at");
 
-                    b.ToTable("outbox_messages", "plugin_qian_data");
+                    b.ToTable("outbox_messages", "plugin_kun_data");
                 });
 
             modelBuilder.Entity("Kun.Data.SequenceCounterRecord", b =>
@@ -129,9 +129,9 @@ namespace Kun.Data.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_sequence_counters_tenant_id");
 
-                    b.ToTable("sequence_counters", "plugin_qian_data");
+                    b.ToTable("sequence_counters", "plugin_kun_data");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Data.SequenceRuleRecord", b =>
@@ -166,9 +166,9 @@ namespace Kun.Data.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_sequence_rules_tenant_id");
 
-                    b.ToTable("sequence_rules", "plugin_qian_data");
+                    b.ToTable("sequence_rules", "plugin_kun_data");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 #pragma warning restore 612, 618
         }

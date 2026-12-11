@@ -29,7 +29,7 @@ public sealed class LifecycleAuditTests(PostgresFixture postgres) : IClassFixtur
     private const string Plugin = "acme.widget";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static readonly SigningKey Key = new();
-    private static readonly EventOrigin Operator = new("qian.ops", EventActor.User("platform-operator"));
+    private static readonly EventOrigin Operator = new("kun.ops", EventActor.User("platform-operator"));
 
     [Fact]
     public async Task 开通升级卸载清除各写一条租户审计链条目_主体取事件作用域否则为本组件服务主体_重复操作续跑与钩子重试不重复记()
@@ -73,12 +73,12 @@ public sealed class LifecycleAuditTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal(TenantInstallStates.Purged, purged.State);
         var all = await Chain(host, TenantA);
         Assert.Equal(4, all.Length);
-        AssertRecord(all[3], LifecycleController.PurgeAuditCapability, "service", "qian.lifecycle", "1.0.1", purged.UpdatedAt,
+        AssertRecord(all[3], LifecycleController.PurgeAuditCapability, "service", "kun.lifecycle", "1.0.1", purged.UpdatedAt,
             new { pluginId = Plugin, @operator = "ops-cli", version = "1.0.1" }, "1.0.1");
         // 授权本身不入链；B 的链上没有 A 的操作。
         await host.Lifecycle.EntitleAsync(TenantB, Plugin, "operator", Ct);
         Assert.Empty(await Chain(host, TenantB));
-        Assert.Equal(4, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_qian_audit.audit_entries WHERE tenant_id IS NOT NULL", Ct));
+        Assert.Equal(4, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_kun_audit.audit_entries WHERE tenant_id IS NOT NULL", Ct));
     }
 
     [Fact]
@@ -89,19 +89,19 @@ public sealed class LifecycleAuditTests(PostgresFixture postgres) : IClassFixtur
         await Install(host, "1.0.0");
         await host.Lifecycle.EntitleAsync(TenantA, Plugin, "operator", Ct);
         // 审计条目写不进去：Provisioning → Installed 随同一事务回滚，安装行停在 Provisioning，执行记录已成功（钩子不重跑），链上没有条目。
-        await LifecycleHost.Admin(postgres, "CREATE FUNCTION plugin_qian_audit.reject_lifecycle() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced audit failure'; END $$; " +
-            "CREATE TRIGGER reject_lifecycle BEFORE INSERT ON plugin_qian_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_qian_audit.reject_lifecycle();", Ct);
+        await LifecycleHost.Admin(postgres, "CREATE FUNCTION plugin_kun_audit.reject_lifecycle() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced audit failure'; END $$; " +
+            "CREATE TRIGGER reject_lifecycle BEFORE INSERT ON plugin_kun_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_kun_audit.reject_lifecycle();", Ct);
         Assert.Equal("forced audit failure", Failure(await Assert.ThrowsAnyAsync<Exception>(() => host.Lifecycle.ProvisionAsync(TenantA, Plugin, "operator", Ct).AsTask())).MessageText);
-        await LifecycleHost.Admin(postgres, "DROP TRIGGER reject_lifecycle ON plugin_qian_audit.audit_entries; DROP FUNCTION plugin_qian_audit.reject_lifecycle();", Ct);
+        await LifecycleHost.Admin(postgres, "DROP TRIGGER reject_lifecycle ON plugin_kun_audit.audit_entries; DROP FUNCTION plugin_kun_audit.reject_lifecycle();", Ct);
         Assert.Equal((TenantInstallStates.Provisioning, (string?)null, (string?)"1.0.0"), Pick3((await host.Lifecycle.GetInstallAsync(TenantA, Plugin, Ct))!));
         Assert.Equal((LifecycleRunStates.Succeeded, 1), PickRun(Assert.Single(await host.Lifecycle.GetRunsAsync(TenantA, Plugin, Ct))));
-        Assert.Equal(0, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_qian_audit.audit_entries WHERE tenant_id IS NOT NULL", Ct));
+        Assert.Equal(0, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_kun_audit.audit_entries WHERE tenant_id IS NOT NULL", Ct));
         // 审计已追加、迁移在提交时失败：条目随同一事务回滚，链上不留孤儿；安装行仍停在 Provisioning。
-        await LifecycleHost.Admin(postgres, "CREATE FUNCTION plugin_qian_lifecycle.reject_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced commit failure'; END $$; " +
-            "CREATE CONSTRAINT TRIGGER reject_commit AFTER UPDATE ON plugin_qian_lifecycle.tenant_plugin_installs DEFERRABLE INITIALLY DEFERRED FOR EACH ROW " +
-            "EXECUTE FUNCTION plugin_qian_lifecycle.reject_commit();", Ct);
+        await LifecycleHost.Admin(postgres, "CREATE FUNCTION plugin_kun_lifecycle.reject_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced commit failure'; END $$; " +
+            "CREATE CONSTRAINT TRIGGER reject_commit AFTER UPDATE ON plugin_kun_lifecycle.tenant_plugin_installs DEFERRABLE INITIALLY DEFERRED FOR EACH ROW " +
+            "EXECUTE FUNCTION plugin_kun_lifecycle.reject_commit();", Ct);
         Assert.Equal("forced commit failure", Failure(await Assert.ThrowsAnyAsync<Exception>(() => host.Lifecycle.ProvisionAsync(TenantA, Plugin, "operator", Ct).AsTask())).MessageText);
-        await LifecycleHost.Admin(postgres, "DROP TRIGGER reject_commit ON plugin_qian_lifecycle.tenant_plugin_installs; DROP FUNCTION plugin_qian_lifecycle.reject_commit();", Ct);
+        await LifecycleHost.Admin(postgres, "DROP TRIGGER reject_commit ON plugin_kun_lifecycle.tenant_plugin_installs; DROP FUNCTION plugin_kun_lifecycle.reject_commit();", Ct);
         Assert.Equal((TenantInstallStates.Provisioning, (string?)null, (string?)"1.0.0"), Pick3((await host.Lifecycle.GetInstallAsync(TenantA, Plugin, Ct))!));
         Assert.Empty(await Chain(host, TenantA));
         // 续跑：钩子记录已成功、不再执行，只补最终迁移与审计，链上恰一条。
@@ -174,8 +174,8 @@ public sealed class LifecycleAuditTests(PostgresFixture postgres) : IClassFixtur
         await Install(host, "1.0.0");
         var files = Artifacts.Declarative(Plugin, "1.0.1");
         var artifact = Artifacts.Signed(files, Key);
-        var candidate = "SELECT count(*) FROM plugin_qian_registry.plugin_artifacts WHERE digest = '" + Artifacts.Digest(files) + "'";
-        const string all = "SELECT count(*) FROM plugin_qian_registry.plugin_artifacts";
+        var candidate = "SELECT count(*) FROM plugin_kun_registry.plugin_artifacts WHERE digest = '" + Artifacts.Digest(files) + "'";
+        const string all = "SELECT count(*) FROM plugin_kun_registry.plugin_artifacts";
         Assert.Equal((0, 1), (await LifecycleHost.CountAsync(postgres, candidate, Ct), await LifecycleHost.CountAsync(postgres, all, Ct)));
         // 撤下审计后安装：global 看不到审计服务时在提交候选制品之前就拒绝——不登记修订，注册表里也没有这份制品。
         await host.Runtime.UnmountAsync("audit", ScopeKey.Global, Ct);
@@ -207,7 +207,7 @@ public sealed class LifecycleAuditTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal((TenantInstallStates.Installed, (string?)"1.0.0", (string?)null), Pick3((await host.Lifecycle.GetInstallAsync(TenantA, Plugin, Ct))!));
         Assert.Equal((LifecycleRunStates.Failed, 1), PickRun(Assert.Single(await host.Lifecycle.GetRunsAsync(TenantA, Plugin, Ct), run => run.Hook == LifecycleHooks.TenantUpgrade)));
         Assert.Equal([LifecycleController.ProvisionAuditCapability], (await Chain(host, TenantA)).Select(entry => entry.Record.CapabilityId));
-        Assert.Equal(1, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_qian_audit.audit_entries WHERE tenant_id IS NOT NULL", Ct));
+        Assert.Equal(1, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_kun_audit.audit_entries WHERE tenant_id IS NOT NULL", Ct));
         // 重试：钩子成功，升级完成，链上恰多一条升级条目（序号接在开通之后），执行记录已尝试两次。
         var upgraded = await host.Lifecycle.UpgradeAsync(TenantA, Plugin, "1.0.0", "1.0.1", "operator", Ct);
         Assert.Equal((TenantInstallStates.Installed, (string?)"1.0.1", (string?)null), Pick3(upgraded));
@@ -215,7 +215,7 @@ public sealed class LifecycleAuditTests(PostgresFixture postgres) : IClassFixtur
         var entries = await Chain(host, TenantA);
         Assert.Equal([LifecycleController.ProvisionAuditCapability, LifecycleController.UpgradeAuditCapability], entries.Select(entry => entry.Record.CapabilityId));
         Assert.Equal(entries[0].Sequence + 1, entries[1].Sequence);
-        AssertRecord(entries[1], LifecycleController.UpgradeAuditCapability, "service", "qian.lifecycle", "1.0.1", upgraded.UpdatedAt,
+        AssertRecord(entries[1], LifecycleController.UpgradeAuditCapability, "service", "kun.lifecycle", "1.0.1", upgraded.UpdatedAt,
             new { pluginId = Plugin, @operator = "operator", fromVersion = "1.0.0", toVersion = "1.0.1" }, "1.0.0", "1.0.1");
         Assert.Equal(2, hooks.Count(LifecycleHooks.TenantUpgrade));
     }
@@ -234,12 +234,12 @@ public sealed class LifecycleAuditTests(PostgresFixture postgres) : IClassFixtur
         var rejected = Assert.Single(logs.PlatformAuditUnavailable).Message;
         Assert.Contains("审计端口拒绝本组件为平台生产方（端口不区分原因）", rejected, StringComparison.Ordinal);
         Assert.Contains("陈旧", rejected, StringComparison.Ordinal); Assert.DoesNotContain("平台审计登录不可用", rejected, StringComparison.Ordinal);
-        // 撤下审计：global 上下文看不到审计服务，原因是宿主没有装配 qian.audit，与端口拒绝的原因不同。修订始终停在 Installed。
+        // 撤下审计：global 上下文看不到审计服务，原因是宿主没有装配 kun.audit，与端口拒绝的原因不同。修订始终停在 Installed。
         await host.Runtime.UnmountAsync("audit", ScopeKey.Global, Ct);
         await AssertCode(LifecycleErrors.AuditUnavailable, () => host.Lifecycle.ActivateAsync(Plugin, revision.Revision, "operator", Ct).AsTask());
         Assert.Equal(2, logs.PlatformAuditUnavailable.Count);
         var missing = logs.PlatformAuditUnavailable.Last().Message;
-        Assert.Contains("宿主没有装配 qian.audit", missing, StringComparison.Ordinal); Assert.DoesNotContain("陈旧", missing, StringComparison.Ordinal);
+        Assert.Contains("宿主没有装配 kun.audit", missing, StringComparison.Ordinal); Assert.DoesNotContain("陈旧", missing, StringComparison.Ordinal);
         Assert.Equal(PluginRevisionStates.Installed, Assert.Single(await host.Lifecycle.GetRevisionsAsync(Plugin, Ct)).State);
         Assert.Empty(logs.AuditUnavailable);
     }
@@ -296,21 +296,21 @@ public sealed class LifecycleAuditTests(PostgresFixture postgres) : IClassFixtur
         AssertPlatform(entries[1], LifecycleController.ActivateAuditCapability, "user", "platform-operator", 1, first.ActivatedAt!.Value,
             new { pluginId = Plugin, @operator = "operator", revision = 1, version = "1.0.0", previousRevision = (int?)null }, "1.0.0");
         // 调用方没有打开事件作用域：主体是本组件服务主体，操作者仍在载荷里。
-        AssertPlatform(entries[2], LifecycleController.InstallAuditCapability, "service", "qian.lifecycle", 2, second.InstalledAt,
+        AssertPlatform(entries[2], LifecycleController.InstallAuditCapability, "service", "kun.lifecycle", 2, second.InstalledAt,
             new { pluginId = Plugin, @operator = "ops-cli", revision = 2, version = "1.0.1", artifactDigest = second.ArtifactDigest, form = second.Form, signedBy = second.SignedBy }, "1.0.1");
-        AssertPlatform(entries[3], LifecycleController.ActivateAuditCapability, "service", "qian.lifecycle", 2, second.ActivatedAt!.Value,
+        AssertPlatform(entries[3], LifecycleController.ActivateAuditCapability, "service", "kun.lifecycle", 2, second.ActivatedAt!.Value,
             new { pluginId = Plugin, @operator = "ops-cli", revision = 2, version = "1.0.1", previousRevision = 1 }, "1.0.1");
-        AssertPlatform(entries[4], LifecycleController.RollbackAuditCapability, "service", "qian.lifecycle", 1, rolledBack.ActivatedAt!.Value,
+        AssertPlatform(entries[4], LifecycleController.RollbackAuditCapability, "service", "kun.lifecycle", 1, rolledBack.ActivatedAt!.Value,
             new { pluginId = Plugin, @operator = "ops-cli", revision = 1, version = "1.0.0", previousRevision = 2 }, "1.0.0");
         var now = new DateTimeOffset(host.Time.Now.Ticks - host.Time.Now.Ticks % 10, TimeSpan.Zero);
-        AssertPlatform(entries[5], LifecycleController.DeprecateAuditCapability, "service", "qian.lifecycle", 2, now,
+        AssertPlatform(entries[5], LifecycleController.DeprecateAuditCapability, "service", "kun.lifecycle", 2, now,
             new { pluginId = Plugin, @operator = "ops-cli", revision = 2, version = "1.0.1", fromState = PluginRevisionStates.Installed, toState = PluginRevisionStates.Deprecated }, "1.0.1");
-        AssertPlatform(entries[6], LifecycleController.RetireAuditCapability, "service", "qian.lifecycle", 2, now,
+        AssertPlatform(entries[6], LifecycleController.RetireAuditCapability, "service", "kun.lifecycle", 2, now,
             new { pluginId = Plugin, @operator = "ops-cli", revision = 2, version = "1.0.1", fromState = PluginRevisionStates.Deprecated, toState = PluginRevisionStates.Retired }, "1.0.1");
         // 平台条目不落在任何租户链上。
         Assert.Empty(await Chain(host, TenantA));
-        Assert.Equal(7, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_qian_audit.audit_entries WHERE tenant_id IS NULL", Ct));
-        Assert.Equal(7, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_qian_audit.audit_entries", Ct));
+        Assert.Equal(7, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_kun_audit.audit_entries WHERE tenant_id IS NULL", Ct));
+        Assert.Equal(7, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_kun_audit.audit_entries", Ct));
     }
 
     [Fact]
@@ -320,17 +320,17 @@ public sealed class LifecycleAuditTests(PostgresFixture postgres) : IClassFixtur
         await using var host = await Start(services: services => services.AddSingleton<ILoggerProvider>(logs));
         var revision = await host.Lifecycle.InstallAsync(Artifacts.Signed(Artifacts.Declarative(Plugin, "1.0.0"), Key), "operator", Ct);
         // 平台条目写不进去：激活不提交，修订仍是 Installed，链上只有安装那条。
-        await LifecycleHost.Admin(postgres, "CREATE FUNCTION plugin_qian_audit.reject_platform() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.tenant_id IS NULL THEN RAISE EXCEPTION 'forced platform audit failure'; END IF; RETURN NEW; END $$; " +
-            "CREATE TRIGGER reject_platform BEFORE INSERT ON plugin_qian_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_qian_audit.reject_platform();", Ct);
+        await LifecycleHost.Admin(postgres, "CREATE FUNCTION plugin_kun_audit.reject_platform() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.tenant_id IS NULL THEN RAISE EXCEPTION 'forced platform audit failure'; END IF; RETURN NEW; END $$; " +
+            "CREATE TRIGGER reject_platform BEFORE INSERT ON plugin_kun_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_kun_audit.reject_platform();", Ct);
         Assert.Equal("forced platform audit failure", Failure(await Assert.ThrowsAnyAsync<Exception>(() => host.Lifecycle.ActivateAsync(Plugin, revision.Revision, "operator", Ct).AsTask())).MessageText);
-        await LifecycleHost.Admin(postgres, "DROP TRIGGER reject_platform ON plugin_qian_audit.audit_entries; DROP FUNCTION plugin_qian_audit.reject_platform();", Ct);
+        await LifecycleHost.Admin(postgres, "DROP TRIGGER reject_platform ON plugin_kun_audit.audit_entries; DROP FUNCTION plugin_kun_audit.reject_platform();", Ct);
         Assert.Equal(PluginRevisionStates.Installed, Assert.Single(await host.Lifecycle.GetRevisionsAsync(Plugin, Ct)).State);
         Assert.Equal([LifecycleController.InstallAuditCapability], (await PlatformChain(host)).Select(entry => entry.Record.CapabilityId));
         // 平台条目已挂进本事务、状态变更在提交时失败：修订仍是 Installed，平台链上也没有激活条目（同事务入口，S1-AUD-009；独立事务入口时这里会多留一条）。
-        await LifecycleHost.Admin(postgres, "CREATE FUNCTION plugin_qian_lifecycle.reject_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced commit failure'; END $$; " +
-            "CREATE CONSTRAINT TRIGGER reject_commit AFTER UPDATE ON plugin_qian_lifecycle.plugin_revisions DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION plugin_qian_lifecycle.reject_commit();", Ct);
+        await LifecycleHost.Admin(postgres, "CREATE FUNCTION plugin_kun_lifecycle.reject_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced commit failure'; END $$; " +
+            "CREATE CONSTRAINT TRIGGER reject_commit AFTER UPDATE ON plugin_kun_lifecycle.plugin_revisions DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION plugin_kun_lifecycle.reject_commit();", Ct);
         Assert.Equal("forced commit failure", Failure(await Assert.ThrowsAnyAsync<Exception>(() => host.Lifecycle.ActivateAsync(Plugin, revision.Revision, "operator", Ct).AsTask())).MessageText);
-        await LifecycleHost.Admin(postgres, "DROP TRIGGER reject_commit ON plugin_qian_lifecycle.plugin_revisions; DROP FUNCTION plugin_qian_lifecycle.reject_commit();", Ct);
+        await LifecycleHost.Admin(postgres, "DROP TRIGGER reject_commit ON plugin_kun_lifecycle.plugin_revisions; DROP FUNCTION plugin_kun_lifecycle.reject_commit();", Ct);
         Assert.Equal(PluginRevisionStates.Installed, Assert.Single(await host.Lifecycle.GetRevisionsAsync(Plugin, Ct)).State);
         Assert.Equal([LifecycleController.InstallAuditCapability], (await PlatformChain(host)).Select(entry => entry.Record.CapabilityId));
         // 宿主没配置平台链（审计条目没有 chain.platformRole）：激活以 503 拒绝、状态不变，告警说明是平台链；租户链的告警不受影响。
@@ -385,7 +385,7 @@ public sealed class LifecycleAuditTests(PostgresFixture postgres) : IClassFixtur
         await using var host = await Start(services: services => services.AddSingleton<ILoggerProvider>(logs));
         var revision = await host.Lifecycle.InstallAsync(Artifacts.Signed(Artifacts.Declarative(Plugin, "1.0.0"), Key), "operator", Ct);
         // 宿主只应用了一参迁移（或漏授执行权）：审计端口在调用同事务函数之前以 AUTHZ_DENIED 拒绝，Lifecycle 记事件 8 后 503，而不是把数据库权限错误原样抛出。
-        const string functions = "plugin_qian_audit.platform_tip(uuid), plugin_qian_audit.platform_append(text,text,text)";
+        const string functions = "plugin_kun_audit.platform_tip(uuid), plugin_kun_audit.platform_append(text,text,text)";
         await LifecycleHost.Admin(postgres, $"REVOKE EXECUTE ON FUNCTION {functions} FROM {PostgresFixture.AppRoleName};", Ct);
         var rejected = await AssertCode(LifecycleErrors.AuditUnavailable, () => host.Lifecycle.ActivateAsync(Plugin, revision.Revision, "operator", Ct).AsTask());
         Assert.Equal("plugin-revision.activate", rejected.Args["operation"]);
@@ -561,7 +561,7 @@ public sealed class LifecycleAuditTests(PostgresFixture postgres) : IClassFixtur
         private static readonly long Now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         public Principal? Principal { get; } = new()
         {
-            Issuer = "qian-lifecycle-test",
+            Issuer = "kun-lifecycle-test",
             Audience = ["lifecycle"],
             Subject = subject,
             Kind = PrincipalKind.User,

@@ -10,9 +10,9 @@ namespace Kun.Authorization.Rbac.Tests;
 public sealed class PermissionCatalogCompilerTests
 {
     private static JsonElement Json(string value) => JsonSerializer.Deserialize<JsonElement>(value);
-    private const string Plugin = "qian.sample.crm";
+    private const string Plugin = "kun.sample.crm";
     private static JsonElement Permissions => Json("""[{"resource":"customer","actions":["read","write","export"],"risk":{"export":"high"},"stepUp":["export"],"terminals":{"export":["web"]}}]""");
-    private static JsonElement Roles => Json("""[{"role":"tenant.owner","grant":["qian.sample.crm:customer:*"]},{"role":"tenant.user","grant":["qian.sample.crm:customer:read"]}]""");
+    private static JsonElement Roles => Json("""[{"role":"tenant.owner","grant":["kun.sample.crm:customer:*"]},{"role":"tenant.user","grant":["kun.sample.crm:customer:read"]}]""");
 
     [Fact]
     public void 平台预装声明与真实属性声明编译结果相同_模板只展开本组件已知动作()
@@ -34,11 +34,11 @@ public sealed class PermissionCatalogCompilerTests
     }
 
     [Theory]
-    [InlineData("qian.registry:scope:read")]
+    [InlineData("kun.registry:scope:read")]
     [InlineData("*:customer:*")]
-    [InlineData("qian.sample.crm:customer:delete")]
-    [InlineData("qian.sample.crm:missing:*")]
-    [InlineData("qian.sample.crm:*:read")]
+    [InlineData("kun.sample.crm:customer:delete")]
+    [InlineData("kun.sample.crm:missing:*")]
+    [InlineData("kun.sample.crm:*:read")]
     public void 角色模板不能授予外部或未知权限(string grant)
     {
         var roles = JsonSerializer.SerializeToElement(new[] { new { role = "tenant.owner", grant = new[] { grant } } });
@@ -66,7 +66,7 @@ public sealed class PermissionCatalogCompilerTests
         var error = Assert.Throws<ErrorException>(() => compiler.FromMetadata(Plugin, "1.0.0", Json("""[{"resource":"customer","actions":["read"],"risk":{"read":"DO-NOT-LEAK"}}]"""), Json("[]")));
         var catalog = ErrorCatalog.CreateDefault(); using var registration = AuthzErrors.Register(catalog);
         Assert.DoesNotContain("DO-NOT-LEAK", ErrorDetailJson.Serialize(catalog.CreateDetail(error.Error, new string('a', 32))), StringComparison.Ordinal);
-        Assert.Throws<ErrorException>(() => compiler.FromMetadata(Plugin, "1.0.0", Permissions, Json("""[{"role":"platform.superadmin","grant":["qian.sample.crm:customer:read"]}]""")));
+        Assert.Throws<ErrorException>(() => compiler.FromMetadata(Plugin, "1.0.0", Permissions, Json("""[{"role":"platform.superadmin","grant":["kun.sample.crm:customer:read"]}]""")));
     }
 
     [Fact]

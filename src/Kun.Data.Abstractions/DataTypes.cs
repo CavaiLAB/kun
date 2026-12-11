@@ -20,7 +20,7 @@ public static class DataTypeFacets
     public const string Range = "range";
 }
 
-/// <summary>与具体数据库无关的基准数据类型，是库类型、控件与标准字段之间的中间语言；系统类型由 qian.data 种子提供，不可删除、不可改名。</summary>
+/// <summary>与具体数据库无关的基准数据类型，是库类型、控件与标准字段之间的中间语言；系统类型由 kun.data 种子提供，不可删除、不可改名。</summary>
 public sealed record BaseDataType(string Code, string Name, string Description, bool IsSystem, IReadOnlyList<string> Facets)
 {
     /// <summary>该类型的字段定义是否接受指定约束。</summary>
@@ -44,7 +44,7 @@ public sealed record DataFieldDefinition(string Type, int? Length = null, int? P
 /// <summary>字段定义在某方言下补齐缺省值后的原生类型与参数。</summary>
 public sealed record DataFieldMapping(string Type, string NativeType, int? Length, int? Precision, int? Scale);
 
-/// <summary>方言内一个基准类型对应的原生类型，以及长度、精度、小数位与取值的约束（qian.data.dialect/v1 数据）。</summary>
+/// <summary>方言内一个基准类型对应的原生类型，以及长度、精度、小数位与取值的约束（kun.data.dialect/v1 数据）。</summary>
 public sealed record DialectTypeMapping(string Type, string NativeType, DataTypeLimit? Length = null, DataTypeLimit? Precision = null,
     DataTypeLimit? Scale = null, DataValueRange? Range = null)
 {
@@ -140,7 +140,7 @@ public sealed record DialectTypeMapping(string Type, string NativeType, DataType
 public sealed partial record DbDialect(string Code, string Name, string Driver, int DefaultPort, string ConnectionTemplate,
     IReadOnlyList<DialectTypeMapping> Mappings)
 {
-    /// <summary>按 qian.data.dialect/v1 规则核对映射：每个基准类型恰有一条，约束与类型声明的 facet 一致，区间不为负、下限不大于上限、缺省值落在区间内。</summary>
+    /// <summary>按 kun.data.dialect/v1 规则核对映射：每个基准类型恰有一条，约束与类型声明的 facet 一致，区间不为负、下限不大于上限、缺省值落在区间内。</summary>
     public void Validate(IEnumerable<BaseDataType> types)
     {
         ArgumentNullException.ThrowIfNull(types);
@@ -182,7 +182,7 @@ public sealed partial record DbDialect(string Code, string Name, string Driver, 
 /// <summary>GET /api/data/meta/types 的响应：系统基准类型（种子顺序）与已注册方言（按代码排序）。</summary>
 public sealed record DataTypeCatalog(IReadOnlyList<BaseDataType> Types, IReadOnlyList<DbDialect> Dialects);
 
-/// <summary>基准类型目录：系统类型来自 qian.data 种子，方言映射来自 Data.Dialects 注册表；均为可查询元数据。</summary>
+/// <summary>基准类型目录：系统类型来自 kun.data 种子，方言映射来自 Data.Dialects 注册表；均为可查询元数据。</summary>
 public interface IDataTypeCatalog
 {
     /// <summary>当前快照。</summary>
@@ -201,13 +201,13 @@ public static class DataTypeContracts
     /// <summary>系统基准类型，来源为同包嵌入的 base-data-types.json。</summary>
     public static IReadOnlyList<BaseDataType> SystemTypes { get; } = ReadSystemTypes();
 
-    /// <summary>读取方言组件的 qian.data.dialect/v1 数据并按系统基准类型核对；未知成员、缺少成员或映射不一致时抛出。</summary>
+    /// <summary>读取方言组件的 kun.data.dialect/v1 数据并按系统基准类型核对；未知成员、缺少成员或映射不一致时抛出。</summary>
     public static DbDialect ReadDialect(Stream utf8Json)
     {
         ArgumentNullException.ThrowIfNull(utf8Json);
         DbDialect dialect;
         try { dialect = JsonSerializer.Deserialize(utf8Json, DataContractJson.DialectTypeInfo) ?? throw new JsonException("方言数据为空。"); }
-        catch (JsonException error) { throw new KunDataMisconfiguredException("方言数据不符合 qian.data.dialect/v1：" + error.Message); }
+        catch (JsonException error) { throw new KunDataMisconfiguredException("方言数据不符合 kun.data.dialect/v1：" + error.Message); }
         dialect.Validate(SystemTypes);
         return dialect;
     }

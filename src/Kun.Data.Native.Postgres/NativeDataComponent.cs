@@ -7,8 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kun.Data.Native.Postgres;
 
-/// <summary>qian.data.native 唯一入口；仅挂载于 global，提供独立 NativeData 键。</summary>
-[KunPlugin("qian.data.native")]
+/// <summary>kun.data.native 唯一入口；仅挂载于 global，提供独立 NativeData 键。</summary>
+[KunPlugin("kun.data.native")]
 [KunConfigSchema(Schema)]
 public sealed class NativeDataComponent : IKunPlugin
 {

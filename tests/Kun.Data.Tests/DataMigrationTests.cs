@@ -39,8 +39,8 @@ public sealed class DataMigrationTests(PostgresFixture postgres) : IClassFixture
         await admin.OpenAsync(ct);
         await using (var create = new NpgsqlCommand(sql, admin)) await create.ExecuteNonQueryAsync(ct);
         await using (var seed = new NpgsqlCommand("""
-            GRANT USAGE ON SCHEMA plugin_migrations TO qian_app;
-            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_migrations TO qian_app;
+            GRANT USAGE ON SCHEMA plugin_migrations TO kun_app;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_migrations TO kun_app;
             INSERT INTO plugin_migrations.customers (id, tenant_id) VALUES (1, 'a'), (2, 'b');
             CREATE POLICY careless_allow_all ON plugin_migrations.customers USING (true) WITH CHECK (true);
             """, admin)) await seed.ExecuteNonQueryAsync(ct);

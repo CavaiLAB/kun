@@ -89,5 +89,5 @@ internal sealed record NavigationContribution(string PluginId, string Route, str
 {
     internal string Name => PluginId + "/page" + Route;
     /// <summary>租户菜单用租户 id，平台控制台用 global（与外壳目录的 scope 写法一致）。</summary>
-    internal NavigationItem Describe(string owner) => new("qian:" + owner + ":" + PluginId + ":page:" + Uri.EscapeDataString(Route), PluginId, Route, Title, Icon, Order);
+    internal NavigationItem Describe(string owner) => new("kun:" + owner + ":" + PluginId + ":page:" + Uri.EscapeDataString(Route), PluginId, Route, Title, Icon, Order);
 }

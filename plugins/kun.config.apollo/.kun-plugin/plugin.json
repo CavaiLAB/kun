@@ -1,0 +1,65 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.config.apollo",
+  "version": "1.0.1",
+  "description": "提供 kun.config.apollo 的实际代码入口与配置契约；安装状态按组件验收门管理。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "config.apollo",
+    "category": "platform"
+  },
+  "inject": [],
+  "provides": [
+    "Config"
+  ],
+  "policy": {
+    "tier": "system",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false
+  },
+  "scopes": [
+    "global"
+  ],
+  "x-skeleton": true,
+  "x-aot": true,
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.Configuration.Platform.ApolloConfigurationPlugin, Kun.Configuration.Platform",
+    "configSchema": "./schemas/config.schema.json"
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [],
+    "metadata": {
+      "metadata/events.json": {
+        "$generated": true,
+        "component": "kun.config.apollo",
+        "source": "Kun.Configuration.Platform.ApolloConfigurationPlugin, Kun.Configuration.Platform",
+        "sha256": "83451c207356e3de356514c0b19b74fbb73fa2bc1484c450f424f6da335345f0",
+        "fields": [
+          ""
+        ]
+      },
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "kun.config.apollo",
+        "source": "Kun.Configuration.Platform.ApolloConfigurationPlugin, Kun.Configuration.Platform",
+        "sha256": "189fc207387664c362e112482fc38d8c87e2f725d04caf37346ace6dab0aa513",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
+}

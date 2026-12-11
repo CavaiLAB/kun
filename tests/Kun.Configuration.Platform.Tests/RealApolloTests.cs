@@ -17,10 +17,10 @@ public sealed class RealApolloTests(RealApolloPortalFixture apollo)
     public async Task 真实Apollo发版推动IOptionsMonitor_离线缓存可启动_无缓存失败()
     {
         var ct = TestContext.Current.CancellationToken;
-        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "qian-real-apollo-" + Guid.NewGuid().ToString("N"))).FullName;
-        var appId = "qian-config-" + Guid.NewGuid().ToString("N");
+        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "kun-real-apollo-" + Guid.NewGuid().ToString("N"))).FullName;
+        var appId = "kun-config-" + Guid.NewGuid().ToString("N");
         var log = new RejectionLog();
-        using var schema = JsonDocument.Parse("""{"properties":{"Service":{"properties":{"credential":{"x-qian-sensitive":true}}}}}""");
+        using var schema = JsonDocument.Parse("""{"properties":{"Service":{"properties":{"credential":{"x-kun-sensitive":true}}}}}""");
         const string originalReference = "secretRef://platform/service/original";
         const string rotatedReference = "secretRef://platform/service/rotated";
         try
@@ -54,7 +54,7 @@ public sealed class RealApolloTests(RealApolloPortalFixture apollo)
                 { if (configuration["Service:credential"] == rotatedReference) recovered.TrySetResult(); });
                 await apollo.PublishAsync(appId, "Service:credential", rotatedReference, ct);
                 await recovered.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
-                var evidence = Environment.GetEnvironmentVariable("QIAN_TEST_EVIDENCE_DIR");
+                var evidence = Environment.GetEnvironmentVariable("KUN_TEST_EVIDENCE_DIR");
                 if (!string.IsNullOrWhiteSpace(evidence))
                 {
                     Directory.CreateDirectory(evidence);

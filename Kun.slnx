@@ -171,7 +171,6 @@
     <Project Path="tests/Kun.Scheduler.TestHost/Kun.Scheduler.TestHost.csproj" />
     <Project Path="tests/Kun.Scheduler.Tests/Kun.Scheduler.Tests.csproj" />
     <Project Path="tests/Kun.Security.Tests/Kun.Security.Tests.csproj" />
-    <Project Path="tests/Kun.Shell.TestHost/Kun.Shell.TestHost.csproj" />
     <Project Path="tests/Kun.Storage.Abstractions.Tests/Kun.Storage.Abstractions.Tests.csproj" />
     <Project Path="tests/Kun.Storage.Local.Tests/Kun.Storage.Local.Tests.csproj" />
     <Project Path="tests/Kun.Storage.Oss.Tests/Kun.Storage.Oss.Tests.csproj" />
@@ -191,7 +190,6 @@
     <Project Path="tools/Kun.Configuration.Secrets.Tool/Kun.Configuration.Secrets.Tool.csproj" />
     <Project Path="tools/Kun.Configuration.Tool/Kun.Configuration.Tool.csproj" />
     <Project Path="tools/Kun.Data.Native.Probe/Kun.Data.Native.Probe.csproj" />
-    <Project Path="tools/Kun.Dev.Shell/Kun.Dev.Shell.csproj" />
     <Project Path="tools/Kun.Dev.TenantOps/Kun.Dev.TenantOps.csproj" />
     <Project Path="tools/Kun.Docs.Tool/Kun.Docs.Tool.csproj" />
     <Project Path="tools/Kun.Identity.Client.AotSmoke/Kun.Identity.Client.AotSmoke.csproj" />

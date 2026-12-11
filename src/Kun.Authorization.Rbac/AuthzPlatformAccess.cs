@@ -21,7 +21,7 @@ public static class AuthzPlatformAccess
               AND current_user::text = '{platformRole}' AND session_user::text = '{platformRole}'))
             """;
         return $"""
-            DO $qian_authz$
+            DO $kun_authz$
             BEGIN
               IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname = '{platformRole}'
                 AND r.rolcanlogin AND NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcreatedb
@@ -29,16 +29,16 @@ public static class AuthzPlatformAccess
                 AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m WHERE m.roleid = r.oid OR m.member = r.oid))
               THEN RAISE EXCEPTION 'authz platform role must be a dedicated restricted login'; END IF;
               IF (SELECT count(*) FROM pg_catalog.pg_policy p JOIN pg_catalog.pg_class c ON c.oid = p.polrelid
-                JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'plugin_qian_authz'
-                AND c.relname IN ('roles', 'role_assignments') AND p.polname = 'qian_tenant_guard'
+                JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'plugin_kun_authz'
+                AND c.relname IN ('roles', 'role_assignments') AND p.polname = 'kun_tenant_guard'
                 AND NOT p.polpermissive AND c.relrowsecurity AND c.relforcerowsecurity) <> 2
               THEN RAISE EXCEPTION 'authz tenant guards must already exist'; END IF;
-            END $qian_authz$;
-            ALTER POLICY qian_tenant_guard ON plugin_qian_authz.roles USING ({predicate}) WITH CHECK ({predicate});
-            ALTER POLICY qian_tenant_guard ON plugin_qian_authz.role_assignments USING ({predicate}) WITH CHECK ({predicate});
-            GRANT USAGE ON SCHEMA plugin_qian_authz TO "{platformRole}";
-            GRANT SELECT, INSERT, UPDATE, DELETE ON plugin_qian_authz.roles, plugin_qian_authz.role_assignments TO "{platformRole}";
-            REVOKE TRUNCATE ON plugin_qian_authz.roles, plugin_qian_authz.role_assignments FROM "{platformRole}";
+            END $kun_authz$;
+            ALTER POLICY kun_tenant_guard ON plugin_kun_authz.roles USING ({predicate}) WITH CHECK ({predicate});
+            ALTER POLICY kun_tenant_guard ON plugin_kun_authz.role_assignments USING ({predicate}) WITH CHECK ({predicate});
+            GRANT USAGE ON SCHEMA plugin_kun_authz TO "{platformRole}";
+            GRANT SELECT, INSERT, UPDATE, DELETE ON plugin_kun_authz.roles, plugin_kun_authz.role_assignments TO "{platformRole}";
+            REVOKE TRUNCATE ON plugin_kun_authz.roles, plugin_kun_authz.role_assignments FROM "{platformRole}";
             """;
     }
 
@@ -52,15 +52,15 @@ public static class AuthzPlatformAccess
               AND r.rolcanlogin AND NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcreatedb
               AND NOT r.rolcreaterole AND NOT r.rolreplication AND NOT r.rolinherit
               AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m WHERE m.roleid = r.oid OR m.member = r.oid))
-              AND pg_catalog.has_schema_privilege(@role, 'plugin_qian_authz', 'USAGE')
+              AND pg_catalog.has_schema_privilege(@role, 'plugin_kun_authz', 'USAGE')
               AND (SELECT bool_and(pg_catalog.has_table_privilege(@role, t.name, p.name))
-                FROM (VALUES ('plugin_qian_authz.roles'), ('plugin_qian_authz.role_assignments')) AS t(name)
+                FROM (VALUES ('plugin_kun_authz.roles'), ('plugin_kun_authz.role_assignments')) AS t(name)
                 CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) AS p(name))
               -- has_table_privilege 列出多个权限时任一即真，所以逐表单查：租户授权表不得对平台登录开放任何读写。
-              AND NOT pg_catalog.has_table_privilege(@role, 'plugin_qian_authz.grants', 'SELECT')
-              AND NOT pg_catalog.has_table_privilege(@role, 'plugin_qian_authz.grants', 'INSERT')
-              AND NOT pg_catalog.has_table_privilege(@role, 'plugin_qian_authz.tenant_authz_revisions', 'SELECT')
-              AND NOT pg_catalog.has_table_privilege(@role, 'plugin_qian_authz.tenant_authz_revisions', 'UPDATE')
+              AND NOT pg_catalog.has_table_privilege(@role, 'plugin_kun_authz.grants', 'SELECT')
+              AND NOT pg_catalog.has_table_privilege(@role, 'plugin_kun_authz.grants', 'INSERT')
+              AND NOT pg_catalog.has_table_privilege(@role, 'plugin_kun_authz.tenant_authz_revisions', 'SELECT')
+              AND NOT pg_catalog.has_table_privilege(@role, 'plugin_kun_authz.tenant_authz_revisions', 'UPDATE')
             """;
         var parameter = command.CreateParameter(); parameter.ParameterName = "role"; parameter.Value = role; command.Parameters.Add(parameter);
         if (await command.ExecuteScalarAsync(ct).ConfigureAwait(false) is not true)

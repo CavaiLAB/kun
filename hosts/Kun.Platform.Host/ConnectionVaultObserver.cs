@@ -12,7 +12,7 @@ namespace Kun.Platform.Host;
 
 internal sealed class ConnectionVaultObserver(IPluginContext identity, ITenantContext tenant) : ISecretAccessObserver
 {
-    private const string ConnectionAuditActor = "qian.identity.server";
+    private const string ConnectionAuditActor = "kun.identity.server";
 
     public async ValueTask RecordAsync(SecretAccessEvent access, CancellationToken cancellationToken = default)
     {

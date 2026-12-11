@@ -173,7 +173,7 @@ public sealed class AuditInputProjection
         if (schema.ValueKind != JsonValueKind.Object) throw InvalidSchema();
         var fields = schema.EnumerateObject().ToArray();
         if (fields.Select(p => p.Name).Distinct(StringComparer.Ordinal).Count() != fields.Length) throw InvalidSchema();
-        foreach (var name in new[] { "sensitive", "x-qian-sensitive" })
+        foreach (var name in new[] { "sensitive", "x-kun-sensitive" })
             if (schema.TryGetProperty(name, out var flag) && flag.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) throw InvalidSchema();
         if ((!root && schema.TryGetProperty("$id", out _)) || schema.TryGetProperty("$dynamicRef", out _) || schema.TryGetProperty("$recursiveRef", out _) ||
             schema.TryGetProperty("$anchor", out _) || schema.TryGetProperty("$dynamicAnchor", out _) || schema.TryGetProperty("$vocabulary", out _)) throw InvalidSchema();
@@ -216,7 +216,7 @@ public sealed class AuditInputProjection
     }
     private static bool Sensitive(JsonElement schema) => schema.ValueKind == JsonValueKind.Object &&
         ((schema.TryGetProperty("sensitive", out var value) && value.ValueKind == JsonValueKind.True) ||
-         (schema.TryGetProperty("x-qian-sensitive", out value) && value.ValueKind == JsonValueKind.True));
+         (schema.TryGetProperty("x-kun-sensitive", out value) && value.ValueKind == JsonValueKind.True));
     private static bool IsUnspecified(JsonElement schema) => schema.ValueKind == JsonValueKind.True || schema.ValueKind == JsonValueKind.Object && !schema.EnumerateObject().Any();
     // 动态键模式的方言、引擎、超时与编译缓存统一见 SchemaPattern（packages/Common）。审计面对的是区分大小写的 JSON，不折叠大小写。
     // 不支持的写法与过大的自动机在构造策略时即按 Schema 无效拒绝，失败不进缓存；匹配超时同样按 Schema 无效失败关闭。

@@ -65,7 +65,7 @@ updated: 2026-11-18
 
 def temporary_directory(case: unittest.TestCase) -> Path:
     # macOS 的临时目录经过 /var → /private/var 链接，pm.py 的 ROOT 是 resolve() 过的
-    path = Path(tempfile.mkdtemp(prefix="qian-pm-links-")).resolve()
+    path = Path(tempfile.mkdtemp(prefix="kun-pm-links-")).resolve()
     case.addCleanup(shutil.rmtree, path, True)
     return path
 
@@ -135,7 +135,7 @@ class PinnedRefTests(unittest.TestCase):
 
     def test_branch_urls_other_repos_and_missing_files_still_fail(self) -> None:
         for ref in ("https://github.com/CavaiLAB/kun/blob/main/docs/gone.md",
-                    f"https://github.com/CavaiLAB/qian/blob/{REV}/docs/gone.md", "docs/gone.md"):
+                    f"https://github.com/CavaiLAB/jiangxin/blob/{REV}/docs/gone.md", "docs/gone.md"):
             self.assertTrue(self.ref_errors(ref), ref)
 
     def test_ref_url(self) -> None:

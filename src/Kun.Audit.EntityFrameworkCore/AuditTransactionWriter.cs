@@ -25,7 +25,7 @@ internal static class AuditTransactionWriter
             if (await guard.ExecuteScalarAsync(ct).ConfigureAwait(false) is not true) throw Error(PlatformErrors.AuthzDenied);
         }
         long sequence; string? previous;
-        await using (var tip = new NpgsqlCommand("SELECT * FROM plugin_qian_audit.transaction_tip(@id)", connection, pg))
+        await using (var tip = new NpgsqlCommand("SELECT * FROM plugin_kun_audit.transaction_tip(@id)", connection, pg))
         {
             tip.Parameters.AddWithValue("id", record.Id);
             await using var reader = await tip.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -48,7 +48,7 @@ internal static class AuditTransactionWriter
         }
         if (tenant.TenantId?.ToString("D") != owner) throw Error(PlatformErrors.AuthzDenied);
         var hash = AuditCanonicalizer.Hash(record, sequence, previous);
-        await using var append = new NpgsqlCommand("SELECT plugin_qian_audit.transaction_append(@body, @previous, @hash)", connection, pg);
+        await using var append = new NpgsqlCommand("SELECT plugin_kun_audit.transaction_append(@body, @previous, @hash)", connection, pg);
         append.Parameters.AddWithValue("body", AuditCanonicalizer.Content(record, sequence));
         append.Parameters.AddWithValue("previous", NpgsqlDbType.Text, (object?)previous ?? DBNull.Value);
         append.Parameters.AddWithValue("hash", hash);
@@ -73,7 +73,7 @@ internal static class AuditTransactionWriter
         long sequence; string? previous;
         try
         {
-            await using var tip = new NpgsqlCommand("SELECT * FROM plugin_qian_audit.platform_tip(@id)", connection, pg);
+            await using var tip = new NpgsqlCommand("SELECT * FROM plugin_kun_audit.platform_tip(@id)", connection, pg);
             tip.Parameters.AddWithValue("id", record.Id);
             await using var reader = await tip.ExecuteReaderAsync(ct).ConfigureAwait(false);
             if (!await reader.ReadAsync(ct).ConfigureAwait(false)) throw Error(PlatformErrors.Conflict);
@@ -89,7 +89,7 @@ internal static class AuditTransactionWriter
         catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.CheckViolation)
         { throw Error(PlatformErrors.Conflict); }
         var hash = AuditCanonicalizer.Hash(record, sequence, previous);
-        await using var append = new NpgsqlCommand("SELECT plugin_qian_audit.platform_append(@body, @previous, @hash)", connection, pg);
+        await using var append = new NpgsqlCommand("SELECT plugin_kun_audit.platform_append(@body, @previous, @hash)", connection, pg);
         append.Parameters.AddWithValue("body", AuditCanonicalizer.Content(record, sequence));
         append.Parameters.AddWithValue("previous", NpgsqlDbType.Text, (object?)previous ?? DBNull.Value);
         append.Parameters.AddWithValue("hash", hash);
@@ -100,7 +100,7 @@ internal static class AuditTransactionWriter
         SELECT NOT coalesce(bool_or(rolsuper OR rolbypassrls), true) AND current_user = session_user AND current_user::text <> @platform
           AND NULLIF(current_setting('app.current_tenant_id', true), '') IS NULL
           AND (SELECT count(*) FROM pg_catalog.pg_proc p CROSS JOIN LATERAL pg_catalog.aclexplode(p.proacl) a
-            WHERE p.oid IN (pg_catalog.to_regprocedure('plugin_qian_audit.platform_tip(uuid)'), pg_catalog.to_regprocedure('plugin_qian_audit.platform_append(text,text,text)'))
+            WHERE p.oid IN (pg_catalog.to_regprocedure('plugin_kun_audit.platform_tip(uuid)'), pg_catalog.to_regprocedure('plugin_kun_audit.platform_append(text,text,text)'))
               AND a.privilege_type = 'EXECUTE' AND a.grantee = (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = session_user)) = 2
         FROM pg_catalog.pg_roles WHERE rolname IN (current_user, session_user)
         """;

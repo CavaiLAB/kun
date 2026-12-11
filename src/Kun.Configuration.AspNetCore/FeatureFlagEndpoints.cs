@@ -18,7 +18,7 @@ namespace Kun.Configuration.AspNetCore;
 /// <summary>平台特性开关草稿写入表面；Bearer 认证，不接受 Cookie 认证，也不提供发布端点。</summary>
 public static class FeatureFlagEndpoints
 {
-    /// <summary>挂载可选的草稿入口；source 指向 qian.config.flags 的当前实际上下文，执行端口每次重做权限和审计。</summary>
+    /// <summary>挂载可选的草稿入口；source 指向 kun.config.flags 的当前实际上下文，执行端口每次重做权限和审计。</summary>
     public static IEndpointRouteBuilder MapKunFeatureFlags(this IEndpointRouteBuilder endpoints, Func<HttpContext, IPluginContext> source)
     {
         ArgumentNullException.ThrowIfNull(endpoints); ArgumentNullException.ThrowIfNull(source);
@@ -56,7 +56,7 @@ public static class FeatureFlagEndpoints
             catch (Exception error) when (error is ObjectDisposedException or ServiceNotReadyException or KeyNotFoundException)
             { await KunResults.Error(new Error(PlatformErrors.NotFound)).ExecuteAsync(http).ConfigureAwait(false); }
         })).RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = "Bearer" })
-            .WithMetadata(new PlatformHttpContract("qian.config.flags"), new RequiresPermissionAttribute(FeatureFlagManagement.SetPermission))
+            .WithMetadata(new PlatformHttpContract("kun.config.flags"), new RequiresPermissionAttribute(FeatureFlagManagement.SetPermission))
             .WithMetadata(new Microsoft.AspNetCore.Http.Metadata.AcceptsMetadata(["application/json"], typeof(FeatureFlagDraft), false),
                 new ProducesResponseTypeMetadata(200, typeof(FeatureFlagDraftResult), ["application/json"]),
                 new ProducesResponseTypeMetadata(400, typeof(ErrorDetail), ["application/problem+json"]),

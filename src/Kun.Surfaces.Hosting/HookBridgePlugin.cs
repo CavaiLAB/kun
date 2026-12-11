@@ -26,8 +26,8 @@ public sealed class HookBridgePlugin : IKunPlugin, ISurfaceRuntimeValidator
         await _inner.ApplyAsync(ctx, config, ct).ConfigureAwait(false);
         ValidateSurfaces(ctx, _snapshot);
         var name = _snapshot.Component.Id + "/hooks";
-        Listen(SurfaceHookEvents.TenantProvisioned, "qian.tenancy"); Listen(SurfaceHookEvents.TenantPurged, "qian.tenancy");
-        Listen(SurfaceHookEvents.EntryMounted, "qian.registry"); Listen(SurfaceHookEvents.EntryDisabled, "qian.registry");
+        Listen(SurfaceHookEvents.TenantProvisioned, "kun.tenancy"); Listen(SurfaceHookEvents.TenantPurged, "kun.tenancy");
+        Listen(SurfaceHookEvents.EntryMounted, "kun.registry"); Listen(SurfaceHookEvents.EntryDisabled, "kun.registry");
         void Listen(KunEvent<HookNotification, IReadOnlyList<JsonElement>> evt, string owner)
             => ctx.On(evt, DispatchMode.Serial, (Func<HookNotification, ValueTask<JsonElement>>)(notification => Invoke(ctx, name, evt.Name, owner, notification)));
     }

@@ -14,11 +14,11 @@ public static class RegistryErrors
     /// <summary>管理面可解释的依赖等待状态。</summary>
     public static readonly ErrorCode DependencyPending = Hidden("PLUGIN_DEPENDENCY_PENDING", "组件依赖未就绪");
     /// <summary>条件写入的修订已变化。</summary>
-    public static readonly ErrorCode RevisionConflict = ErrorCode.Business("REGISTRY_REVISION_CONFLICT", 409, "qian.registry",
+    public static readonly ErrorCode RevisionConflict = ErrorCode.Business("REGISTRY_REVISION_CONFLICT", 409, "kun.registry",
         new Dictionary<string, string> { ["zh-CN"] = "注册表修订冲突", ["en"] = "Registry revision conflict" },
         new Dictionary<string, string> { ["zh-CN"] = "条目修订已变化，请重新读取后再提交。", ["en"] = "The entry revision changed. Read it again before submitting." });
     /// <summary>注册表字段校验错误；放在 INPUT_INVALID 的 errors 中。</summary>
-    public static readonly ErrorCode Invalid = ErrorCode.Field("REGISTRY_INPUT_INVALID", "qian.registry",
+    public static readonly ErrorCode Invalid = ErrorCode.Field("REGISTRY_INPUT_INVALID", "kun.registry",
         new Dictionary<string, string> { ["zh-CN"] = "注册表输入无效", ["en"] = "Invalid registry input" },
         new Dictionary<string, string> { ["zh-CN"] = "{reason}", ["en"] = "{reason}" });
 
@@ -36,7 +36,7 @@ public static class RegistryErrors
         catch { foreach (var registration in registrations.AsEnumerable().Reverse()) registration.Dispose(); throw; }
     }
 
-    private static ErrorCode Hidden(string code, string title) => ErrorCode.Protocol(code, 403, "qian.registry",
+    private static ErrorCode Hidden(string code, string title) => ErrorCode.Protocol(code, 403, "kun.registry",
         new Dictionary<string, string> { ["zh-CN"] = title, ["en"] = code },
         new Dictionary<string, string> { ["zh-CN"] = "{reason}", ["en"] = "{reason}" });
 

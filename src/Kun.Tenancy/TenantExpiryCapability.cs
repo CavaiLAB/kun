@@ -13,11 +13,11 @@ internal sealed class TenantExpiryCapability(IPluginContext owner, ITenantLifecy
 {
     private int _disposed;
     public CapabilityContract Contract => Definition;
-    internal static CapabilityContract Definition { get; } = new("qian.tenancy", """{"name":"tenant.scan-expired","description":"扫描到期租户并幂等进入宽限，供调度器 callback 调用。","sideEffect":"write","policyHint":"allow","idempotent":true,"async":"none","requiredScopes":[],"requiredSecrets":[],"dataClassification":"internal","costTier":"low","contractVersion":"v1","audit":true,"agent":{"expose":false,"requiresConfirmation":false},"binding":{"kind":"command","id":"qian.tenancy/tenant.scan-expired"},"requiredPermission":"qian.tenancy:tenant:scan"}""",
+    internal static CapabilityContract Definition { get; } = new("kun.tenancy", """{"name":"tenant.scan-expired","description":"扫描到期租户并幂等进入宽限，供调度器 callback 调用。","sideEffect":"write","policyHint":"allow","idempotent":true,"async":"none","requiredScopes":[],"requiredSecrets":[],"dataClassification":"internal","costTier":"low","contractVersion":"v1","audit":true,"agent":{"expose":false,"requiresConfirmation":false},"binding":{"kind":"command","id":"kun.tenancy/tenant.scan-expired"},"requiredPermission":"kun.tenancy:tenant:scan"}""",
         TenantScanJson.Default.ExpiryScanInput, TenantScanJson.Default.ExpiryScanResult);
     public async ValueTask<JsonElement> InvokeAsync(IPluginContext caller, JsonElement input, CancellationToken cancellationToken = default)
     {
-        if (Volatile.Read(ref _disposed) != 0 || caller.Scope != ScopeKey.Global || caller.Entry.Plugin is not ("qian.tenancy" or "qian.scheduler") ||
+        if (Volatile.Read(ref _disposed) != 0 || caller.Scope != ScopeKey.Global || caller.Entry.Plugin is not ("kun.tenancy" or "kun.scheduler") ||
             !ReferenceEquals(owner.Inject<IExecutableCapability>(CapabilityBindingRegistration.Key, Contract.Id), this)) throw new ErrorException(new Error(PlatformErrors.AuthzDenied));
         ExpiryScanInput request;
         try { request = input.Deserialize(TenantScanJson.Default.ExpiryScanInput) ?? throw new JsonException(); }

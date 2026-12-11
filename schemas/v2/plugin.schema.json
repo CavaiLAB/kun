@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/schemas/plugin/v2",
+  "$id": "https://kun.dev/schemas/plugin/v2",
   "type": "object",
   "additionalProperties": false,
   "patternProperties": {
@@ -20,7 +20,7 @@
   ],
   "properties": {
     "$schema": {
-      "const": "https://qian.dev/schemas/plugin/v2"
+      "const": "https://kun.dev/schemas/plugin/v2"
     },
     "id": {
       "type": "string",
@@ -62,7 +62,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "qian": {
+        "jiangxin": {
           "type": "string"
         },
         "kun": {
@@ -312,7 +312,7 @@
           }
         },
         "permissions": {
-          "$ref": "https://qian.dev/schemas/plugin/v2/permissions"
+          "$ref": "https://kun.dev/schemas/plugin/v2/permissions"
         }
       }
     },

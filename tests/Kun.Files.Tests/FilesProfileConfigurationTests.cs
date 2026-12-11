@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kun.Files.Tests;
 
-// 组合包里 qian.files 的配置（qian.bundle.base 进 platform；qian.bundle.identity-server 的同名条目默认 disabled）：
+// 组合包里 kun.files 的配置（kun.bundle.base 进 platform；kun.bundle.identity-server 的同名条目默认 disabled）：
 // local 后端必须有公开基址，缺 endpoint 会在挂载时报 INPUT_INVALID #/storage/endpoint；基址路径要与直传端点的缺省路径一致。
 public sealed class FilesProfileConfigurationTests
 {
@@ -28,7 +28,7 @@ public sealed class FilesProfileConfigurationTests
         var endpoint = new Uri(settings.Storage.GetProperty("endpoint").GetString()!);
         Assert.Equal(new FilesEndpointOptions().TransferPath + "/", endpoint.AbsolutePath);
         // 后端构造时会建根目录，测试机不能写 /var/lib：只把 root 换成临时目录，kind 与 endpoint 原样取自组合包。
-        var root = Directory.CreateTempSubdirectory("qian-files-profile-").FullName;
+        var root = Directory.CreateTempSubdirectory("kun-files-profile-").FullName;
         try
         {
             var storage = JsonNode.Parse(settings.Storage.GetRawText())!.AsObject();

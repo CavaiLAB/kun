@@ -1,0 +1,27 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.notify.channel.inbox",
+  "version": "1.0.1",
+  "description": "组件配置骨架，真实 Provider 由后续组件任务实现：kun.notify.channel.inbox",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "notify.channel.inbox",
+    "category": "platform"
+  },
+  "inject": [],
+  "provides": [],
+  "policy": {
+    "tier": "system",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false
+  },
+  "scopes": [
+    "global",
+    "tenant"
+  ],
+  "x-skeleton": true
+}

@@ -8,7 +8,7 @@ using Kun.Runtime;
 namespace Kun.Identity.Connector.Oidc;
 
 /// <summary>清单分发的稳定入口；程序化适配模式由 OidcConnectorPlugin 保留。</summary>
-[KunPlugin("qian.identity.connector.oidc")]
+[KunPlugin("kun.identity.connector.oidc")]
 [KunConfigSchema(ComponentConfiguration.Schema)]
 [DelegatePlugin(typeof(OidcConnectorPlugin))]
 [Contributes(typeof(IdentityDefinition), nameof(IdentityDefinition.ConnectorsKey), "oidc")]

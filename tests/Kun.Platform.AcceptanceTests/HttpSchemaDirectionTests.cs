@@ -20,9 +20,9 @@ public sealed class HttpSchemaDirectionTests
         builder.Services.AddAuthorization(); builder.Services.AddKunHttpContracts();
         await using var app = builder.Build();
         app.MapPost("/probe", (NullableRead input) => Results.Ok(input))
-            .WithMetadata(new PlatformHttpContract("qian.test")).Produces<NullableRead>();
+            .WithMetadata(new PlatformHttpContract("kun.test")).Produces<NullableRead>();
         await app.StartAsync(TestContext.Current.CancellationToken);
-        var contract = await app.Services.GetRequiredService<IHttpContractSource>().CompileDocumentAsync("qian.test", TestContext.Current.CancellationToken);
+        var contract = await app.Services.GetRequiredService<IHttpContractSource>().CompileDocumentAsync("kun.test", TestContext.Current.CancellationToken);
         var document = JsonNode.Parse(contract.GetRawText())!;
         var operation = document["paths"]!["/probe"]!["post"]!;
         var request = TenantContractSchemaTests.Resolve(document, operation["requestBody"]!["content"]!["application/json"]!["schema"]!);
@@ -42,9 +42,9 @@ public sealed class HttpSchemaDirectionTests
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddAuthorization(); builder.Services.AddKunHttpContracts();
         await using var app = builder.Build();
-        app.MapPost("/lengths", (Lengths input) => Results.NoContent()).WithMetadata(new PlatformHttpContract("qian.test"));
+        app.MapPost("/lengths", (Lengths input) => Results.NoContent()).WithMetadata(new PlatformHttpContract("kun.test"));
         await app.StartAsync(TestContext.Current.CancellationToken);
-        var contract = await app.Services.GetRequiredService<IHttpContractSource>().CompileDocumentAsync("qian.test", TestContext.Current.CancellationToken);
+        var contract = await app.Services.GetRequiredService<IHttpContractSource>().CompileDocumentAsync("kun.test", TestContext.Current.CancellationToken);
         var document = JsonNode.Parse(contract.GetRawText())!;
         var request = TenantContractSchemaTests.Resolve(document, document["paths"]!["/lengths"]!["post"]!["requestBody"]!["content"]!["application/json"]!["schema"]!);
         var items = request["properties"]!["items"]!.AsObject();

@@ -78,9 +78,9 @@ builder.Services.AddKunOutboxRelay(); // 已登记的严格上下文
 
 ```csharp
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redis));
-// 组合包含 qian.tenancy 的宿主登记传播器（见「租户回灌」）。
+// 组合包含 kun.tenancy 的宿主登记传播器（见「租户回灌」）。
 builder.Services.AddSingleton<ITenantContextPropagator>(sp => new TenantContextPropagator(sp.GetRequiredService<ITenantContext>()));
-builder.Services.AddKunEventsSubscriber("qian.identity", subscriber => subscriber
+builder.Services.AddKunEventsSubscriber("kun.identity", subscriber => subscriber
     .Subscribe<TenantSuspended, TenantSuspendedSessionHandler>("session-revocation")
     .Subscribe<TenantExpired, TenantExpiredSessionHandler>("session-revocation"));
 ```
@@ -88,7 +88,7 @@ builder.Services.AddKunEventsSubscriber("qian.identity", subscriber => subscribe
 - 第一个参数是订阅方服务名，与订阅名一起决定队列名和幂等记录的消费者名。同一宿主可以多次调用以追加订阅，服务名必须相同。
 - `Subscribe<TEvent, THandler>(subscription, mode, acceptPlatformEvents)` 把一个 Kun `IIntegrationEventHandler<TEvent>` 挂到订阅上，并以 scoped 登记该 handler 类型。宿主已经用 `AddKunEventBus(b => b.AddHandler<TEvent, THandler>())` 登记过的 handler（如身份组件的 `AddKunIdentitySessionHandlers()`）照样可以订阅。
 - 一个订阅可以覆盖多个事件，但同一事件在一个订阅里只有一个 handler；同一事件在一个服务里只能有一个广播订阅（广播订阅共用实例队列）。
-- 消费连接与发布端分开（ClientProvidedName 为 `qian.events.subscriber`），AMQP 地址复用 `AddKunEventsBroker` 登记的引用。
+- 消费连接与发布端分开（ClientProvidedName 为 `kun.events.subscriber`），AMQP 地址复用 `AddKunEventsBroker` 登记的引用。
 
 启动检查不满足即拒绝启动，错误码 EVENTS_MISCONFIGURED：
 
@@ -101,7 +101,7 @@ builder.Services.AddKunEventsSubscriber("qian.identity", subscriber => subscribe
 
 每个队列一个消费通道，手动确认，同一通道上的消息依次处理（PrefetchCount 只是预取）。处理顺序：
 
-1. 消息体按 `KunEventEnvelope.Parse` 解析并校验，再与 AMQP 属性核对：MessageId 等于 event_id，Type 等于 type，头 `tenant_id` 与信封 tenant_id 一致（平台级事件没有这个头），从 `qian.events` 直接投来的消息路由键等于 subject；
+1. 消息体按 `KunEventEnvelope.Parse` 解析并校验，再与 AMQP 属性核对：MessageId 等于 event_id，Type 等于 type，头 `tenant_id` 与信封 tenant_id 一致（平台级事件没有这个头），从 `kun.events` 直接投来的消息路由键等于 subject；
 2. 按信封 type 找到本队列里的订阅与 handler；
 3. 查幂等记录（Kun `IProcessedMessageStore`，Redis 键 `idemp:{consumer}:{event_id}`），命中即确认、计 duplicate，不再执行 handler；
 4. 新建依赖注入作用域，按信封租户进入租户上下文（见「租户回灌」），从信封 trace_parent 与头 tracestate 恢复 `consume <subject>` 的 Consumer Activity；
@@ -135,16 +135,16 @@ handler 想明确表示「重试也不会成功」时，抛携带 EVENTS_CONSUME
 ### 重试与死信
 
 - 首投 1 次 + 重试 MaxRetries 次（默认 5），第 6 次仍失败进死信队列。第 n 次失败后退避 `RetryBaseDelay × 2^(n-1)`，封顶 60 秒，与 Outbox 投递侧对称。
-- 退避状态在 broker 上：失败的消息带着计数头 `x-qian-attempts` 复制进重试队列 `<主队列>-retry-<n>-<毫秒>`，副本被 broker 确认（mandatory）后才确认原消息；重试队列没有消费者，到期后经默认 exchange 回到原主队列，不经 `qian.events`，不会扇出到其他订阅。计数头只认经默认 exchange 回流的副本，直接发到 `qian.events` 的同名头一律忽略。
+- 退避状态在 broker 上：失败的消息带着计数头 `x-kun-attempts` 复制进重试队列 `<主队列>-retry-<n>-<毫秒>`，副本被 broker 确认（mandatory）后才确认原消息；重试队列没有消费者，到期后经默认 exchange 回到原主队列，不经 `kun.events`，不会扇出到其他订阅。计数头只认经默认 exchange 回流的副本，直接发到 `kun.events` 的同名头一律忽略。
 - 竞争订阅的重试队列是 quorum + at-least-once，跨副本有效；广播实例的重试队列是带闲置过期的经典队列，实例下线、主队列删除后回流的消息无处可投即被丢弃。
-- 死信队列每订阅一个：`q.<service>.<subscription>-dlq`（quorum，跨实例共享），在 `qian.dlx` 上按自己的队列名精确绑定，死信也以该队列名为路由键发出。不按 subject 绑定：`qian.dlx` 是 topic exchange，按 subject 绑定时订阅同一事件的各个订阅会收到彼此的死信。
-- 死信消息体与原消息逐字节相同，保留 MessageId、Type、AppId 与发布端写出的头（traceparent、tracestate、tenant_id），去掉 broker 生成的 x-death 等记录，另加 `x-qian-attempts`、`x-qian-reason`、`x-qian-consumer`、`x-qian-subscription`、`x-qian-instance`、`x-qian-subject`，以及有异常时的 `x-qian-error`（异常类型全名，不含异常消息）。
-- `x-qian-reason` 取值：exhausted、handler_rejected、invalid_envelope、property_mismatch、tenant_mismatch、routing_mismatch、unsubscribed_type、platform_event、tenant_rejected、invalid_payload。
+- 死信队列每订阅一个：`q.<service>.<subscription>-dlq`（quorum，跨实例共享），在 `kun.dlx` 上按自己的队列名精确绑定，死信也以该队列名为路由键发出。不按 subject 绑定：`kun.dlx` 是 topic exchange，按 subject 绑定时订阅同一事件的各个订阅会收到彼此的死信。
+- 死信消息体与原消息逐字节相同，保留 MessageId、Type、AppId 与发布端写出的头（traceparent、tracestate、tenant_id），去掉 broker 生成的 x-death 等记录，另加 `x-kun-attempts`、`x-kun-reason`、`x-kun-consumer`、`x-kun-subscription`、`x-kun-instance`、`x-kun-subject`，以及有异常时的 `x-kun-error`（异常类型全名，不含异常消息）。
+- `x-kun-reason` 取值：exhausted、handler_rejected、invalid_envelope、property_mismatch、tenant_mismatch、routing_mismatch、unsubscribed_type、platform_event、tenant_rejected、invalid_payload。
 - 告警：每进一条死信，dead_lettered 计数加一并记一条 Error 日志（event_id、type、消费者、第几次投递与原因，不含载荷）；Alertmanager 规则归 S1-DEP-006。
 - broker 侧还有一道投递上限：竞争队列声明 `x-delivery-limit=6`。RabbitMQ 4 的 quorum 队列只对「消费者消失」（连接或通道断开时消息未确认）计次，basic.nack 放回不计（`DeadLetterTopologyTests` 实测：放回投递上限的三倍次数后消息仍在源队列）。所以本订阅器的停机放回不会触到它，它也兜不住「转发失败 → 放回 → handler 再执行」的循环。只有崩溃循环（处理中途进程退出）会在第 7 次投递后由 broker 按死信队列名转入死信队列。这类死信不经过上面的计数与日志，由死信队列深度告警兜底。
 - 转发失败的上界：重试或死信副本发不出去（broker 退回、确认超时、重试队列声明失败）时，原地按 `RetryBaseDelay × 2^(n-1)` 退避重发，不放回原消息，handler 不会因此重跑。连续 3 次失败后的处置：
-  - 计 forward_failed（`qian.events.reason` 为死信原因，重试转发为 `retry`），记 Error 日志（EventId 36），然后 nack 不放回；
-  - 竞争队列由 broker 按队列的死信参数转入本订阅的死信队列。这类死信没有 `x-qian-*` 头，原因在 broker 写的 `x-first-death-reason`（rejected）。死信队列也不可达时按 at-least-once 滞留在源队列，计入 messages_dlx，不再投给消费者；
+  - 计 forward_failed（`kun.events.reason` 为死信原因，重试转发为 `retry`），记 Error 日志（EventId 36），然后 nack 不放回；
+  - 竞争队列由 broker 按队列的死信参数转入本订阅的死信队列。这类死信没有 `x-kun-*` 头，原因在 broker 写的 `x-first-death-reason`（rejected）。死信队列也不可达时按 at-least-once 滞留在源队列，计入 messages_dlx，不再投给消费者；
   - 广播队列没有死信参数，消息丢弃。
   - 停机时仍放回原消息，不计失败。
 - 竞争队列用 at-least-once 死信策略：死信目标不可达时消息滞留在源队列（不计入 messages，计入 messages_dlx）而不是丢失，所以死信队列先于主队列声明。
@@ -163,13 +163,13 @@ handler 想明确表示「重试也不会成功」时，抛携带 EVENTS_CONSUME
 - 没有登记传播器时退回 Kun `ITenantContext.BeginScope`，先按同样规则核对原文里恰有一个与授权租户一致的 tenant_id，并在启动时记一条 Information 日志。
 - 两条路径进入后都核对当前租户等于信封租户。传播器或宿主上下文没有进入作用域、进入了别的租户，都按 tenant_rejected 拒绝，已进入的作用域先释放。
 - 信任根是 broker 的连接认证与发布端 Outbox 写入端。发布端的 tenant_id 由信封写入端 `KunEnvelopeOutboxWriter` 取自 Kun `ITenantContext`，不经传播器 `Write`。残余风险是持有 broker 发布凭据的服务能伪造任意租户的事件，是否签名信封另行决定。
-- 平台级事件（tenant_id 为 null）与租户事件同走 `qian.events`、同一订阅队列，不另设通道：exchange 或队列不是信任边界。订阅默认拒绝；显式 `acceptPlatformEvents: true` 时派发，不开租户作用域，handler 内 `ITenantContext` 为空。
+- 平台级事件（tenant_id 为 null）与租户事件同走 `kun.events`、同一订阅队列，不另设通道：exchange 或队列不是信任边界。订阅默认拒绝；显式 `acceptPlatformEvents: true` 时派发，不开租户作用域，handler 内 `ITenantContext` 为空。
 - 宿主的租户上下文不是多租户时不回灌。
 
 哪些宿主登记传播器（S1-EVT-004，产品负责人 2026-10-23 确认）：
 
-- 组合包含 qian.tenancy 的 profile 宿主接订阅器时登记 `TenantContextPropagator`，与参考宿主一致，生产宿主与 gRPC、作业共用 Kun.Tenancy 的同一份判定。目前装 qian.events 的 platform、identity 都属于这一类。
-- 不装 qian.tenancy 的订阅宿主走回退分支，判定相同。
+- 组合包含 kun.tenancy 的 profile 宿主接订阅器时登记 `TenantContextPropagator`，与参考宿主一致，生产宿主与 gRPC、作业共用 Kun.Tenancy 的同一份判定。目前装 kun.events 的 platform、identity 都属于这一类。
+- 不装 kun.tenancy 的订阅宿主走回退分支，判定相同。
 
 ### handler 拿到什么
 
@@ -179,11 +179,11 @@ handler 想明确表示「重试也不会成功」时，抛携带 EVENTS_CONSUME
 
 ### 指标与选项
 
-meter `Kun.EventBus.RabbitMQ` 的消费侧计数，每次投递恰落入其中一个结果：`qian.events.consumer.processed`、`duplicate`、`retried`、`dead_lettered`、`rejected`、`forward_failed`，都在原消息确认或 nack 之后计数。宿主停机放回的投递不计。
+meter `Kun.EventBus.RabbitMQ` 的消费侧计数，每次投递恰落入其中一个结果：`kun.events.consumer.processed`、`duplicate`、`retried`、`dead_lettered`、`rejected`、`forward_failed`，都在原消息确认或 nack 之后计数。宿主停机放回的投递不计。
 
-`qian.events.consumer.duplicate_executed` 不是结果，是伴随 processed 的信号：幂等记录已由同一事件的另一次投递写入，handler 至少执行了两次。
+`kun.events.consumer.duplicate_executed` 不是结果，是伴随 processed 的信号：幂等记录已由同一事件的另一次投递写入，handler 至少执行了两次。
 
-标签为 `qian.events.consumer`（消费者名）、`qian.events.type`（已归属订阅时）与 `qian.events.reason`（rejected、dead_lettered、forward_failed）。
+标签为 `kun.events.consumer`（消费者名）、`kun.events.type`（已归属订阅时）与 `kun.events.reason`（rejected、dead_lettered、forward_failed）。
 
 | 选项 | 默认 | 说明 |
 |---|---|---|
@@ -197,10 +197,10 @@ meter `Kun.EventBus.RabbitMQ` 的消费侧计数，每次投递恰落入其中�
 
 ## RabbitMQ 拓扑
 
-- exchange：topic 类型的 `qian.events`，路由键是 subject，消息体就是 Outbox 行里的信封原文。
+- exchange：topic 类型的 `kun.events`，路由键是 subject，消息体就是 Outbox 行里的信封原文。
 - 消息属性：MessageId 为 event_id，Type 为 type，AppId 为 producer，持久化投递；头部带 traceparent、tracestate 与 tenant_id。
 - 没有订阅者的事件由 broker 丢弃（mandatory=false）。
-- 竞争消费：每个订阅一个 quorum 队列 `q.<service>.<subscription>`，broker 侧死信以 `q.<service>.<subscription>-dlq` 为路由键转 `qian.dlx`，投递上限 6。
+- 竞争消费：每个订阅一个 quorum 队列 `q.<service>.<subscription>`，broker 侧死信以 `q.<service>.<subscription>-dlq` 为路由键转 `kun.dlx`，投递上限 6。
 - 广播：每个实例一个经典自动删除队列 `q.<service>.<instance>`。RabbitMQ 4 默认禁止非持久的非独占队列，所以广播队列声明为持久，并设 30 分钟闲置过期兜底。
 - 死信队列 `q.<service>.<subscription>-dlq` 与重试队列 `<主队列>-retry-<n>-<毫秒>` 由消费端声明；这两种后缀保留，订阅名与实例名不能以它们结尾。
 
@@ -208,7 +208,7 @@ meter `Kun.EventBus.RabbitMQ` 的消费侧计数，每次投递恰落入其中�
 
 ## 组件入口
 
-`EventsPlugin`（组件 `qian.events`）可以挂在 global 或 tenant scope。挂载时核对组件配置与宿主装配一致：
+`EventsPlugin`（组件 `kun.events`）可以挂在 global 或 tenant scope。挂载时核对组件配置与宿主装配一致：
 
 - `broker` 只能是宿主登记过的 secretRef；
 - `outbox.lock`（skip-locked 或 redis）必须与宿主选项相同。
@@ -219,11 +219,11 @@ meter `Kun.EventBus.RabbitMQ` 的消费侧计数，每次投递恰落入其中�
 
 - 事件目录 HTTP 接口（含「订阅者」一列，数据来自 `IEventsService.Subscriptions`）、AsyncAPI 导出、主题 ACL（订阅侧的 `provides.events.subscribe` 钩子）与面向 `NpgsqlTransaction` 的写入端由 [S1-EVT-003](../../pm/tasks/S1-EVT-003.md) 交付。
 - 拆分部署下身份侧订阅 `authz.grant.changed.v1` → `BumpIdentityRevisionAsync` 由 [S1-IDP-012](../../pm/tasks/S1-IDP-012.md)（随 S1-DEC-027 建档）用本订阅器接线；同进程宿主不登记该订阅。
-- 死信队列的重放工具（ADR-008 D8.9）没有做；死信消息保留原文与原属性，重放时去掉 `x-qian-*` 头再发回 `qian.events`。
+- 死信队列的重放工具（ADR-008 D8.9）没有做；死信消息保留原文与原属性，重放时去掉 `x-kun-*` 头再发回 `kun.events`。
 - 消费端 baggage（`tenant.id` 等）由 S1-AUD-003 在订阅器的 Activity 上补齐，本包只恢复 trace_parent；死信告警规则归 S1-DEP-006。
 - S1-DEC-013 列为可选项的 PG `processed_messages` 兜底表没有做，幂等记录只在 Redis。
-- broker 侧投递上限触发的死信（崩溃循环）不经过消费端的计数与日志；转发失败后交 broker 的死信计 forward_failed，但死信消息本身没有 `x-qian-*` 头。
+- broker 侧投递上限触发的死信（崩溃循环）不经过消费端的计数与日志；转发失败后交 broker 的死信计 forward_failed，但死信消息本身没有 `x-kun-*` 头。
 - 并发重复投递只能发现（duplicate_executed），不能防止：幂等记录是「先查、执行、后写」，不先占位。
-- `plugins/qian.events` 已通过 SDK 发布与私有源 `qian add events` 两门，S1-RT-033 按 R100 移除骨架标记，并补齐配置 Schema 的代码派生。
+- `plugins/kun.events` 已通过 SDK 发布与私有源 `kun add events` 两门，S1-RT-033 按 R100 移除骨架标记，并补齐配置 Schema 的代码派生。
 
-`qian.events` 的 `runtime.configSchema` 和 Schema 文件由入口的 `KunConfigSchema` 引用 `ComponentConfiguration.Schema` 派生；修改配置时先更新实现和代码声明，再同步唯一清单。该组件已通过既有真实安装门，清单不再带骨架标记。
+`kun.events` 的 `runtime.configSchema` 和 Schema 文件由入口的 `KunConfigSchema` 引用 `ComponentConfiguration.Schema` 派生；修改配置时先更新实现和代码声明，再同步唯一清单。该组件已通过既有真实安装门，清单不再带骨架标记。

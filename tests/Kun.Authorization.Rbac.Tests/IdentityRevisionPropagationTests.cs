@@ -118,7 +118,7 @@ public sealed partial class SuperadminBypassTests
         {
             _listener.InstrumentPublished = (instrument, listener) =>
             {
-                if (instrument.Meter.Name == AuthzMetrics.MeterName && instrument.Name == "qian.authz.identity_revision.propagations") listener.EnableMeasurementEvents(instrument);
+                if (instrument.Meter.Name == AuthzMetrics.MeterName && instrument.Name == "kun.authz.identity_revision.propagations") listener.EnableMeasurementEvents(instrument);
             };
             _listener.SetMeasurementEventCallback<long>((_, _, tags, _) =>
             {

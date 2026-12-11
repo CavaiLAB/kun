@@ -8,8 +8,8 @@
           "code": "QUOTA_EXCEEDED",
           "kind": "business",
           "status": 422,
-          "type": "https://qian.dev/problems/business/QUOTA_EXCEEDED",
-          "owner": "qian.files",
+          "type": "https://kun.dev/problems/business/QUOTA_EXCEEDED",
+          "owner": "kun.files",
           "retryable": false,
           "title": {
             "en": "Quota exceeded",
@@ -23,7 +23,7 @@
         {
           "code": "REQUIRED",
           "kind": "field",
-          "owner": "qian.runtime",
+          "owner": "kun.runtime",
           "retryable": false,
           "title": {
             "zh-CN": "缺少必填项"
@@ -43,7 +43,7 @@
     }
   },
   {
-    "name": "身份组件登记的连接器业务错误码（owner qian.identity，S1-IDP-007；与 IdentityErrors 的导出逐项一致）",
+    "name": "身份组件登记的连接器业务错误码（owner kun.identity，S1-IDP-007；与 IdentityErrors 的导出逐项一致）",
     "data": {
       "version": "v0",
       "codes": [
@@ -52,7 +52,7 @@
           "kind": "business",
           "status": 409,
           "type": "https://kun.zcclaw.cn/problems/business/AUTH_BINDING_CONFLICT",
-          "owner": "qian.identity",
+          "owner": "kun.identity",
           "retryable": false,
           "title": {
             "en": "External identity already linked",
@@ -68,7 +68,7 @@
           "kind": "business",
           "status": 422,
           "type": "https://kun.zcclaw.cn/problems/business/AUTH_BINDING_EXPIRED",
-          "owner": "qian.identity",
+          "owner": "kun.identity",
           "retryable": false,
           "title": {
             "en": "Linking request expired",
@@ -84,7 +84,7 @@
           "kind": "business",
           "status": 422,
           "type": "https://kun.zcclaw.cn/problems/business/AUTH_CONNECTOR_DENIED",
-          "owner": "qian.identity",
+          "owner": "kun.identity",
           "retryable": false,
           "title": {
             "en": "External sign-in not completed",
@@ -100,7 +100,7 @@
           "kind": "business",
           "status": 422,
           "type": "https://kun.zcclaw.cn/problems/business/AUTH_CONNECTOR_STATE_INVALID",
-          "owner": "qian.identity",
+          "owner": "kun.identity",
           "retryable": false,
           "title": {
             "en": "Sign-in request invalid",
@@ -115,7 +115,7 @@
     }
   },
   {
-    "name": "身份组件登记的连接器代持授权错误码（owner qian.identity，S1-IDP-051；与 IdentityErrors 的导出逐项一致）",
+    "name": "身份组件登记的连接器代持授权错误码（owner kun.identity，S1-IDP-051；与 IdentityErrors 的导出逐项一致）",
     "data": {
       "version": "v0",
       "codes": [
@@ -124,7 +124,7 @@
           "kind": "protocol",
           "status": 502,
           "type": "https://kun.zcclaw.cn/problems/protocol/CONNECTION_ADDRESS_NOT_ALLOWED",
-          "owner": "qian.identity",
+          "owner": "kun.identity",
           "retryable": false,
           "title": {
             "en": "Connector address not allowed",
@@ -140,7 +140,7 @@
           "kind": "business",
           "status": 422,
           "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_DENIED",
-          "owner": "qian.identity",
+          "owner": "kun.identity",
           "retryable": false,
           "title": {
             "en": "Connection not completed",
@@ -156,7 +156,7 @@
           "kind": "business",
           "status": 422,
           "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_FLOW_STATE_INVALID",
-          "owner": "qian.identity",
+          "owner": "kun.identity",
           "retryable": false,
           "title": {
             "en": "Connection request invalid",
@@ -172,7 +172,7 @@
           "kind": "business",
           "status": 409,
           "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_NOT_ENABLED",
-          "owner": "qian.identity",
+          "owner": "kun.identity",
           "retryable": false,
           "title": {
             "en": "Connector not enabled",
@@ -188,7 +188,7 @@
           "kind": "business",
           "status": 409,
           "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_REAUTH_REQUIRED",
-          "owner": "qian.identity",
+          "owner": "kun.identity",
           "retryable": false,
           "title": {
             "en": "Reconnection required",
@@ -204,7 +204,7 @@
           "kind": "business",
           "status": 409,
           "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_REQUIRED",
-          "owner": "qian.identity",
+          "owner": "kun.identity",
           "retryable": false,
           "title": {
             "en": "Connection required",
@@ -220,7 +220,7 @@
           "kind": "business",
           "status": 409,
           "type": "https://kun.zcclaw.cn/problems/business/CONNECTION_SCOPE_INSUFFICIENT",
-          "owner": "qian.identity",
+          "owner": "kun.identity",
           "retryable": false,
           "title": {
             "en": "Insufficient scope",

@@ -11,7 +11,7 @@ public interface IPermissionRegistry : IResourceTypeRegistry
     IReadOnlyList<PermissionDefinition> List(string pluginId, string version);
 }
 
-/// <summary>qian.authz.resource-type/v1 资源类型扩展端口。</summary>
+/// <summary>kun.authz.resource-type/v1 资源类型扩展端口。</summary>
 public interface IResourceTypeRegistry
 {
     /// <summary>登记资源类型描述；与自动派生的资源身份一致，不创建权限点。</summary>

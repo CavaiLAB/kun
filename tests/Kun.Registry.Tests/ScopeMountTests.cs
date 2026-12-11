@@ -17,7 +17,7 @@ namespace Kun.Registry.Tests;
 // 业务表面经真实 SDK 中间件在 5 秒内恢复拦截。网关与外壳两处拦截的接线归 S1-ENT-002。
 public sealed partial class PatchPersistenceTests
 {
-    private static readonly EventOrigin Operator = new("qian.lifecycle", EventActor.User("operator-person")) { CorrelationId = Guid.CreateVersion7() };
+    private static readonly EventOrigin Operator = new("kun.lifecycle", EventActor.User("operator-person")) { CorrelationId = Guid.CreateVersion7() };
 
     [Fact]
     public async Task 公开挂载写入scope_patches并同事务发出mounted_v1信封_卸载只留墓碑并发出unmounted_v1_五秒内SDK拦截恢复且B不受影响()
@@ -150,15 +150,15 @@ public sealed partial class PatchPersistenceTests
             Assert.Null(await running.Registry.GetScopePatchAsync(scopeA, "private", Ct));
         }
         await using var admin = new NpgsqlConnection(postgres.ConnectionString); await admin.OpenAsync(Ct);
-        await using (var patches = new NpgsqlCommand("SELECT count(*) FROM plugin_qian_registry.scope_patches", admin)) Assert.Equal(0L, await patches.ExecuteScalarAsync(Ct));
-        await using var outbox = new NpgsqlCommand("SELECT count(*) FROM plugin_qian_registry.outbox_messages", admin);
+        await using (var patches = new NpgsqlCommand("SELECT count(*) FROM plugin_kun_registry.scope_patches", admin)) Assert.Equal(0L, await patches.ExecuteScalarAsync(Ct));
+        await using var outbox = new NpgsqlCommand("SELECT count(*) FROM plugin_kun_registry.outbox_messages", admin);
         Assert.Equal(0L, await outbox.ExecuteScalarAsync(Ct));
     }
 
     private async Task<(string Scope, string? Plugin, string? Version, int Revision, bool Deleted)> PatchRow(string tenantId, string entryId)
     {
         await using var admin = new NpgsqlConnection(postgres.ConnectionString); await admin.OpenAsync(Ct);
-        await using var command = new NpgsqlCommand("SELECT scope, plugin, plugin_version, revision, is_deleted FROM plugin_qian_registry.scope_patches WHERE tenant_id = @tenant AND entry_id = @entry", admin);
+        await using var command = new NpgsqlCommand("SELECT scope, plugin, plugin_version, revision, is_deleted FROM plugin_kun_registry.scope_patches WHERE tenant_id = @tenant AND entry_id = @entry", admin);
         command.Parameters.AddWithValue("tenant", tenantId); command.Parameters.AddWithValue("entry", entryId);
         await using var reader = await command.ExecuteReaderAsync(Ct);
         Assert.True(await reader.ReadAsync(Ct));
@@ -177,7 +177,7 @@ public sealed partial class PatchPersistenceTests
     private static KunEventEnvelope AssertEnvelope(string payload, string tenantId)
     {
         var envelope = KunEventEnvelope.Parse(payload);
-        Assert.Equal((Guid.Parse(tenantId), "qian.registry"), (envelope.TenantId, envelope.Producer));
+        Assert.Equal((Guid.Parse(tenantId), "kun.registry"), (envelope.TenantId, envelope.Producer));
         Assert.Equal((EventActorKind.User, "operator-person"), (envelope.Actor.Kind, envelope.Actor.Id));
         using var document = JsonDocument.Parse(payload);
         var options = new BuildOptions { SchemaRegistry = new SchemaRegistry() };

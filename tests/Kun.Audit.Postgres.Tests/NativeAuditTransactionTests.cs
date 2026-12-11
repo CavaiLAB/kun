@@ -51,7 +51,7 @@ public sealed partial class NativeAuditStoreTests
         await using (var verify = await data.OpenAsync<CrmDbContext>(Ct)) Assert.Equal(committed, Assert.Single(await verify.Context.Customers.ToListAsync(Ct)).Id);
         Assert.Equal(record.Id, Assert.Single(await native.Audit.ReadAsync(0, 10, cancellationToken: Ct)).Record.Id);
         Assert.Equal(new AuditChainVerification(true, 1, null, null), await native.Audit.VerifyAsync(Ct));
-        await Admin("CREATE FUNCTION plugin_qian_audit.fail_business() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced append failure'; END $$; CREATE TRIGGER fail_business BEFORE INSERT ON plugin_qian_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_qian_audit.fail_business()");
+        await Admin("CREATE FUNCTION plugin_kun_audit.fail_business() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced append failure'; END $$; CREATE TRIGGER fail_business BEFORE INSERT ON plugin_kun_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_kun_audit.fail_business()");
         await using (var session = await data.OpenAsync<CrmDbContext>(Ct))
         {
             await using var tx = await session.Context.Database.BeginTransactionAsync(IsolationLevel.Serializable, Ct);
@@ -86,13 +86,13 @@ public sealed partial class NativeAuditStoreTests
             await using var tx = await admin.BeginTransactionAsync(IsolationLevel.Serializable, Ct);
             await Assert.ThrowsAsync<ErrorException>(() => host.Audit.AppendEnlistedAsync(Record(), tx, Ct));
         }
-        await Admin($"GRANT {db.Roles.TenantLogin} TO qian_app");
+        await Admin($"GRANT {db.Roles.TenantLogin} TO kun_app");
         await using var impersonator = new NpgsqlConnection(postgres.AppConnectionString); await impersonator.OpenAsync(Ct);
         await Execute(impersonator, $"SET ROLE {db.Roles.TenantLogin}; SELECT set_config('app.current_tenant_id','{A}',false)");
         await using var forged = await impersonator.BeginTransactionAsync(IsolationLevel.Serializable, Ct);
         await Assert.ThrowsAsync<ErrorException>(() => host.Audit.AppendEnlistedAsync(Record(), forged, Ct));
-        Assert.Equal(0L, await Scalar(impersonator, "SELECT count(*) FROM plugin_qian_audit.audit_entries"));
-        Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Execute(impersonator, "SELECT * FROM plugin_qian_audit.native_tip(gen_random_uuid())"))).SqlState);
+        Assert.Equal(0L, await Scalar(impersonator, "SELECT count(*) FROM plugin_kun_audit.audit_entries"));
+        Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Execute(impersonator, "SELECT * FROM plugin_kun_audit.native_tip(gen_random_uuid())"))).SqlState);
     }
 
     [Fact]
@@ -109,19 +109,19 @@ public sealed partial class NativeAuditStoreTests
         using (var scope = oldHost.Services.CreateScope())
         {
             var sql = scope.ServiceProvider.GetRequiredService<AuditDbContext>().GetService<IMigrator>().GenerateScript();
-            await Admin("DROP SCHEMA IF EXISTS plugin_qian_audit CASCADE;" + sql + "GRANT USAGE ON SCHEMA plugin_qian_audit TO qian_app; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA plugin_qian_audit TO qian_app");
+            await Admin("DROP SCHEMA IF EXISTS plugin_kun_audit CASCADE;" + sql + "GRANT USAGE ON SCHEMA plugin_kun_audit TO kun_app; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA plugin_kun_audit TO kun_app");
         }
         await Admin("BEGIN;" + AuditPlatformAccess.CreateMigrationSql(role) + "COMMIT;");
         await oldHost.StartAsync(Ct);
         await using var loader = new PluginLoader(oldHost.Services);
         await loader.MountAsync([
-            NativeAuditTestHost.Define("data", "qian.data", new DataPlugin(), [DataDefinition.Key], ScopeKey.Global, Json("{}")),
-            NativeAuditTestHost.Define("audit", "qian.audit", new AuditPlugin(), [AuditDefinition.Key], ScopeKey.Global, Json($"{{\"chain\":{{\"store\":\"pg\",\"platformRole\":\"{role}\"}}}}"))], Ct);
+            NativeAuditTestHost.Define("data", "kun.data", new DataPlugin(), [DataDefinition.Key], ScopeKey.Global, Json("{}")),
+            NativeAuditTestHost.Define("audit", "kun.audit", new AuditPlugin(), [AuditDefinition.Key], ScopeKey.Global, Json($"{{\"chain\":{{\"store\":\"pg\",\"platformRole\":\"{role}\"}}}}"))], Ct);
         Assert.True(loader.GetState("audit", ScopeKey.Global) == PluginState.Ready, loader.GetFailure("audit", ScopeKey.Global)?.ToString());
         var caller = loader.GetContext("audit", ScopeKey.Global); var old = caller.Audit();
         using (tenant.BeginScope(Guid.ParseExact(A, "D"))) await old.AppendAsync(Record(), Ct);
         await old.AppendPlatformAsync(caller, Record(null), Ct);
-        var aclSql = $"SELECT string_agg(c.relname||':'||r.rolname||':'||a.privilege_type||':'||a.is_grantable,'|' ORDER BY c.relname,r.rolname,a.privilege_type) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(c.relacl) a JOIN pg_roles r ON r.oid=a.grantee WHERE n.nspname='plugin_qian_audit' AND c.relname IN ('audit_entries','audit_chain_state') AND r.rolname IN ('qian_app','{role}')";
+        var aclSql = $"SELECT string_agg(c.relname||':'||r.rolname||':'||a.privilege_type||':'||a.is_grantable,'|' ORDER BY c.relname,r.rolname,a.privilege_type) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(c.relacl) a JOIN pg_roles r ON r.oid=a.grantee WHERE n.nspname='plugin_kun_audit' AND c.relname IN ('audit_entries','audit_chain_state') AND r.rolname IN ('kun_app','{role}')";
         var before = (string)(await AdminScalar(aclSql))!;
         var db = await NativeAuditDatabase.Create(postgres, Ct, reset: false);
         await using var native = await NativeAuditTestHost.Create(db, Ct);
@@ -143,11 +143,11 @@ public sealed partial class NativeAuditStoreTests
         Assert.Equal(3, (await native.Audit.VerifyPlatformAsync(native.Caller, Ct)).CheckedEntries);
         await using var oldPlatform = new NpgsqlConnection(connection); await oldPlatform.OpenAsync(Ct);
         await Execute(oldPlatform, $"SELECT set_config('app.current_tenant_id','{A}',false)");
-        Assert.Equal(0L, await Scalar(oldPlatform, "SELECT count(*) FROM plugin_qian_audit.audit_entries"));
+        Assert.Equal(0L, await Scalar(oldPlatform, "SELECT count(*) FROM plugin_kun_audit.audit_entries"));
         await using var oldTenant = new NpgsqlConnection(postgres.AppConnectionString); await oldTenant.OpenAsync(Ct);
-        Assert.Equal(0L, await Scalar(oldTenant, "SELECT count(*) FROM plugin_qian_audit.audit_entries"));
+        Assert.Equal(0L, await Scalar(oldTenant, "SELECT count(*) FROM plugin_kun_audit.audit_entries"));
         // 原 EF 租户权限保持原样，不能据此把 AUD-007 的旧 UPDATE/DELETE 缺口虚报为已关闭。
-        Assert.Equal(true, await Scalar(oldTenant, "SELECT has_table_privilege(current_user,'plugin_qian_audit.audit_entries','UPDATE') AND has_table_privilege(current_user,'plugin_qian_audit.audit_entries','DELETE')"));
+        Assert.Equal(true, await Scalar(oldTenant, "SELECT has_table_privilege(current_user,'plugin_kun_audit.audit_entries','UPDATE') AND has_table_privilege(current_user,'plugin_kun_audit.audit_entries','DELETE')"));
     }
     private static IHost BusinessHost(AsyncLocalTenantContext tenant, string connection)
     {
@@ -157,8 +157,8 @@ public sealed partial class NativeAuditStoreTests
     private async Task PrepareBusiness(IHost host, string role)
     {
         using var scope = host.Services.CreateScope();
-        await Admin("DROP SCHEMA IF EXISTS plugin_qian_sample_crm CASCADE;" + Migration(scope.ServiceProvider.GetRequiredService<CrmDbContext>()) +
-            $"GRANT USAGE ON SCHEMA plugin_qian_sample_crm TO {role}; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA plugin_qian_sample_crm TO {role}");
+        await Admin("DROP SCHEMA IF EXISTS plugin_kun_sample_crm CASCADE;" + Migration(scope.ServiceProvider.GetRequiredService<CrmDbContext>()) +
+            $"GRANT USAGE ON SCHEMA plugin_kun_sample_crm TO {role}; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA plugin_kun_sample_crm TO {role}");
     }
     private static string Migration(DbContext db)
     {

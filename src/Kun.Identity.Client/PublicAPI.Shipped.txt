@@ -57,10 +57,10 @@ Kun.Identity.Client.IdentitySessionTokens (forwarded, contained in Kun.Identity.
 Kun.Identity.Client.IdentitySessionTokens.GetAccessTokenAsync(Microsoft.AspNetCore.Http.HttpContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<string?> (forwarded, contained in Kun.Identity.AspNetCore)
 const Kun.Identity.Client.IdentityClientDefaults.AntiforgeryHeader = "X-CSRF-TOKEN" -> string!
 const Kun.Identity.Client.IdentityClientDefaults.HttpClientName = "Kun.Identity.Client" -> string!
-const Kun.Identity.Client.IdentityClientDefaults.ProviderName = "qian" -> string!
+const Kun.Identity.Client.IdentityClientDefaults.ProviderName = "kun" -> string!
 const Kun.Identity.Client.IdentityClientDefaults.S2sScheme = "Bearer" -> string!
-const Kun.Identity.Client.IdentityClientDefaults.SessionCookieName = "qian.sid" -> string!
-const Kun.Identity.Client.IdentityClientDefaults.SessionScheme = "qian.session" -> string!
+const Kun.Identity.Client.IdentityClientDefaults.SessionCookieName = "kun.sid" -> string!
+const Kun.Identity.Client.IdentityClientDefaults.SessionScheme = "kun.session" -> string!
 override Kun.Identity.Client.IdentityClientOptions.ToString() -> string!
 override Kun.Identity.Client.IdentityS2sOptions.ToString() -> string!
 static Kun.Identity.Client.IdentityClientHosting.AddKunIdentityClient(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Kun.Identity.Client.IdentityClientOptions! options) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

@@ -52,7 +52,7 @@ public sealed partial class ModelCatalogDbContext
     private static void MapMetering(ModelBuilder modelBuilder)
     {
         var limits = modelBuilder.Entity<ModelLimit>();
-        limits.HasAnnotation("Qian:CrossTenantManagement", true);
+        limits.HasAnnotation("Kun:CrossTenantManagement", true);
         limits.ToTable("model_limits").HasKey(row => new { row.TenantId, row.Actor, row.ModelGroup });
         limits.Property(row => row.Actor).HasMaxLength(200);
         limits.Property(row => row.ModelGroup).HasMaxLength(96);
@@ -61,7 +61,7 @@ public sealed partial class ModelCatalogDbContext
         limits.Property(row => row.DefaultMemberCredits).HasPrecision(28, 12);
 
         var events = modelBuilder.Entity<ModelMeterEvent>();
-        events.HasAnnotation("Qian:CrossTenantManagement", true);
+        events.HasAnnotation("Kun:CrossTenantManagement", true);
         events.ToTable("meter_events").HasKey(row => row.Id);
         events.Property(row => row.Actor).HasMaxLength(200);
         events.Property(row => row.ModelName).HasMaxLength(96);
@@ -73,7 +73,7 @@ public sealed partial class ModelCatalogDbContext
         events.HasIndex(row => new { row.TenantId, row.Actor, row.ModelGroup, row.At });
 
         var reservations = modelBuilder.Entity<ModelUsageReservation>();
-        reservations.HasAnnotation("Qian:CrossTenantManagement", true);
+        reservations.HasAnnotation("Kun:CrossTenantManagement", true);
         reservations.ToTable("model_usage_reservations").HasKey(row => row.Id);
         reservations.Property(row => row.Actor).HasMaxLength(200);
         reservations.Property(row => row.ModelName).HasMaxLength(96);

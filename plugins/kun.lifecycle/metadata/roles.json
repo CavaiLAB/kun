@@ -1,0 +1,4 @@
+[
+  { "role": "tenant.owner", "grant": ["kun.lifecycle:diagnostics:read", "kun.lifecycle:install:approve"] },
+  { "role": "tenant.admin", "grant": ["kun.lifecycle:diagnostics:read", "kun.lifecycle:install:approve"] }
+]

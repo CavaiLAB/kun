@@ -108,7 +108,7 @@ internal sealed partial class OidcApplicationService(
         {
             clientId = input.ClientId.Trim().ToLowerInvariant();
             if (!CustomClientIdPattern().IsMatch(clientId) ||
-                clientId.StartsWith("qian-", StringComparison.Ordinal) ||
+                clientId.StartsWith("kun-", StringComparison.Ordinal) ||
                 clientId.StartsWith("kun-", StringComparison.Ordinal))
             {
                 throw Invalid("clientId");
@@ -134,7 +134,7 @@ internal sealed partial class OidcApplicationService(
         var applications = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
 
         await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtextextended('qian.identity:clients', 0))", ct).ConfigureAwait(false);
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtextextended('kun.identity:clients', 0))", ct).ConfigureAwait(false);
 
         var count = await db.Clients.CountAsync(c => c.PluginId == IdentityClientCatalog.DynamicPluginId, ct).ConfigureAwait(false);
         if (count >= MaxDynamicApps) throw Invalid("limit");
@@ -171,7 +171,7 @@ internal sealed partial class OidcApplicationService(
         var applications = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
 
         await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtextextended('qian.identity:clients', 0))", ct).ConfigureAwait(false);
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtextextended('kun.identity:clients', 0))", ct).ConfigureAwait(false);
 
         var row = await db.Clients.SingleOrDefaultAsync(c => c.ClientId == clientId && c.PluginId == IdentityClientCatalog.DynamicPluginId, ct).ConfigureAwait(false);
         var existingApp = row is null ? null : await applications.FindByClientIdAsync(clientId, ct).ConfigureAwait(false);
@@ -231,7 +231,7 @@ internal sealed partial class OidcApplicationService(
         var applications = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
 
         await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtextextended('qian.identity:clients', 0))", ct).ConfigureAwait(false);
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtextextended('kun.identity:clients', 0))", ct).ConfigureAwait(false);
 
         var row = await db.Clients.SingleOrDefaultAsync(c => c.ClientId == clientId && c.PluginId == IdentityClientCatalog.DynamicPluginId, ct).ConfigureAwait(false);
         var existingApp = row is null ? null : await applications.FindByClientIdAsync(clientId, ct).ConfigureAwait(false);
@@ -271,7 +271,7 @@ internal sealed partial class OidcApplicationService(
         var applications = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
 
         await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtextextended('qian.identity:clients', 0))", ct).ConfigureAwait(false);
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtextextended('kun.identity:clients', 0))", ct).ConfigureAwait(false);
 
         var row = await db.Clients.SingleOrDefaultAsync(c => c.ClientId == clientId && c.PluginId == IdentityClientCatalog.DynamicPluginId, ct).ConfigureAwait(false);
         if (row is null)
@@ -326,7 +326,7 @@ internal sealed partial class OidcApplicationService(
             Permissions.Scopes.Email,
             Permissions.Prefixes.Scope + Scopes.OpenId,
             Permissions.Prefixes.Scope + Scopes.OfflineAccess,
-            Permissions.Prefixes.Scope + "qian.api",
+            Permissions.Prefixes.Scope + "kun.api",
             Permissions.Prefixes.Resource + resource
         ]);
 

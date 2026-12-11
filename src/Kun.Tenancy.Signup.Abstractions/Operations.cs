@@ -74,7 +74,7 @@ public sealed record SignupReview(string Reviewer, DateTimeOffset ReviewedAt)
     public string? Note { get; init; }
 }
 
-/// <summary>开通编排的一步（取自 qian.tenancy 的步骤表）；Reason 只是稳定原因码。</summary>
+/// <summary>开通编排的一步（取自 kun.tenancy 的步骤表）；Reason 只是稳定原因码。</summary>
 public sealed record SignupProvisionStep(string Step, string Status, int Attempts)
 {
     /// <summary>失败或跳过的原因码。</summary>

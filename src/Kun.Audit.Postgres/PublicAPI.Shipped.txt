@@ -13,8 +13,8 @@ Kun.Audit.Postgres.NativeAuditRoles.NativeAuditRoles(string! tenantLogin, string
 Kun.Audit.Postgres.NativeAuditRoles.PlatformLogin.get -> string?
 Kun.Audit.Postgres.NativeAuditRoles.TenantLogin.get -> string!
 Kun.Audit.Postgres.NativeAuditStorage
-const Kun.Audit.Postgres.NativeAuditStorage.GuardPolicy = "qian_audit_native_guard" -> string!
-const Kun.Audit.Postgres.NativeAuditStorage.Schema = "plugin_qian_audit" -> string!
+const Kun.Audit.Postgres.NativeAuditStorage.GuardPolicy = "kun_audit_native_guard" -> string!
+const Kun.Audit.Postgres.NativeAuditStorage.Schema = "plugin_kun_audit" -> string!
 static Kun.Audit.Postgres.NativeAuditStorage.CreateMigrationSql(Kun.Audit.Postgres.NativeAuditRoles! roles) -> string!
 static Kun.Audit.Postgres.NativeAuditStorage.ExpectedGuard(Kun.Audit.Postgres.NativeAuditRoles! roles) -> string!
 static Kun.Audit.Postgres.NativeAuditStorage.MigrateAsync(System.Data.Common.DbConnection! migrationConnection, Kun.Audit.Postgres.NativeAuditRoles! roles, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!

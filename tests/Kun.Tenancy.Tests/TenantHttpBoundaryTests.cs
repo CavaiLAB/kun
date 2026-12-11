@@ -148,10 +148,10 @@ public sealed class TenantHttpBoundaryTests(PostgresFixture postgres) : IClassFi
         var model = db.GetService<IDesignTimeModel>().Model;
         var operations = db.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel());
         var sql = string.Join('\n', db.GetService<IMigrationsSqlGenerator>().Generate(operations, model).Select(command => command.CommandText));
-        Assert.Contains("CREATE POLICY qian_tenant_guard", sql, StringComparison.Ordinal);
+        Assert.Contains("CREATE POLICY kun_tenant_guard", sql, StringComparison.Ordinal);
         await using var admin = new NpgsqlConnection(postgres.ConnectionString); await admin.OpenAsync(Ct);
         await using var create = new NpgsqlCommand($"DROP SCHEMA IF EXISTS {BoundaryRecordsDbContext.Schema} CASCADE;\n" + sql +
-            $"\nGRANT USAGE ON SCHEMA {BoundaryRecordsDbContext.Schema} TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {BoundaryRecordsDbContext.Schema} TO qian_app;", admin);
+            $"\nGRANT USAGE ON SCHEMA {BoundaryRecordsDbContext.Schema} TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {BoundaryRecordsDbContext.Schema} TO kun_app;", admin);
         await create.ExecuteNonQueryAsync(Ct);
     }
 
@@ -160,7 +160,7 @@ public sealed class TenantHttpBoundaryTests(PostgresFixture postgres) : IClassFi
 
 internal sealed class BoundaryRecordsDbContext(DbContextOptions<BoundaryRecordsDbContext> options, ITenantContext tenant) : KunStrictDbContext(options, tenant)
 {
-    public const string Schema = "plugin_qian_tenancy_boundary";
+    public const string Schema = "plugin_kun_tenancy_boundary";
     public DbSet<BoundaryRecord> Records => Set<BoundaryRecord>();
     protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<BoundaryRecord>(entity =>
     {

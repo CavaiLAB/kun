@@ -41,26 +41,26 @@ public sealed class ProfileLoader(ISurfaceReader reader) : IProfileLoader
             try
             {
                 if (!Regex.IsMatch(options.Profile, @"^[a-z][a-z0-9-]*\z", RegexOptions.CultureInvariant)) throw new ArgumentException("profile 名无效。");
-                _profileFile = Path.Combine(_root, "profiles", options.Profile, "qian.profile.yml");
+                _profileFile = Path.Combine(_root, "profiles", options.Profile, "kun.profile.yml");
                 _profile = Read(_profileFile, "profile");
                 if (Text(_profile, "name") != options.Profile) Fail(_profileFile, "/name", "profile 名必须与目录一致。");
                 if (options.Profile is "gateway" or "identity" && Flag(_profile, "hooks", "allowCommand")) Fail(_profileFile, "/hooks/allowCommand", "此 profile 不允许 command hook。");
                 Discover(Path.Combine(_root, "plugins"));
-                Discover(Path.Combine(_root, ".qian", "plugins"));
+                Discover(Path.Combine(_root, ".kun", "plugins"));
                 foreach (var directory in options.ComponentDirectories) Discover(Path.GetFullPath(directory, _root));
                 foreach (var reference in _profile.GetProperty("bundles").EnumerateArray().Select(e => e.GetString()!))
                 {
                     var bundle = Resolve(reference, _profileFile, "/bundles");
                     var patch = bundle.Manifest.TryGetProperty("surfaces", out var surfaces) && surfaces.TryGetProperty("patch", out var custom)
-                        ? custom.GetString()! : "./config/qian.patch.yml";
+                        ? custom.GetString()! : "./config/kun.patch.yml";
                     var file = Within(bundle.Directory, patch);
                     AddLayer("bundle", file, bundle.Id + "@" + bundle.Version, required: true);
                 }
                 if (_profile.TryGetProperty("patch", out var profilePatch)) AddLayer("profile-patch", Within(Path.GetDirectoryName(_profileFile)!, profilePatch.GetString()!), null, required: true);
                 if (options.IncludeHomePatch)
                 {
-                    var home = options.HomeDirectory ?? Environment.GetEnvironmentVariable("QIAN_HOME") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".qian");
-                    AddLayer("home-patch", Path.Combine(Path.GetFullPath(home, _root), "qian.patch.yml"), null, required: false);
+                    var home = options.HomeDirectory ?? Environment.GetEnvironmentVariable("KUN_HOME") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".kun");
+                    AddLayer("home-patch", Path.Combine(Path.GetFullPath(home, _root), "kun.patch.yml"), null, required: false);
                 }
                 foreach (var patch in options.Patches) AddLayer("overlay", Path.GetFullPath(patch, _root), null, required: true);
                 foreach (var patch in options.ScopePatches) AddScopeLayer(patch);
@@ -75,7 +75,7 @@ public sealed class ProfileLoader(ISurfaceReader reader) : IProfileLoader
             catch (CompositionFailed) { return new ProfileLoadResult(null, _diagnostics.ToArray()); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or JsonException or InvalidOperationException or FormatException or JsonSchemaException or RefResolutionException or RegexMatchTimeoutException)
             {
-                Error(_profileFile.Length == 0 ? "qian.profile.yml" : _profileFile, "", "profile 或组件内容无法解析。", "error");
+                Error(_profileFile.Length == 0 ? "kun.profile.yml" : _profileFile, "", "profile 或组件内容无法解析。", "error");
                 return new ProfileLoadResult(null, _diagnostics.ToArray());
             }
         }
@@ -103,10 +103,10 @@ public sealed class ProfileLoader(ISurfaceReader reader) : IProfileLoader
             if (!Directory.Exists(directory)) return;
             if (depth > 32) Fail(directory, "", "组件目录深度超过限制。");
             if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) Fail(directory, "", "组件目录不能是符号链接。");
-            var manifestFile = Path.Combine(directory, ".qian-plugin", "plugin.json");
+            var manifestFile = Path.Combine(directory, ".kun-plugin", "plugin.json");
             if (File.Exists(manifestFile))
             {
-                Within(directory, "./.qian-plugin/plugin.json");
+                Within(directory, "./.kun-plugin/plugin.json");
                 var manifest = Read(manifestFile, "plugin");
                 var component = new Component(Text(manifest, "id"), Text(manifest, "version"), directory, manifest);
                 if (_components.Any(c => c.Id == component.Id && c.Version == component.Version)) Fail(manifestFile, "/id", "同一组件版本在目录中重复。");
@@ -555,7 +555,7 @@ public sealed class ProfileLoader(ISurfaceReader reader) : IProfileLoader
             root ??= schema;
             if (schema is not JsonObject rule) return;
             if (LocalReference(rule, root!) is { } referenced) Sensitive(value, referenced, file, pointer, root, depth + 1);
-            if (rule["x-qian-sensitive"]?.GetValue<bool>() == true && !IsSecretReference(value))
+            if (rule["x-kun-sensitive"]?.GetValue<bool>() == true && !IsSecretReference(value))
                 Fail(file, pointer, "敏感配置必须为 secretRef，不能打印或保存明文。");
             foreach (var name in new[] { "allOf", "anyOf", "oneOf" })
                 if (rule[name] is JsonArray branches) foreach (var branch in branches) Sensitive(value, branch, file, pointer, root, depth + 1);

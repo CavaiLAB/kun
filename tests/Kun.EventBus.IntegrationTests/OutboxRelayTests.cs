@@ -124,8 +124,8 @@ public sealed partial class OutboxRelayTests(PostgresFixture postgres, RabbitMqF
         var queue = await BindQueueAsync();
         await SeedAsync(schema, total);
         using var multiplexer = await ConnectionMultiplexer.ConnectAsync(redis.ConnectionString);
-        // 同一张 Outbox 表的各副本共用这把锁，键为 outbox-lock:qian-outbox: 加上下文 schema；这里替另一个副本占住它。
-        RedisKey key = "outbox-lock:qian-outbox:" + schema;
+        // 同一张 Outbox 表的各副本共用这把锁，键为 outbox-lock:kun-outbox: 加上下文 schema；这里替另一个副本占住它。
+        RedisKey key = "outbox-lock:kun-outbox:" + schema;
         Assert.True(await multiplexer.GetDatabase().StringSetAsync(key, "other-replica", TimeSpan.FromMinutes(1), When.NotExists));
         var counter = new Counter(TimeSpan.Zero);
         using var replica = Replica(schema, "redis-lock", counter, batch: 10, redisLock: multiplexer);
@@ -166,7 +166,7 @@ public sealed partial class OutboxRelayTests(PostgresFixture postgres, RabbitMqF
         await AdminAsync($"DELETE FROM {schema}.outbox_messages;");
         await SeedAsync(schema, 1);
         var unreachable = new Counter(TimeSpan.Zero);
-        using (var replica = Replica(schema, "unreachable", unreachable, batch: 10, amqp: "amqp://qian:wrong@127.0.0.1:1/"))
+        using (var replica = Replica(schema, "unreachable", unreachable, batch: 10, amqp: "amqp://kun:wrong@127.0.0.1:1/"))
         {
             await replica.StartAsync(Ct);
             await Until(async () => await ScalarAsync($"SELECT attempt_count FROM {schema}.outbox_messages") >= 1, "broker 不可达时没有记录重试");
@@ -192,10 +192,10 @@ public sealed partial class OutboxRelayTests(PostgresFixture postgres, RabbitMqF
         var factory = new ConnectionFactory { Uri = new Uri(rabbit.ConnectionString) };
         await using var connection = await factory.CreateConnectionAsync(Ct);
         await using var channel = await connection.CreateChannelAsync(cancellationToken: Ct);
-        var shared = await RabbitTopology.DeclareSubscriptionAsync(channel, "qian.sample.crm", "customer-sync", ["crm.customer.created", "crm.customer.*"], Ct);
-        var broadcast = await RabbitTopology.DeclareBroadcastAsync(channel, "qian.gateway", "gw-1", ["identity.session_revoked"], Ct);
-        Assert.Equal("q.qian.sample.crm.customer-sync", shared);
-        Assert.Equal("q.qian.gateway.gw-1", broadcast);
+        var shared = await RabbitTopology.DeclareSubscriptionAsync(channel, "kun.sample.crm", "customer-sync", ["crm.customer.created", "crm.customer.*"], Ct);
+        var broadcast = await RabbitTopology.DeclareBroadcastAsync(channel, "kun.gateway", "gw-1", ["identity.session_revoked"], Ct);
+        Assert.Equal("q.kun.sample.crm.customer-sync", shared);
+        Assert.Equal("q.kun.gateway.gw-1", broadcast);
         var listing = await rabbit.Container.ExecAsync(["rabbitmqctl", "list_queues", "-q", "name", "type", "durable", "auto_delete"], Ct);
         Assert.Equal(0, listing.ExitCode);
         var rows = listing.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -203,8 +203,8 @@ public sealed partial class OutboxRelayTests(PostgresFixture postgres, RabbitMqF
         Assert.Equal(["quorum", "true", "false"], rows[shared]);
         Assert.Equal(["classic", "true", "true"], rows[broadcast]);
         var exchanges = await rabbit.Container.ExecAsync(["rabbitmqctl", "list_exchanges", "-q", "name", "type", "durable"], Ct);
-        Assert.Contains("qian.events\ttopic\ttrue", exchanges.Stdout, StringComparison.Ordinal);
-        Assert.Contains("qian.dlx\ttopic\ttrue", exchanges.Stdout, StringComparison.Ordinal);
+        Assert.Contains("kun.events\ttopic\ttrue", exchanges.Stdout, StringComparison.Ordinal);
+        Assert.Contains("kun.dlx\ttopic\ttrue", exchanges.Stdout, StringComparison.Ordinal);
     }
 
     private IHost Replica(string schema, string name, Counter counter, int batch, string? amqp = null, TimeSpan? lease = null, TimeSpan? publishTimeout = null,
@@ -245,7 +245,7 @@ public sealed partial class OutboxRelayTests(PostgresFixture postgres, RabbitMqF
         using var host = builder.Build();
         var data = host.Services.GetRequiredService<IDataService>();
         using (tenant.BeginScope(Guid.ParseExact(Tenant, "D")))
-        using (EventEnvelopeScope.Begin(new EventOrigin("qian.events-tests", EventActor.Service("relay-seeder"))))
+        using (EventEnvelopeScope.Begin(new EventOrigin("kun.events-tests", EventActor.Service("relay-seeder"))))
         {
             for (var offset = 0; offset < total; offset += 50)
             {
@@ -269,7 +269,7 @@ public sealed partial class OutboxRelayTests(PostgresFixture postgres, RabbitMqF
         using var scope = host.Services.CreateScope();
         var create = scope.ServiceProvider.GetRequiredService<RelayContext>().Database.GenerateCreateScript();
         await AdminAsync($"DROP SCHEMA IF EXISTS {schema} CASCADE;" + create
-            + $"GRANT USAGE ON SCHEMA {schema} TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {schema} TO qian_app;");
+            + $"GRANT USAGE ON SCHEMA {schema} TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {schema} TO kun_app;");
         return schema;
     }
 
@@ -278,7 +278,7 @@ public sealed partial class OutboxRelayTests(PostgresFixture postgres, RabbitMqF
         var factory = new ConnectionFactory { Uri = new Uri(rabbit.ConnectionString) };
         await using var connection = await factory.CreateConnectionAsync(Ct);
         await using var channel = await connection.CreateChannelAsync(cancellationToken: Ct);
-        return await RabbitTopology.DeclareSubscriptionAsync(channel, "qian.events-tests", "relay-" + Guid.NewGuid().ToString("N")[..8], ["tests.ping.sent"], Ct);
+        return await RabbitTopology.DeclareSubscriptionAsync(channel, "kun.events-tests", "relay-" + Guid.NewGuid().ToString("N")[..8], ["tests.ping.sent"], Ct);
     }
 
     private async Task<List<KunEventEnvelope>> DrainAsync(string queue)

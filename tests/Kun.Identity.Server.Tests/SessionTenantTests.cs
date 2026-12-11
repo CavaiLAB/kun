@@ -37,9 +37,9 @@ public sealed class SessionTenantTests(PostgresFixture postgres) : IClassFixture
         // 对账把冻结租户的会话逐个吊销（写入吊销原因），旁路随后为每个会话发一条事件，行为主体是身份服务本身。
         await Eventually(async () => await Revoked(host, acmeWeb) is not null && await Revoked(host, acmeMobile) is not null, TimeSpan.FromSeconds(15), "冻结租户的 session_revoked 事件");
         Assert.Equal(new[] { acmeWeb, acmeMobile, acmeMobileBrowser }.Order(), (await RevokedSessions(host, person.Id)).Order());
-        Assert.Equal("3", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoke_reason = 'tenant_suspended' AND revoked_by = 'service:qian.identity'"));
+        Assert.Equal("3", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE revoke_reason = 'tenant_suspended' AND revoked_by = 'service:kun.identity'"));
         var envelope = (await Revoked(host, acmeWeb))!;
-        Assert.Equal(("tenant_suspended", EventActorKind.Service, "qian.identity", acme.Id), (envelope.Payload.GetProperty("reason").GetString(), envelope.Actor.Kind, envelope.Actor.Id, envelope.TenantId));
+        Assert.Equal(("tenant_suspended", EventActorKind.Service, "kun.identity", acme.Id), (envelope.Payload.GetProperty("reason").GetString(), envelope.Actor.Kind, envelope.Actor.Id, envelope.TenantId));
 
         // 别的租户的会话与平台身份的会话照常。
         Assert.Equal(HttpStatusCode.OK, (await inBeta.Json(HttpMethod.Get, "api/identity/me")).Status);
@@ -71,7 +71,7 @@ public sealed class SessionTenantTests(PostgresFixture postgres) : IClassFixture
         // tenant.suspended.v1：目录里仍是 Active（事件先于目录刷新到达），会话照样被吊销。
         await new TenantSuspendedSessionHandler(host.Services).HandleAsync(new TenantSuspended(acme.Id, TenantStatus.Active), default!, Ct);
         Assert.Equal(new[] { acmeWeb, acmeMobile, acmeMobileBrowser }.Order(), (await RevokedSessions(host, person.Id)).Order());
-        Assert.Equal("3", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoke_reason = 'tenant_suspended'"));
+        Assert.Equal("3", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE revoke_reason = 'tenant_suspended'"));
         Assert.Equal(HttpStatusCode.BadRequest, await Refresh(inAcme, "web", acmeTokens.RefreshToken!));
         Assert.Equal(HttpStatusCode.Unauthorized, (await inAcme.Json(HttpMethod.Get, "api/identity/me")).Status);
         await Eventually(async () => await Revoked(host, acmeWeb) is not null && await Revoked(host, acmeMobile) is not null, Settle, "处理器吊销后的 session_revoked 事件");
@@ -85,7 +85,7 @@ public sealed class SessionTenantTests(PostgresFixture postgres) : IClassFixture
         // tenant.expired.v1 同理，原因记为 tenant_expired。
         var (renewed, _) = await SignIn(host, inAcme, phone, acme.Id);
         await new TenantExpiredSessionHandler(host.Services).HandleAsync(new TenantExpired(acme.Id, host.Clock.GetUtcNow()), default!, Ct);
-        Assert.Equal("tenant_expired", await host.Text("SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = @s::uuid", ("s", Id(renewed))));
+        Assert.Equal("tenant_expired", await host.Text("SELECT revoke_reason FROM plugin_kun_identity.sessions WHERE id = @s::uuid", ("s", Id(renewed))));
         await Eventually(async () => await Revoked(host, renewed) is not null, Settle, "tenant_expired 之后的 session_revoked 事件");
         Assert.Equal(HttpStatusCode.OK, await Refresh(inBeta, "web", betaTokens.RefreshToken!)); // 乙方的 refresh 照常
     }
@@ -114,7 +114,7 @@ public sealed class SessionTenantTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal(4, await host.Service.Sessions.ReconcileTenantsAsync(Ct));
         foreach (var name in names)
         {
-            var reason = await host.Text("SELECT coalesce(revoke_reason, '') FROM plugin_qian_identity.sessions WHERE id = @s::uuid", ("s", Id(sessions[name])));
+            var reason = await host.Text("SELECT coalesce(revoke_reason, '') FROM plugin_kun_identity.sessions WHERE id = @s::uuid", ("s", Id(sessions[name])));
             Assert.Equal(name is "active" or "trial" ? "" : name == "gone" ? "tenant_missing" : "tenant_" + name, reason);
         }
         Assert.Equal(0, await host.Service.Sessions.ReconcileTenantsAsync(Ct)); // 幂等：没有新的有效会话需要吊销

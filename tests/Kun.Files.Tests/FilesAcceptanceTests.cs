@@ -89,7 +89,7 @@ public sealed partial class FilesAcceptanceTests(PostgresFixture postgres) : ICl
             await AssertError(denied, HttpStatusCode.Forbidden, "AUTHZ_DENIED");
         using (var stranger = await host.Presign(FilesHost.A, FilesHost.Request(Text("stranger")), subject: "files-unbound-client"))
             await AssertError(stranger, HttpStatusCode.Forbidden, "AUTHZ_DENIED");
-        var decisions = await host.AdminRows("SELECT tenant_id, actor_id, result, payload->>'permission' FROM plugin_qian_audit.audit_entries " +
+        var decisions = await host.AdminRows("SELECT tenant_id, actor_id, result, payload->>'permission' FROM plugin_kun_audit.audit_entries " +
             "WHERE result = 'denied' ORDER BY occurred_at, seq");
         Assert.Equal([[FilesHost.B, FilesHost.Subject, "denied", FilesPermissions.Delete], [FilesHost.A, "files-unbound-client", "denied", FilesPermissions.Write]], decisions);
         using (var still = await host.Send(FilesHost.B, HttpMethod.Get, "/api/files/" + theirs.Id))
@@ -106,8 +106,8 @@ public sealed partial class FilesAcceptanceTests(PostgresFixture postgres) : ICl
         Assert.All(api, endpoint =>
         {
             var binding = Assert.Single(endpoint.Metadata.OfType<PluginEndpointBinding>());
-            Assert.Equal(("files", "qian.files"), (binding.EntryId, binding.PluginId));
-            Assert.StartsWith("qian.files:file:", Assert.Single(endpoint.Metadata.OfType<RequiresPermissionAttribute>()).Permission, StringComparison.Ordinal);
+            Assert.Equal(("files", "kun.files"), (binding.EntryId, binding.PluginId));
+            Assert.StartsWith("kun.files:file:", Assert.Single(endpoint.Metadata.OfType<RequiresPermissionAttribute>()).Permission, StringComparison.Ordinal);
             Assert.NotEmpty(endpoint.Metadata.OfType<IAuthorizeData>());
         });
         var transfer = endpoints.Where(endpoint => endpoint.RoutePattern.RawText!.StartsWith("/files/blobs", StringComparison.Ordinal)).ToArray();
@@ -148,7 +148,7 @@ public sealed partial class FilesAcceptanceTests(PostgresFixture postgres) : ICl
         }
 
         // 没有任何配置项能改变：组件配置 Schema 各层都封闭且没有处置类属性，读取器拒绝未知字段，宿主选项与端点选项也没有对应属性。
-        using var schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(FilesMetadata.RepositoryRoot(), "plugins/qian.files/schemas/config.schema.json")));
+        using var schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(FilesMetadata.RepositoryRoot(), "plugins/kun.files/schemas/config.schema.json")));
         var names = PropertyNames(schema.RootElement).ToArray();
         Assert.Contains("perTenantBytes", names);
         Assert.DoesNotContain(names, Switch);
@@ -271,7 +271,7 @@ public sealed partial class FilesAcceptanceTests(PostgresFixture postgres) : ICl
         await using var host = await FilesHost.StartAsync(postgres, ct: Ct);
         var content = Text("audited content");
         var upload = await Presigned(host, FilesHost.A, FilesHost.Request(content));
-        Assert.Equal([["qian.files/presign-upload", "service", FilesHost.Subject, "success", "api", FilesHost.A]], await Audit(host));
+        Assert.Equal([["kun.files/presign-upload", "service", FilesHost.Subject, "success", "api", FilesHost.A]], await Audit(host));
 
         using (var put = await host.Put(upload, content)) Assert.Equal(HttpStatusCode.Created, put.StatusCode);
         using (var completed = await host.Send(FilesHost.A, HttpMethod.Post, "/api/files/" + upload.FileId + ":complete"))
@@ -280,7 +280,7 @@ public sealed partial class FilesAcceptanceTests(PostgresFixture postgres) : ICl
         Assert.Equal((FilesEventIds.ObjectCreated, FilesHost.A), (created[0], created[1]));
         // Outbox 行即 v1 信封：类型、租户、生产方与行事主体取自本次能力调用，事件体在 payload 里。
         using var envelope = JsonDocument.Parse(created[2]);
-        Assert.Equal((FilesEventIds.ObjectCreated, FilesHost.A, "qian.files", "service", FilesHost.Subject), (envelope.RootElement.GetProperty("type").GetString(),
+        Assert.Equal((FilesEventIds.ObjectCreated, FilesHost.A, "kun.files", "service", FilesHost.Subject), (envelope.RootElement.GetProperty("type").GetString(),
             envelope.RootElement.GetProperty("tenant_id").GetString(), envelope.RootElement.GetProperty("producer").GetString(),
             envelope.RootElement.GetProperty("actor").GetProperty("kind").GetString(), envelope.RootElement.GetProperty("actor").GetProperty("id").GetString()));
         var data = envelope.RootElement.GetProperty("payload");
@@ -290,7 +290,7 @@ public sealed partial class FilesAcceptanceTests(PostgresFixture postgres) : ICl
 
         _ = await Ticket(host, FilesHost.A, upload.FileId);
         using (var deleted = await host.Send(FilesHost.A, HttpMethod.Delete, "/api/files/" + upload.FileId)) Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
-        Assert.Equal(["qian.files/presign-upload", "qian.files/complete-upload", "qian.files/download-url", "qian.files/delete"], (await Audit(host)).Select(row => row[0]));
+        Assert.Equal(["kun.files/presign-upload", "kun.files/complete-upload", "kun.files/download-url", "kun.files/delete"], (await Audit(host)).Select(row => row[0]));
         var events = await host.AdminRows($"SELECT event_type_id FROM {FilesDbContext.Schema}.outbox_messages ORDER BY occurred_at");
         Assert.Equal([FilesEventIds.ObjectCreated, FilesEventIds.ObjectDeleted], events.Select(row => row[0]));
 
@@ -303,8 +303,8 @@ public sealed partial class FilesAcceptanceTests(PostgresFixture postgres) : ICl
             delete.GetProperty("agent").GetProperty("requiresConfirmation").GetBoolean(), delete.GetProperty("audit").GetBoolean(), delete.GetProperty("requiredPermission").GetString()));
         var download = DownloadUrlQuery.KunCapability.Metadata;
         Assert.Equal(("read", true), (download.GetProperty("sideEffect").GetString(), download.GetProperty("audit").GetBoolean()));
-        using var tool = JsonDocument.Parse(File.ReadAllText(Path.Combine(FilesMetadata.RepositoryRoot(), "plugins/qian.files/tools/delete.json")));
-        Assert.Equal(("destructive", "confirm", true, "qian.files/delete"), (tool.RootElement.GetProperty("sideEffect").GetString(), tool.RootElement.GetProperty("policyHint").GetString(),
+        using var tool = JsonDocument.Parse(File.ReadAllText(Path.Combine(FilesMetadata.RepositoryRoot(), "plugins/kun.files/tools/delete.json")));
+        Assert.Equal(("destructive", "confirm", true, "kun.files/delete"), (tool.RootElement.GetProperty("sideEffect").GetString(), tool.RootElement.GetProperty("policyHint").GetString(),
             tool.RootElement.GetProperty("agent").GetProperty("requiresConfirmation").GetBoolean(), tool.RootElement.GetProperty("binding").GetProperty("id").GetString()));
     }
 
@@ -349,7 +349,7 @@ public sealed partial class FilesAcceptanceTests(PostgresFixture postgres) : ICl
 
     // 能力审计（不含 PEP 决策记录）：能力 ID、主体、结果、通道与租户。
     private static Task<IReadOnlyList<string[]>> Audit(FilesHost host) => host.AdminRows(
-        "SELECT capability_id, actor_type, actor_id, result, channel, tenant_id FROM plugin_qian_audit.audit_entries WHERE capability_id LIKE 'qian.files/%' ORDER BY occurred_at, seq");
+        "SELECT capability_id, actor_type, actor_id, result, channel, tenant_id FROM plugin_kun_audit.audit_entries WHERE capability_id LIKE 'kun.files/%' ORDER BY occurred_at, seq");
 
     internal static Uri WithQuery(Uri url, string name, string? value)
     {

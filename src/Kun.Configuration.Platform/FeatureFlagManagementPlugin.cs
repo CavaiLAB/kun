@@ -8,8 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kun.Configuration.Platform;
 
-/// <summary>可选平台草稿管理组件；绑定目标来自可信宿主，只编辑 qian.common.flags。</summary>
-[KunPlugin("qian.config.flags")]
+/// <summary>可选平台草稿管理组件；绑定目标来自可信宿主，只编辑 kun.common.flags。</summary>
+[KunPlugin("kun.config.flags")]
 [KunConfigSchema(Schema)]
 [CapabilitySource(typeof(FlagDraftCapability), nameof(FlagDraftCapability.Definition))]
 [DelegatePlugin(typeof(FeatureFlagManagementImplementation))]

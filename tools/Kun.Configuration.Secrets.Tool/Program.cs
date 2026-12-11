@@ -43,7 +43,7 @@ static int ScanProfiles(string rootArgument, string[] requested)
     {
         var root = Path.GetFullPath(rootArgument);
         var names = requested.Length != 0 ? requested : Directory.EnumerateDirectories(Path.Combine(root, "profiles"))
-            .Where(directory => File.Exists(Path.Combine(directory, "qian.profile.yml")))
+            .Where(directory => File.Exists(Path.Combine(directory, "kun.profile.yml")))
             .Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal).ToArray();
         if (names.Length == 0) { Console.Error.WriteLine("没有可扫描的 profile。"); return 2; }
         var loader = new ProfileLoader(new SurfaceValidator());

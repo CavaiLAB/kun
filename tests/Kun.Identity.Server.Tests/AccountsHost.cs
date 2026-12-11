@@ -42,7 +42,7 @@ namespace Kun.Identity.Server.Tests;
 // 租户目录与配额是可控的替身（真实的 Tenancy 组件由 CRM 示例的集成测试覆盖），其余全部是生产代码。
 internal static class AccountsHost
 {
-    internal const string Resource = "https://api.qian.test";
+    internal const string Resource = "https://api.kun.test";
     internal static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // 发行方带端口，构建宿主前就要确定：端口在建表、挂载期间被占时换端口从头启动（S1-QA-014）。
@@ -57,7 +57,7 @@ internal static class AccountsHost
     {
         var issuer = $"http://127.0.0.1:{port}/";
         using var rsa = RSA.Create(2048);
-        var cert = new CertificateRequest("CN=Qian accounts", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+        var cert = new CertificateRequest("CN=Kun accounts", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
             .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
         var secret = primary?.Secret ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
@@ -70,7 +70,7 @@ internal static class AccountsHost
         var gate = new StatementGate();
         builder.Services.AddKunData<IdentityDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(IdentityDbContext.Schema).AddInterceptors(gate));
         builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
-        builder.Services.AddAuthentication("qian.identity.signin").AddCookie("qian.identity.signin");
+        builder.Services.AddAuthentication("kun.identity.signin").AddCookie("kun.identity.signin");
         builder.Services.AddHttpClient();
         // 会话中心的 Redis 索引是可选的：传了连接串才装配（短超时，宕机时不拖慢登录）。
         if (redis is not null)
@@ -79,11 +79,11 @@ internal static class AccountsHost
         var web = new OpenIddictApplicationDescriptor { ClientId = "web", ClientSecret = secret, ClientType = ClientTypes.Confidential, ConsentType = ConsentTypes.Implicit };
         web.RedirectUris.Add(new Uri(issuer + "callback")); web.PostLogoutRedirectUris.Add(new Uri(issuer + "signed-out")); web.PostLogoutRedirectUris.Add(new Uri("https://rp.example.org/signed-out"));
         web.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.Endpoints.EndSession, Permissions.Endpoints.Revocation,
-            Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "qian.api"]);
+            Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "kun.api"]);
         var mobile = new OpenIddictApplicationDescriptor { ClientId = "mobile", ClientType = ClientTypes.Public, ConsentType = ConsentTypes.Explicit };
         mobile.RedirectUris.Add(new Uri(issuer + "mobile-callback")); mobile.Permissions.UnionWith(web.Permissions);
         var machine = new OpenIddictApplicationDescriptor { ClientId = "machine", ClientSecret = secret, ClientType = ClientTypes.Confidential, ConsentType = ConsentTypes.Implicit };
-        machine.Permissions.UnionWith([Permissions.Endpoints.Token, Permissions.GrantTypes.ClientCredentials, Permissions.Prefixes.Scope + "qian.api"]);
+        machine.Permissions.UnionWith([Permissions.Endpoints.Token, Permissions.GrantTypes.ClientCredentials, Permissions.Prefixes.Scope + "kun.api"]);
         builder.Services.AddKunIdentityServer(new IdentityServerOptions
         {
             Issuer = new Uri(issuer),
@@ -112,14 +112,14 @@ internal static class AccountsHost
             await using var scope = app.Services.CreateAsyncScope();
             var sql = scope.ServiceProvider.GetRequiredService<IdentityDbContext>().GetService<IMigrator>().GenerateScript();
             await using var db = new NpgsqlConnection(postgres.ConnectionString); await db.OpenAsync(Ct);
-            await using var command = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_qian_identity CASCADE;" + sql +
-                "GRANT USAGE ON SCHEMA plugin_qian_identity TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_identity TO qian_app;", db);
+            await using var command = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_kun_identity CASCADE;" + sql +
+                "GRANT USAGE ON SCHEMA plugin_kun_identity TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_identity TO kun_app;", db);
             await command.ExecuteNonQueryAsync(Ct);
             if (scope.ServiceProvider.GetService<AuditDbContext>() is { } audit)
             {
                 var auditSql = audit.GetService<IMigrator>().GenerateScript();
-                command.CommandText = "DROP SCHEMA IF EXISTS plugin_qian_audit CASCADE;" + auditSql +
-                    "GRANT USAGE ON SCHEMA plugin_qian_audit TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_audit TO qian_app;" +
+                command.CommandText = "DROP SCHEMA IF EXISTS plugin_kun_audit CASCADE;" + auditSql +
+                    "GRANT USAGE ON SCHEMA plugin_kun_audit TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_audit TO kun_app;" +
                     "DO $block$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='connector_test_audit_writer') THEN CREATE ROLE connector_test_audit_writer NOLOGIN NOINHERIT; END IF; END $block$;";
                 await command.ExecuteNonQueryAsync(Ct);
                 command.CommandText = "BEGIN;" + AuditTransactionAccess.CreateMigrationSql("connector_test_audit_writer", PostgresFixture.AppRoleName) + "COMMIT;";
@@ -129,9 +129,9 @@ internal static class AccountsHost
         var tenancy = new FakeTenancy(app.Services.GetRequiredService<ITenantContext>(), primary?.Tenants);
         var loader = new PluginLoader(app.Services);
         await loader.MountAsync([
-            new(new PluginEntry("data", "qian.data", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new DataPlugin(), [DataDefinition.Key]),
-            new(new PluginEntry("tenancy", "qian.tenancy", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), tenancy, [TenancyDefinition.Key]),
-            new(new PluginEntry("identity", "qian.identity.server", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { issuer })), identity ?? new IdentityServerPlugin(),
+            new(new PluginEntry("data", "kun.data", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new DataPlugin(), [DataDefinition.Key]),
+            new(new PluginEntry("tenancy", "kun.tenancy", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), tenancy, [TenancyDefinition.Key]),
+            new(new PluginEntry("identity", "kun.identity.server", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { issuer })), identity ?? new IdentityServerPlugin(),
                 [IdentityDefinition.Key, IdentityDefinition.AccountsKey, IdentityDefinition.SignInKey, IdentityDefinition.FactorsKey])], Ct);
         Assert.True(loader.GetState("identity", ScopeKey.Global) == PluginState.Ready, loader.GetFailure("identity", ScopeKey.Global)?.ToString());
         // 启动失败（含端口被占）先释放这次建的宿主，LoopbackPort 才能换端口重来。
@@ -209,7 +209,7 @@ internal static class AccountsHost
         internal HttpClient Http => http;
 
         /// <summary>浏览器此刻是否持有账号会话 Cookie（防伪 Cookie 不算）。</summary>
-        internal bool HasAccountCookie => cookies.GetCookies(new Uri(host.Issuer)).Any(cookie => cookie.Name.Contains("qian.identity.signin", StringComparison.Ordinal));
+        internal bool HasAccountCookie => cookies.GetCookies(new Uri(host.Issuer)).Any(cookie => cookie.Name.Contains("kun.identity.signin", StringComparison.Ordinal));
 
         /// <summary>以客户端身份向令牌端点提交表单；confidential 客户端带 secret，public 不带。</summary>
         internal Task<HttpResponseMessage> Grant(string client, Dictionary<string, string> form)
@@ -304,7 +304,7 @@ internal static class AccountsHost
                 ["client_id"] = client,
                 ["redirect_uri"] = redirect,
                 ["response_type"] = "code",
-                ["scope"] = "openid offline_access qian.api",
+                ["scope"] = "openid offline_access kun.api",
                 ["nonce"] = nonce,
                 ["code_challenge_method"] = "S256",
                 ["code_challenge"] = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)))

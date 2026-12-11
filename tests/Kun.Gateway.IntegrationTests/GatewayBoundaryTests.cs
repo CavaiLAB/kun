@@ -44,7 +44,7 @@ public sealed class GatewayBoundaryTests(PostgresFixture postgres, RedisFixture 
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private const string Issuer = "https://gateway.qian.test/s2s";
+    private const string Issuer = "https://gateway.kun.test/s2s";
 
     [Fact]
     public async Task 真实账号PKCE登录后的Cookie换签保持租户与会话_错误Bearer不降级到Cookie()
@@ -54,7 +54,7 @@ public sealed class GatewayBoundaryTests(PostgresFixture postgres, RedisFixture 
         await using var identity = await IdentityServerHost.Start(postgres, new Uri(address, "auth/callback"));
         await using var downstream = await Downstream.Start();
         await using var gateway = await GatewayTestHost.Start(reservation, tls, identity.Issuer, IdentityServerHost.ClientId, IdentityServerHost.Resource, identity.Secret,
-            redis.ConnectionString, Issuer, [new("platform", "/api/{**rest}", "qian-platform") { RateLimiterPolicy = "kun-default" }], [new("qian-platform", downstream.Address)], key);
+            redis.ConnectionString, Issuer, [new("platform", "/api/{**rest}", "jiangxin-platform") { RateLimiterPolicy = "kun-default" }], [new("jiangxin-platform", downstream.Address)], key);
         downstream.Jwks = new Uri(gateway.HttpAddress, ".well-known/jwks.json");
         var (client, cookies) = GatewayTestHost.Browser(tls); using var browser = client;
         await identity.SignInAsync(browser); await gateway.CompleteLogin(browser);
@@ -91,9 +91,9 @@ public sealed class GatewayBoundaryTests(PostgresFixture postgres, RedisFixture 
         using var tls = GatewayTestHost.Certificate(); using var key = RSA.Create(2048);
         using var reservation = LoopbackPort.Reserve();
         await using var downstream = await Downstream.Start();
-        await using var gateway = await GatewayTestHost.Start(reservation, tls, identity.Issuer, "web", "https://api.qian.test", identity.Secret,
-            redis.ConnectionString, Issuer, [new("platform", "/api/{**rest}", "qian-platform") { RateLimiterPolicy = "kun-default" }, new("other", "/other/{**rest}", "qian-other") { RateLimiterPolicy = "kun-default" }],
-            [new("qian-platform", downstream.Address), new("qian-other", downstream.Address)], key,
+        await using var gateway = await GatewayTestHost.Start(reservation, tls, identity.Issuer, "web", "https://api.kun.test", identity.Secret,
+            redis.ConnectionString, Issuer, [new("platform", "/api/{**rest}", "jiangxin-platform") { RateLimiterPolicy = "kun-default" }, new("other", "/other/{**rest}", "kun-other") { RateLimiterPolicy = "kun-default" }],
+            [new("jiangxin-platform", downstream.Address), new("kun-other", downstream.Address)], key,
             configure: services =>
             {
                 services.AddSingleton<CountingResolver>();
@@ -103,13 +103,13 @@ public sealed class GatewayBoundaryTests(PostgresFixture postgres, RedisFixture 
         downstream.Jwks = new Uri(gateway.HttpAddress, ".well-known/jwks.json");
         var (client, _) = GatewayTestHost.Browser(tls); using var browser = client; browser.BaseAddress = gateway.Address;
         using (var anonymous = await browser.GetAsync("api/protected", Ct)) Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
-        using var machine = identity.Kun("machine"); var access = (await machine.ClientCredentialsAsync("qian.api", Ct)).AccessToken;
+        using var machine = identity.Kun("machine"); var access = (await machine.ClientCredentialsAsync("kun.api", Ct)).AccessToken;
         var first = await Send("api/protected", access); var other = await Send("other/protected", access);
         Assert.Equal(2, signing.Calls);
         Assert.NotEqual(access, first); Assert.NotEqual(first, other);
         var schema = JsonSchema.FromText(await File.ReadAllTextAsync(Path.Combine(Root(), "contracts/v0/s2s-claims.schema.json"), Ct),
             new BuildOptions { SchemaRegistry = new SchemaRegistry() });
-        foreach (var (token, audience) in new[] { (first, "qian-platform"), (other, "qian-other") })
+        foreach (var (token, audience) in new[] { (first, "jiangxin-platform"), (other, "kun-other") })
         {
             var jwt = new JsonWebToken(token); using var payload = JsonDocument.Parse(Base64UrlEncoder.DecodeBytes(jwt.EncodedPayload));
             var json = payload.RootElement;
@@ -143,7 +143,7 @@ public sealed class GatewayBoundaryTests(PostgresFixture postgres, RedisFixture 
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, path);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            request.Headers.Add("Cookie", "qian.sid=must-not-reach-downstream");
+            request.Headers.Add("Cookie", "kun.sid=must-not-reach-downstream");
             using var response = await browser.SendAsync(request, Ct);
             Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
             Assert.True(downstream.Requests.TryDequeue(out var received));
@@ -158,12 +158,12 @@ public sealed class GatewayBoundaryTests(PostgresFixture postgres, RedisFixture 
         await using var identity = await IdentityProtocolHost.Start(postgres);
         using var tls = GatewayTestHost.Certificate(); using var key = RSA.Create(2048); using var reservation = LoopbackPort.Reserve();
         await using var downstream = await Downstream.Start();
-        await using var gateway = await GatewayTestHost.Start(reservation, tls, identity.Issuer, "web", "https://api.qian.test", identity.Secret,
-            redis.ConnectionString, Issuer, [new("platform", "/api/{**rest}", "qian-platform") { RateLimiterPolicy = "kun-default" }], [new("qian-platform", downstream.Address)], key,
+        await using var gateway = await GatewayTestHost.Start(reservation, tls, identity.Issuer, "web", "https://api.kun.test", identity.Secret,
+            redis.ConnectionString, Issuer, [new("platform", "/api/{**rest}", "jiangxin-platform") { RateLimiterPolicy = "kun-default" }], [new("jiangxin-platform", downstream.Address)], key,
             ["192.0.2.0/24"]);
         downstream.Jwks = new Uri(gateway.HttpAddress, ".well-known/jwks.json");
         var (client, _) = GatewayTestHost.Browser(tls); using var browser = client; browser.BaseAddress = gateway.Address;
-        using var machine = identity.Kun("machine"); var access = (await machine.ClientCredentialsAsync("qian.api", Ct)).AccessToken;
+        using var machine = identity.Kun("machine"); var access = (await machine.ClientCredentialsAsync("kun.api", Ct)).AccessToken;
         for (var index = 0; index < 101; index++)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, "api/protected");
@@ -188,11 +188,11 @@ public sealed class GatewayBoundaryTests(PostgresFixture postgres, RedisFixture 
         using var tls = GatewayTestHost.Certificate(); using var oldKey = RSA.Create(2048); using var newKey = RSA.Create(2048);
         using var reservation = LoopbackPort.Reserve(); var clock = new RingClock();
         await using var downstream = await Downstream.Start();
-        await using var gateway = await GatewayTestHost.Start(reservation, tls, identity.Issuer, "web", "https://api.qian.test", identity.Secret,
-            redis.ConnectionString, Issuer, [new("platform", "/api/{**rest}", "qian-platform") { RateLimiterPolicy = "kun-default" }], [new("qian-platform", downstream.Address)], oldKey, clock: clock);
+        await using var gateway = await GatewayTestHost.Start(reservation, tls, identity.Issuer, "web", "https://api.kun.test", identity.Secret,
+            redis.ConnectionString, Issuer, [new("platform", "/api/{**rest}", "jiangxin-platform") { RateLimiterPolicy = "kun-default" }], [new("jiangxin-platform", downstream.Address)], oldKey, clock: clock);
         downstream.Jwks = new Uri(gateway.HttpAddress, ".well-known/jwks.json");
         var (client, _) = GatewayTestHost.Browser(tls); using var browser = client; browser.BaseAddress = gateway.Address;
-        using var machine = identity.Kun("machine"); var access = (await machine.ClientCredentialsAsync("qian.api", Ct)).AccessToken;
+        using var machine = identity.Kun("machine"); var access = (await machine.ClientCredentialsAsync("kun.api", Ct)).AccessToken;
         await Request(); Assert.True(downstream.Requests.TryDequeue(out var first)); var oldKid = new JsonWebToken(first.Token).Kid;
         downstream.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var inFlight = Enumerable.Range(0, 24).Select(_ => Request()).ToArray();
@@ -230,7 +230,7 @@ public sealed class GatewayBoundaryTests(PostgresFixture postgres, RedisFixture 
         async Task<JsonWebKeySet> Keys() => new(await browser.GetStringAsync(".well-known/jwks.json", Ct));
     }
 
-    private static async Task<bool> Valid(string token, JsonWebKeySet keys, string audience = "qian-platform") =>
+    private static async Task<bool> Valid(string token, JsonWebKeySet keys, string audience = "jiangxin-platform") =>
         (await new JsonWebTokenHandler().ValidateTokenAsync(token, new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -257,11 +257,11 @@ public sealed class GatewayBoundaryTests(PostgresFixture postgres, RedisFixture 
         var firstAddress = new Uri($"https://localhost:{firstPort.Port}/");
         await using var identity = await IdentityServerHost.Start(postgres, new Uri(firstAddress, "auth/callback"));
         await using var downstream = await Downstream.Start();
-        GatewayRoute[] routes = [new("platform", "/api/{**rest}", "qian-platform") { RateLimiterPolicy = policy }];
-        GatewayCluster[] clusters = [new("qian-platform", downstream.Address)];
+        GatewayRoute[] routes = [new("platform", "/api/{**rest}", "jiangxin-platform") { RateLimiterPolicy = policy }];
+        GatewayCluster[] clusters = [new("jiangxin-platform", downstream.Address)];
         var limits = new GatewayRateLimits
         {
-            KeyPrefix = "qian:gw-shared:" + Guid.NewGuid().ToString("N"),
+            KeyPrefix = "kun:gw-shared:" + Guid.NewGuid().ToString("N"),
             IpPermitLimit = 50,
             TenantPermitLimit = 50,
             UserPermitLimit = 50
@@ -342,7 +342,7 @@ public sealed class GatewayBoundaryTests(PostgresFixture postgres, RedisFixture 
                 var header = http.Request.Headers.Authorization.ToString();
                 if (!header.StartsWith("Bearer ", StringComparison.Ordinal) || host.Jwks is null) return Results.Unauthorized();
                 using var client = new HttpClient(); var keys = new JsonWebKeySet(await client.GetStringAsync(host.Jwks, http.RequestAborted));
-                var token = header[7..]; var audience = http.Request.Path.StartsWithSegments("/other") ? "qian-other" : "qian-platform";
+                var token = header[7..]; var audience = http.Request.Path.StartsWithSegments("/other") ? "kun-other" : "jiangxin-platform";
                 if (!await Valid(token, keys, audience)) return Results.Unauthorized();
                 host.Requests.Enqueue((token, http.Request.Headers.Cookie.ToString(), http.Request.Headers["X-Forwarded-For"].ToString()));
                 if (host.Hold is { } hold) await hold.Task.WaitAsync(http.RequestAborted);

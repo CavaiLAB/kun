@@ -30,7 +30,7 @@ public static class KunEventsRabbitMqExtensions
 
     /// <summary>
     /// 登记消费端（S1-EVT-002）：<paramref name="service"/> 是订阅方服务名，<paramref name="subscribe"/> 里逐个 <c>Subscribe&lt;TEvent, THandler&gt;()</c>。
-    /// 消费连接与发布端分开（ClientProvidedName 为 qian.events.subscriber），AMQP 地址复用 <see cref="AddKunEventsBroker"/> 登记的引用；
+    /// 消费连接与发布端分开（ClientProvidedName 为 kun.events.subscriber），AMQP 地址复用 <see cref="AddKunEventsBroker"/> 登记的引用；
     /// 幂等记录默认写 Redis（宿主登记 IConnectionMultiplexer，或以 Kun 的 UseRedisIdempotency 登记 IProcessedMessageStore）。
     /// 可以多次调用以追加订阅，服务名必须相同；缺少 broker、幂等存储或事件登记时宿主拒绝启动。
     /// </summary>

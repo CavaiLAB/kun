@@ -9,7 +9,7 @@ using Kun.Tenancy;
 namespace Kun.Capabilities;
 
 /// <summary>清单分发的稳定入口；程序化适配模式由 CapabilitiesPlugin 保留。</summary>
-[KunPlugin("qian.capabilities")]
+[KunPlugin("kun.capabilities")]
 [KunConfigSchema(ComponentConfiguration.Schema)]
 [DelegatePlugin(typeof(CapabilitiesPlugin))]
 [Provides(typeof(CapabilitiesDefinition), nameof(CapabilitiesDefinition.Key))]

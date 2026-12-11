@@ -20,7 +20,7 @@ namespace Kun.Lifecycle.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasDefaultSchema("plugin_qian_lifecycle")
+                .HasDefaultSchema("plugin_kun_lifecycle")
                 .HasAnnotation("ProductVersion", "10.0.0")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
@@ -90,7 +90,7 @@ namespace Kun.Lifecycle.Migrations
                     b.HasIndex("Status", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_status_occurred_at");
 
-                    b.ToTable("outbox_messages", "plugin_qian_lifecycle");
+                    b.ToTable("outbox_messages", "plugin_kun_lifecycle");
                 });
 
             modelBuilder.Entity("Kun.Lifecycle.LifecycleRunRow", b =>
@@ -157,9 +157,9 @@ namespace Kun.Lifecycle.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_lifecycle_runs_tenant_id");
 
-                    b.ToTable("lifecycle_runs", "plugin_qian_lifecycle");
+                    b.ToTable("lifecycle_runs", "plugin_kun_lifecycle");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Lifecycle.MountFailureRow", b =>
@@ -204,9 +204,9 @@ namespace Kun.Lifecycle.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_mount_failures_tenant_id");
 
-                    b.ToTable("mount_failures", "plugin_qian_lifecycle");
+                    b.ToTable("mount_failures", "plugin_kun_lifecycle");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Lifecycle.PermissionApprovalRow", b =>
@@ -258,9 +258,9 @@ namespace Kun.Lifecycle.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_permission_approvals_tenant_id");
 
-                    b.ToTable("permission_approvals", "plugin_qian_lifecycle");
+                    b.ToTable("permission_approvals", "plugin_kun_lifecycle");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Lifecycle.PluginRevisionRow", b =>
@@ -376,7 +376,7 @@ namespace Kun.Lifecycle.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_plugin_revisions_plugin_id_version");
 
-                    b.ToTable("plugin_revisions", "plugin_qian_lifecycle");
+                    b.ToTable("plugin_revisions", "plugin_kun_lifecycle");
                 });
 
             modelBuilder.Entity("Kun.Lifecycle.TenantInstallRow", b =>
@@ -428,9 +428,9 @@ namespace Kun.Lifecycle.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_tenant_plugin_installs_tenant_id");
 
-                    b.ToTable("tenant_plugin_installs", "plugin_qian_lifecycle");
+                    b.ToTable("tenant_plugin_installs", "plugin_kun_lifecycle");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 #pragma warning restore 612, 618
         }

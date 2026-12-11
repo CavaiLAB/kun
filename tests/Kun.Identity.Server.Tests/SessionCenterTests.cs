@@ -31,12 +31,12 @@ public sealed class SessionCenterTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal(HttpStatusCode.BadRequest, await Refresh(mobile, "mobile", mobileTokens.RefreshToken!));
         Assert.Null(await mobile.Code("mobile"));
         // 三份会话：web 的浏览器会话、手机浏览器的账号会话、mobile（公开客户端）自己那份（S1-IDP-047）。
-        Assert.Equal("3", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoked_at IS NOT NULL AND revoke_reason = 'password_changed'"));
+        Assert.Equal("3", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE revoked_at IS NOT NULL AND revoke_reason = 'password_changed'"));
 
         // 旁路在 5 秒内完成：吊销事件每个会话一条（信封在会话所属租户内），RP 收到登出令牌。
         await Eventually(async () => await Revoked(host, webSession) is not null && await Revoked(host, mobileSession) is not null, Settle, "两个会话的 session_revoked 事件");
         var revoked = (await Revoked(host, webSession))!;
-        Assert.Equal((tenant.Id, "qian.identity", EventActorKind.User, Id(person.Id)), (revoked.TenantId, revoked.Producer, revoked.Actor.Kind, revoked.Actor.Id));
+        Assert.Equal((tenant.Id, "kun.identity", EventActorKind.User, Id(person.Id)), (revoked.TenantId, revoked.Producer, revoked.Actor.Kind, revoked.Actor.Id));
         Assert.Equal("password_changed", revoked.Payload.GetProperty("reason").GetString());
         Assert.Equal(Id(person.Id), revoked.Payload.GetProperty("person_id").GetString());
         await Eventually(() => Task.FromResult(!host.LogoutTokens.IsEmpty), Settle, "RP 收到后通道登出令牌");
@@ -46,7 +46,7 @@ public sealed class SessionCenterTests(PostgresFixture postgres) : IClassFixture
         // 已处理标记落库后不再重复处理：再排空一次，事件仍是一会话一条。
         await host.Service.Sessions.ProcessRevocationsAsync(100, Ct);
         Assert.Equal(3, (await EventsOf(host, "identity.session_revoked.v1")).Count); // 三份会话各一条
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoked_at IS NOT NULL AND revocation_processed_at IS NULL"));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE revoked_at IS NOT NULL AND revocation_processed_at IS NULL"));
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public sealed class SessionCenterTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal((HttpStatusCode.OK, 1), (revoked.Status, revoked.Body.GetProperty("revoked").GetInt32()));
         Assert.Equal(HttpStatusCode.BadRequest, await Refresh(victimBrowser, "web", victimTokens.RefreshToken!));
         Assert.Null(await victimBrowser.Code());
-        Assert.Equal("admin_revoke", await host.Text("SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = @s::uuid", ("s", Id(victimSession))));
+        Assert.Equal("admin_revoke", await host.Text("SELECT revoke_reason FROM plugin_kun_identity.sessions WHERE id = @s::uuid", ("s", Id(victimSession))));
         // 事件的行为主体是动手的管理员，不是受害者。
         await Eventually(async () => await Revoked(host, victimSession) is not null, Settle, "管理员吊销的 session_revoked 事件");
         var envelope = (await Revoked(host, victimSession))!;
@@ -121,7 +121,7 @@ public sealed class SessionCenterTests(PostgresFixture postgres) : IClassFixture
             sessions.Add(result.Session!.SessionId);
         }
         Assert.Equal(new[] { sessions[0] }, await RevokedSessions(host, person.Id));
-        Assert.Equal("concurrency_limit", await host.Text("SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = @s::uuid", ("s", Id(sessions[0]))));
+        Assert.Equal("concurrency_limit", await host.Text("SELECT revoke_reason FROM plugin_kun_identity.sessions WHERE id = @s::uuid", ("s", Id(sessions[0]))));
         Assert.Equal(sessions.Skip(1).Order(), (await host.Service.ListSessionsAsync(person.Id, Ct)).Select(s => s.Id).Order());
         await Eventually(async () => await Revoked(host, sessions[0]) is not null, Settle, "被踢会话的 session_revoked 事件");
         var envelope = (await Revoked(host, sessions[0]))!;
@@ -153,7 +153,7 @@ public sealed class SessionCenterTests(PostgresFixture postgres) : IClassFixture
         Assert.Empty(await RevokedSessions(host, person.Id)); // 不同端互不影响
         var pc2 = await Login("web");
         Assert.Equal(new[] { pc1 }, await RevokedSessions(host, person.Id));
-        Assert.Equal("single_device", await host.Text("SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = @s::uuid", ("s", Id(pc1))));
+        Assert.Equal("single_device", await host.Text("SELECT revoke_reason FROM plugin_kun_identity.sessions WHERE id = @s::uuid", ("s", Id(pc1))));
         Assert.Equal(new[] { phone1, pc2 }.Order(), (await host.Service.ListSessionsAsync(person.Id, Ct)).Select(s => s.Id).Order());
         await Eventually(async () => await Revoked(host, pc1) is not null, Settle, "被同端挤下线的 session_revoked 事件");
         Assert.Equal("single_device", (await Revoked(host, pc1))!.Payload.GetProperty("reason").GetString());
@@ -186,13 +186,13 @@ public sealed class SessionCenterTests(PostgresFixture postgres) : IClassFixture
         using (host.Tenant.BeginScope(acme.Id))
             revision = await host.Accounts.BumpIdentityRevisionAsync(person.Id, "grant_changed", Ct);
         Assert.Equal(1, revision);
-        Assert.Equal("1", await host.Text("SELECT identity_revision FROM plugin_qian_identity.memberships WHERE id = @m::uuid", ("m", Id(inAcme.Id))));
-        Assert.Equal("0", await host.Text("SELECT identity_revision FROM plugin_qian_identity.memberships WHERE id = @m::uuid", ("m", Id(inBeta.Id)))); // 另一租户的成员身份不变
-        Assert.Equal("0", await host.Text("SELECT identity_revision FROM plugin_qian_identity.persons WHERE id = @p::uuid", ("p", Id(person.Id))));
+        Assert.Equal("1", await host.Text("SELECT identity_revision FROM plugin_kun_identity.memberships WHERE id = @m::uuid", ("m", Id(inAcme.Id))));
+        Assert.Equal("0", await host.Text("SELECT identity_revision FROM plugin_kun_identity.memberships WHERE id = @m::uuid", ("m", Id(inBeta.Id)))); // 另一租户的成员身份不变
+        Assert.Equal("0", await host.Text("SELECT identity_revision FROM plugin_kun_identity.persons WHERE id = @p::uuid", ("p", Id(person.Id))));
 
         // 旧令牌（修订 0）被服务端拒绝；会话本身没有被吊销，refresh 换到的新令牌带修订 1 并被接受。
         Assert.Equal(HttpStatusCode.Unauthorized, await UserInfo(first.AccessToken));
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE id = @s::uuid AND revoked_at IS NULL", ("s", Id(session))));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE id = @s::uuid AND revoked_at IS NULL", ("s", Id(session))));
         using var kun = host.Kun("web");
         var refreshed = await kun.RefreshAsync(first.RefreshToken!, Id(person.Id), Ct);
         Assert.Equal(1, RevisionOf(refreshed.AccessToken));

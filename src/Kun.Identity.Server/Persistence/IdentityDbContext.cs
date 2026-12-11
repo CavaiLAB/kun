@@ -8,7 +8,7 @@ namespace Kun.Identity.Server;
 public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> options, ITenantContext tenant) : KunStrictDbContext(options, tenant)
 {
     /// <summary>遵循组件的数据 schema 命名规则。</summary>
-    public const string Schema = "plugin_qian_identity";
+    public const string Schema = "plugin_kun_identity";
     internal DbSet<LogoutDelivery> LogoutDeliveries => Set<LogoutDelivery>();
     internal DbSet<PersonRow> Persons => Set<PersonRow>();
     internal DbSet<PersonIdentifierRow> Identifiers => Set<PersonIdentifierRow>();

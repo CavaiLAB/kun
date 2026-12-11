@@ -4,12 +4,12 @@
 
 ## 装配契约
 
-文件夹包含配置、模块、事件和 seam 文档生成逻辑及 C# 语义分析器。适用于任意具名 profile，角色为构建期 `IDocumentGenerator` Provider；不是新的业务插件，不向 Runtime 强加服务键。未来可由 `qian.docs` 组件包装并经 `qian add` 安装，当前通过仓库 CLI 使用，不声明已发布包。
+文件夹包含配置、模块、事件和 seam 文档生成逻辑及 C# 语义分析器。适用于任意具名 profile，角色为构建期 `IDocumentGenerator` Provider；不是新的业务插件，不向 Runtime 强加服务键。未来可由 `kun.docs` 组件包装并经 `kun add` 安装，当前通过仓库 CLI 使用，不声明已发布包。
 
 ```bash
 pnpm install
-pnpm --filter qian... build
-pnpm exec qian docs generate --profile platform --source-root . --source packages --source plugins --source src --out docs/generated --json
+pnpm --filter kun... build
+pnpm exec kun docs generate --profile platform --source-root . --source packages --source plugins --source src --out docs/generated --json
 ```
 
 命令输出 `docs/generated/config-catalog.md`、`module-graph.md`、`event-graph.md`、`seam-graph.md`。配置、来源层、模块顺序与服务键连接都来自实际 profile/patch 解析；可重复 `--patch`。文档生成默认关闭 home 层，显式 `--home` 才启用，避免个人环境悄悄改变仓库文档。`--out` 只能指向工作区内的目录。
@@ -28,7 +28,7 @@ Roslyn 语义模型绑定真实 `IPluginContext.On` / `DispatchAsync`，支持 n
 
 ## 文档模板
 
-CLI 的 `renderDocumentationTemplates` 生成 README 与 AGENTS，两份均含「模型体验」「已知限制与延期项」。`qian init --template skill-only --id <组件id> --name <名称>` 实际消费同一模板，生成无代码组件、技能、minimal 配置；已有文件会拒绝覆盖。代码组件模板与完整安装编排继续由 S1-RT-005 接入。
+CLI 的 `renderDocumentationTemplates` 生成 README 与 AGENTS，两份均含「模型体验」「已知限制与延期项」。`kun init --template skill-only --id <组件id> --name <名称>` 实际消费同一模板，生成无代码组件、技能、minimal 配置；已有文件会拒绝覆盖。代码组件模板与完整安装编排继续由 S1-RT-005 接入。
 
 ## 模型体验
 

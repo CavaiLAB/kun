@@ -4,7 +4,7 @@
 
 ## 装配位置
 
-identity profile 的连接器组件（`qian.identity.connector.oidc`）。稳定分发入口为 `OidcConnectorComponent`：按清单在身份与 Config Provider 之后挂载，只注册固定的 `Identity.Connectors:oidc`。程序化宿主仍可使用 `OidcConnectorPlugin`：
+identity profile 的连接器组件（`kun.identity.connector.oidc`）。稳定分发入口为 `OidcConnectorComponent`：按清单在身份与 Config Provider 之后挂载，只注册固定的 `Identity.Connectors:oidc`。程序化宿主仍可使用 `OidcConnectorPlugin`：
 
 - 无参构造：`Inject` 为 `Identity` 与 `Config`，客户端密钥经 `ctx.ResolveSecretAsync` 按本组件的声明、审批与当前租户解析。
 - `new OidcConnectorPlugin(secretResolver, handler?)`：不装 Config 的独立宿主自带 `ISecretResolver`；出站处理器可选，传入时归宿主所有。
@@ -13,7 +13,7 @@ Apply 按配置构造 `OidcIdentityConnector`，以配置的 `name`（缺省 `oi
 
 ## 配置
 
-配置声明来自代码 `ComponentConfiguration.Schema`，派生为组件文件夹的 [schemas/config.schema.json](../../plugins/qian.identity.connector.oidc/schemas/config.schema.json)。动态适配器从同一声明仅移除 name 的固定值约束，其他字段规则共用：
+配置声明来自代码 `ComponentConfiguration.Schema`，派生为组件文件夹的 [schemas/config.schema.json](../../plugins/kun.identity.connector.oidc/schemas/config.schema.json)。动态适配器从同一声明仅移除 name 的固定值约束，其他字段规则共用：
 
 | 成员 | 说明 |
 | --- | --- |

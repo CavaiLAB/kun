@@ -107,8 +107,8 @@ public static class KunApolloConfigurationExtensions
 
     private static int NamespaceOrder(string name)
     {
-        if (name.StartsWith("qian.common.", StringComparison.Ordinal) && name.Length > "qian.common.".Length) return 0;
-        if (name.StartsWith("qian.plugin.", StringComparison.Ordinal) && name.Length > "qian.plugin.".Length) return 1;
+        if (name.StartsWith("kun.common.", StringComparison.Ordinal) && name.Length > "kun.common.".Length) return 0;
+        if (name.StartsWith("kun.plugin.", StringComparison.Ordinal) && name.Length > "kun.plugin.".Length) return 1;
         if (name == "application") return 2;
         throw Invalid("Apollo:Namespaces");
     }

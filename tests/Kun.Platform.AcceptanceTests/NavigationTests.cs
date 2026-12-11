@@ -27,7 +27,7 @@ public sealed partial class ShellSurfaceTests
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
         var first = await Menus(host, A); Assert.Equal(2, first.Length);
         var customer = Assert.Single(first, item => item.Route == "/customers");
-        Assert.Equal("qian:" + A + ":qian.sample.crm:page:%2Fcustomers", customer.ResourceRef);
+        Assert.Equal("kun:" + A + ":kun.sample.crm:page:%2Fcustomers", customer.ResourceRef);
         Assert.Equal("客户", customer.Title);
         var second = Assert.Single(await Menus(host, B)); Assert.Equal("/customers", second.Route);
         using var denied = await MenuItem(host, B, first.Single(item => item.Route == "/customers/new").ResourceRef.Replace(A, B, StringComparison.Ordinal));
@@ -53,12 +53,12 @@ public sealed partial class ShellSurfaceTests
         Assert.Equal(A, shell.GetProperty("tenant").GetProperty("id").GetString());
         Assert.False(string.IsNullOrWhiteSpace(shell.GetProperty("tenant").GetProperty("name").GetString()));
         var remote = Assert.Single(shell.GetProperty("remotes").EnumerateArray());
-        Assert.Equal("qian.sample.crm", remote.GetProperty("id").GetString());
+        Assert.Equal("kun.sample.crm", remote.GetProperty("id").GetString());
         Assert.Equal("1.0.0", remote.GetProperty("version").GetString());
         Assert.Equal("global", remote.GetProperty("scope").GetString());
         // 清单是制品快照里 ui/manifest.json 的原文：远程清单地址、两页的路由与权限与菜单同源。
         var manifest = remote.GetProperty("manifest");
-        Assert.Equal("/remotes/qian.sample.crm/mf-manifest.json", manifest.GetProperty("federation").GetProperty("manifest").GetString());
+        Assert.Equal("/remotes/kun.sample.crm/mf-manifest.json", manifest.GetProperty("federation").GetProperty("manifest").GetString());
         Assert.Equal(["/customers", "/customers/new"], manifest.GetProperty("pages").EnumerateArray().Select(page => page.GetProperty("route").GetString()!).ToArray());
         Assert.Equal(A, (await Shell(host, A)).GetProperty("tenant").GetProperty("id").GetString());
         Assert.Equal(B, (await Shell(host, B)).GetProperty("tenant").GetProperty("id").GetString());
@@ -86,7 +86,7 @@ public sealed partial class ShellSurfaceTests
         var tenant = host.App.Services.GetRequiredService<ITenantContext>();
         var repository = new PostgresPatchRepository(host.App.Services.GetRequiredService<IDataService>(), tenant, new SurfaceValidator());
         using (tenant.BeginScope(Guid.ParseExact(A, "D")))
-            await repository.PutAsync(new ScopeKey("tenant", A), "crm", JsonSerializer.SerializeToElement(new { id = "crm", plugin = "qian.sample.crm@1.0.1", config = new { } }), 0, "acceptance", Ct);
+            await repository.PutAsync(new ScopeKey("tenant", A), "crm", JsonSerializer.SerializeToElement(new { id = "crm", plugin = "kun.sample.crm@1.0.1", config = new { } }), 0, "acceptance", Ct);
         Assert.Equal("租户专属客户", Assert.Single(await Menus(host, A), item => item.Route == "/customers").Title);
         Assert.Equal("客户", Assert.Single(await Menus(host, B)).Title);
         // 外壳目录同一视图：A 换成租户 scope 的 1.0.1 条目（清单随之换成租户专属），B 仍是全局的 1.0.0。
@@ -131,14 +131,14 @@ public sealed partial class ShellSurfaceTests
             Assert.Equal(A, preference.TenantId); Assert.Equal(Writer, preference.SubjectId); Assert.Equal("service", preference.SubjectType); Assert.True(preference.Hidden);
             var audit = host.App.Services.GetRequiredService<CrmCommandRuntime>().Source().Audit();
             var entry = Assert.Single(await audit.ReadAsync(0, 10, cancellationToken: Ct));
-            Assert.Equal("qian.capabilities/navigation.preference", entry.Record.CapabilityId);
+            Assert.Equal("kun.capabilities/navigation.preference", entry.Record.CapabilityId);
             var input = JsonSerializer.SerializeToElement(new { hidden = true, order = -1, resourceRef = customer.ResourceRef });
             Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(AuditCanonicalizer.Canonicalize(input)))), entry.Record.InputHash);
         }
-        await Admin("CREATE FUNCTION plugin_qian_audit.reject_preference() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced rollback'; END $$; CREATE TRIGGER reject_preference BEFORE INSERT ON plugin_qian_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_qian_audit.reject_preference();");
+        await Admin("CREATE FUNCTION plugin_kun_audit.reject_preference() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced rollback'; END $$; CREATE TRIGGER reject_preference BEFORE INSERT ON plugin_kun_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_kun_audit.reject_preference();");
         using var failed = await Preference(host, A, customer.ResourceRef, new NavigationPreference(false, 9)); Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
         Assert.DoesNotContain(await Menus(host, A), item => item.Route == "/customers");
-        await Admin("DROP TRIGGER reject_preference ON plugin_qian_audit.audit_entries;");
+        await Admin("DROP TRIGGER reject_preference ON plugin_kun_audit.audit_entries;");
         using var restored = await Preference(host, A, customer.ResourceRef, new NavigationPreference(false, 9)); Assert.Equal(HttpStatusCode.NoContent, restored.StatusCode);
         Assert.Equal(9, Assert.Single(await Menus(host, A), item => item.Route == "/customers").Order);
         using (tenant.BeginScope(Guid.ParseExact(A, "D")))

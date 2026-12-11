@@ -15,14 +15,14 @@ public sealed class IdentityPagesHostingTests
     [Fact]
     public async Task 认证页族页面路由回入口不缓存_带哈希资源长缓存_缺失资源404_其它路径不接管_安全头齐全()
     {
-        var root = Directory.CreateTempSubdirectory("qian-identity-pages-");
+        var root = Directory.CreateTempSubdirectory("kun-identity-pages-");
         try
         {
             Write(root, "index.html", "<!doctype html><title>login</title>");
             Write(root, "assets/index-Zx98Yw76.js", "export {};");
             Write(root, "favicon.svg", "<svg/>");
             var builder = WebApplication.CreateBuilder(); builder.WebHost.UseUrls("http://127.0.0.1:0"); builder.Logging.ClearProviders();
-            builder.Services.AddSingleton(new IdentityServerOptions { Issuer = new Uri("https://id.qian.test/") });
+            builder.Services.AddSingleton(new IdentityServerOptions { Issuer = new Uri("https://id.kun.test/") });
             await using var app = builder.Build();
             app.UseKunIdentityPages(root.FullName);
             app.MapGet("/login-status", () => "next");
@@ -50,19 +50,19 @@ public sealed class IdentityPagesHostingTests
     [Fact]
     public void 选择页不在托管路径下或目录缺入口_拒绝启动()
     {
-        var root = Directory.CreateTempSubdirectory("qian-identity-pages-");
+        var root = Directory.CreateTempSubdirectory("kun-identity-pages-");
         try
         {
             Write(root, "index.html", "<!doctype html>");
             var outside = WebApplication.CreateBuilder();
-            outside.Services.AddSingleton(new IdentityServerOptions { Issuer = new Uri("https://id.qian.test/"), Accounts = new IdentityAccountOptions { SelectionPath = "/select-tenant" } });
+            outside.Services.AddSingleton(new IdentityServerOptions { Issuer = new Uri("https://id.kun.test/"), Accounts = new IdentityAccountOptions { SelectionPath = "/select-tenant" } });
             Assert.Throws<InvalidOperationException>(() => outside.Build().UseKunIdentityPages(root.FullName));
             // 确认页（公开客户端的每一次授权请求都先到这里，S1-IDP-045）同样必须落在托管路径下。
             var consent = WebApplication.CreateBuilder();
-            consent.Services.AddSingleton(new IdentityServerOptions { Issuer = new Uri("https://id.qian.test/"), ConsentPath = "/consent" });
+            consent.Services.AddSingleton(new IdentityServerOptions { Issuer = new Uri("https://id.kun.test/"), ConsentPath = "/consent" });
             Assert.Throws<InvalidOperationException>(() => consent.Build().UseKunIdentityPages(root.FullName));
             var empty = WebApplication.CreateBuilder();
-            empty.Services.AddSingleton(new IdentityServerOptions { Issuer = new Uri("https://id.qian.test/") });
+            empty.Services.AddSingleton(new IdentityServerOptions { Issuer = new Uri("https://id.kun.test/") });
             Assert.Throws<ArgumentException>(() => empty.Build().UseKunIdentityPages(Path.Combine(root.FullName, "missing")));
         }
         finally { root.Delete(recursive: true); }

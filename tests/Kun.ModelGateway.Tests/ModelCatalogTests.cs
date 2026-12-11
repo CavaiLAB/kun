@@ -14,7 +14,7 @@ public sealed class ModelCatalogTests(PostgresFixture postgres) : IClassFixture<
     {
         var ct = TestContext.Current.CancellationToken;
         await using var admin = NpgsqlDataSource.Create(postgres.ConnectionString);
-        await using (var create = admin.CreateCommand("CREATE SCHEMA plugin_qian_model_gateway AUTHORIZATION qian_app"))
+        await using (var create = admin.CreateCommand("CREATE SCHEMA plugin_kun_model_gateway AUTHORIZATION kun_app"))
             await create.ExecuteNonQueryAsync(ct);
         await using var services = ModelCatalogDesignTimeFactory.Services(postgres.AppConnectionString);
         await using var scope = services.CreateAsyncScope();

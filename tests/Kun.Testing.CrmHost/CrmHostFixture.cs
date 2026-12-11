@@ -42,7 +42,7 @@ public abstract partial class CrmHostFixture(PostgresFixture postgres) : Platfor
     private protected const string B = "01900000-0000-7000-8000-000000000002";
     private protected const string Writer = "crm-command-writer";
     private protected const string Issuer = "crm-command-acceptance";
-    private protected const string Audience = "qian.sample.crm";
+    private protected const string Audience = "kun.sample.crm";
     private protected static readonly string[] DeclaredTokenRoles = ["tenant.owner"];
 }
 
@@ -62,8 +62,8 @@ public abstract partial class CrmHostFixture
         async Task<RunningApp> Attempt(IdentityParts? identityParts)
         {
             var platform = capabilities || lifecycle is not null || runtimeProfile == "platform";
-            var suffix = Guid.NewGuid().ToString("N")[..8]; var role = "qian_crm_cmd_" + suffix; var owner = "qian_audit_fn_" + suffix;
-            var migrator = "qian_cap_owner_" + suffix;
+            var suffix = Guid.NewGuid().ToString("N")[..8]; var role = "kun_crm_cmd_" + suffix; var owner = "kun_audit_fn_" + suffix;
+            var migrator = "kun_cap_owner_" + suffix;
             var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
             await Admin($"CREATE ROLE \"{role}\" LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{password}'; CREATE ROLE \"{owner}\" NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;");
             // 能力上下文的迁移属主：与生产迁移任务一样是受限角色（NOSUPERUSER / NOBYPASSRLS），只多一项建 schema 的权限。
@@ -141,8 +141,8 @@ public abstract partial class CrmHostFixture
                     // 用例自己登记的上下文（如开通申请组件，S1-TEN-019）：建表脚本自带清理与授权，在宿主启动校验迁移之前执行。
                     if (schema is not null) sql += schema(scope.ServiceProvider);
                     await Admin(sql);
-                    if (platform) await Admin("GRANT USAGE ON SCHEMA plugin_qian_registry TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_registry TO qian_app;");
-                    await Admin($"GRANT USAGE ON SCHEMA plugin_qian_sample_crm TO \"{role}\"; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_sample_crm TO \"{role}\"; GRANT USAGE ON SCHEMA plugin_qian_authz, plugin_qian_tenancy, plugin_qian_audit TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_authz, plugin_qian_tenancy, plugin_qian_audit TO qian_app;");
+                    if (platform) await Admin("GRANT USAGE ON SCHEMA plugin_kun_registry TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_registry TO kun_app;");
+                    await Admin($"GRANT USAGE ON SCHEMA plugin_kun_sample_crm TO \"{role}\"; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_sample_crm TO \"{role}\"; GRANT USAGE ON SCHEMA plugin_kun_authz, plugin_kun_tenancy, plugin_kun_audit TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_authz, plugin_kun_tenancy, plugin_kun_audit TO kun_app;");
                     await Admin("BEGIN;" + AuditTransactionAccess.CreateMigrationSql(owner, role) + "COMMIT;");
                     // 平台审计链有生命周期的宿主都要（平台级生命周期操作与状态变更同一事务入平台链，S1-RT-037 / S1-AUD-009）：三参重载另建平台链的同事务函数，
                     // 属主与租户链函数相同，Lifecycle 的业务登录只获执行权；Authz 的平台角色只有管理面宿主要。
@@ -154,20 +154,20 @@ public abstract partial class CrmHostFixture
                     // 与 --migrate-only 迁移任务同一入口：属主角色在 advisory lock 内执行包内迁移；没有迁移的上下文照常跳过。
                     var reports = await app.Services.GetRequiredService<IDataMigrator>().MigrateAsync(Ct);
                     Assert.NotEmpty(Assert.Single(reports, report => report.ContextType == typeof(Kun.Capabilities.CapabilitiesDbContext)).Applied);
-                    await Admin($"GRANT USAGE ON SCHEMA plugin_qian_capabilities TO \"{role}\"; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_capabilities TO \"{role}\";");
+                    await Admin($"GRANT USAGE ON SCHEMA plugin_kun_capabilities TO \"{role}\"; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_capabilities TO \"{role}\";");
                     if (lifecycle is not null)
                     {
                         Assert.NotEmpty(Assert.Single(reports, report => report.ContextType == typeof(Kun.Lifecycle.LifecycleDbContext)).Applied);
-                        await Admin($"GRANT USAGE ON SCHEMA plugin_qian_lifecycle TO \"{role}\"; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_lifecycle TO \"{role}\";");
+                        await Admin($"GRANT USAGE ON SCHEMA plugin_kun_lifecycle TO \"{role}\"; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_lifecycle TO \"{role}\";");
                     }
                 }
                 var data = app.Services.GetRequiredService<IDataService>(); var tenant = app.Services.GetRequiredService<ITenantContext>();
                 await new PostgresPermissionCatalogStore(data).PutAsync(CrmPermissions.Compile(), Ct);
                 foreach (var id in new[] { A, B })
                 {
-                    await Admin($"INSERT INTO plugin_qian_tenancy.tenants(id, code, name, isolation, status, created_at) VALUES ('{id}'::uuid, '{(id == A ? "a" : "b")}', 'command tenant', 'row', 'active', now());");
+                    await Admin($"INSERT INTO plugin_kun_tenancy.tenants(id, code, name, isolation, status, created_at) VALUES ('{id}'::uuid, '{(id == A ? "a" : "b")}', 'command tenant', 'row', 'active', now());");
                     using var context = tenant.BeginScope(Guid.ParseExact(id, "D")); var roles = new PostgresTenantRoleStore(data, tenant);
-                    await roles.EnsureBuiltinsAsync("test-bootstrap", Ct); await roles.InstallDefaultsAsync("qian.sample.crm", "1.0.0", null, "test-bootstrap", Ct);
+                    await roles.EnsureBuiltinsAsync("test-bootstrap", Ct); await roles.InstallDefaultsAsync("kun.sample.crm", "1.0.0", null, "test-bootstrap", Ct);
                     await roles.AssignAsync(id == A ? "tenant.owner" : "tenant.user", "service", Writer, "test-bootstrap", Ct);
                 }
                 if (platform) MapCapabilities(app);
@@ -184,7 +184,7 @@ public abstract partial class CrmHostFixture
                 if (hooks) await AttachHooks(app);
                 using (tenant.BeginScope(Guid.ParseExact(A, "D")))
                 {
-                    var decision = await app.Services.GetRequiredService<Kun.Authorization.IPermissionChecker>().CheckAsync(new Kun.Authorization.PermissionRequest(new Kun.Authorization.AuthorizationSubject(Writer, A, "service"), "qian.sample.crm:customer:write"), Ct);
+                    var decision = await app.Services.GetRequiredService<Kun.Authorization.IPermissionChecker>().CheckAsync(new Kun.Authorization.PermissionRequest(new Kun.Authorization.AuthorizationSubject(Writer, A, "service"), "kun.sample.crm:customer:write"), Ct);
                     Assert.True(decision.Allow, decision.Reason);
                 }
                 var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.ToArray();

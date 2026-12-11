@@ -1,6 +1,6 @@
 namespace Kun.Data;
 
-// 配置声明的代码真相源；组件目录中的 Schema 由 qian-plugin sync 派生。
+// 配置声明的代码真相源；组件目录中的 Schema 由 kun-plugin sync 派生。
 internal static class ComponentConfiguration
 {
     internal const string Schema = """
@@ -17,7 +17,7 @@ internal static class ComponentConfiguration
               "type": "string",
               "description": "选择由宿主显式绑定此引用的业务上下文；省略时使用各上下文自身的连接。凭据按上下文创建读取，不写入清单。",
               "pattern": "^secretRef://(platform|dev)/[^\\s?#]+$",
-              "x-qian-sensitive": true
+              "x-kun-sensitive": true
             },
             "rls": {
               "type": "object",

@@ -28,6 +28,6 @@ Kun.Registry.RegistryRuntimeOptions.Runtime.get -> Kun.Runtime.PluginLoader!
 Kun.Registry.RegistryRuntimeOptions.Runtime.init -> void
 Kun.Registry.RegistryRuntimeOptions.Surfaces.get -> Kun.Surfaces.Abstractions.ISurfaceValidator!
 Kun.Registry.RegistryRuntimeOptions.Surfaces.init -> void
-const Kun.Registry.RegistryDbContext.Schema = "plugin_qian_registry" -> string!
+const Kun.Registry.RegistryDbContext.Schema = "plugin_kun_registry" -> string!
 static Kun.Registry.RegistryComponentBinding.FromArtifact(Kun.Runtime.PluginDefinition! definition, System.Collections.Generic.IReadOnlyDictionary<string!, System.ReadOnlyMemory<byte>>! files, string! expectedDigest, Kun.Surfaces.Abstractions.ISurfaceValidator! validator, Kun.Surfaces.Abstractions.SurfaceValidationOptions! options) -> Kun.Registry.RegistryComponentBinding!
 static Kun.Registry.RegistryEventHandlers.AddKunRegistryEvents(this Kun.Mediator.KunMediatorBuilder! builder) -> Kun.Mediator.KunMediatorBuilder!

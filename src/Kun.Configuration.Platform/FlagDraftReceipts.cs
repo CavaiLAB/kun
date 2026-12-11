@@ -9,7 +9,7 @@ namespace Kun.Configuration.Platform;
 
 internal sealed class FlagDraftReceipts(IPluginContext owner, ApolloFlagManagementBinding binding)
 {
-    private readonly string _target = Hash(string.Join('\n', binding.Portal.AbsoluteUri, binding.Environment, binding.AppId, binding.Cluster, "qian.common.flags"));
+    private readonly string _target = Hash(string.Join('\n', binding.Portal.AbsoluteUri, binding.Environment, binding.AppId, binding.Cluster, "kun.common.flags"));
     internal string TargetHash => _target;
     internal async ValueTask<bool> ClaimAsync(FeatureFlagDraft request, string actor, string ruleHash, CancellationToken ct)
     {
@@ -18,11 +18,11 @@ internal sealed class FlagDraftReceipts(IPluginContext owner, ApolloFlagManageme
         await ValidateSessionAsync(session, ct).ConfigureAwait(false);
         var hash = RequestHash(request.Name, ruleHash);
         await using var insert = Command(session, """
-            INSERT INTO plugin_qian_config_flags.draft_receipts(target_hash,idempotency_key,actor,request_hash,flag_name,rule_hash,state)
+            INSERT INTO plugin_kun_config_flags.draft_receipts(target_hash,idempotency_key,actor,request_hash,flag_name,rule_hash,state)
             VALUES(@target,@key,@actor,@hash,@name,@rule,'started') ON CONFLICT DO NOTHING
             """, ("target", _target), ("key", request.IdempotencyKey), ("actor", actor), ("hash", hash), ("name", request.Name), ("rule", ruleHash));
         var created = await insert.ExecuteNonQueryAsync(ct).ConfigureAwait(false) == 1;
-        await using (var select = Command(session, "SELECT actor,request_hash,state FROM plugin_qian_config_flags.draft_receipts WHERE target_hash=@target AND idempotency_key=@key FOR UPDATE",
+        await using (var select = Command(session, "SELECT actor,request_hash,state FROM plugin_kun_config_flags.draft_receipts WHERE target_hash=@target AND idempotency_key=@key FOR UPDATE",
             ("target", _target), ("key", request.IdempotencyKey)))
         await using (var reader = await select.ExecuteReaderAsync(ct).ConfigureAwait(false))
         {
@@ -39,7 +39,7 @@ internal sealed class FlagDraftReceipts(IPluginContext owner, ApolloFlagManageme
         await using var session = await owner.NativeData().OpenPlatformAsync(binding.ReceiptBinding, owner, ct).ConfigureAwait(false);
         await session.BeginTransactionAsync(cancellationToken: ct).ConfigureAwait(false);
         await ValidateSessionAsync(session, ct).ConfigureAwait(false);
-        await using var command = Command(session, "UPDATE plugin_qian_config_flags.draft_receipts SET state=@state,completed_at=now() WHERE target_hash=@target AND idempotency_key=@key AND state='started'",
+        await using var command = Command(session, "UPDATE plugin_kun_config_flags.draft_receipts SET state=@state,completed_at=now() WHERE target_hash=@target AND idempotency_key=@key AND state='started'",
             ("state", state), ("target", _target), ("key", key));
         if (await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false) != 1) throw Error(PlatformErrors.Conflict);
         await session.CommitAsync(ct).ConfigureAwait(false);
@@ -53,7 +53,7 @@ internal sealed class FlagDraftReceipts(IPluginContext owner, ApolloFlagManageme
     private static async ValueTask ValidateSessionAsync(INativeDataSession session, CancellationToken ct)
     {
         // 防止校验到执行之间迁移改变唯一键或ACL；两次操作均持有表锁至事务结束。
-        await using (var gate = Command(session, "LOCK TABLE plugin_qian_config_flags.draft_receipts IN ROW SHARE MODE"))
+        await using (var gate = Command(session, "LOCK TABLE plugin_kun_config_flags.draft_receipts IN ROW SHARE MODE"))
             await gate.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         await using var command = Command(session, """
             SELECT current_user::text, c.relrowsecurity AND c.relforcerowsecurity AND c.relkind='r'
@@ -75,7 +75,7 @@ internal sealed class FlagDraftReceipts(IPluginContext owner, ApolloFlagManageme
               pg_catalog.pg_get_expr(p.polqual,p.polrelid),pg_catalog.pg_get_expr(p.polwithcheck,p.polrelid)
             FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
             JOIN pg_catalog.pg_policy p ON p.polrelid=c.oid AND p.polname='flags_platform_guard'
-            WHERE n.nspname='plugin_qian_config_flags' AND c.relname='draft_receipts'
+            WHERE n.nspname='plugin_kun_config_flags' AND c.relname='draft_receipts'
             """);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         if (!await reader.ReadAsync(ct).ConfigureAwait(false) || !reader.GetBoolean(1) ||

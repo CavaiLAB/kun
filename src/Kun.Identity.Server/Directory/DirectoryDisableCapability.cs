@@ -14,9 +14,9 @@ namespace Kun.Identity.Server;
 [Permission("member", "disable")]
 internal sealed class DirectoryDisableCapability(IPluginContext owner, IdentityAccountService accounts) : IExecutableCapability, IDisposable
 {
-    internal const string Permission = "qian.identity.server:member:disable";
-    internal static CapabilityContract Definition { get; } = new("qian.identity.server",
-        """{"name":"directory.member.disable","description":"批量禁用当前租户成员并吊销其本租户会话；租户管理员逐项拒绝，返回三态结果。","sideEffect":"write","policyHint":"confirm","idempotent":true,"async":"none","requiredScopes":[],"requiredSecrets":[],"dataClassification":"internal","costTier":"low","contractVersion":"directory-v1","audit":true,"agent":{"expose":true,"requiresConfirmation":true},"binding":{"kind":"command","id":"qian.identity.server/directory.member.disable"},"requiredPermission":"qian.identity.server:member:disable"}""",
+    internal const string Permission = "kun.identity.server:member:disable";
+    internal static CapabilityContract Definition { get; } = new("kun.identity.server",
+        """{"name":"directory.member.disable","description":"批量禁用当前租户成员并吊销其本租户会话；租户管理员逐项拒绝，返回三态结果。","sideEffect":"write","policyHint":"confirm","idempotent":true,"async":"none","requiredScopes":[],"requiredSecrets":[],"dataClassification":"internal","costTier":"low","contractVersion":"directory-v1","audit":true,"agent":{"expose":true,"requiresConfirmation":true},"binding":{"kind":"command","id":"kun.identity.server/directory.member.disable"},"requiredPermission":"kun.identity.server:member:disable"}""",
         DirectoryCapabilityJson.Default.DisableDirectoryMembers, DirectoryCapabilityJson.Default.DirectoryBatchResult, ["reason"]);
     private readonly (CancellationTokenSource Source, CancellationToken Token) _lifetime = CreateLifetime();
     private int _disposed;
@@ -39,7 +39,7 @@ internal sealed class DirectoryDisableCapability(IPluginContext owner, IdentityA
         try { request = input.Deserialize(DirectoryCapabilityJson.Default.DisableDirectoryMembers) ?? throw new JsonException(); }
         catch (JsonException) { throw new ErrorException(new Error(PlatformErrors.InputInvalid)); }
         if (request.IdempotencyKey == Guid.Empty) throw new ErrorException(new Error(PlatformErrors.InputInvalid));
-        using var origin = EventEnvelopeScope.Begin(new EventOrigin("qian.identity", EventActor.User(personId.ToString("D"))));
+        using var origin = EventEnvelopeScope.Begin(new EventOrigin("kun.identity", EventActor.User(personId.ToString("D"))));
         // 与现有独立写能力相同：开始审计失败则不执行；回执重放发生在此绑定之前，不重复写审计或发吊销事件。
         var audit = caller.Audit(); var attempt = Guid.CreateVersion7(); var trace = System.Diagnostics.ActivityTraceId.CreateRandom().ToHexString();
         var fingerprint = new AuditInputProjection(JsonSerializer.SerializeToElement(Definition.InputSchema), isCommand: true).InputHash(input)!;

@@ -2,17 +2,17 @@
 # 租户运营手测脚本（S1-QA-012）。先在另一个终端运行 scripts/dev-tenant-ops.sh up，再运行 scripts/dev-tenant-ops.sh walkthrough。
 #
 # 顺序：建租户 → 开通步骤 → 激活 → 写设置 / 读配额 → 管理员维护 → 冻结 / 恢复 → 扫描到期，最后是权限反例。
-# 覆盖运营契约 plugins/qian.tenancy/contracts/http-v1.openapi.json 的 12 个路径、16 个操作；
+# 覆盖运营契约 plugins/kun.tenancy/contracts/http-v1.openapi.json 的 12 个路径、16 个操作；
 # 「开通步骤」「扫描到期」没有产品端点，调用的是本机手测宿主的 /__dev/ 开发路由（见 README.md）。
 # 每步先打印等价的 curl 命令（令牌写成 $TOKEN），再打印响应并核对状态码与关键字段。
 # 交互终端里每步前暂停；加 --yes 或在非交互环境里一口气跑完。任一检查不符时退出码为 1。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-OPS="${QIAN_DEV_OPS_URL:-http://127.0.0.1:5080}"
-STATE="${QIAN_DEV_STATE:-$ROOT/.qian-dev/tenant-ops}"
+OPS="${KUN_DEV_OPS_URL:-http://127.0.0.1:5080}"
+STATE="${KUN_DEV_STATE:-$ROOT/.kun-dev/tenant-ops}"
 DLL="$ROOT/tools/Kun.Dev.TenantOps/bin/Debug/net10.0/Kun.Dev.TenantOps.dll"
-VALID_SECONDS="${QIAN_DEV_VALID_SECONDS:-30}"
+VALID_SECONDS="${KUN_DEV_VALID_SECONDS:-30}"
 AUTO=0; if [ "${1:-}" = "--yes" ] || [ ! -t 0 ]; then AUTO=1; fi
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 PASSED=0; FAILED=0; FAILURES=""
@@ -122,13 +122,13 @@ call "3.2 激活（POST /api/tenancy/tenants/{id}:activate）：有效期到 ${V
 check "状态" "$(field status)" active
 
 section "4 写设置 / 读配额"
-call "4.1 读 qian.audit 的租户设置（GET …/settings/qian.audit）" GET "/api/tenancy/tenants/$TENANT/settings/qian.audit" 200
+call "4.1 读 kun.audit 的租户设置（GET …/settings/kun.audit）" GET "/api/tenancy/tenants/$TENANT/settings/kun.audit" 200
 SETTINGS_REVISION="$(field revision)"; SETTINGS_REVISION="${SETTINGS_REVISION:-0}"
-call "4.2 反例：配置不符合组件 configSchema，返回 400 并指出字段" PUT "/api/tenancy/tenants/$TENANT/settings/qian.audit" 400 \
+call "4.2 反例：配置不符合组件 configSchema，返回 400 并指出字段" PUT "/api/tenancy/tenants/$TENANT/settings/kun.audit" 400 \
   "{\"config\":{\"chain\":{\"store\":\"invalid\"}},\"expectedRevision\":$SETTINGS_REVISION}"
-call "4.3 写租户设置（PUT …/settings/qian.audit）" PUT "/api/tenancy/tenants/$TENANT/settings/qian.audit" 200 \
+call "4.3 写租户设置（PUT …/settings/kun.audit）" PUT "/api/tenancy/tenants/$TENANT/settings/kun.audit" 200 \
   "{\"config\":{\"chain\":{\"store\":\"pg\"}},\"expectedRevision\":$SETTINGS_REVISION}"
-call "4.4 再读一次设置，确认已生效" GET "/api/tenancy/tenants/$TENANT/settings/qian.audit" 200
+call "4.4 再读一次设置，确认已生效" GET "/api/tenancy/tenants/$TENANT/settings/kun.audit" 200
 check "chain.store" "$(field config.chain.store)" pg
 call "4.5 读配额（GET …/quota）：已用人数来自身份组件的真实成员数，管理员计入" GET "/api/tenancy/tenants/$TENANT/quota" 200
 check "用户上限" "$(field limits.users)" 5

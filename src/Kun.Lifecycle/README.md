@@ -1,6 +1,6 @@
 # Kun.Lifecycle
 
-平台生命周期控制器是 `Lifecycle` seam 的 Provider（服务键 `ctx.Lifecycle`），只进入 `platform` profile 的 base 组合包。Definition 在 `Kun.Lifecycle.Abstractions`，管理面 HTTP 适配器在 `Kun.Lifecycle.AspNetCore`。分发表面 `plugins/qian.lifecycle` 已带完整的配置 Schema 与诊断、批准两个权限声明，代码字段与配置 Schema 已由稳定入口派生；清单已去掉 `x-skeleton`（R144 ③）：安装路径是平台镜像预装，启动证据是[平台生产宿主](../../hosts/Kun.Platform.Host/README.md)的 profile 装配与集成测试。设计依据：PRD 7.2.1 / 7.17、ADR-020 §2、组件规格 §7.6，任务 S1-RT-005。
+平台生命周期控制器是 `Lifecycle` seam 的 Provider（服务键 `ctx.Lifecycle`），只进入 `platform` profile 的 base 组合包。Definition 在 `Kun.Lifecycle.Abstractions`，管理面 HTTP 适配器在 `Kun.Lifecycle.AspNetCore`。分发表面 `plugins/kun.lifecycle` 已带完整的配置 Schema 与诊断、批准两个权限声明，代码字段与配置 Schema 已由稳定入口派生；清单已去掉 `x-skeleton`（R144 ③）：安装路径是平台镜像预装，启动证据是[平台生产宿主](../../hosts/Kun.Platform.Host/README.md)的 profile 装配与集成测试。设计依据：PRD 7.2.1 / 7.17、ADR-020 §2、组件规格 §7.6，任务 S1-RT-005。
 
 控制器管三件事：
 
@@ -18,7 +18,7 @@
 - Registry 与 Lifecycle 的集成事件类型和领域事件处理器。
 - 信任根所在的配置节与秘密解析策略。
 - 可选的进程内钩子解析器 `LifecycleRuntimeOptions.Hooks`：按组件 ID 与精确版本返回 `IPluginLifecycleHooks`，组件没有钩子时返回 null。本包不从数据库或制品内容加载程序集。
-- 管理面端点（诊断与反向权限批准）需要宿主装配的权限判定端口（Kun `IPermissionChecker`），平台主体另需 Authz 的超管旁路；批准与租户级生命周期操作（开通、升级、卸载、清除）另需该租户 scope 可见的审计服务（`ctx.Audit()`），且 Lifecycle 的数据库登录须获审计同事务函数的执行权（`AuditTransactionAccess.CreateMigrationSql` 的生产方角色）；平台级操作（安装、激活、回切、弃用、退役）另需 global 审计条目配置平台链：宿主单独创建受限的平台审计登录、迁移时在租户守卫之后应用 `AuditPlatformAccess.CreateMigrationSql(role, writerRole, producerRole)`（三参重载另建平台链的同事务函数，函数属主同租户链，Lifecycle 的数据库登录作为生产方只获执行权，S1-AUD-009）、以 `AddKunData<PlatformAuditDbContext>` 绑定该登录（审计组件以它校验、读取平台链），并在 `qian.audit` 的 global 条目写 `chain.platformRole`（Audit README「受控平台链」；参考宿主见 `tests/Kun.Lifecycle.Tests/LifecycleHost.cs`、CRM 验收宿主与 `tools/Kun.Dev.TenantOps`）。
+- 管理面端点（诊断与反向权限批准）需要宿主装配的权限判定端口（Kun `IPermissionChecker`），平台主体另需 Authz 的超管旁路；批准与租户级生命周期操作（开通、升级、卸载、清除）另需该租户 scope 可见的审计服务（`ctx.Audit()`），且 Lifecycle 的数据库登录须获审计同事务函数的执行权（`AuditTransactionAccess.CreateMigrationSql` 的生产方角色）；平台级操作（安装、激活、回切、弃用、退役）另需 global 审计条目配置平台链：宿主单独创建受限的平台审计登录、迁移时在租户守卫之后应用 `AuditPlatformAccess.CreateMigrationSql(role, writerRole, producerRole)`（三参重载另建平台链的同事务函数，函数属主同租户链，Lifecycle 的数据库登录作为生产方只获执行权，S1-AUD-009）、以 `AddKunData<PlatformAuditDbContext>` 绑定该登录（审计组件以它校验、读取平台链），并在 `kun.audit` 的 global 条目写 `chain.platformRole`（Audit README「受控平台链」；参考宿主见 `tests/Kun.Lifecycle.Tests/LifecycleHost.cs`、CRM 验收宿主与 `tools/Kun.Dev.TenantOps`）。
 - 缺审计时的口径（S1-RT-037，建议裁决 ② 2026-10-23 拍板）：管理面批准缺判定端口、缺旁路或缺审计都与不存在同为 404（R32），对外不区分；租户级生命周期操作缺审计时以 503 `LIFECYCLE_AUDIT_UNAVAILABLE`（`operation` 为操作名）拒绝，不认领执行记录、不改状态；平台级操作在 global 上下文看不到审计服务、或审计端口拒绝本组件为平台生产方（没配 `chain.platformRole`、审计重挂后本组件持有陈旧句柄，或本组件的数据库连接不能调用平台链同事务函数：登录没有经 `AuditPlatformAccess` 三参迁移直接获得执行权，或连接不是未切换角色、无租户 GUC 的受限登录；端口不区分原因）时同样 503 拒绝、状态不变（global 看不到审计服务时安装在提交候选制品之前就拒绝；端口的拒绝只在追加时发现，此时候选制品已提交、不登记修订，重提幂等）。三处都先经装载器的日志器记一条 Warning（`Kun.Lifecycle` 事件 7「审计服务不可用」记租户链缺失、事件 8「平台审计链不可用」记平台链缺失，只有操作名、租户或原因，不含载荷），宿主装配错误由日志与无权限、状态冲突区分。
 
 ```csharp
@@ -29,10 +29,10 @@ builder.Services.AddKunMediator(mediator => mediator.AddKunRegistryEvents().AddK
 builder.Services.AddKunEvents();
 builder.Services.AddKunSecrets(new SecretResolverOptions
 {
-    MountRoot = "/var/run/secrets/qian",
-    Bindings = [new SecretBinding("secretRef://platform/trust/k1", new KubernetesSecretLocation("qian", "trust-k1", "public-key"))],
-    // 策略 ID 即组件 ID：只允许 qian.lifecycle 解析信任根与执行器凭据。
-    Policies = [new SecretAccessPolicy("qian.lifecycle", [new("trust/*", "platform")], [new("trust/*", "platform")])]
+    MountRoot = "/var/run/secrets/kun",
+    Bindings = [new SecretBinding("secretRef://platform/trust/k1", new KubernetesSecretLocation("kun", "trust-k1", "public-key"))],
+    // 策略 ID 即组件 ID：只允许 kun.lifecycle 解析信任根与执行器凭据。
+    Policies = [new SecretAccessPolicy("kun.lifecycle", [new("trust/*", "platform")], [new("trust/*", "platform")])]
 });
 
 var lifecycle = new LifecyclePlugin(new LifecycleRuntimeOptions { Hooks = (pluginId, version) => hooks.Find(pluginId, version) });
@@ -70,7 +70,7 @@ app.MapKunLifecycle(http => runtime.GetContext("lifecycle", ScopeKey.Global));
 - 载荷是 D4 目录摘要的 32 字节原始值，与市场文件签名「对内容的 SHA-256 签名」是同一做法。
 - `ArtifactSignature.KeyId` 是签名公钥 SubjectPublicKeyInfo（DER）的 SHA-256 指纹。
 
-信任根放在 Apollo 公共 namespace `qian.common.trust`（base 组合包已把它列进 Apollo namespaces）。读法如下：
+信任根放在 Apollo 公共 namespace `kun.common.trust`（base 组合包已把它列进 Apollo namespaces）。读法如下：
 
 - `Trust:PlatformKeys` 节逐项给出 `PublicKey`、`NotBefore`、可选的 `NotAfter`。
 - `PublicKey` 是 `secretRef://platform/…` 引用，解析出 PEM 编码的 Ed25519 公钥，实际内容在 K8s Secret 挂载里。
@@ -83,7 +83,7 @@ app.MapKunLifecycle(http => runtime.GetContext("lifecycle", ScopeKey.Global));
 
 租户安装状态为 `Entitled → Provisioning → Installed ⇄ Upgrading → Uninstalled → Purged`，没有 Enabled / Disabled：挂载与否只在 Registry 的 `scope_patches`（R34）。租户级方法由控制器自己进入目标租户的数据上下文，`tenant_plugin_installs`、`lifecycle_runs`、`mount_failures` 都是强制 RLS 的租户表。
 
-- `EntitleAsync` 记录授权，由 `qian.entitlement`（S1-ENT-001）的授予调用。`policy.required` 的平台组件与宿主预装的 system 级组件恒视为已授权（组件规格 plugin-manifest 4.5，R151 ②）。宿主预装的判据：修订的组件、版本与制品摘要都等于 Registry 的预装绑定，且预装清单的 `policy.tier` 是 `system`；只比对预装绑定，修订表不为此加列。
+- `EntitleAsync` 记录授权，由 `kun.entitlement`（S1-ENT-001）的授予调用。`policy.required` 的平台组件与宿主预装的 system 级组件恒视为已授权（组件规格 plugin-manifest 4.5，R151 ②）。宿主预装的判据：修订的组件、版本与制品摘要都等于 Registry 的预装绑定，且预装清单的 `policy.tier` 是 `system`；只比对预装绑定，修订表不为此加列。
 - `ProvisionAsync` 开通当前 Active 修订，执行 `tenant-provision` 钩子。权益之后还要核对反向权限批准，见下一节。
   - 已 Installed 时直接返回，不认领执行记录、不调钩子、不写记录。
   - 钩子失败时停在 Provisioning，重试沿用原目标版本；重试同样先核对反向权限批准（两次尝试之间批准可能已被收窄），未批准时仍停在 Provisioning，不认领执行记录。
@@ -126,26 +126,26 @@ app.MapKunLifecycle(http => runtime.GetContext("lifecycle", ScopeKey.Global));
 
 - `PUT /api/lifecycle/tenants/{tenantId}/plugins/{pluginId}/versions/{version}/permissions`：请求体是五类批准内容 `{ platform, data, egress, secrets: [{ name, scope }], ui: { connectSrc } }`，缺省的类别视为空。整份替换该版本的批准记录；内容不变时不写入，批准时间、批准人与行版本都不变。
 - `GET` 同一路径读取批准记录，没有记录为 404。
-- 判定：路径里的租户须等于宿主已建立的租户上下文，路径只用来核对、不用来选择租户。调用者须是该租户已验证的用户或服务主体（无委托），并经宿主的权限判定端口持 `qian.lifecycle:install:approve`（默认授予租户 Owner 与 Admin）。平台主体只经 Authz 的超管显式旁路（运营代批，`approvedVia = superadmin`），由运营宿主先选定已验证的目标租户，旁路把 `bypass = superadmin` 记入该租户审计链。无权限、跨租户、委托、Agent、缺判定端口、未安装的版本都与不存在同为 404（R32）。
+- 判定：路径里的租户须等于宿主已建立的租户上下文，路径只用来核对、不用来选择租户。调用者须是该租户已验证的用户或服务主体（无委托），并经宿主的权限判定端口持 `kun.lifecycle:install:approve`（默认授予租户 Owner 与 Admin）。平台主体只经 Authz 的超管显式旁路（运营代批，`approvedVia = superadmin`），由运营宿主先选定已验证的目标租户，旁路把 `bypass = superadmin` 记入该租户审计链。无权限、跨租户、委托、Agent、缺判定端口、未安装的版本都与不存在同为 404（R32）。
 - 内容只在判定之后校验。请求体读不成（含未知成员，例如租户字段）为 `INPUT_INVALID`，pointer 为 `#`；形状不对或不是该版本声明过的项也是 `INPUT_INVALID`，pointer 指向请求体中的那一项。
 - 批准人取已验证主体，不由调用方指定。响应带 `Cache-Control: private, no-store`。
 - 批准入审计链（ADR-009 D9.8）：每次写入（首次批准或整份替换）在同一个可串行化事务里向该租户审计链追加一条记录，审计写不进去或事务提交失败时两者都不留；内容不变的重复批准不写记录，也不记审计。
-  - 记录：能力 ID `qian.lifecycle/permissions.approve`、契约版本 `v1`、通道 `api`，主体即批准人（`user` 或 `service`），资源同判定资源 `lifecycle/install:{tenantId}/{pluginId}@{version}`，结果 `success`，发生时间即批准时间。
+  - 记录：能力 ID `kun.lifecycle/permissions.approve`、契约版本 `v1`、通道 `api`，主体即批准人（`user` 或 `service`），资源同判定资源 `lifecycle/install:{tenantId}/{pluginId}@{version}`，结果 `success`，发生时间即批准时间。
   - 输入哈希是规范化本次内容（每类去重并按序数排序）的 SHA-256；载荷为 `{ pluginId, version, via, approved, previous }`，`via` 为渠道（`tenant` / `superadmin`），`previous` 是被替换的上一份内容，首次批准为 null。两份内容合起来超过审计载荷上限（64 KiB）时，`approved` / `previous` 只记 `{ sha256 }`。
   - 运营代批同样写这条记录；超管旁路自己的判定审计由 Authz 另写。
   - 同一租户并发写审计链时，可串行化冲突的一方换新会话重做整个批准（`attempt < 5`：5 次重做、共 6 次尝试），仍冲突返回 409 `CONFLICT`。
 - 可信平台插件（例如秘密解析的审批来源）经 `GetApprovedPermissionsAsync` 读取批准记录，调用方负责权限。
-- 批准与诊断两个权限点都在 `plugins/qian.lifecycle/metadata/permissions.json` 声明，`metadata/roles.json` 默认授予租户 Owner 与 Admin；Authz 从注册表的预装快照编译。
+- 批准与诊断两个权限点都在 `plugins/kun.lifecycle/metadata/permissions.json` 声明，`metadata/roles.json` 默认授予租户 Owner 与 Admin；Authz 从注册表的预装快照编译。
 
 ## 生命周期操作入审计链（ADR-009 D9.8，S1-RT-037）
 
 租户级操作完成的状态迁移与该租户审计链的条目在同一个可串行化事务里提交（`AppendEnlistedAsync`，与批准同一做法）：审计写不进去或事务提交失败时，状态迁移与条目都不留；同租户审计链的可串行化冲突或死锁由控制器换新会话重做整个最终迁移（`attempt < 5`：5 次重做、共 6 次尝试），仍冲突返回 409 `CONFLICT`。
 
-- 记录点只在最终迁移处，各一条：开通 `Provisioning → Installed`（能力 `qian.lifecycle/tenant-plugin.provision`）、升级成功 `Upgrading → Installed(to)`（`tenant-plugin.upgrade`，与 upgraded 事件同一事务）、卸载 `Installed → Uninstalled`（`tenant-plugin.uninstall`）、清除 `Uninstalled → Purged`（`tenant-plugin.purge`）。所以钩子失败后的重试、续跑与幂等返回（已开通再开通、已卸载再卸载）都不重复记；钩子失败、升级失败回到 `Installed(from)` 不入链（ADR-009「业务失败即无审计」），原因在 `lifecycle_runs` 与诊断。
-- 记录：契约版本 `v1`、通道 `api`、结果 `success`，资源同批准的判定资源 `lifecycle/install:{tenantId}/{pluginId}@{version}`（升级指向目标版本），发生时间即安装行的更新时间。主体取调用方打开的事件作用域（与集成事件同一口径：`EventEnvelopeScope` 的 actor，含 `on_behalf_of`），没有作用域时记本组件服务主体 `qian.lifecycle`；`actor` 参数作为 `operator` 写进载荷。输入哈希是 `[租户, 组件, 能力, 版本…]` 的 SHA-256。载荷：`{ pluginId, operator, version }`，升级为 `{ pluginId, operator, fromVersion, toVersion }`。
+- 记录点只在最终迁移处，各一条：开通 `Provisioning → Installed`（能力 `kun.lifecycle/tenant-plugin.provision`）、升级成功 `Upgrading → Installed(to)`（`tenant-plugin.upgrade`，与 upgraded 事件同一事务）、卸载 `Installed → Uninstalled`（`tenant-plugin.uninstall`）、清除 `Uninstalled → Purged`（`tenant-plugin.purge`）。所以钩子失败后的重试、续跑与幂等返回（已开通再开通、已卸载再卸载）都不重复记；钩子失败、升级失败回到 `Installed(from)` 不入链（ADR-009「业务失败即无审计」），原因在 `lifecycle_runs` 与诊断。
+- 记录：契约版本 `v1`、通道 `api`、结果 `success`，资源同批准的判定资源 `lifecycle/install:{tenantId}/{pluginId}@{version}`（升级指向目标版本），发生时间即安装行的更新时间。主体取调用方打开的事件作用域（与集成事件同一口径：`EventEnvelopeScope` 的 actor，含 `on_behalf_of`），没有作用域时记本组件服务主体 `kun.lifecycle`；`actor` 参数作为 `operator` 写进载荷。输入哈希是 `[租户, 组件, 能力, 版本…]` 的 SHA-256。载荷：`{ pluginId, operator, version }`，升级为 `{ pluginId, operator, fromVersion, toVersion }`。
 - 授权（`EntitleAsync`）、挂载与卸载条目（`Mount / Unmount`，经 Registry 同事务发 mounted / unmounted 事件）不在本节范围。
 - 平台级操作（安装、激活、回切、弃用、退役）没有租户，记平台链（S1-RT-037 建议裁决 ①，2026-10-23 拍板为 A）。状态变更与平台链条目在同一个可串行化事务里提交（审计端口的平台链同事务入口 `AppendPlatformEnlistedAsync`，S1-AUD-009；此前是状态变更提交前经独立事务入口追加、提交失败时可能多留一条孤儿条目）：追加失败（链冲突、数据库错误、审计端口拒绝本组件为平台生产方）或事务提交失败时，状态变更与条目都不留。平台链与 Authz 超管旁路等其它平台生产方共用，可串行化冲突或死锁时与租户级同一约定，丢弃整个会话重做（`attempt < 5`：5 次重做、共 6 次尝试），仍冲突返回 409 `CONFLICT`。
-- 平台记录点各一条：安装登记修订（`qian.lifecycle/plugin-revision.install`；同一摘要重复安装返回已有修订不记，service 修订的部署观测与健康回写不入链）、激活 `Installed → Active`（`plugin-revision.activate`，与 activated 事件同一事务提交）、回切（`plugin-revision.rollback`，载荷同激活，`previousRevision` 为被降回的修订）、弃用与退役（`plugin-revision.deprecate / retire`，载荷带 `fromState / toState`）；已激活再激活、已弃用再弃用直接返回，不记。资源 `lifecycle/revision:{pluginId}/{revision}`，输入哈希是 `[组件, 能力, 修订号, 版本]` 的 SHA-256，发生时间取修订行的 `InstalledAt / ActivatedAt`（弃用、退役取操作时刻），主体、通道、契约版本与载荷里的 `pluginId / operator` 同租户条目，修订号在载荷里是数字；安装载荷另带 `artifactDigest / form / signedBy`。
+- 平台记录点各一条：安装登记修订（`kun.lifecycle/plugin-revision.install`；同一摘要重复安装返回已有修订不记，service 修订的部署观测与健康回写不入链）、激活 `Installed → Active`（`plugin-revision.activate`，与 activated 事件同一事务提交）、回切（`plugin-revision.rollback`，载荷同激活，`previousRevision` 为被降回的修订）、弃用与退役（`plugin-revision.deprecate / retire`，载荷带 `fromState / toState`）；已激活再激活、已弃用再弃用直接返回，不记。资源 `lifecycle/revision:{pluginId}/{revision}`，输入哈希是 `[组件, 能力, 修订号, 版本]` 的 SHA-256，发生时间取修订行的 `InstalledAt / ActivatedAt`（弃用、退役取操作时刻），主体、通道、契约版本与载荷里的 `pluginId / operator` 同租户条目，修订号在载荷里是数字；安装载荷另带 `artifactDigest / form / signedBy`。
 
 ## 挂载、契约准入与诊断
 
@@ -166,14 +166,14 @@ app.MapKunLifecycle(http => runtime.GetContext("lifecycle", ScopeKey.Global));
 
 `GET /api/lifecycle/diagnostics?scope=` 返回该 scope 的诊断，缺省是当前租户：
 
-- 判定：调用者须是该租户已验证的用户或服务主体（无委托），并经宿主装配的权限判定端口持有 `qian.lifecycle:diagnostics:read`（默认授予租户 Owner 与 Admin）。平台主体与批准 API 一样只经 Authz 的超管显式旁路（资源记为 `lifecycle/diagnostics:tenant:<id>`）。无权限、跨租户、缺判定端口都与不存在同为 404（R32）。
+- 判定：调用者须是该租户已验证的用户或服务主体（无委托），并经宿主装配的权限判定端口持有 `kun.lifecycle:diagnostics:read`（默认授予租户 Owner 与 Admin）。平台主体与批准 API 一样只经 Authz 的超管显式旁路（资源记为 `lifecycle/diagnostics:tenant:<id>`）。无权限、跨租户、缺判定端口都与不存在同为 404（R32）。
 - 内容：Registry 合入时的当前失败，以及经 Lifecycle 挂载或升级失败、已撤回的条目（组件修订与原因码）。
 - 响应带 `Cache-Control: private, no-store`。
 - 端点不挂插件门禁：scope 合入失败会收紧本 scope 的全部注册，诊断仍须可达。
 
 ## 部署执行器
 
-`executor` 配置选择 `gitops` 或 `local`，完整契约见 `plugins/qian.lifecycle/schemas/config.schema.json`。省略时安装 service 组件返回 `LIFECYCLE_DEPLOYMENT_UNAVAILABLE`，module 与声明式组件不受影响。两种执行器产出相同的期望状态：
+`executor` 配置选择 `gitops` 或 `local`，完整契约见 `plugins/kun.lifecycle/schemas/config.schema.json`。省略时安装 service 组件返回 `LIFECYCLE_DEPLOYMENT_UNAVAILABLE`，module 与声明式组件不受影响。两种执行器产出相同的期望状态：
 
 - 每个工作负载一个目录，包含 Deployment、Service 与 kustomization。工作负载名含版本，同一组件的多个版本可以同时运行。
 - 容器使用 digest 引用的镜像，readinessProbe 指向组件的健康路径（`runtime.service.health`，缺省 `/health`；端口缺省 8080）。
@@ -184,14 +184,14 @@ app.MapKunLifecycle(http => runtime.GetContext("lifecycle", ScopeKey.Global));
 健康是两个条件同时满足：工作负载就绪，且组件健康端点返回成功。观测结果回写修订的 `Health`，同时回写 Registry 制品目录的 `Progressing` / `Healthy`；任何读取失败都按未就绪处理。
 
 - gitops：
-  - 用 git 命令行克隆或同步部署仓库，把片段写到 `path/<workload>/`，维护 `path/kustomization.yaml` 的资源列表，以 `qian.lifecycle` 身份提交并推送；推送被拒时重新同步，最多三次。提交 SHA 是部署凭据。
+  - 用 git 命令行克隆或同步部署仓库，把片段写到 `path/<workload>/`，维护 `path/kustomization.yaml` 的资源列表，以 `kun.lifecycle` 身份提交并推送；推送被拒时重新同步，最多三次。提交 SHA 是部署凭据。
   - 仓库地址不得带凭据，推送凭据由宿主环境的 git 凭据助手提供。
   - 观测读 Deployment 的 generation、updated / available 副本与版本注解，并经 K8s 服务代理请求组件健康路径。只读令牌与集群 CA 都是 `secretRef://platform/…` 引用，每次调用实时解析；配置 CA 后只信任它签发的证书链。
 - local：开发态把同样的文件写到 `stateDirectory/<workload>/`，内容摘要是部署凭据。观测先连通端点、再请求健康路径；端点按 `组件@版本` 或 `组件` 配置，缺省 `http://127.0.0.1:<port>`。
 
 ## 数据与迁移
 
-上下文使用 schema `plugin_qian_lifecycle`，包含五张表：
+上下文使用 schema `plugin_kun_lifecycle`，包含五张表：
 
 - `plugin_revisions`：平台级目录，不带租户。
 - `tenant_plugin_installs`、`lifecycle_runs`、`mount_failures`、`permission_approvals`：租户表，迁移复用 Data 的 SQL 生成器自动加 FORCE RLS 与两条策略。`permission_approvals` 由迁移 `PermissionApprovals` 新建，批准内容为规范化（每类去重、按序数排序）的 jsonb。
@@ -210,7 +210,7 @@ app.MapKunLifecycle(http => runtime.GetContext("lifecycle", ScopeKey.Global));
 
 ## 模型体验
 
-不提供 Agent 工具。管理面诊断只返回条目、组件修订与原因码，不含配置、patch 内容或钩子结果；错误使用登记过的生命周期错误码，`LIFECYCLE_INPUT_INVALID` 的 pointer 指向 `plugins/qian.lifecycle/config#/…` 中出错的字段。
+不提供 Agent 工具。管理面诊断只返回条目、组件修订与原因码，不含配置、patch 内容或钩子结果；错误使用登记过的生命周期错误码，`LIFECYCLE_INPUT_INVALID` 的 pointer 指向 `plugins/kun.lifecycle/config#/…` 中出错的字段。
 
 ## 测试证据
 
@@ -235,10 +235,10 @@ app.MapKunLifecycle(http => runtime.GetContext("lifecycle", ScopeKey.Global));
 ## 已知限制与延期项
 
 - 网关路由与前端外壳两处「未挂载」拦截的接线归 S1-ENT-002；这里只验证 SDK 请求入口。
-- cosign、OCI 制品与 Harbor 的签名链归 S1-RT-013（`qian pack / sign / publish`）。本包只验声明式包与 module 制品的 Ed25519 分离签名。
+- cosign、OCI 制品与 Harbor 的签名链归 S1-RT-013（`kun pack / sign / publish`）。本包只验声明式包与 module 制品的 Ed25519 分离签名。
 - Argo 收敛与发布链归 S1-DEP-005：GitOps 测试以 `kubectl apply -k` 代替 Argo 应用部署仓库。资源配额、NetworkPolicy、迁移 Job 等完整片段归 S1-DEP-004。
 - 授权表与权益 API 归 S1-ENT-001，经 `EntitleAsync` 进入状态机。租户开户编排（主档、Kun `ITenantProvisioner`、`tenant_provision_steps`）归 S1-TEN-003，并由它调用这里的 `ProvisionAsync`。
-- service 形态的 gRPC 钩子（`qian.lifecycle.v1.Lifecycle`）尚未实现，service 组件的钩子步骤按无钩子处理。平台级 install 钩子与 `migrations.platform / tenant` 的编排也未实现；module 的迁移随宿主镜像在启动前执行。
+- service 形态的 gRPC 钩子（`kun.lifecycle.v1.Lifecycle`）尚未实现，service 组件的钩子步骤按无钩子处理。平台级 install 钩子与 `migrations.platform / tenant` 的编排也未实现；module 的迁移随宿主镜像在启动前执行。
 - `Retire` 不检查是否仍有租户停在该版本：租户安装行受 RLS 约束，平台操作不跨租户查询，平台超管旁路归 S1-AZ-003。
 - `Mount` 只接受当前租户的 tenant scope；app / agent-session 的归属证明尚未实现，保持拒绝。
 - 挂载失败时恢复挂载前的 patch，不让失败条目阻断整个 scope；失败原因经诊断端点给出。
@@ -249,6 +249,6 @@ S1-RT-029 的 Registry 管理写入通过 `MountAtRevisionAsync` / `UnmountAtRev
 
 ## 清单入口与代码派生
 
-`plugins/qian.lifecycle/.qian-plugin/plugin.json` 的稳定入口是 `LifecycleComponent`，允许 global scope，依赖 `Data`、`Registry` 与 `Config`，可选依赖 `Audit` 与 `AuthzSuperadminBypass`（`optionalInject`），提供 `Lifecycle`。使用宿主登记的 `LifecycleRuntimeOptions`，未登记时采用空钩子解析器，再委托 `LifecyclePlugin`。
+`plugins/kun.lifecycle/.kun-plugin/plugin.json` 的稳定入口是 `LifecycleComponent`，允许 global scope，依赖 `Data`、`Registry` 与 `Config`，可选依赖 `Audit` 与 `AuthzSuperadminBypass`（`optionalInject`），提供 `Lifecycle`。使用宿主登记的 `LifecycleRuntimeOptions`，未登记时采用空钩子解析器，再委托 `LifecyclePlugin`。
 
-入口的 `Inject`、独立服务声明与 `ComponentConfiguration.Schema` 是清单代码字段及配置 Schema 的来源；通过 `qian-plugin sync` 更新组件目录，再用 `check` 验证漂移。`optionalInject` 不由生成器派生，手写在清单里，与 `LifecyclePlugin.OptionalInject` 的一致性由 `LifecycleUnitTests` 守住；seam 图把它画成虚线并标「（可选）」，profile 装配在 Provider 在树里时把它排在本组件之前。元数据补齐不替代真实安装验收：清单已去掉 `x-skeleton`（R144 ③），本组件只在平台宿主里运行，安装路径是平台镜像预装，启动证据是[平台生产宿主](../../hosts/Kun.Platform.Host/README.md)的 profile 装配与集成测试，不提供 `qian add` 独立安装。
+入口的 `Inject`、独立服务声明与 `ComponentConfiguration.Schema` 是清单代码字段及配置 Schema 的来源；通过 `kun-plugin sync` 更新组件目录，再用 `check` 验证漂移。`optionalInject` 不由生成器派生，手写在清单里，与 `LifecyclePlugin.OptionalInject` 的一致性由 `LifecycleUnitTests` 守住；seam 图把它画成虚线并标「（可选）」，profile 装配在 Provider 在树里时把它排在本组件之前。元数据补齐不替代真实安装验收：清单已去掉 `x-skeleton`（R144 ③），本组件只在平台宿主里运行，安装路径是平台镜像预装，启动证据是[平台生产宿主](../../hosts/Kun.Platform.Host/README.md)的 profile 装配与集成测试，不提供 `kun add` 独立安装。

@@ -162,7 +162,7 @@ AZ_EXPORT = 'app.MapPost("/notes/export",'
 AZ_BEHAVIOR = "m.AddPermissionBehavior<ExportNotesCommand, Result<ExportResult>>(Result<ExportResult>.Fail);"
 AZ_MISSING_BEHAVIOR = "受保护请求未装配权限行为：ExportNotesCommand"
 AZ_LIBRARY_MODE = "授权已使用库模式，只检查 IPermissionChecker，不写决策审计、不比对身份修订。"
-WAC_TIER_POINTER = ".qian-plugin/plugin.json#/runtime/form"
+WAC_TIER_POINTER = ".kun-plugin/plugin.json#/runtime/form"
 WAC_IN_SYNC = {"changed": [], "applied": False}
 WAC_TOOL_FIELDS = ("inputSchema", "outputSchema", "schemaSha256")
 
@@ -191,7 +191,7 @@ WRITE_A_COMPONENT = Example(
     page="samples/docs-scenarios/write-a-component.md",
     files={
         "notes-demo/Acme.Notes/NotesPlugin.cs": Ref("2 写入口与能力", "csharp"),
-        "notes-demo/notes/.qian-plugin/plugin.json": Ref("3 手写清单", "json"),
+        "notes-demo/notes/.kun-plugin/plugin.json": Ref("3 手写清单", "json"),
         "notes-demo/NotesHost/Program.cs": Ref("5 装进宿主", "csharp"),
     },
     blocks={
@@ -211,8 +211,8 @@ WRITE_A_COMPONENT = Example(
     prose=("退出码是 1", "`sync` 退出码 0", '`{"changed":[],"applied":false}`', *(f"`{field}`" for field in WAC_TOOL_FIELDS),
            f"`{WAC_TIER_POINTER}`", "退出 2"),
     anchors=(),
-    skipped={"无代码的组件": "命令行 qian 没有发布成包，要从仓库构建，装前端依赖要 GitHub Packages 的令牌；"
-                            "skill-only 模板由 packages/qian-cli 的测试覆盖（CI 的「声明式表面」）"},
+    skipped={"无代码的组件": "命令行 kun 没有发布成包，要从仓库构建，装前端依赖要 GitHub Packages 的令牌；"
+                            "skill-only 模板由 packages/kun-cli 的测试覆盖（CI 的「声明式表面」）"},
 )
 
 AUTHORIZATION = Example(

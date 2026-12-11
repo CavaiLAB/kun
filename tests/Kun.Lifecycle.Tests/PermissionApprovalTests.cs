@@ -28,7 +28,7 @@ public sealed class PermissionApprovalTests(PostgresFixture postgres) : IClassFi
     private static readonly object FullPermissions = new
     {
         platform = new[] { "tenant:read", "notify:send" },
-        data = new[] { "qian.sample.crm:customer" },
+        data = new[] { "kun.sample.crm:customer" },
         secrets = new[] { new { name = "oss/*", scope = "platform" }, new { name = "db/token", scope = "tenant" } },
         ui = new { connectSrc = new[] { "https://api.example.test" } }
     };
@@ -38,9 +38,9 @@ public sealed class PermissionApprovalTests(PostgresFixture postgres) : IClassFi
     private static readonly string[] TenantScope = ["tenant"];
     // 规范化的批准内容（每类去重并按序数排序，秘密按名称再按 scope），即审计载荷里的 approved / previous 与输入哈希的原文。
     private const string PartialCanonical = """{"platform":["tenant:read"],"data":[],"egress":["*.files.example.test:443","api.example.test"],"secrets":[],"ui":{"connectSrc":[]}}""";
-    private const string FullCanonical = """{"platform":["notify:send","tenant:read"],"data":["qian.sample.crm:customer"],"egress":["*.files.example.test:443","api.example.test"]""" +
+    private const string FullCanonical = """{"platform":["notify:send","tenant:read"],"data":["kun.sample.crm:customer"],"egress":["*.files.example.test:443","api.example.test"]""" +
         ""","secrets":[{"name":"db/token","scope":"tenant"},{"name":"oss/*","scope":"platform"}],"ui":{"connectSrc":["https://api.example.test"]}}""";
-    private const string ApprovalAuditCapability = "qian.lifecycle/permissions.approve";
+    private const string ApprovalAuditCapability = "kun.lifecycle/permissions.approve";
 
     [Fact]
     public async Task 五类反向权限随制品快照落库并可读_未批准的开通被拒且不写记录_逐项批准后开通_重复批准不改记录()
@@ -49,13 +49,13 @@ public sealed class PermissionApprovalTests(PostgresFixture postgres) : IClassFi
         var installed = await Install(host, "1.0.0", Policy(FullPermissions, FullEgress));
         // 落库：plugin_artifacts.manifest 保存的 policy.permissions 与 policy.egress 与原清单逐项相等。
         using var stored = JsonDocument.Parse((await LifecycleHost.ScalarAsync(postgres,
-            $"SELECT manifest::text FROM plugin_qian_registry.plugin_artifacts WHERE digest = '{installed.ArtifactDigest}'", Ct))!);
+            $"SELECT manifest::text FROM plugin_kun_registry.plugin_artifacts WHERE digest = '{installed.ArtifactDigest}'", Ct))!);
         Assert.True(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(FullPermissions), stored.RootElement.GetProperty("policy").GetProperty("permissions")));
         Assert.Equal(FullEgress, stored.RootElement.GetProperty("policy").GetProperty("egress").EnumerateArray().Select(item => item.GetString()));
         // 可读：注册表的受信端口按摘要读出五类，顺序同清单。
         var declared = (await host.Registry.GetArtifactPermissionsAsync(installed.ArtifactDigest, Ct))!;
         Assert.Equal((Plugin, "1.0.0", installed.ArtifactDigest), (declared.PluginId, declared.Version, declared.ArtifactDigest));
-        Assert.Equal(["tenant:read", "notify:send"], declared.Platform); Assert.Equal(["qian.sample.crm:customer"], declared.Data); Assert.Equal(FullEgress, declared.Egress);
+        Assert.Equal(["tenant:read", "notify:send"], declared.Platform); Assert.Equal(["kun.sample.crm:customer"], declared.Data); Assert.Equal(FullEgress, declared.Egress);
         Assert.Equal([("oss/*", "platform"), ("db/token", "tenant")], declared.Secrets.Select(secret => (secret.Name, secret.Scope)));
         Assert.Equal(["https://api.example.test"], declared.Ui.ConnectSrc);
         Assert.Null(await host.Registry.GetArtifactPermissionsAsync("sha256:" + new string('0', 64), Ct));
@@ -64,7 +64,7 @@ public sealed class PermissionApprovalTests(PostgresFixture postgres) : IClassFi
         await host.Lifecycle.EntitleAsync(TenantA, Plugin, "operator", Ct);
         var denied = await AssertCode(LifecycleErrors.PermissionsUnapproved, () => host.Lifecycle.ProvisionAsync(TenantA, Plugin, "operator", Ct).AsTask());
         Assert.Equal(422, LifecycleErrors.PermissionsUnapproved.Status);
-        Assert.Equal("platform notify:send, tenant:read; data qian.sample.crm:customer; egress *.files.example.test:443, api.example.test; " +
+        Assert.Equal("platform notify:send, tenant:read; data kun.sample.crm:customer; egress *.files.example.test:443, api.example.test; " +
             "secrets tenant:db/token, platform:oss/*; ui.connectSrc https://api.example.test", denied.Args["missing"]);
         Assert.Equal(TenantInstallStates.Entitled, (await host.Lifecycle.GetInstallAsync(TenantA, Plugin, Ct))!.State);
         Assert.Empty(await host.Lifecycle.GetRunsAsync(TenantA, Plugin, Ct));
@@ -79,24 +79,24 @@ public sealed class PermissionApprovalTests(PostgresFixture postgres) : IClassFi
             Assert.Equal((PermissionApprovalChannels.Tenant, "approver"), (partial.ApprovedVia, partial.ApprovedBy));
         }
         var remaining = await AssertCode(LifecycleErrors.PermissionsUnapproved, () => host.Lifecycle.ProvisionAsync(TenantA, Plugin, "operator", Ct).AsTask());
-        Assert.Equal("platform notify:send; data qian.sample.crm:customer; secrets tenant:db/token, platform:oss/*; ui.connectSrc https://api.example.test", remaining.Args["missing"]);
+        Assert.Equal("platform notify:send; data kun.sample.crm:customer; secrets tenant:db/token, platform:oss/*; ui.connectSrc https://api.example.test", remaining.Args["missing"]);
 
         PermissionApprovalView approval;
         using (host.Tenant.BeginScope(Guid.ParseExact(TenantA, "D")))
         {
             // 整份替换：顺序与重复不影响内容，记录按序数排序去重保存。
-            approval = await host.Lifecycle.ApprovePermissionsAsync(TenantA, Plugin, "1.0.0", Grants(["notify:send", "tenant:read", "tenant:read"], ["qian.sample.crm:customer"],
+            approval = await host.Lifecycle.ApprovePermissionsAsync(TenantA, Plugin, "1.0.0", Grants(["notify:send", "tenant:read", "tenant:read"], ["kun.sample.crm:customer"],
                 [.. FullEgress.Reverse()], [new SecretGrant("db/token", "tenant"), new SecretGrant("oss/*", "platform")], ["https://api.example.test"]), approver, Ct);
             Assert.Equal(["notify:send", "tenant:read"], approval.Approved.Platform);
             Assert.Equal(["*.files.example.test:443", "api.example.test"], approval.Approved.Egress);
             Assert.Equal([("db/token", "tenant"), ("oss/*", "platform")], approval.Approved.Secrets.Select(secret => (secret.Name, secret.Scope)));
-            var rowVersion = await LifecycleHost.ScalarAsync(postgres, $"SELECT row_version FROM plugin_qian_lifecycle.permission_approvals WHERE tenant_id = '{TenantA}'", Ct);
+            var rowVersion = await LifecycleHost.ScalarAsync(postgres, $"SELECT row_version FROM plugin_kun_lifecycle.permission_approvals WHERE tenant_id = '{TenantA}'", Ct);
             // 重复批准同一内容：不改记录（批准时间、批准人、行版本都不变）。
             host.Time.Now = host.Time.Now.AddMinutes(5);
-            var repeated = await host.Lifecycle.ApprovePermissionsAsync(TenantA, Plugin, "1.0.0", Grants(["tenant:read", "notify:send"], ["qian.sample.crm:customer"], FullEgress,
+            var repeated = await host.Lifecycle.ApprovePermissionsAsync(TenantA, Plugin, "1.0.0", Grants(["tenant:read", "notify:send"], ["kun.sample.crm:customer"], FullEgress,
                 [new SecretGrant("oss/*", "platform"), new SecretGrant("db/token", "tenant")], ["https://api.example.test"]), new TestUser("other-admin", TenantA), Ct);
             Assert.Equal((approval.ApprovedAt, "approver"), (repeated.ApprovedAt, repeated.ApprovedBy));
-            Assert.Equal(rowVersion, await LifecycleHost.ScalarAsync(postgres, $"SELECT row_version FROM plugin_qian_lifecycle.permission_approvals WHERE tenant_id = '{TenantA}'", Ct));
+            Assert.Equal(rowVersion, await LifecycleHost.ScalarAsync(postgres, $"SELECT row_version FROM plugin_kun_lifecycle.permission_approvals WHERE tenant_id = '{TenantA}'", Ct));
             Assert.Equal(approval.ApprovedAt, (await host.Lifecycle.GetPermissionApprovalAsync(TenantA, Plugin, "1.0.0", approver, Ct))!.ApprovedAt);
         }
         Assert.Equal((TenantInstallStates.Installed, "1.0.0"), Pick(await host.Lifecycle.ProvisionAsync(TenantA, Plugin, "operator", Ct)));
@@ -147,8 +147,8 @@ public sealed class PermissionApprovalTests(PostgresFixture postgres) : IClassFi
             Assert.Equal(["#/platform/1", "#/egress/0", "#/secrets/0"], Pointers(await AssertCode(PlatformErrors.InputInvalid, () => host.Lifecycle.ApprovePermissionsAsync(TenantA, Plugin, "1.0.0",
                 Grants(["tenant:read", "tenant:write"], [], ["other.example.test"], [new SecretGrant("oss/*", "tenant")], []), approver, Ct).AsTask())));
         }
-        Assert.Equal(0, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_qian_lifecycle.permission_approvals", Ct));
-        Assert.Equal(0, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_qian_audit.audit_entries WHERE tenant_id IS NOT NULL", Ct));
+        Assert.Equal(0, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_kun_lifecycle.permission_approvals", Ct));
+        Assert.Equal(0, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_kun_audit.audit_entries WHERE tenant_id IS NOT NULL", Ct));
     }
 
     [Fact]
@@ -157,10 +157,10 @@ public sealed class PermissionApprovalTests(PostgresFixture postgres) : IClassFi
         await using var host = await Start(new Permissions());
         await Install(host, "1.0.0", Policy(FullPermissions, FullEgress));
         var bypass = new RecordingBypass("root");
-        await host.Runtime.MountAsync([new PluginDefinition(new PluginEntry("authz", "qian.authz", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
+        await host.Runtime.MountAsync([new PluginDefinition(new PluginEntry("authz", "kun.authz", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
             new BypassPlugin(bypass), [AuthzDefinition.SuperadminBypassKey])], Ct);
         Assert.Equal(PluginState.Ready, host.Runtime.GetState("authz", ScopeKey.Global));
-        var grants = Grants(["tenant:read", "notify:send"], ["qian.sample.crm:customer"], FullEgress,
+        var grants = Grants(["tenant:read", "notify:send"], ["kun.sample.crm:customer"], FullEgress,
             [new SecretGrant("oss/*", "platform"), new SecretGrant("db/token", "tenant")], ["https://api.example.test"]);
         // 运营宿主先选定已验证的目标租户（与 Registry 的平台主体入口同一口径，S1-AZ-008），旁路在该租户上下文中判定，审计随之记入该租户链。
         PermissionApprovalView approval;
@@ -180,7 +180,7 @@ public sealed class PermissionApprovalTests(PostgresFixture postgres) : IClassFi
         Assert.Single(bypass.Accesses);
         using (host.Tenant.BeginScope(Guid.ParseExact(TenantB, "D")))
             await AssertCode(PlatformErrors.NotFound, () => host.Lifecycle.ApprovePermissionsAsync(TenantB, Plugin, "1.0.0", grants, new TestUser("intruder", null), Ct).AsTask());
-        Assert.Equal(1, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_qian_lifecycle.permission_approvals", Ct));
+        Assert.Equal(1, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_kun_lifecycle.permission_approvals", Ct));
         await host.Lifecycle.EntitleAsync(TenantA, Plugin, "operator", Ct);
         Assert.Equal(TenantInstallStates.Installed, (await host.Lifecycle.ProvisionAsync(TenantA, Plugin, "operator", Ct)).State);
     }
@@ -190,8 +190,8 @@ public sealed class PermissionApprovalTests(PostgresFixture postgres) : IClassFi
     {
         await using var host = await Start(new Permissions());
         // 平台组件（tier: system、required: true）恒视为已授权，声明了反向权限也不经批准。
-        await Install(host, "1.0.0", Policy(FullPermissions, FullEgress, tier: "system", required: true), "qian.platform-probe");
-        Assert.Equal(TenantInstallStates.Installed, (await host.Lifecycle.ProvisionAsync(TenantA, "qian.platform-probe", "operator", Ct)).State);
+        await Install(host, "1.0.0", Policy(FullPermissions, FullEgress, tier: "system", required: true), "kun.platform-probe");
+        Assert.Equal(TenantInstallStates.Installed, (await host.Lifecycle.ProvisionAsync(TenantA, "kun.platform-probe", "operator", Ct)).State);
         // 不声明，或五类都为空：权益之后直接开通。
         await Install(host, "1.0.0", Policy(null, null), "acme.plain");
         await Install(host, "1.0.0", Policy(new { platform = Array.Empty<string>(), ui = new { connectSrc = Array.Empty<string>() } }, []), "acme.empty");
@@ -200,7 +200,7 @@ public sealed class PermissionApprovalTests(PostgresFixture postgres) : IClassFi
             await host.Lifecycle.EntitleAsync(TenantA, plugin, "operator", Ct);
             Assert.Equal(TenantInstallStates.Installed, (await host.Lifecycle.ProvisionAsync(TenantA, plugin, "operator", Ct)).State);
         }
-        Assert.Equal(0, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_qian_lifecycle.permission_approvals", Ct));
+        Assert.Equal(0, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_kun_lifecycle.permission_approvals", Ct));
     }
 
     [Fact]
@@ -250,7 +250,7 @@ public sealed class PermissionApprovalTests(PostgresFixture postgres) : IClassFi
         AssertApproval(entries[1], "service", "service-admin", full.ApprovedAt, PermissionApprovalChannels.Tenant, FullCanonical, PartialCanonical);
         // 同一内容（顺序不同）由另一位管理员重复批准：记录不变，也不再记审计。
         host.Time.Now = host.Time.Now.AddMinutes(1);
-        await host.Lifecycle.ApprovePermissionsAsync(TenantA, Plugin, "1.0.0", Grants([.. FullPermissionsPlatform.Reverse()], ["qian.sample.crm:customer"], FullEgress,
+        await host.Lifecycle.ApprovePermissionsAsync(TenantA, Plugin, "1.0.0", Grants([.. FullPermissionsPlatform.Reverse()], ["kun.sample.crm:customer"], FullEgress,
             [new SecretGrant("oss/*", "platform"), new SecretGrant("db/token", "tenant")], ["https://api.example.test"]), new TestUser("other-admin", TenantA), Ct);
         Assert.Equal(2, (await ApprovalAudit(host)).Length);
         Assert.Equal((full.ApprovedAt, "service-admin"), Pick((await host.Lifecycle.GetPermissionApprovalAsync(TenantA, Plugin, "1.0.0", new TestUser("approver", TenantA), Ct))!));
@@ -267,26 +267,26 @@ public sealed class PermissionApprovalTests(PostgresFixture postgres) : IClassFi
         var approved = await host.Lifecycle.ApprovePermissionsAsync(TenantA, Plugin, "1.0.0", FullGrants(), approver, Ct);
         host.Time.Now = host.Time.Now.AddMinutes(1);
         // 审计条目写不进去：批准随同一事务回滚，记录仍是上一份。
-        await LifecycleHost.Admin(postgres, "CREATE FUNCTION plugin_qian_audit.reject_approval() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced audit failure'; END $$; " +
-            "CREATE TRIGGER reject_approval BEFORE INSERT ON plugin_qian_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_qian_audit.reject_approval();", Ct);
+        await LifecycleHost.Admin(postgres, "CREATE FUNCTION plugin_kun_audit.reject_approval() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced audit failure'; END $$; " +
+            "CREATE TRIGGER reject_approval BEFORE INSERT ON plugin_kun_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_kun_audit.reject_approval();", Ct);
         Assert.Equal("forced audit failure", Failure(await Assert.ThrowsAnyAsync<Exception>(() =>
             host.Lifecycle.ApprovePermissionsAsync(TenantA, Plugin, "1.0.0", narrower, approver, Ct).AsTask())).MessageText);
-        await LifecycleHost.Admin(postgres, "DROP TRIGGER reject_approval ON plugin_qian_audit.audit_entries; DROP FUNCTION plugin_qian_audit.reject_approval();", Ct);
+        await LifecycleHost.Admin(postgres, "DROP TRIGGER reject_approval ON plugin_kun_audit.audit_entries; DROP FUNCTION plugin_kun_audit.reject_approval();", Ct);
         Assert.Equal((approved.ApprovedAt, "approver"), Pick((await host.Lifecycle.GetPermissionApprovalAsync(TenantA, Plugin, "1.0.0", approver, Ct))!));
         // 审计已追加、批准在提交时失败：审计条目随同一事务回滚，链上不留孤儿条目。
-        await LifecycleHost.Admin(postgres, "CREATE FUNCTION plugin_qian_lifecycle.reject_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced commit failure'; END $$; " +
-            "CREATE CONSTRAINT TRIGGER reject_commit AFTER INSERT OR UPDATE ON plugin_qian_lifecycle.permission_approvals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW " +
-            "EXECUTE FUNCTION plugin_qian_lifecycle.reject_commit();", Ct);
+        await LifecycleHost.Admin(postgres, "CREATE FUNCTION plugin_kun_lifecycle.reject_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced commit failure'; END $$; " +
+            "CREATE CONSTRAINT TRIGGER reject_commit AFTER INSERT OR UPDATE ON plugin_kun_lifecycle.permission_approvals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW " +
+            "EXECUTE FUNCTION plugin_kun_lifecycle.reject_commit();", Ct);
         Assert.Equal("forced commit failure", Failure(await Assert.ThrowsAnyAsync<Exception>(() =>
             host.Lifecycle.ApprovePermissionsAsync(TenantA, Plugin, "1.0.0", narrower, approver, Ct).AsTask())).MessageText);
-        await LifecycleHost.Admin(postgres, "DROP TRIGGER reject_commit ON plugin_qian_lifecycle.permission_approvals; DROP FUNCTION plugin_qian_lifecycle.reject_commit();", Ct);
+        await LifecycleHost.Admin(postgres, "DROP TRIGGER reject_commit ON plugin_kun_lifecycle.permission_approvals; DROP FUNCTION plugin_kun_lifecycle.reject_commit();", Ct);
         Assert.Equal((approved.ApprovedAt, "approver"), Pick((await host.Lifecycle.GetPermissionApprovalAsync(TenantA, Plugin, "1.0.0", approver, Ct))!));
         AssertApproval(Assert.Single(await ApprovalAudit(host)), "user", "approver", approved.ApprovedAt, PermissionApprovalChannels.Tenant, FullCanonical, null);
         // 宿主撤下审计：批准与缺判定端口一样 fail-closed 为 404，不写记录。
         await host.Runtime.UnmountAsync("audit", ScopeKey.Global, Ct);
         await AssertCode(PlatformErrors.NotFound, () => host.Lifecycle.ApprovePermissionsAsync(TenantA, Plugin, "1.0.0", narrower, approver, Ct).AsTask());
         Assert.Equal((approved.ApprovedAt, "approver"), Pick((await host.Lifecycle.GetPermissionApprovalAsync(TenantA, Plugin, "1.0.0", approver, Ct))!));
-        Assert.Equal(1, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_qian_audit.audit_entries WHERE tenant_id IS NOT NULL", Ct));
+        Assert.Equal(1, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_kun_audit.audit_entries WHERE tenant_id IS NOT NULL", Ct));
     }
 
     [Fact]
@@ -366,7 +366,7 @@ public sealed class PermissionApprovalTests(PostgresFixture postgres) : IClassFi
         var wider = new
         {
             platform = new[] { "tenant:read", "notify:send", "tenant:write" },
-            data = new[] { "qian.sample.crm:customer" },
+            data = new[] { "kun.sample.crm:customer" },
             secrets = new[] { new { name = "oss/*", scope = "platform" }, new { name = "db/token", scope = "tenant" } },
             ui = new { connectSrc = new[] { "https://api.example.test" } }
         };
@@ -376,7 +376,7 @@ public sealed class PermissionApprovalTests(PostgresFixture postgres) : IClassFi
             await host.Lifecycle.ApprovePermissionsAsync(TenantA, Plugin, "1.0.0", Grants(platform: ["tenant:read"], egress: FullEgress), approver, Ct);
         // 续跑先过第二道门：缺失项只有 1.0.0 声明过的四项，仍停在 Provisioning(1.0.0)，执行记录不被认领，钩子没有再执行。
         var denied = await AssertCode(LifecycleErrors.PermissionsUnapproved, () => host.Lifecycle.ProvisionAsync(TenantA, Plugin, "operator", Ct).AsTask());
-        Assert.Equal("platform notify:send; data qian.sample.crm:customer; secrets tenant:db/token, platform:oss/*; ui.connectSrc https://api.example.test", denied.Args["missing"]);
+        Assert.Equal("platform notify:send; data kun.sample.crm:customer; secrets tenant:db/token, platform:oss/*; ui.connectSrc https://api.example.test", denied.Args["missing"]);
         Assert.Equal((TenantInstallStates.Provisioning, (string?)null, (string?)"1.0.0"), Pick3((await host.Lifecycle.GetInstallAsync(TenantA, Plugin, Ct))!));
         Assert.Equal((LifecycleRunStates.Failed, 1), PickRun(Assert.Single(await host.Lifecycle.GetRunsAsync(TenantA, Plugin, Ct))));
         Assert.Equal(1, hooks.Calls);
@@ -405,9 +405,9 @@ public sealed class PermissionApprovalTests(PostgresFixture postgres) : IClassFi
     {
         var files = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal)
         {
-            [".qian-plugin/plugin.json"] = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object?>
+            [".kun-plugin/plugin.json"] = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object?>
             {
-                ["$schema"] = "https://qian.dev/schemas/plugin/v2",
+                ["$schema"] = "https://kun.dev/schemas/plugin/v2",
                 ["id"] = plugin,
                 ["version"] = version,
                 ["description"] = "反向权限批准验收使用的声明式组件制品。",
@@ -436,7 +436,7 @@ public sealed class PermissionApprovalTests(PostgresFixture postgres) : IClassFi
         new(platform ?? [], data ?? [], egress ?? [], secrets ?? [], new UiGrants(connectSrc ?? []));
 
     private static readonly string[] FullPermissionsPlatform = ["tenant:read", "notify:send"];
-    private static PermissionGrants FullGrants() => Grants(FullPermissionsPlatform, ["qian.sample.crm:customer"], FullEgress,
+    private static PermissionGrants FullGrants() => Grants(FullPermissionsPlatform, ["kun.sample.crm:customer"], FullEgress,
         [new SecretGrant("db/token", "tenant"), new SecretGrant("oss/*", "platform")], ["https://api.example.test"]);
 
     // 当前租户链上的批准条目（调用方已进入租户上下文）；读之前先验整条链，再分页读到末尾（每页 100）。
@@ -531,7 +531,7 @@ public sealed class PermissionApprovalTests(PostgresFixture postgres) : IClassFi
         private static readonly long Now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         public Principal? Principal { get; } = new()
         {
-            Issuer = "qian-lifecycle-test",
+            Issuer = "kun-lifecycle-test",
             Audience = ["lifecycle"],
             Subject = subject,
             Kind = kind,

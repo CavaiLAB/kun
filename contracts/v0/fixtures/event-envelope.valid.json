@@ -8,7 +8,7 @@
       "type": "crm.customer.created.v1",
       "occurred_at": "2026-10-07T08:30:00.123Z",
       "tenant_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b20",
-      "producer": "qian.sample.crm",
+      "producer": "kun.sample.crm",
       "correlation_id": "0190f3a3-1a00-7c00-8d00-000000000002",
       "causation_id": "0190f3a3-1a00-7c00-8d00-000000000003",
       "actor": {
@@ -31,14 +31,14 @@
       "type": "lifecycle.plugin.activated.v1",
       "occurred_at": "2026-10-07T08:30:00.123Z",
       "tenant_id": null,
-      "producer": "qian.lifecycle",
+      "producer": "kun.lifecycle",
       "actor": {
         "kind": "user",
         "id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21"
       },
       "trace_parent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
       "payload": {
-        "plugin": "qian.sample.crm",
+        "plugin": "kun.sample.crm",
         "revision": 3
       }
     }
@@ -52,12 +52,12 @@
       "type": "identity.session_revoked.v1",
       "occurred_at": "2026-10-07T08:30:00.123Z",
       "tenant_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b20",
-      "producer": "qian.identity.server",
+      "producer": "kun.identity.server",
       "correlation_id": "0190f3a3-1a00-7c00-8d00-000000000002",
       "causation_id": "0190f3a3-1a00-7c00-8d00-000000000003",
       "actor": {
         "kind": "service",
-        "id": "qian-identity"
+        "id": "kun-identity"
       },
       "trace_parent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
       "payload": {
@@ -74,7 +74,7 @@
       "type": "lifecycle.tenant-plugin.upgraded.v2",
       "occurred_at": "2026-10-07T08:30:00.123Z",
       "tenant_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b20",
-      "producer": "qian.lifecycle",
+      "producer": "kun.lifecycle",
       "correlation_id": "0190f3a3-1a00-7c00-8d00-000000000002",
       "causation_id": "0190f3a3-1a00-7c00-8d00-000000000003",
       "actor": {
@@ -95,7 +95,7 @@
       "type": "crm.customer.created.v1",
       "occurred_at": "2026-10-07T16:30:00+08:00",
       "tenant_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b20",
-      "producer": "qian.sample.crm",
+      "producer": "kun.sample.crm",
       "correlation_id": "0190f3a3-1a00-7c00-8d00-000000000002",
       "causation_id": "0190f3a3-1a00-7c00-8d00-000000000003",
       "actor": {

@@ -3,7 +3,7 @@ namespace Kun.Tenancy.Signup;
 /// <summary>
 /// 开通申请服务（规格 §3–§7）。申请人一侧以申请人会话令牌（宿主写在 HttpOnly Cookie 里的原值，服务端只存 SHA-256）识别本人，
 /// 只能读写本人的申请；运营一侧调用前必须已完成平台运营授权（平台主体 + 超管旁路 + 平台审计链，R113 同序），拒绝租户上下文。
-/// 账号只经身份组件的端口建立与读取，开通只经 qian.tenancy 的开通编排与状态机。
+/// 账号只经身份组件的端口建立与读取，开通只经 kun.tenancy 的开通编排与状态机。
 /// </summary>
 public interface ITenantSignup
 {

@@ -4,9 +4,9 @@
 
 ## 组件与安装边界
 
-组件文件夹在 [plugins/qian.scheduler](../../plugins/qian.scheduler/README.md)：唯一 plugin.json、配置 Schema、机器可读的作业定义 Schema。Provider 以 global 条目挂载，API 按调用者 tenant scope 分区；默认属于 platform 的 base 组合包，也可在 standalone 中装配。同一 Provider 和 local 作业绑定同时用于独立宿主与平台宿主。
+组件文件夹在 [plugins/kun.scheduler](../../plugins/kun.scheduler/README.md)：唯一 plugin.json、配置 Schema、机器可读的作业定义 Schema。Provider 以 global 条目挂载，API 按调用者 tenant scope 分区；默认属于 platform 的 base 组合包，也可在 standalone 中装配。同一 Provider 和 local 作业绑定同时用于独立宿主与平台宿主。
 
-入口是 SchedulerComponent。宿主已有的 Data/Tenancy 服务就绪后，Apply 校验专用 worker 连接、注册 Scheduler 并启动领取循环；卸载撤销服务、取消执行、释放循环。配置可由 profile patch 替换；不在 Runtime 中增加业务调度逻辑。当前源码与本地独立宿主已覆盖，组件保留 x-skeleton 安装标记：正式 NuGet 源发布与真实 qian add scheduler 安装尚未完成，不能把清单派生或本地 ProjectReference 运行当作该门通过。包族发布后按 S1-DEC-018 补版本/摘要与真实安装证据再移除标记。
+入口是 SchedulerComponent。宿主已有的 Data/Tenancy 服务就绪后，Apply 校验专用 worker 连接、注册 Scheduler 并启动领取循环；卸载撤销服务、取消执行、释放循环。配置可由 profile patch 替换；不在 Runtime 中增加业务调度逻辑。当前源码与本地独立宿主已覆盖，组件保留 x-skeleton 安装标记：正式 NuGet 源发布与真实 kun add scheduler 安装尚未完成，不能把清单派生或本地 ProjectReference 运行当作该门通过。包族发布后按 S1-DEC-018 补版本/摘要与真实安装证据再移除标记。
 
 ## 宿主与数据库
 
@@ -26,7 +26,7 @@ dotnet ef migrations add <名称> --project src/Kun.Scheduler --startup-project 
 
 IScheduler 提供 ScheduleOnce、ScheduleCron、ScheduleInterval、Cancel。caller 必须是与 Kun ITenantContext 一致的 tenant scope；创建和执行都核对租户仍为 Active/Trial。业务键在租户内幂等：相同请求返回原定义，内容改变返回 CONFLICT；已取消的同键不会被隐式复活。一次性与 interval 的首次时间参与指纹；cron 的首次发生点以首次成功登记为准。同键不同租户互不影响。
 
-目标使用既有能力 URI component/name，例如 qian.example/expire；不是 HTTP URL。SDK 在已有 Capability 的 partial 请求上增加 KunJob("code")，源生成 IJobRequest、静态作业代码和 metadata/jobs.json。组件 Apply 调用 ctx.ProvideJob<Request, Response>()，同时注册真实 ExecutableCapabilities 绑定和 LocalJobs 调度标记；两者都随效果栈撤销。目录包含目标、类型和真实输入/输出 Schema。能力目录与 local 作业目录的交集才可调度；普通能力没有显式 KunJob 注册时不可被调度。
+目标使用既有能力 URI component/name，例如 kun.example/expire；不是 HTTP URL。SDK 在已有 Capability 的 partial 请求上增加 KunJob("code")，源生成 IJobRequest、静态作业代码和 metadata/jobs.json。组件 Apply 调用 ctx.ProvideJob<Request, Response>()，同时注册真实 ExecutableCapabilities 绑定和 LocalJobs 调度标记；两者都随效果栈撤销。目录包含目标、类型和真实输入/输出 Schema。能力目录与 local 作业目录的交集才可调度；普通能力没有显式 KunJob 注册时不可被调度。
 
 创建与执行都检查当前 scope/restrict 下的两项绑定，必须引用同一个 CapabilityContract；任意 URL、未登记、被隐藏与卸载目标都不能执行。输入按能力 Schema 校验；写作业的 idempotencyKey 由调度器覆盖为稳定 run id，创建参数不能改写此身份。CreatedBy 保存创建组件，仅是审计来源；执行者是 scheduler，不持久保存或冒充创建者的用户令牌。Runtime restriction 按 scope 生效，不依赖创建上下文对象；处理器继续经过实际能力绑定及其 Mediator 权限策略。
 
@@ -49,13 +49,13 @@ IScheduler 提供 ScheduleOnce、ScheduleCron、ScheduleInterval、Cancel。call
 专项复用 Kun.Testing.Containers.PostgresFixture，不重复创建容器框架；用例按主题分四个类，各自一个容器并行，类内串行（S1-QA-022）。正常调度运行3个独立进程、两个租户、100个真实每分钟触发器，连续两个分钟各100次；实际杀进程检查租约到期接管。另覆盖业务键并发与取消、超时/重试、misfire、RLS原始SQL、组合外键、SET ROLE与成员关系、过量列权限、过期租约/旧owner、租户等待期冻结和目录过滤；停机时上下文先关闭的那段时间用包一层的插件上下文按开关关闭来测，不靠竞争窗口。仅让真实续租抛一次 PostgreSQL 暂态错误的反例，验证原进程继续运行和更换进程两种路径都保留同一 run，第二次尝试仅产生一个幂等效果；不与普通 CI 超时作未经证明的因果归并。SDK/ManifestTool 用真实 Roslyn 与子进程验证生成、同步、漂移、手改保护、多组件归属和删除。
 
 ```bash
-QIAN_REQUIRE_DOCKER=1 dotnet run --project tests/Kun.Scheduler.Tests -c Release
+KUN_REQUIRE_DOCKER=1 dotnet run --project tests/Kun.Scheduler.Tests -c Release
 dotnet run --project tests/Kun.Plugin.Sdk.Tests -c Release
 ```
 
 ## 模型体验
 
-作业定义 Schema 位于 plugins/qian.scheduler/schemas/job-definition.schema.json；代码目录 Schema 位于 schemas/v2/scheduler-jobs.schema.json。目录来自真实代码与当前可见绑定，未登记 URI 与任意 URL 明确拒绝。错误使用统一 ErrorDetail 与 Definition 中的 SCHEDULER_MISCONFIGURED，不输出参数、连接凭据或完整异常作为业务响应。
+作业定义 Schema 位于 plugins/kun.scheduler/schemas/job-definition.schema.json；代码目录 Schema 位于 schemas/v2/scheduler-jobs.schema.json。目录来自真实代码与当前可见绑定，未登记 URI 与任意 URL 明确拒绝。错误使用统一 ErrorDetail 与 Definition 中的 SCHEDULER_MISCONFIGURED，不输出参数、连接凭据或完整异常作为业务响应。
 
 ## 已知限制与延期项
 

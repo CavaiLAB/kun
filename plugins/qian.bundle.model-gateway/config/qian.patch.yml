@@ -1,4 +1,0 @@
-- id: model-gateway
-  plugin: qian.model-gateway
-  config: {}
-  disabled: true

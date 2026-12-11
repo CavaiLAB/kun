@@ -6,7 +6,7 @@
 
 ```bash
 dotnet build tools/Kun.Gateway.AotProbe -c Release
-docker build --progress=plain -f tools/Kun.Gateway.AotProbe/Dockerfile -t qian-gateway-aot-probe:gw001 .
+docker build --progress=plain -f tools/Kun.Gateway.AotProbe/Dockerfile -t jiangxin-gateway-aot-probe:gw001 .
 ```
 
 Dockerfile 固定 SDK 镜像摘要，按 Linux arm64 发布，启用 `IlcTreatWarningsAsErrors` 并逐条输出裁剪诊断。运行入口确实连接 Apollo、Redis、受限 PostgreSQL，挂载 Config / Identity / Data / Audit 并执行审计写入、读取和验链；运行配置由测试环境提供，不记录凭据。

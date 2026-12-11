@@ -168,7 +168,7 @@ internal sealed partial class OrgConsoleService
         if (stored is not null) return seed ? stored : throw Conflict();
         var tenantKey = "org" + Hash(code)[..32];
         using var neutral = context.TenantScope(null);
-        existing ??= await context.Directory.EnsureOrganizationSpaceAsync(tenantKey, name, actor ?? "qian.identity", ct).ConfigureAwait(false);
+        existing ??= await context.Directory.EnsureOrganizationSpaceAsync(tenantKey, name, actor ?? "kun.identity", ct).ConfigureAwait(false);
         var tenant = existing?.Id ?? Guid.CreateVersion7();
         var tenantId = tenant.ToString("D");
         return await WriteAsync(tenant, async db =>

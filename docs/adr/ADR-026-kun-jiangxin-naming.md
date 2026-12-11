@@ -29,3 +29,64 @@
 4. K3s 从正式数据与密钥环备份恢复到新命名空间。切换使用最终一致性副本，先验证数据和真实请求再收走旧入口及活动资源。离线节点与绑定卷继续保留，记录恢复后的核查事项。现有 GPUWorks 推理实例与 CosyVoice 继续提供服务。
 
 实施与验收分别见 [框架命名](../../pm/tasks/S1-KUN-040.md)、[数据接管](../../pm/tasks/S1-DATA-010.md) 和 [环境切换](../../pm/tasks/S1-DEP-014.md)。
+
+## 平台 0.x 的包
+
+以下对照覆盖 GitHub Packages 上已发布的 54 个包。这些包从 0.3.0 起停更，已发布的所有版本均保留，固定版本的项目可以继续还原。一行有多个目标时，可按使用的功能选取。
+
+| 已发布包 | 合并版包 | 引用说明 |
+|---|---|---|
+| `Qian.Audit` | `Kun.Audit.EntityFrameworkCore` | EF 与命令审计。 |
+| `Qian.Audit.Abstractions` | `Kun.Audit.Abstractions` | 更新包引用与对应的命名空间。 |
+| `Qian.Audit.Native` | `Kun.Audit.Postgres` | 原生 PostgreSQL 审计。 |
+| `Qian.Authz` | `Kun.Authorization.Rbac` | RBAC 权限计算。 |
+| `Qian.Authz.Abstractions` | `Kun.Authorization.Rbac.Abstractions`、`Kun.Authorization` | RBAC 契约与内核授权端口按使用方引用。 |
+| `Qian.Authz.AspNetCore` | `Kun.Authorization.AspNetCore` | HTTP 与 gRPC 的授权入口。 |
+| `Qian.Capabilities` | `Kun.Capabilities` | 更新包引用与对应的命名空间。 |
+| `Qian.Capabilities.Abstractions` | `Kun.Capabilities.Abstractions` | 更新包引用与对应的命名空间。 |
+| `Qian.Capabilities.AspNetCore` | `Kun.Capabilities.AspNetCore` | 更新包引用与对应的命名空间。 |
+| `Qian.Config.Abstractions` | `Kun.Configuration.Abstractions` | 配置契约进入内核档。 |
+| `Qian.Config.Apollo` | `Kun.Configuration.Apollo`、`Kun.Configuration.Platform` | 前者接 Apollo 配置源，后者提供组件登记、开关与平台配置管理。 |
+| `Qian.Config.AspNetCore` | `Kun.Configuration.AspNetCore` | 平台配置端点。 |
+| `Qian.Config.Secrets` | `Kun.Configuration.Secrets` | 密钥解析提供者。 |
+| `Qian.Data` | `Kun.Data`、`Kun.EntityFrameworkCore.PostgreSQL` | 平台装配使用前者，自定义 EF 宿主按需引入 PostgreSQL 租户迁移生成器。 |
+| `Qian.Data.Abstractions` | `Kun.Data.Abstractions`、`Kun.EntityFrameworkCore` | 数据服务契约在前者，严格上下文与 EF 数据会话契约在后者。 |
+| `Qian.Data.AspNetCore` | `Kun.Data.AspNetCore` | 更新包引用与对应的命名空间。 |
+| `Qian.Data.Dialect.Pg` | `Kun.Data.Dialect.Pg` | 更新包引用与对应的命名空间。 |
+| `Qian.Data.Native.Abstractions` | `Kun.Data.Native.Abstractions` | 更新包引用与对应的命名空间。 |
+| `Qian.Data.Native.Postgres` | `Kun.Data.Native.Postgres` | 更新包引用与对应的命名空间。 |
+| `Qian.Docs` | `Kun.Docs` | 更新包引用与对应的命名空间。 |
+| `Qian.Docs.Abstractions` | `Kun.Docs.Abstractions` | 更新包引用与对应的命名空间。 |
+| `Qian.Events` | `Kun.EventBus`、`Kun.EventBus.EntityFrameworkCore`、`Kun.EventBus.RabbitMQ` | 按写入信封、投递 Outbox、接入消息代理三项职责选包。 |
+| `Qian.Events.Abstractions` | `Kun.EventBus.Abstractions` | 事件信封、来源作用域及拓扑契约。 |
+| `Qian.Files` | `Kun.Files`、`Kun.Storage.Local` | 文件宿主引用本地后端并调用 `AddKunLocalStorageMounts()`。已有的 `AddKunLocalFileStorage(...)` 登记也提供挂载工厂。 |
+| `Qian.Files.Abstractions` | `Kun.Files.Abstractions`、`Kun.Storage.Abstractions` | 文件领域契约与底层存储端口分别引用。 |
+| `Qian.Files.AspNetCore` | `Kun.Files.AspNetCore` | 更新包引用与对应的命名空间。 |
+| `Qian.Gateway` | `Kun.Gateway`、`Kun.Gateway.Shell`、`Kun.RateLimit` | 代理与网络配置、平台外壳、限流实现分别引用。 |
+| `Qian.Gateway.Abstractions` | `Kun.Gateway.Abstractions` | 更新包引用与对应的命名空间。 |
+| `Qian.Identity.Abstractions` | `Kun.Identity.Abstractions`、`Kun.Security.Abstractions` | 人员、成员与连接器契约在前者，请求主体与 claim 契约在后者。 |
+| `Qian.Identity.Client` | `Kun.Identity.Client`、`Kun.Identity.AspNetCore` | 平台客户端与内核 ASP.NET Core 身份验证分别引用。 |
+| `Qian.Identity.Connector.Oidc` | `Kun.Identity.Connector.Oidc`、`Kun.Identity` | 连接器使用前者，共享 OIDC 协议与会话实现来自后者。 |
+| `Qian.Identity.Server` | `Kun.Identity.Server` | 更新包引用与对应的命名空间。 |
+| `Qian.Lifecycle` | `Kun.Lifecycle` | 更新包引用与对应的命名空间。 |
+| `Qian.Lifecycle.Abstractions` | `Kun.Lifecycle.Abstractions` | 更新包引用与对应的命名空间。 |
+| `Qian.Lifecycle.AspNetCore` | `Kun.Lifecycle.AspNetCore` | 更新包引用与对应的命名空间。 |
+| `Qian.Plugin.Sdk` | `Kun.Plugin.Sdk`、`Kun.Plugin.Sdk.Commands` | 组件声明使用内核 SDK，使用事务命令管道时另加平台包。 |
+| `Qian.Plugin.Sdk.AspNetCore` | `Kun.Plugin.Sdk.AspNetCore` | 更新包引用与对应的命名空间。 |
+| `Qian.Plugin.Sdk.Generators` | `Kun.Plugin.Sdk.Generators` | 更新包引用与对应的命名空间。 |
+| `Qian.Profiles` | `Kun.Profiles` | 更新包引用与对应的命名空间。 |
+| `Qian.Profiles.Abstractions` | `Kun.Profiles.Abstractions` | 更新包引用与对应的命名空间。 |
+| `Qian.Registry` | `Kun.Registry` | 更新包引用与对应的命名空间。 |
+| `Qian.Registry.Abstractions` | `Kun.Registry.Abstractions` | 更新包引用与对应的命名空间。 |
+| `Qian.Registry.AspNetCore` | `Kun.Registry.AspNetCore` | 更新包引用与对应的命名空间。 |
+| `Qian.Runtime` | `Kun.Runtime` | 更新包引用与对应的命名空间。 |
+| `Qian.Runtime.Errors` | `Kun.Errors` | 进程内错误码与错误契约。 |
+| `Qian.Runtime.Errors.AspNetCore` | `Kun.Errors.AspNetCore` | 将错误映射为 HTTP 响应。 |
+| `Qian.Scheduler` | `Kun.Scheduler` | 更新包引用与对应的命名空间。 |
+| `Qian.Scheduler.Abstractions` | `Kun.Scheduler.Abstractions` | 更新包引用与对应的命名空间。 |
+| `Qian.Surfaces` | `Kun.Surfaces` | 更新包引用与对应的命名空间。 |
+| `Qian.Surfaces.Abstractions` | `Kun.Surfaces.Abstractions` | 更新包引用与对应的命名空间。 |
+| `Qian.Surfaces.Hosting` | `Kun.Surfaces.Hosting` | 更新包引用与对应的命名空间。 |
+| `Qian.Tenancy` | `Kun.Tenancy`、`Kun.MultiTenancy` | 租户开通使用前者，基础租户作用域与消息传播使用后者。 |
+| `Qian.Tenancy.Abstractions` | `Kun.Tenancy.Abstractions` | 更新包引用与对应的命名空间。 |
+| `Qian.Tenancy.AspNetCore` | `Kun.Tenancy.AspNetCore` | 更新包引用与对应的命名空间。 |

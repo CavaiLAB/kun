@@ -30,7 +30,7 @@ internal static class GatewayBootstrap
             throw new ArgumentException("宿主环境名无效。", nameof(environmentName));
         // 目录本身只从宿主 JSON、带前缀环境变量及 CLI 获取；目录内的 Secret 文件不能递归改变目录。
         string? secretDirectory; string source;
-        var initial = Sources().AddEnvironmentVariables("QIAN_").AddCommandLine(arguments.ToArray()).Build();
+        var initial = Sources().AddEnvironmentVariables("KUN_").AddCommandLine(arguments.ToArray()).Build();
         using ((IDisposable)initial)
         {
             secretDirectory = initial["Secrets:Directory"] is { Length: > 0 } directory ? Path.GetFullPath(directory, root) : null;
@@ -40,7 +40,7 @@ internal static class GatewayBootstrap
         if (source is not (ApolloSource or HostSource)) throw new InvalidOperationException(ConfigSourceKey + " 只能是 " + ApolloSource + " 或 " + HostSource + "。");
         var bootstrapSources = Sources();
         if (secretDirectory is not null) bootstrapSources.AddKeyPerFile(secretDirectory, optional: false);
-        var bootstrap = bootstrapSources.AddEnvironmentVariables("QIAN_").AddCommandLine(arguments.ToArray()).Build();
+        var bootstrap = bootstrapSources.AddEnvironmentVariables("KUN_").AddCommandLine(arguments.ToArray()).Build();
         using var bootstrapOwner = (IDisposable)bootstrap;
         var accessKeyPath = bootstrap["ConnectionFiles:ApolloAccessKey"];
         return new KunConfigurationOptions
@@ -48,7 +48,7 @@ internal static class GatewayBootstrap
             BasePath = root,
             EnvironmentName = environmentName,
             SecretDirectory = secretDirectory,
-            EnvironmentPrefix = "QIAN_",
+            EnvironmentPrefix = "KUN_",
             Arguments = arguments.ToArray(),
             UseApollo = source == ApolloSource,
             ResolveAccessKey = reference => reference == AccessKeyReference

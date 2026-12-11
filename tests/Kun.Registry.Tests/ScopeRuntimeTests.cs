@@ -164,8 +164,8 @@ public sealed partial class PatchPersistenceTests
             var identity = entry.Plugin.Split('@', 2);
             var scope = entry.Scope == "global" ? ScopeKey.Global : new ScopeKey(entry.Scope.Split(':', 2)[0], entry.Scope.Split(':', 2)[1]);
             IKunPlugin plugin; IReadOnlyList<ServiceKey> provides;
-            if (entry.Plugin.StartsWith("qian.data@", StringComparison.Ordinal)) { plugin = new DataPlugin(); provides = [DataDefinition.Key]; }
-            else if (entry.Plugin.StartsWith("qian.registry@", StringComparison.Ordinal)) { plugin = registry!; provides = [RegistryDefinition.Key]; }
+            if (entry.Plugin.StartsWith("kun.data@", StringComparison.Ordinal)) { plugin = new DataPlugin(); provides = [DataDefinition.Key]; }
+            else if (entry.Plugin.StartsWith("kun.registry@", StringComparison.Ordinal)) { plugin = registry!; provides = [RegistryDefinition.Key]; }
             else
             {
                 var surfaces = new DeclarativeSurfacePlugin(validator.ValidateComponent(entry.ComponentDirectory, new SurfaceValidationOptions { Profile = "platform", ExecutionPlane = "server", CatalogComplete = true }));
@@ -250,14 +250,14 @@ public sealed partial class PatchPersistenceTests
     private sealed class RuntimeProfile : IDisposable
     {
         private static readonly string[] AllowedScopes = ["global", "tenant"];
-        private readonly string _directory = Path.Combine(Path.GetTempPath(), "qian-registry-runtime-" + Guid.NewGuid().ToString("N"));
+        private readonly string _directory = Path.Combine(Path.GetTempPath(), "kun-registry-runtime-" + Guid.NewGuid().ToString("N"));
         internal ProfileLoadOptions Options => new() { WorkingDirectory = _directory, Profile = "platform", IncludeHomePatch = false };
         internal RuntimeProfile()
         {
-            Write("profiles/platform/qian.profile.yml", """{"name":"platform","bundles":[],"patch":"./qian.patch.yml","hmr":{"surfaces":true,"code":false},"build":{"aot":false},"hooks":{"allowCommand":false}}""");
-            Write("profiles/platform/qian.patch.yml", """[{"id":"data","plugin":"qian.data","config":{}},{"id":"registry","plugin":"qian.registry","config":{"store":"pg"}},{"id":"shared","plugin":"test.shared","config":{"label":"global"}}]""");
-            Component("qian.data", "data", [], ["Data"], true);
-            Component("qian.registry", "registry", ["Data"], ["Registry"], true);
+            Write("profiles/platform/kun.profile.yml", """{"name":"platform","bundles":[],"patch":"./kun.patch.yml","hmr":{"surfaces":true,"code":false},"build":{"aot":false},"hooks":{"allowCommand":false}}""");
+            Write("profiles/platform/kun.patch.yml", """[{"id":"data","plugin":"kun.data","config":{}},{"id":"registry","plugin":"kun.registry","config":{"store":"pg"}},{"id":"shared","plugin":"test.shared","config":{"label":"global"}}]""");
+            Component("kun.data", "data", [], ["Data"], true);
+            Component("kun.registry", "registry", ["Data"], ["Registry"], true);
             Component("test.shared", "shared", [], [], false);
             Component("test.private", "private", [], [], false);
         }
@@ -272,12 +272,12 @@ public sealed partial class PatchPersistenceTests
         internal void AddUnbound() => Component("test.unbound", "unbound", [], [], false);
         private void Component(string id, string directory, string[] inject, string[] provides, bool required)
         {
-            Write($"plugins/{directory}/.qian-plugin/plugin.json", JsonSerializer.Serialize(new
+            Write($"plugins/{directory}/.kun-plugin/plugin.json", JsonSerializer.Serialize(new
             {
                 id,
                 version = "1.0.0",
                 description = "注册表真实装载测试用组件，代码 Provider 由宿主静态装配。",
-                author = new { name = "Qian" },
+                author = new { name = "Kun" },
                 license = "MIT",
                 @interface = new { displayName = directory, category = "testing" },
                 inject,
@@ -292,10 +292,10 @@ public sealed partial class PatchPersistenceTests
                 Write($"plugins/{directory}/metadata/permissions.json", """[{"resource":"record","actions":["read"]}]""");
             }
             else Write($"plugins/{directory}/schemas/config.schema.json", """{"type":"object","properties":{"store":{"type":"string","enum":["pg"]}},"additionalProperties":false}""");
-            // 注册表组件携带仓库交付的权限声明（管理面 qian.registry:scope:read），Authz 从预装快照编译。
-            if (id == "qian.registry")
+            // 注册表组件携带仓库交付的权限声明（管理面 kun.registry:scope:read），Authz 从预装快照编译。
+            if (id == "kun.registry")
                 foreach (var name in new[] { "permissions.json", "roles.json" })
-                    Write($"plugins/{directory}/metadata/{name}", File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins", "qian.registry", "metadata", name)));
+                    Write($"plugins/{directory}/metadata/{name}", File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins", "kun.registry", "metadata", name)));
         }
         private void Write(string name, string text)
         {

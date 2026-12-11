@@ -95,7 +95,7 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         Assert.Equal(started.Flow, flow);
         Assert.Equal("bind", (await browser.View(flow)).GetProperty("next").GetString());
         // 每次被拒的回调各记一条失败审计。
-        Assert.Equal("6", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits WHERE stage = 'connector' AND outcome = 'failure' AND reason IN ('state_invalid', 'state_mismatch')"));
+        Assert.Equal("6", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits WHERE stage = 'connector' AND outcome = 'failure' AND reason IN ('state_invalid', 'state_mismatch')"));
 
         // 上游断言里的 nonce 与发起时不符：连接器拒绝，流程以 AUTH_CONNECTOR_STATE_INVALID 结束。
         var other = await browser.Begin("alpha");
@@ -115,7 +115,7 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         var flow = await browser.Arrive(connector, "alpha", "ext-1");
         Assert.Equal(HttpStatusCode.OK, (await browser.Verify(flow, setup.First.Phone, Password)).Status);
         Assert.Equal(HttpStatusCode.OK, (await browser.Bind(flow, "link")).Status);
-        var sessions = await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE person_id = @p", ("p", setup.First.Person.Id));
+        var sessions = await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE person_id = @p", ("p", setup.First.Person.Id));
 
         var fresh = host.NewBrowser();
         var started = await fresh.Begin("alpha");
@@ -128,7 +128,7 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         Assert.Equal(started.Flow, await fresh.Landed(approved));
         Assert.Equal(calls + 1, connector.Completed);
         Assert.Equal((long.Parse(sessions, System.Globalization.CultureInfo.InvariantCulture) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
-            await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE person_id = @p", ("p", setup.First.Person.Id)));
+            await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE person_id = @p", ("p", setup.First.Person.Id)));
         Assert.Equal("done", (await fresh.View(started.Flow)).GetProperty("next").GetString());
 
         // 并发的同一回调：只有一个抢到流程，连接器只被调用一次，其余都回到落点。
@@ -189,7 +189,7 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         var me = await browser.Json(HttpMethod.Get, "api/identity/me");
         Assert.Equal(setup.First.Member.Id, me.Body.GetProperty("membership_id").GetGuid());
         // 会话的 amr 记录这次是联合认证，且确认绑定前做过密码认证。
-        Assert.Equal("{pwd,fed}", await host.Text("SELECT amr::text FROM plugin_qian_identity.sessions WHERE membership_id = @m ORDER BY created_at DESC LIMIT 1", ("m", setup.First.Member.Id)));
+        Assert.Equal("{pwd,fed}", await host.Text("SELECT amr::text FROM plugin_kun_identity.sessions WHERE membership_id = @m ORDER BY created_at DESC LIMIT 1", ("m", setup.First.Member.Id)));
         Assert.Equal("done", (await browser.View(flow)).GetProperty("next").GetString());
         // 重复确认不会签出第二个会话。
         Assert.Equal((HttpStatusCode)422, (await browser.Bind(flow, "link")).Status);
@@ -202,7 +202,7 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         var done = await again.View(second);
         Assert.Equal(("completed", "done"), (done.GetProperty("status").GetString(), done.GetProperty("next").GetString()));
         Assert.Equal(setup.First.Member.Id, (await again.Json(HttpMethod.Get, "api/identity/me")).Body.GetProperty("membership_id").GetGuid());
-        Assert.Equal("{fed}", await host.Text("SELECT amr::text FROM plugin_qian_identity.sessions WHERE membership_id = @m ORDER BY created_at DESC LIMIT 1", ("m", setup.First.Member.Id)));
+        Assert.Equal("{fed}", await host.Text("SELECT amr::text FROM plugin_kun_identity.sessions WHERE membership_id = @m ORDER BY created_at DESC LIMIT 1", ("m", setup.First.Member.Id)));
     }
 
     [Fact]
@@ -291,7 +291,7 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         using (var reset = Proof("Reset-By-Ops-2026")) await host.Accounts.ResetPasswordAsync(setup.First.Person.Id, new PasswordReset(reset, "ops_reset"), Ct);
         Assert.Equal("cancelled", (await browser.View(flow)).GetProperty("status").GetString());
         Assert.Equal(IdentityErrors.ConnectorStateInvalid.Code, ConnectorFlow.Code((await browser.Bind(flow, "link")).Body));
-        await host.Exec("UPDATE plugin_qian_identity.connector_flows SET status = 'bind', completed_at = NULL WHERE id = @id", ("id", flow));
+        await host.Exec("UPDATE plugin_kun_identity.connector_flows SET status = 'bind', completed_at = NULL WHERE id = @id", ("id", flow));
         var stale = await browser.Bind(flow, "link");
         Assert.Equal((HttpStatusCode.Unauthorized, PlatformErrors.Unauthenticated.Code), (stale.Status, ConnectorFlow.Code(stale.Body)));
         Assert.Equal("", await host.Bound(alpha.Id, FakeConnector.DefaultId, "ext-1"));
@@ -321,10 +321,10 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
     // ---- 身份修订：连接器登录所依据的修订在签发会话时复核 ----
 
     private static async Task<long> Revision(AccountsHost.Running host, Guid person) =>
-        long.Parse(await host.Text("SELECT identity_revision FROM plugin_qian_identity.persons WHERE id = @p::uuid", ("p", person.ToString("D"))), System.Globalization.CultureInfo.InvariantCulture);
+        long.Parse(await host.Text("SELECT identity_revision FROM plugin_kun_identity.persons WHERE id = @p::uuid", ("p", person.ToString("D"))), System.Globalization.CultureInfo.InvariantCulture);
 
     private static Task<string> LiveSessions(AccountsHost.Running host, Guid person) =>
-        host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE person_id = @p::uuid AND revoked_at IS NULL", ("p", person.ToString("D")));
+        host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE person_id = @p::uuid AND revoked_at IS NULL", ("p", person.ToString("D")));
 
     // 回调停在「查到绑定之后、签发会话之前」，其间执行 between；放行后返回落点里的流程号。停点有两个：
     // binding 停在查找绑定的那条语句执行完之后（绑定与身份修订已经读出，回调还没拿到结果）；ticket 停在写入连接器票据之前。
@@ -364,7 +364,7 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         var view = await browser.View(flow);
         Assert.Equal(("failed", IdentityErrors.LoginTicketInvalid.Code), (view.GetProperty("status").GetString(), view.GetProperty("error").GetProperty("code").GetString()));
         Assert.Equal("0", await LiveSessions(host, person));
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits WHERE person_id = @p::uuid AND reason = 'identity_changed'", ("p", person.ToString("D"))));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits WHERE person_id = @p::uuid AND reason = 'identity_changed'", ("p", person.ToString("D"))));
         // 没有改动的绑定照常登录：重新绑定后经同一外部身份进入。
         using (host.Tenant.BeginScope(Guid.ParseExact(scope, "D"))) await host.Accounts.LinkExternalIdentityAsync(new ExternalIdentityLink(member, FakeConnector.DefaultId, "ext-1"), Ct);
         var again = host.NewBrowser(); await again.Arrive(connector, "alpha", "ext-1");
@@ -387,11 +387,11 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         await Reset("Reset-Before-Unlink-1");
         var early = host.NewBrowser(); await early.Arrive(connector, "alpha", "ext-2");
         Assert.True(early.HasAccountCookie);
-        var sid = Guid.ParseExact(await host.Text("SELECT id::text FROM plugin_qian_identity.sessions WHERE person_id = @p::uuid AND revoked_at IS NULL", ("p", person.ToString("D"))), "D");
+        var sid = Guid.ParseExact(await host.Text("SELECT id::text FROM plugin_kun_identity.sessions WHERE person_id = @p::uuid AND revoked_at IS NULL", ("p", person.ToString("D"))), "D");
         var before = await Revision(host, person);
         await host.Service.Accounts.UnlinkExternalIdentitiesAsync(person, [scope], Ct);
         Assert.Equal(before + 1, await Revision(host, person));
-        Assert.Equal("password_reset", await host.Text("SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = @sid::uuid", ("sid", sid.ToString("D"))));
+        Assert.Equal("password_reset", await host.Text("SELECT revoke_reason FROM plugin_kun_identity.sessions WHERE id = @sid::uuid", ("sid", sid.ToString("D"))));
         Assert.Null(await host.Service.Sessions.ValidateAsync(sid, person, member, Ct));
         Assert.Equal("", await host.Bound(alpha.Id, FakeConnector.DefaultId, "ext-2"));
         // 没有绑定可解除的租户什么也不做：不递增修订、不吊销会话。
@@ -429,7 +429,7 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
             // 等解除确实停在建立会话的事务持有的行锁上（pg_locks 里出现等待该事务号的请求，Person 行的 xmax 就是持锁的事务），再放行会话写入。
             for (var attempt = 0; !unlink.IsCompleted && await host.Text("""
                 SELECT count(*)::text FROM pg_locks WHERE locktype = 'transactionid' AND NOT granted
-                  AND transactionid::text = (SELECT xmax::text FROM plugin_qian_identity.persons WHERE id = @p::uuid)
+                  AND transactionid::text = (SELECT xmax::text FROM plugin_kun_identity.persons WHERE id = @p::uuid)
                 """, ("p", person.ToString("D"))) == "0"; attempt++)
             {
                 Assert.True(attempt < 500, "解除没有在等建立会话的事务持有的行锁");
@@ -443,7 +443,7 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         await unlink;
         var sid = established.Session!.SessionId;
         Assert.Equal(before + 1, await Revision(host, person));
-        Assert.Equal("password_reset", await host.Text("SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = @sid::uuid", ("sid", sid.ToString("D"))));
+        Assert.Equal("password_reset", await host.Text("SELECT revoke_reason FROM plugin_kun_identity.sessions WHERE id = @sid::uuid", ("sid", sid.ToString("D"))));
         Assert.Null(await host.Service.Sessions.ValidateAsync(sid, person, member, Ct));
         Assert.Equal("0", await LiveSessions(host, person));
         Assert.Equal("", await host.Bound(alpha.Id, FakeConnector.DefaultId, "ext-1"));
@@ -462,8 +462,8 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         var browser = host.NewBrowser();
         var (sid, _) = await SessionSupport.SignIn(host, browser, phone, alpha.Id);
         var index = host.Redis!.GetDatabase();
-        Task<string> Authorizations() => host.Text("SELECT coalesce(string_agg(status, ',' ORDER BY id), '') FROM plugin_qian_identity.open_iddict_authorizations WHERE subject = @p", ("p", person.ToString("D")));
-        Task<string> ValidTokens() => host.Text("SELECT count(*) FROM plugin_qian_identity.open_iddict_tokens WHERE subject = @p AND status = 'valid'", ("p", person.ToString("D")));
+        Task<string> Authorizations() => host.Text("SELECT coalesce(string_agg(status, ',' ORDER BY id), '') FROM plugin_kun_identity.open_iddict_authorizations WHERE subject = @p", ("p", person.ToString("D")));
+        Task<string> ValidTokens() => host.Text("SELECT count(*) FROM plugin_kun_identity.open_iddict_tokens WHERE subject = @p AND status = 'valid'", ("p", person.ToString("D")));
         Assert.Equal("valid", await Authorizations());
         Assert.NotEqual("0", await ValidTokens());
         Assert.NotNull(index.SortedSetScore(RedisSessionIndex.PersonKey(person), sid.ToString("N")));
@@ -474,7 +474,7 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         await host.Service.Accounts.UnlinkExternalIdentitiesAsync(person, [scope], Ct);
         Assert.True(await signal.WaitAsync(TimeSpan.Zero, Ct), "解除提交之后没有唤醒会话中心的处理器");
         // 吊销已即时生效，旁路还没跑：授权族仍有效，没有墓碑，也没有事件。
-        Assert.Equal("password_reset", await host.Text("SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = @sid::uuid", ("sid", sid.ToString("D"))));
+        Assert.Equal("password_reset", await host.Text("SELECT revoke_reason FROM plugin_kun_identity.sessions WHERE id = @sid::uuid", ("sid", sid.ToString("D"))));
         Assert.Equal("valid", await Authorizations());
         Assert.False(index.KeyExists(RedisSessionIndex.TombstoneKey(sid)));
         Assert.Null(await SessionSupport.Revoked(host, sid));
@@ -503,7 +503,7 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         var browser = host.NewBrowser();
         var flow = await browser.Arrive(connector, "alpha", "ext-9");
         Assert.Equal(HttpStatusCode.OK, (await browser.Verify(flow, setup.First.Phone, Password)).Status);
-        Assert.Equal("0", await host.Text("SELECT person_revision::text FROM plugin_qian_identity.connector_flows WHERE id = @id", ("id", flow)));
+        Assert.Equal("0", await host.Text("SELECT person_revision::text FROM plugin_kun_identity.connector_flows WHERE id = @id", ("id", flow)));
         await host.Accounts.ReplaceIdentifierAsync(setup.First.Person.Id, IdentifierKind.Phone, setup.First.Phone, new IdentifierInput(IdentifierKind.Phone, NextPhone(), true), Ct);
         var stale = await browser.Bind(flow, "link");
         Assert.Equal((HttpStatusCode.Unauthorized, PlatformErrors.Unauthenticated.Code), (stale.Status, ConnectorFlow.Code(stale.Body)));
@@ -513,7 +513,7 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         var other = host.NewBrowser();
         var legacy = await other.Arrive(connector, "alpha", "ext-10");
         Assert.Equal(HttpStatusCode.OK, (await other.Verify(legacy, setup.Second.Phone, Password)).Status);
-        await host.Exec("UPDATE plugin_qian_identity.connector_flows SET person_revision = NULL WHERE id = @id", ("id", legacy));
+        await host.Exec("UPDATE plugin_kun_identity.connector_flows SET person_revision = NULL WHERE id = @id", ("id", legacy));
         var reauthenticate = await other.Bind(legacy, "link");
         Assert.Equal((HttpStatusCode.Unauthorized, PlatformErrors.Unauthenticated.Code), (reauthenticate.Status, ConnectorFlow.Code(reauthenticate.Body)));
         Assert.Equal("bind", (await other.View(legacy)).GetProperty("status").GetString());
@@ -534,26 +534,26 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         Assert.Equal(((HttpStatusCode)422, PlatformErrors.BusinessRuleViolated.Code), (denied.Status, ConnectorFlow.Code(denied.Body)));
         Assert.Equal("", await host.Bound(alpha.Id, FakeConnector.DefaultId, "ext-new"));
 
-        host.Tenants.Set(alpha.Id, "qian.identity.server", "connectors:jitProvisioning", true);
+        host.Tenants.Set(alpha.Id, "kun.identity.server", "connectors:jitProvisioning", true);
         Assert.True((await browser.View(flow)).GetProperty("binding").GetProperty("allow_jit").GetBoolean());
         var created = await browser.Bind(flow, "create");
         Assert.Equal(HttpStatusCode.OK, created.Status);
         var member = created.Body.GetProperty("membership_id").GetGuid();
         Assert.Equal(member.ToString("D"), await host.Bound(alpha.Id, FakeConnector.DefaultId, "ext-new"));
         // 新账号以上游邮箱为标识（未验证），名字取上游资料；不带密码，只能经连接器登录。
-        var person = await host.Text("SELECT person_id::text FROM plugin_qian_identity.external_identities WHERE subject = 'ext-new'");
-        Assert.Equal("外部张三", await host.Text("SELECT display_name FROM plugin_qian_identity.persons WHERE id = @p::uuid", ("p", person)));
+        var person = await host.Text("SELECT person_id::text FROM plugin_kun_identity.external_identities WHERE subject = 'ext-new'");
+        Assert.Equal("外部张三", await host.Text("SELECT display_name FROM plugin_kun_identity.persons WHERE id = @p::uuid", ("p", person)));
         Assert.Equal("email|zhang.ext@corp.example|f", await host.Text(
-            "SELECT kind || '|' || value || '|' || (verified_at IS NOT NULL)::text::char(1) FROM plugin_qian_identity.person_identifiers WHERE person_id = @p::uuid", ("p", person)));
-        Assert.Equal("{fed}", await host.Text("SELECT amr::text FROM plugin_qian_identity.sessions WHERE membership_id = @m", ("m", member)));
+            "SELECT kind || '|' || value || '|' || (verified_at IS NOT NULL)::text::char(1) FROM plugin_kun_identity.person_identifiers WHERE person_id = @p::uuid", ("p", person)));
+        Assert.Equal("{fed}", await host.Text("SELECT amr::text FROM plugin_kun_identity.sessions WHERE membership_id = @m", ("m", member)));
 
         // 配额：beta 已满员时 JIT 被拒，流程失败、不留账号。
         var beta = host.Tenants.Add("gamma", limit: 0);
-        host.Tenants.Set(beta.Id, "qian.identity.server", "connectors:jitProvisioning", true);
+        host.Tenants.Set(beta.Id, "kun.identity.server", "connectors:jitProvisioning", true);
         var full = await browser.Arrive(connector, "gamma", "ext-quota");
         var rejected = await browser.Bind(full, "create");
         Assert.Equal(TenancyErrors.UserLimit.Code, ConnectorFlow.Code(rejected.Body));
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.persons WHERE display_name = '外部张三' AND id <> @p::uuid", ("p", person)));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.persons WHERE display_name = '外部张三' AND id <> @p::uuid", ("p", person)));
     }
 
     [Fact]
@@ -642,7 +642,7 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         var browser = host.NewBrowser();
         var started = await browser.Begin("alpha");
         // 模拟回调处理到一半进程退出：流程停在 processing。
-        await host.Exec("UPDATE plugin_qian_identity.connector_flows SET status = 'processing' WHERE id = @id", ("id", started.Flow));
+        await host.Exec("UPDATE plugin_kun_identity.connector_flows SET status = 'processing' WHERE id = @id", ("id", started.Flow));
         Assert.Equal("wait", (await browser.View(started.Flow)).GetProperty("next").GetString());
         host.Clock.Advance(TimeSpan.FromMinutes(10));
         Assert.Equal("wait", (await browser.View(started.Flow)).GetProperty("next").GetString());
@@ -677,8 +677,8 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         var secrets = new StaticSecrets("secretRef://platform/identity/connector-oidc/client-secret", Secret);
         using var handler = new SocketsHttpHandler { AllowAutoRedirect = false };
         await host.MountAsync(
-            ConnectorsPlugin.Oidc("connector.oidc", new { issuer = Issuer, clientId = "qian-portal", clientSecret = secrets.Reference, displayName = "集团统一身份" }, secrets, handler),
-            ConnectorsPlugin.Oidc("connector.plain", new { name = "plain", issuer = Issuer, clientId = "qian-portal", clientSecret = Secret }, secrets, handler, "plain"));
+            ConnectorsPlugin.Oidc("connector.oidc", new { issuer = Issuer, clientId = "kun-portal", clientSecret = secrets.Reference, displayName = "集团统一身份" }, secrets, handler),
+            ConnectorsPlugin.Oidc("connector.plain", new { name = "plain", issuer = Issuer, clientId = "kun-portal", clientSecret = Secret }, secrets, handler, "plain"));
         Assert.Equal(PluginState.Ready, host.Loader.GetState("connector.oidc", ScopeKey.Global));
         // 明文密钥：组件装配即失败，连接器不出现。
         Assert.Equal(PluginState.Failed, host.Loader.GetState("connector.plain", ScopeKey.Global));
@@ -695,10 +695,10 @@ public sealed class ConnectorFlowTests(PostgresFixture postgres, RedisFixture re
         Assert.Equal(("oidc", "集团统一身份", "oidc"), (detail.GetProperty("id").GetString(), detail.GetProperty("display_name").GetString(), detail.GetProperty("protocol").GetString()));
         Assert.Equal("/connect/callback/{connectorId}", detail.GetProperty("callback_template").GetString());
         Assert.Equal(host.Issuer + "connect/callback/oidc", detail.GetProperty("callback_uri").GetString());
-        Assert.True(detail.GetProperty("config_schema").GetProperty("properties").GetProperty("clientSecret").GetProperty("x-qian-sensitive").GetBoolean());
+        Assert.True(detail.GetProperty("config_schema").GetProperty("properties").GetProperty("clientSecret").GetProperty("x-kun-sensitive").GetBoolean());
         // 详情只是清单：任何配置值都不回传，更不会解析密钥。
         var text = detail.GetRawText();
-        foreach (var value in (string[])[secrets.Reference, Secret, Issuer, "qian-portal"])
+        foreach (var value in (string[])[secrets.Reference, Secret, Issuer, "kun-portal"])
             Assert.DoesNotContain(value, text, StringComparison.Ordinal);
         Assert.Equal(0, secrets.Resolved);
     }

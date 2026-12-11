@@ -735,7 +735,7 @@ app.UseAuthorization();
 app.Run();
 ```
 
-> 上面的装配记录了 Phase 1 的 API。当前宿主通过 `qian.audit` 组件写入命令审计链，实体审计由 `Kun.Audit.EntityFrameworkCore` 提供。装配示例和读取方式见[命令审计与实体审计](../security/audit-log.md)。
+> 上面的装配记录了 Phase 1 的 API。当前宿主通过 `kun.audit` 组件写入命令审计链，实体审计由 `Kun.Audit.EntityFrameworkCore` 提供。装配示例和读取方式见[命令审计与实体审计](../security/audit-log.md)。
 
 ### 13.3 AOT 一致性状态
 

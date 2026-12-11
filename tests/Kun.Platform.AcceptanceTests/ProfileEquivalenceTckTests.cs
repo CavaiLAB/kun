@@ -27,7 +27,7 @@ public sealed partial class LifecycleProfileTests
         await using var host = await Start(runtimeProfile: "platform");
         var loader = host.App.Services.GetRequiredService<CrmCommandRuntime>().Loader;
         var plan = (ProfileModeAssembly)host.App.Services.GetRequiredService<ICrmRuntimeAssembly>();
-        Assert.Equal("qian.bundle.tck-platform@1.0.0", Assert.Single(plan.Snapshot.Layers, item => item.Kind == "bundle").Reference);
+        Assert.Equal("kun.bundle.tck-platform@1.0.0", Assert.Single(plan.Snapshot.Layers, item => item.Kind == "bundle").Reference);
         var check = host.App.Services.GetRequiredService<ICapabilityContractCheck>();
         Assert.Same(check, host.App.Services.GetRequiredService<ICapabilityContractCheck>());
         using (var scope = host.App.Services.CreateScope()) Assert.Same(check, scope.ServiceProvider.GetRequiredService<ICapabilityContractCheck>());
@@ -39,20 +39,20 @@ public sealed partial class LifecycleProfileTests
         await loader.MountAsync([crm with { Plugin = new TenantFieldProbePlugin(crm.Plugin) }], Ct);
         Assert.Equal(PluginState.Failed, loader.GetState("crm", ScopeKey.Global));
         var failure = Assert.IsType<CapabilityContractException>(loader.GetFailure("crm", ScopeKey.Global));
-        Assert.Equal(("qian.sample.crm", "customer.tenant-probe", "tenant-field", "INPUT_INVALID"), (failure.ComponentId, failure.Name, failure.Rule, failure.Data["reasonCode"]));
+        Assert.Equal(("kun.sample.crm", "customer.tenant-probe", "tenant-field", "INPUT_INVALID"), (failure.ComponentId, failure.Name, failure.Rule, failure.Data["reasonCode"]));
         await loader.UnmountAsync("crm", ScopeKey.Global, Ct);
         await loader.MountAsync([crm], Ct);
         Assert.True(loader.GetState("crm", ScopeKey.Global) == PluginState.Ready, loader.GetFailure("crm", ScopeKey.Global)?.ToString());
     }
 
     // S1-RT-014 验收 6：R68 的 TCK 平台组合包宿主以 AddKunData<CapabilitiesDbContext> 把能力上下文纳入迁移目录，启动时由受限属主经
-    // IDataMigrator 执行包内迁移。包内迁移本身不含任何 RLS 语句，租户策略只能来自 Qian 迁移生成器；同一装配调用了 AddKunCapabilities()。
+    // IDataMigrator 执行包内迁移。包内迁移本身不含任何 RLS 语句，租户策略只能来自 Kun 迁移生成器；同一装配调用了 AddKunCapabilities()。
     [Fact]
     public async Task TCK平台组合包宿主_能力上下文经AddKunData纳入迁移目录_IDataMigrator执行包内迁移_真实PostgreSQL的迁移历史与pg_policies成立_RLS由迁移生成器补出_重复迁移无操作()
     {
         await using var host = await Start(runtimeProfile: "platform");
         var plan = (ProfileModeAssembly)host.App.Services.GetRequiredService<ICrmRuntimeAssembly>();
-        Assert.Equal("qian.bundle.tck-platform@1.0.0", Assert.Single(plan.Snapshot.Layers, item => item.Kind == "bundle").Reference);
+        Assert.Equal("kun.bundle.tck-platform@1.0.0", Assert.Single(plan.Snapshot.Layers, item => item.Kind == "bundle").Reference);
         Assert.Contains(typeof(Kun.Capabilities.CapabilitiesDbContext), host.App.Services.GetRequiredService<IDataContextCatalog>().ContextTypes);
         Assert.IsType<Kun.Capabilities.CapabilityContractCheck>(host.App.Services.GetRequiredService<ICapabilityContractCheck>());
 
@@ -75,9 +75,9 @@ public sealed partial class LifecycleProfileTests
         {
             var flags = Assert.Single(await AdminRows($"SELECT c.relrowsecurity, c.relforcerowsecurity, pg_get_userbyid(c.relowner) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '{schema}' AND c.relname = '{table}'"));
             Assert.Equal((true, true), ((bool)flags[0], (bool)flags[1]));
-            Assert.StartsWith("qian_cap_owner_", (string)flags[2], StringComparison.Ordinal);
+            Assert.StartsWith("kun_cap_owner_", (string)flags[2], StringComparison.Ordinal);
             var policies = await AdminRows($"SELECT policyname, permissive, cmd, qual, with_check FROM pg_policies WHERE schemaname = '{schema}' AND tablename = '{table}' ORDER BY policyname");
-            Assert.Equal([("qian_tenant_access", "PERMISSIVE", "ALL"), ("qian_tenant_guard", "RESTRICTIVE", "ALL")],
+            Assert.Equal([("kun_tenant_access", "PERMISSIVE", "ALL"), ("kun_tenant_guard", "RESTRICTIVE", "ALL")],
                 policies.Select(row => ((string)row[0], (string)row[1], (string)row[2])));
             // 生成器的写法：permissive 一条放行（true），restrictive guard 在读写两侧都按当前租户收紧，后加的 permissive 策略无法放宽租户边界。
             Assert.Equal(("true", "true"), ((string)policies[0][3], (string)policies[0][4]));
@@ -111,8 +111,8 @@ public sealed partial class LifecycleProfileTests
                 if (profile == "platform") expectedEntries.AddRange(spec.GetProperty("platformProviders").EnumerateArray().Select(item => item.GetString()!));
                 Assert.Equal(expectedEntries.Order(StringComparer.Ordinal), loader.DumpConfig().Select(item => item.Id).Order(StringComparer.Ordinal));
                 foreach (var entry in loader.DumpConfig()) Assert.Equal(PluginState.Ready, loader.GetState(entry.Id, entry.Scope));
-                if (profile == "minimal") Assert.Equal("qian.bundle.minimal@1.0.1", Assert.Single(plan.Snapshot.Layers, item => item.Kind == "bundle").Reference);
-                else Assert.Equal("qian.bundle.tck-platform@1.0.0", Assert.Single(plan.Snapshot.Layers, item => item.Kind == "bundle").Reference);
+                if (profile == "minimal") Assert.Equal("kun.bundle.minimal@1.0.1", Assert.Single(plan.Snapshot.Layers, item => item.Kind == "bundle").Reference);
+                else Assert.Equal("kun.bundle.tck-platform@1.0.0", Assert.Single(plan.Snapshot.Layers, item => item.Kind == "bundle").Reference);
                 var ids = new Dictionary<string, Guid>(); var observations = new List<JsonElement>();
                 foreach (var step in spec.GetProperty("steps").EnumerateArray())
                 {
@@ -121,7 +121,7 @@ public sealed partial class LifecycleProfileTests
                         case "request": await Request(step); break;
                         case "tenantStatus":
                             var state = step.GetProperty("value").GetString(); Assert.True(state is "active" or "suspended");
-                            await Admin($"UPDATE plugin_qian_tenancy.tenants SET status = '{state}' WHERE id = '{A}'::uuid;"); break;
+                            await Admin($"UPDATE plugin_kun_tenancy.tenants SET status = '{state}' WHERE id = '{A}'::uuid;"); break;
                         case "unmountAuthz":
                             await loader.UnmountAsync("authz", ScopeKey.Global, Ct); await loader.WhenIdleAsync(Ct);
                             Assert.Equal(PluginState.Pending, loader.GetState("crm", ScopeKey.Global)); break;
@@ -229,7 +229,7 @@ public sealed partial class LifecycleProfileTests
                 }
             }
         foreach (var observation in reports.Values) Assert.True(JsonElement.DeepEquals(reports.First().Value, observation), JsonSerializer.Serialize(reports));
-        if (Environment.GetEnvironmentVariable("QIAN_PROFILE_EQUIVALENCE_REPORT") is { Length: > 0 } report)
+        if (Environment.GetEnvironmentVariable("KUN_PROFILE_EQUIVALENCE_REPORT") is { Length: > 0 } report)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(report))!);
             File.WriteAllText(report, JsonSerializer.Serialize(new { id = "T23", providers = businessTypes, profiles = reports }));

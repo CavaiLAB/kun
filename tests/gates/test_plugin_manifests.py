@@ -33,9 +33,9 @@ class PluginManifestGateTests(unittest.TestCase):
         assembly.parent.mkdir(parents=True)
         assembly.touch()
         (self.root / "Kun.slnx").write_text('<Solution><Project Path="src/Kun.New/Kun.New.csproj" /></Solution>')
-        manifest = self.root / "plugins/qian.new/.qian-plugin/plugin.json"
+        manifest = self.root / "plugins/kun.new/.kun-plugin/plugin.json"
         manifest.parent.mkdir(parents=True)
-        manifest.write_text('{"id":"qian.new"}')
+        manifest.write_text('{"id":"kun.new"}')
 
     def add_src_component(self):
         """仓库根 src/ 下的组件包（搬出过渡目录的那种）：Kun.slnx 登记、有构建产物、清单仍在 plugins/ 下。"""
@@ -49,9 +49,9 @@ class PluginManifestGateTests(unittest.TestCase):
         document = ET.parse(solution)
         ET.SubElement(document.getroot(), "Project", Path="src/Kun.Moved/Kun.Moved.csproj")
         document.write(solution)
-        manifest = self.root / "plugins/qian.moved/.qian-plugin/plugin.json"
+        manifest = self.root / "plugins/kun.moved/.kun-plugin/plugin.json"
         manifest.parent.mkdir(parents=True)
-        manifest.write_text('{"id":"qian.moved"}')
+        manifest.write_text('{"id":"kun.moved"}')
 
     def run_gate(self, inventory, src_inventory=()):
         commands = []
@@ -67,26 +67,26 @@ class PluginManifestGateTests(unittest.TestCase):
         return result, commands
 
     def test_new_component_is_discovered_without_updating_a_list(self):
-        result, commands = self.run_gate([{"type": "Kun.New.Entry", "component": "qian.new"}])
+        result, commands = self.run_gate([{"type": "Kun.New.Entry", "component": "kun.new"}])
         self.assertEqual((1, 0), result)
         self.assertEqual(["inventory", "check"], [command[2] for command in commands])
-        self.assertEqual(str(self.root / "plugins/qian.new"), commands[1][-1])
+        self.assertEqual(str(self.root / "plugins/kun.new"), commands[1][-1])
 
     def test_new_unclassified_implementation_fails(self):
         with self.assertRaisesRegex(ValueError, "没有入口注解或显式归属"):
-            self.run_gate([{"type": "Kun.New.Entry", "component": "qian.new"}, {"type": "Kun.New.Hidden", "component": None}])
+            self.run_gate([{"type": "Kun.New.Entry", "component": "kun.new"}, {"type": "Kun.New.Hidden", "component": None}])
 
     def test_stale_classification_fails(self):
-        (self.root / "scripts/plugin-implementations.json").write_text(json.dumps({"Qian.Old:Deleted": {"owner": "qian.old", "reason": "旧实现"}}))
+        (self.root / "scripts/plugin-implementations.json").write_text(json.dumps({"Kun.Old:Deleted": {"owner": "kun.old", "reason": "旧实现"}}))
         with self.assertRaisesRegex(ValueError, "分类已失效"):
-            self.run_gate([{"type": "Kun.New.Entry", "component": "qian.new"}])
+            self.run_gate([{"type": "Kun.New.Entry", "component": "kun.new"}])
 
     def test_a_second_component_manifest_fails(self):
-        extra = self.root / "samples/Copy/.qian-plugin/plugin.json"
+        extra = self.root / "samples/Copy/.kun-plugin/plugin.json"
         extra.parent.mkdir(parents=True)
-        extra.write_text('{"id":"qian.new"}')
+        extra.write_text('{"id":"kun.new"}')
         with self.assertRaisesRegex(ValueError, "必须有唯一清单，实际 2 份"):
-            self.run_gate([{"type": "Kun.New.Entry", "component": "qian.new"}])
+            self.run_gate([{"type": "Kun.New.Entry", "component": "kun.new"}])
 
     def test_repository_sample_is_discovered_with_its_own_manifest(self):
         sample = self.root / "samples/Kun.Sample.Example"
@@ -95,11 +95,11 @@ class PluginManifestGateTests(unittest.TestCase):
         assembly = sample / "bin/Release/net10.0/Kun.Sample.Example.dll"
         assembly.parent.mkdir(parents=True)
         assembly.touch()
-        manifest = sample / ".qian-plugin/plugin.json"
+        manifest = sample / ".kun-plugin/plugin.json"
         manifest.parent.mkdir()
-        manifest.write_text('{"id":"qian.example"}')
+        manifest.write_text('{"id":"kun.example"}')
         (self.root / "Kun.slnx").write_text('<Solution><Project Path="samples/Kun.Sample.Example/Kun.Sample.Example.csproj" /></Solution>')
-        with patch.object(GATE, "run", side_effect=['[{"type":"Example.Plugin","component":"qian.example"}]', '{}']) as run:
+        with patch.object(GATE, "run", side_effect=['[{"type":"Example.Plugin","component":"kun.example"}]', '{}']) as run:
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual((1, 0), GATE.check(self.root))
         self.assertEqual(assembly.resolve(), Path(run.call_args_list[0].args[0][-1]).resolve())
@@ -127,29 +127,29 @@ class PluginManifestGateTests(unittest.TestCase):
     def test_component_in_repository_src_is_discovered_and_its_classification_counts(self):
         self.add_src_component()
         (self.root / "scripts/plugin-implementations.json").write_text(
-            json.dumps({"Kun.Moved:Kun.Moved.Worker": {"owner": "qian.moved", "reason": "入口的程序化实现"}}))
-        result, commands = self.run_gate([{"type": "Kun.New.Entry", "component": "qian.new"}],
-                                         [{"type": "Kun.Moved.Entry", "component": "qian.moved"},
+            json.dumps({"Kun.Moved:Kun.Moved.Worker": {"owner": "kun.moved", "reason": "入口的程序化实现"}}))
+        result, commands = self.run_gate([{"type": "Kun.New.Entry", "component": "kun.new"}],
+                                         [{"type": "Kun.Moved.Entry", "component": "kun.moved"},
                                           {"type": "Kun.Moved.Worker", "component": None}])
         self.assertEqual((2, 1), result)
         checked = [command[-1] for command in commands if command[2] == "check"]
-        self.assertIn(str(self.root / "plugins/qian.moved"), checked)
+        self.assertIn(str(self.root / "plugins/kun.moved"), checked)
 
     def test_component_in_repository_src_with_a_wrong_classification_fails(self):
         self.add_src_component()
         # 分类还写着搬家之前的程序集名：src/ 下的实现没有归属。
         (self.root / "scripts/plugin-implementations.json").write_text(
-            json.dumps({"Qian.Moved:Qian.Moved.Worker": {"owner": "qian.moved", "reason": "入口的程序化实现"}}))
+            json.dumps({"Former.Moved:Kun.Moved.Worker": {"owner": "kun.moved", "reason": "入口的程序化实现"}}))
         with self.assertRaisesRegex(ValueError, "没有入口注解或显式归属：Kun.Moved:Kun.Moved.Worker"):
-            self.run_gate([{"type": "Kun.New.Entry", "component": "qian.new"}],
-                          [{"type": "Kun.Moved.Entry", "component": "qian.moved"},
+            self.run_gate([{"type": "Kun.New.Entry", "component": "kun.new"}],
+                          [{"type": "Kun.Moved.Entry", "component": "kun.moved"},
                            {"type": "Kun.Moved.Worker", "component": None}])
 
     def test_component_in_repository_src_without_a_build_fails(self):
         self.add_src_component()
         (self.root / "src/Kun.Moved/bin/Release/net10.0/Kun.Moved.dll").unlink()
         with self.assertRaisesRegex(ValueError, "缺少实际构建产物"):
-            self.run_gate([{"type": "Kun.New.Entry", "component": "qian.new"}])
+            self.run_gate([{"type": "Kun.New.Entry", "component": "kun.new"}])
 
     def test_missing_build_never_counts_as_empty_success(self):
         (self.root / "src/Kun.New/bin/Release/net10.0/Kun.New.dll").unlink()

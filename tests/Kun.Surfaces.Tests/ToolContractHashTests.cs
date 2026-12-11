@@ -63,7 +63,7 @@ public sealed class ToolContractHashTests
         var entries = fixture.RootElement.EnumerateArray().Select(item => item.GetProperty("data")).ToArray();
         Assert.Equal(3, entries.Length);
         Assert.Equal("523ed88312c5cbd2368cf7f243098548c4629c6b729cae82a427f35f0183ada8",
-            Assert.Single(entries, entry => entry.GetProperty("id").GetString() == "qian.files/upload").GetProperty("schemaSha256").GetString());
+            Assert.Single(entries, entry => entry.GetProperty("id").GetString() == "kun.files/upload").GetProperty("schemaSha256").GetString());
         Assert.All(entries, entry => Assert.Equal(entry.GetProperty("schemaSha256").GetString(), ToolContractHash.Compute(entry)));
     }
 

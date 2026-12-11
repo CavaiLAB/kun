@@ -28,21 +28,21 @@ public sealed class SchedulerFixture : IAsyncLifetime
         await Admin($"""
             CREATE ROLE "{role}" LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{password}';
             CREATE ROLE "{owner}" LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{ownerPassword}';
-            CREATE SCHEMA plugin_qian_scheduler AUTHORIZATION "{owner}";
-            GRANT CONNECT,TEMPORARY ON DATABASE qian_test TO "{role}","{owner}";
+            CREATE SCHEMA plugin_kun_scheduler AUTHORIZATION "{owner}";
+            GRANT CONNECT,TEMPORARY ON DATABASE kun_test TO "{role}","{owner}";
             """);
         var ownerConnection = new NpgsqlConnectionStringBuilder(Postgres.AppConnectionString) { Username = owner, Password = ownerPassword }.ConnectionString;
         var services = new ServiceCollection(); services.AddSingleton<ITenantContext>(new AsyncLocalTenantContext()); services.AddKunEventBus();
         services.AddKunData<SchedulerDbContext>((_, options) => options.UseNpgsql(ownerConnection).UseKunSchema(SchedulerDbContext.Schema));
         await using (var provider = services.BuildServiceProvider()) await provider.GetRequiredService<IDataMigrator>().MigrateAsync(TestContext.Current.CancellationToken);
         await Admin(SchedulerWorkerAccess.CreateMigrationSql(role) + """
-            GRANT USAGE ON SCHEMA plugin_qian_scheduler TO qian_app;
-            GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA plugin_qian_scheduler TO qian_app;
+            GRANT USAGE ON SCHEMA plugin_kun_scheduler TO kun_app;
+            GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA plugin_kun_scheduler TO kun_app;
             CREATE TABLE public.sch_probe_attempts(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,run_id uuid NOT NULL,tenant_id text NOT NULL,process_id int NOT NULL,started timestamptz NOT NULL,finished timestamptz);
             CREATE TABLE public.sch_probe_effects(run_id uuid PRIMARY KEY,tenant_id text NOT NULL,process_id int NOT NULL);
             CREATE TABLE public.sch_probe_tenants(id uuid PRIMARY KEY,status text NOT NULL);
-            GRANT SELECT,INSERT,UPDATE ON public.sch_probe_attempts,public.sch_probe_effects,public.sch_probe_tenants TO qian_app;
-            GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO qian_app;
+            GRANT SELECT,INSERT,UPDATE ON public.sch_probe_attempts,public.sch_probe_effects,public.sch_probe_tenants TO kun_app;
+            GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO kun_app;
             -- 失败现场用的租约日志（S1-QA-023）：领取改 generation，续租在同一代里推后 lease_until，只记这两种变化。
             -- SECURITY DEFINER，不给应用角色与 worker 角色加权限；AFTER 触发，用例注入的 BEFORE 故障让更新失败时不留记录。
             CREATE TABLE public.sch_lease_log(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,at timestamptz NOT NULL DEFAULT clock_timestamp(),kind text NOT NULL,trigger_id uuid NOT NULL,generation bigint NOT NULL,lease_owner text,lease_until timestamptz);
@@ -55,12 +55,12 @@ public sealed class SchedulerFixture : IAsyncLifetime
               END IF;
               RETURN NULL;
             END $$;
-            CREATE TRIGGER sch_lease_log AFTER UPDATE OF generation,lease_until ON plugin_qian_scheduler.job_triggers
+            CREATE TRIGGER sch_lease_log AFTER UPDATE OF generation,lease_until ON plugin_kun_scheduler.job_triggers
               FOR EACH ROW EXECUTE FUNCTION public.sch_lease_log_row();
             """);
         Config = new HostConfig(Postgres.AppConnectionString, new NpgsqlConnectionStringBuilder(Postgres.AppConnectionString) { Username = role, Password = password }.ConnectionString, role);
     }
-    public async Task Reset() => await Admin("TRUNCATE plugin_qian_scheduler.job_runs,plugin_qian_scheduler.job_triggers,plugin_qian_scheduler.job_definitions,public.sch_probe_attempts,public.sch_probe_effects,public.sch_probe_tenants,public.sch_lease_log;");
+    public async Task Reset() => await Admin("TRUNCATE plugin_kun_scheduler.job_runs,plugin_kun_scheduler.job_triggers,plugin_kun_scheduler.job_definitions,public.sch_probe_attempts,public.sch_probe_effects,public.sch_probe_tenants,public.sch_lease_log;");
     public async Task Admin(string sql)
     { await using var db = new NpgsqlConnection(Postgres.ConnectionString); await db.OpenAsync(TestContext.Current.CancellationToken); await using var command = new NpgsqlCommand(sql, db); await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken); }
     public async Task<T> Scalar<T>(string sql)
@@ -73,7 +73,7 @@ public sealed class SchedulerFixture : IAsyncLifetime
               SELECT t.state,t.run_count,t.lease_owner,t.lease_until,t.generation,t.active_run_id,
                 clock_timestamp() AS observed_at,r.status,r.attempts,r.generation AS run_generation,
                 (SELECT count(*) FROM public.sch_probe_attempts a WHERE a.run_id=r.id) AS handler_attempts
-              FROM plugin_qian_scheduler.job_triggers t JOIN plugin_qian_scheduler.job_runs r ON r.id=t.active_run_id
+              FROM plugin_kun_scheduler.job_triggers t JOIN plugin_kun_scheduler.job_runs r ON r.id=t.active_run_id
               WHERE r.id='{run:D}') s),'null'::json)::text
             """));
         return document.RootElement.Clone();
@@ -135,7 +135,7 @@ public sealed class SchedulerFixture : IAsyncLifetime
     }
     public static void Evidence(string name, object result)
     {
-        if (Environment.GetEnvironmentVariable("QIAN_TEST_EVIDENCE_DIR") is not { Length: > 0 } directory) return;
+        if (Environment.GetEnvironmentVariable("KUN_TEST_EVIDENCE_DIR") is not { Length: > 0 } directory) return;
         Directory.CreateDirectory(directory);
         File.WriteAllText(Path.Combine(directory, "scheduler-" + name + ".json"), JsonSerializer.Serialize(result, EvidenceJson));
     }
@@ -150,10 +150,10 @@ public sealed class SchedulerFixture : IAsyncLifetime
                   'capturedAtUtc',clock_timestamp(),
                   'triggers',(SELECT coalesce(json_agg(t),'[]'::json) FROM (
                     SELECT id,tenant_id,state,next_run_at,available_at,lease_owner,lease_until,generation,active_run_id,run_count
-                    FROM plugin_qian_scheduler.job_triggers ORDER BY id) t),
+                    FROM plugin_kun_scheduler.job_triggers ORDER BY id) t),
                   'runs',(SELECT coalesce(json_agg(r),'[]'::json) FROM (
                     SELECT id,trigger_id,tenant_id,scheduled_at,started_at,finished_at,status,error_class,attempts,worker,generation
-                    FROM plugin_qian_scheduler.job_runs ORDER BY id) r),
+                    FROM plugin_kun_scheduler.job_runs ORDER BY id) r),
                   'handlerAttempts',(SELECT coalesce(json_agg(a),'[]'::json) FROM public.sch_probe_attempts a),
                   'effects',(SELECT coalesce(json_agg(e),'[]'::json) FROM public.sch_probe_effects e),
                   -- 每个 worker 第一次领取到同一代初始续租的耗时；initial_renewal_at 为空即那一代在准备阶段丢了租约（S1-QA-023）。

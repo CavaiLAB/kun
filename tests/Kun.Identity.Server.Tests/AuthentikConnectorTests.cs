@@ -6,7 +6,7 @@ using static Kun.Identity.Server.Tests.AccountSupport;
 
 namespace Kun.Identity.Server.Tests;
 
-// S1-IDP-007 验收 1（E2E）：以容器里的真实 Authentik 为上游，经通用 OIDC 连接器（授权码 + PKCE，验 id_token 签名 / iss / aud / nonce）登录 Qian。
+// S1-IDP-007 验收 1（E2E）：以容器里的真实 Authentik 为上游，经通用 OIDC 连接器（授权码 + PKCE，验 id_token 签名 / iss / aud / nonce）登录 Kun。
 // 首次登录进入确认绑定，确认后建立外部身份；再次登录直接进入；同租户内把同一外部身份再绑给别的账号被拒。
 public sealed class AuthentikConnectorTests(PostgresFixture postgres, AuthentikFixture authentik) : IClassFixture<PostgresFixture>, IClassFixture<AuthentikFixture>
 {
@@ -61,7 +61,7 @@ public sealed class AuthentikConnectorTests(PostgresFixture postgres, AuthentikF
         Assert.Equal(HttpStatusCode.OK, bound.Status);
         Assert.Equal(jiaMember.Id, bound.Body.GetProperty("membership_id").GetGuid());
         Assert.True(first.HasAccountCookie);
-        var subject = await host.Text("SELECT subject FROM plugin_qian_identity.external_identities WHERE membership_id = @m AND connector_id = 'oidc'", ("m", jiaMember.Id));
+        var subject = await host.Text("SELECT subject FROM plugin_kun_identity.external_identities WHERE membership_id = @m AND connector_id = 'oidc'", ("m", jiaMember.Id));
         Assert.Matches("^[0-9a-f]{64}$", subject); // Authentik 的 hashed_user_id
         Assert.Equal(jiaMember.Id.ToString("D"), await host.Bound(alpha.Id, "oidc", subject));
 
@@ -85,7 +85,7 @@ public sealed class AuthentikConnectorTests(PostgresFixture postgres, AuthentikF
         foreach (var leak in (string[])[yiMember.Id.ToString("D"), yi.Id.ToString("D"), "乙", yiPhone])
             Assert.DoesNotContain(leak, conflict.Body.GetRawText(), StringComparison.Ordinal);
         Assert.False(four.HasAccountCookie);
-        Assert.Equal("", await host.Text("SELECT coalesce(max(subject), '') FROM plugin_qian_identity.external_identities WHERE membership_id = @m", ("m", bingMember.Id)));
+        Assert.Equal("", await host.Text("SELECT coalesce(max(subject), '') FROM plugin_kun_identity.external_identities WHERE membership_id = @m", ("m", bingMember.Id)));
         var bobAgain = host.NewBrowser();
         await Through(bobAgain, bob);
         Assert.Equal(yiMember.Id, (await bobAgain.Json(HttpMethod.Get, "api/identity/me")).Body.GetProperty("membership_id").GetGuid());

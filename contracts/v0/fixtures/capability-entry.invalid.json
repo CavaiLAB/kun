@@ -2,8 +2,8 @@
   {
     "name": "写命令缺 idempotencyKey",
     "data": {
-      "id": "qian.files/upload",
-      "plugin": "qian.files",
+      "id": "kun.files/upload",
+      "plugin": "kun.files",
       "name": "upload",
       "kind": "command",
       "description": "把一个文件上传到当前租户的文件库并返回文件 id；用于附件、头像、导出件。不用于批量迁移历史文件。",
@@ -53,9 +53,9 @@
       "idempotent": true,
       "async": "none",
       "requiredScopes": [
-        "qian.files:write"
+        "kun.files:write"
       ],
-      "requiredPermission": "qian.files:file:write",
+      "requiredPermission": "kun.files:file:write",
       "requiredSecrets": [],
       "dataClassification": "internal",
       "costTier": "low",
@@ -71,8 +71,8 @@
   {
     "name": "写命令 idempotent 为 false",
     "data": {
-      "id": "qian.files/upload",
-      "plugin": "qian.files",
+      "id": "kun.files/upload",
+      "plugin": "kun.files",
       "name": "upload",
       "kind": "command",
       "description": "把一个文件上传到当前租户的文件库并返回文件 id；用于附件、头像、导出件。不用于批量迁移历史文件。",
@@ -127,9 +127,9 @@
       "idempotent": false,
       "async": "none",
       "requiredScopes": [
-        "qian.files:write"
+        "kun.files:write"
       ],
-      "requiredPermission": "qian.files:file:write",
+      "requiredPermission": "kun.files:file:write",
       "requiredSecrets": [],
       "dataClassification": "internal",
       "costTier": "low",
@@ -145,8 +145,8 @@
   {
     "name": "inputSchema 含 tenantId",
     "data": {
-      "id": "qian.sample.crm/customer.search",
-      "plugin": "qian.sample.crm",
+      "id": "kun.sample.crm/customer.search",
+      "plugin": "kun.sample.crm",
       "name": "customer.search",
       "kind": "query",
       "description": "按名称或手机号在当前租户里查找客户，返回最多 20 条摘要；要看详情再按 id 取。",
@@ -177,9 +177,9 @@
       "idempotent": true,
       "async": "none",
       "requiredScopes": [
-        "qian.sample.crm:read"
+        "kun.sample.crm:read"
       ],
-      "requiredPermission": "qian.sample.crm:customer:read",
+      "requiredPermission": "kun.sample.crm:customer:read",
       "requiredSecrets": [],
       "dataClassification": "pii",
       "costTier": "low",
@@ -195,8 +195,8 @@
   {
     "name": "inputSchema 未关闭 additionalProperties",
     "data": {
-      "id": "qian.sample.crm/customer.search",
-      "plugin": "qian.sample.crm",
+      "id": "kun.sample.crm/customer.search",
+      "plugin": "kun.sample.crm",
       "name": "customer.search",
       "kind": "query",
       "description": "按名称或手机号在当前租户里查找客户，返回最多 20 条摘要；要看详情再按 id 取。",
@@ -224,9 +224,9 @@
       "idempotent": true,
       "async": "none",
       "requiredScopes": [
-        "qian.sample.crm:read"
+        "kun.sample.crm:read"
       ],
-      "requiredPermission": "qian.sample.crm:customer:read",
+      "requiredPermission": "kun.sample.crm:customer:read",
       "requiredSecrets": [],
       "dataClassification": "pii",
       "costTier": "low",
@@ -242,8 +242,8 @@
   {
     "name": "inputSchema 顶层不是 object",
     "data": {
-      "id": "qian.sample.crm/customer.search",
-      "plugin": "qian.sample.crm",
+      "id": "kun.sample.crm/customer.search",
+      "plugin": "kun.sample.crm",
       "name": "customer.search",
       "kind": "query",
       "description": "按名称或手机号在当前租户里查找客户，返回最多 20 条摘要；要看详情再按 id 取。",
@@ -255,9 +255,9 @@
       "idempotent": true,
       "async": "none",
       "requiredScopes": [
-        "qian.sample.crm:read"
+        "kun.sample.crm:read"
       ],
-      "requiredPermission": "qian.sample.crm:customer:read",
+      "requiredPermission": "kun.sample.crm:customer:read",
       "requiredSecrets": [],
       "dataClassification": "pii",
       "costTier": "low",
@@ -273,8 +273,8 @@
   {
     "name": "description 少于 10 个字符",
     "data": {
-      "id": "qian.sample.crm/customer.search",
-      "plugin": "qian.sample.crm",
+      "id": "kun.sample.crm/customer.search",
+      "plugin": "kun.sample.crm",
       "name": "customer.search",
       "kind": "query",
       "description": "查客户",
@@ -302,9 +302,9 @@
       "idempotent": true,
       "async": "none",
       "requiredScopes": [
-        "qian.sample.crm:read"
+        "kun.sample.crm:read"
       ],
-      "requiredPermission": "qian.sample.crm:customer:read",
+      "requiredPermission": "kun.sample.crm:customer:read",
       "requiredSecrets": [],
       "dataClassification": "pii",
       "costTier": "low",
@@ -320,8 +320,8 @@
   {
     "name": "query 声明为 write",
     "data": {
-      "id": "qian.sample.crm/customer.search",
-      "plugin": "qian.sample.crm",
+      "id": "kun.sample.crm/customer.search",
+      "plugin": "kun.sample.crm",
       "name": "customer.search",
       "kind": "query",
       "description": "按名称或手机号在当前租户里查找客户，返回最多 20 条摘要；要看详情再按 id 取。",
@@ -349,9 +349,9 @@
       "idempotent": true,
       "async": "none",
       "requiredScopes": [
-        "qian.sample.crm:read"
+        "kun.sample.crm:read"
       ],
-      "requiredPermission": "qian.sample.crm:customer:read",
+      "requiredPermission": "kun.sample.crm:customer:read",
       "requiredSecrets": [],
       "dataClassification": "pii",
       "costTier": "low",
@@ -367,8 +367,8 @@
   {
     "name": "sideEffect 取值 delete",
     "data": {
-      "id": "qian.files/upload",
-      "plugin": "qian.files",
+      "id": "kun.files/upload",
+      "plugin": "kun.files",
       "name": "upload",
       "kind": "command",
       "description": "把一个文件上传到当前租户的文件库并返回文件 id；用于附件、头像、导出件。不用于批量迁移历史文件。",
@@ -423,9 +423,9 @@
       "idempotent": true,
       "async": "none",
       "requiredScopes": [
-        "qian.files:write"
+        "kun.files:write"
       ],
-      "requiredPermission": "qian.files:file:write",
+      "requiredPermission": "kun.files:file:write",
       "requiredSecrets": [],
       "dataClassification": "internal",
       "costTier": "low",
@@ -441,8 +441,8 @@
   {
     "name": "schemaSha256 大写",
     "data": {
-      "id": "qian.sample.crm/customer.search",
-      "plugin": "qian.sample.crm",
+      "id": "kun.sample.crm/customer.search",
+      "plugin": "kun.sample.crm",
       "name": "customer.search",
       "kind": "query",
       "description": "按名称或手机号在当前租户里查找客户，返回最多 20 条摘要；要看详情再按 id 取。",
@@ -470,9 +470,9 @@
       "idempotent": true,
       "async": "none",
       "requiredScopes": [
-        "qian.sample.crm:read"
+        "kun.sample.crm:read"
       ],
-      "requiredPermission": "qian.sample.crm:customer:read",
+      "requiredPermission": "kun.sample.crm:customer:read",
       "requiredSecrets": [],
       "dataClassification": "pii",
       "costTier": "low",
@@ -488,8 +488,8 @@
   {
     "name": "缺 costTier",
     "data": {
-      "id": "qian.sample.crm/customer.search",
-      "plugin": "qian.sample.crm",
+      "id": "kun.sample.crm/customer.search",
+      "plugin": "kun.sample.crm",
       "name": "customer.search",
       "kind": "query",
       "description": "按名称或手机号在当前租户里查找客户，返回最多 20 条摘要；要看详情再按 id 取。",
@@ -517,9 +517,9 @@
       "idempotent": true,
       "async": "none",
       "requiredScopes": [
-        "qian.sample.crm:read"
+        "kun.sample.crm:read"
       ],
-      "requiredPermission": "qian.sample.crm:customer:read",
+      "requiredPermission": "kun.sample.crm:customer:read",
       "requiredSecrets": [],
       "dataClassification": "pii",
       "contractVersion": "crm-v1",
@@ -535,7 +535,7 @@
     "name": "id 不是 <plugin>/<name>",
     "data": {
       "id": "customer.search",
-      "plugin": "qian.sample.crm",
+      "plugin": "kun.sample.crm",
       "name": "customer.search",
       "kind": "query",
       "description": "按名称或手机号在当前租户里查找客户，返回最多 20 条摘要；要看详情再按 id 取。",
@@ -563,9 +563,9 @@
       "idempotent": true,
       "async": "none",
       "requiredScopes": [
-        "qian.sample.crm:read"
+        "kun.sample.crm:read"
       ],
-      "requiredPermission": "qian.sample.crm:customer:read",
+      "requiredPermission": "kun.sample.crm:customer:read",
       "requiredSecrets": [],
       "dataClassification": "pii",
       "costTier": "low",
@@ -581,8 +581,8 @@
   {
     "name": "requiredPermission 只有两段",
     "data": {
-      "id": "qian.sample.crm/customer.search",
-      "plugin": "qian.sample.crm",
+      "id": "kun.sample.crm/customer.search",
+      "plugin": "kun.sample.crm",
       "name": "customer.search",
       "kind": "query",
       "description": "按名称或手机号在当前租户里查找客户，返回最多 20 条摘要；要看详情再按 id 取。",
@@ -610,9 +610,9 @@
       "idempotent": true,
       "async": "none",
       "requiredScopes": [
-        "qian.sample.crm:read"
+        "kun.sample.crm:read"
       ],
-      "requiredPermission": "qian.sample.crm:read",
+      "requiredPermission": "kun.sample.crm:read",
       "requiredSecrets": [],
       "dataClassification": "pii",
       "costTier": "low",
@@ -628,8 +628,8 @@
   {
     "name": "requiredSecrets 写成值而非名字",
     "data": {
-      "id": "qian.lifecycle/plugin.activate",
-      "plugin": "qian.lifecycle",
+      "id": "kun.lifecycle/plugin.activate",
+      "plugin": "kun.lifecycle",
       "name": "plugin.activate",
       "kind": "command",
       "description": "把某插件的一个已安装修订设为平台激活修订；影响所有租户，只在发布窗口内由运营者确认后执行。",
@@ -663,9 +663,9 @@
       "idempotent": true,
       "async": "task",
       "requiredScopes": [
-        "qian.lifecycle:admin"
+        "kun.lifecycle:admin"
       ],
-      "requiredPermission": "qian.lifecycle:revision:activate",
+      "requiredPermission": "kun.lifecycle:revision:activate",
       "requiredSecrets": [
         "-----BEGIN KEY-----"
       ],
@@ -683,8 +683,8 @@
   {
     "name": "多出 binding（只属于 tool/v2 文件）",
     "data": {
-      "id": "qian.files/upload",
-      "plugin": "qian.files",
+      "id": "kun.files/upload",
+      "plugin": "kun.files",
       "name": "upload",
       "kind": "command",
       "description": "把一个文件上传到当前租户的文件库并返回文件 id；用于附件、头像、导出件。不用于批量迁移历史文件。",
@@ -739,9 +739,9 @@
       "idempotent": true,
       "async": "none",
       "requiredScopes": [
-        "qian.files:write"
+        "kun.files:write"
       ],
-      "requiredPermission": "qian.files:file:write",
+      "requiredPermission": "kun.files:file:write",
       "requiredSecrets": [],
       "dataClassification": "internal",
       "costTier": "low",
@@ -762,8 +762,8 @@
   {
     "name": "agent 缺 requiresConfirmation",
     "data": {
-      "id": "qian.files/upload",
-      "plugin": "qian.files",
+      "id": "kun.files/upload",
+      "plugin": "kun.files",
       "name": "upload",
       "kind": "command",
       "description": "把一个文件上传到当前租户的文件库并返回文件 id；用于附件、头像、导出件。不用于批量迁移历史文件。",
@@ -818,9 +818,9 @@
       "idempotent": true,
       "async": "none",
       "requiredScopes": [
-        "qian.files:write"
+        "kun.files:write"
       ],
-      "requiredPermission": "qian.files:file:write",
+      "requiredPermission": "kun.files:file:write",
       "requiredSecrets": [],
       "dataClassification": "internal",
       "costTier": "low",

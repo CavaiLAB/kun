@@ -12,7 +12,7 @@ public sealed class RedisFixtureTests(InfrastructureFixture infrastructure)
         var server = redis.GetServer(redis.GetEndPoints()[0]);
         Assert.Equal(7, server.Version.Major);
 
-        var key = $"qian:test:{Guid.NewGuid():N}";
+        var key = $"kun:test:{Guid.NewGuid():N}";
         var db = redis.GetDatabase();
         Assert.True(await db.StringSetAsync(key, "乾", TimeSpan.FromMinutes(1)));
         Assert.Equal("乾", (string?)await db.StringGetAsync(key));

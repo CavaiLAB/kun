@@ -44,7 +44,7 @@ internal class PostgresAuditStore<TContext>(IDataService data, ITenantContext te
         // 先取得 session 锁，再开始 SERIALIZABLE 快照；避免等待行锁的旧快照在持续追加时饥饿。
         try
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_lock(hashtextextended({"qian.audit:" + key}, 0))", ct).ConfigureAwait(false);
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_lock(hashtextextended({"kun.audit:" + key}, 0))", ct).ConfigureAwait(false);
 
             await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct).ConfigureAwait(false);
             var existing = await db.Entries.AsNoTracking().SingleOrDefaultAsync(row => row.Id == record.Id, ct).ConfigureAwait(false);
@@ -80,7 +80,7 @@ internal class PostgresAuditStore<TContext>(IDataService data, ITenantContext te
         try
         {
             if (db.Database.GetDbConnection().State == ConnectionState.Open)
-                await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_unlock(hashtextextended({"qian.audit:" + key}, 0))", CancellationToken.None).ConfigureAwait(false);
+                await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_unlock(hashtextextended({"kun.audit:" + key}, 0))", CancellationToken.None).ConfigureAwait(false);
         }
         catch
         {

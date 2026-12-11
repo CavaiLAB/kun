@@ -47,7 +47,7 @@ public sealed partial class NativeAuditStoreTests(PostgresFixture postgres) : IC
         Assert.Equal(new AuditChainVerification(true, 160, null, null), await first.Audit.VerifyAsync(Ct));
         Assert.Equal(rows[0].ContentHash, (await first.Audit.AppendAsync(rows[0].Record, Ct)).ContentHash);
         Assert.Equal("CONFLICT", (await Assert.ThrowsAsync<ErrorException>(() => first.Audit.AppendAsync(Record(id: rows[0].Record.Id, payload: "{\"changed\":true}"), Ct))).Error.Code.Code);
-        await Admin("UPDATE plugin_qian_audit.audit_entries SET payload='{\"tampered\":true}' WHERE seq=130");
+        await Admin("UPDATE plugin_kun_audit.audit_entries SET payload='{\"tampered\":true}' WHERE seq=130");
         Assert.Equal(new AuditChainVerification(false, 129, 130, "content_mismatch"), await first.Audit.VerifyAsync(Ct));
     }
 
@@ -57,24 +57,24 @@ public sealed partial class NativeAuditStoreTests(PostgresFixture postgres) : IC
         var db = await NativeAuditDatabase.Create(postgres, Ct); await using var host = await NativeAuditTestHost.Create(db, Ct, maxAttempts: 3);
         using var tenant = host.Tenant.BeginScope(Guid.ParseExact(A, "D")); await host.Audit.AppendAsync(Record(), Ct);
         await Admin("""
-            CREATE SEQUENCE plugin_qian_audit.attempts;
-            CREATE FUNCTION plugin_qian_audit.reject_append() RETURNS trigger LANGUAGE plpgsql AS $$
-            BEGIN PERFORM nextval('plugin_qian_audit.attempts'); RAISE EXCEPTION 'forced serialization conflict' USING ERRCODE='40001'; END $$;
-            CREATE TRIGGER reject_append BEFORE INSERT ON plugin_qian_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_qian_audit.reject_append();
-            """ + $"GRANT USAGE ON SEQUENCE plugin_qian_audit.attempts TO {db.Roles.FunctionOwner};");
+            CREATE SEQUENCE plugin_kun_audit.attempts;
+            CREATE FUNCTION plugin_kun_audit.reject_append() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN PERFORM nextval('plugin_kun_audit.attempts'); RAISE EXCEPTION 'forced serialization conflict' USING ERRCODE='40001'; END $$;
+            CREATE TRIGGER reject_append BEFORE INSERT ON plugin_kun_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_kun_audit.reject_append();
+            """ + $"GRANT USAGE ON SEQUENCE plugin_kun_audit.attempts TO {db.Roles.FunctionOwner};");
         var failed = await Assert.ThrowsAsync<PostgresException>(() => host.Audit.AppendAsync(Record(), Ct)); Assert.Equal("40001", failed.SqlState);
-        Assert.Equal(3L, await AdminScalar("SELECT last_value FROM plugin_qian_audit.attempts"));
+        Assert.Equal(3L, await AdminScalar("SELECT last_value FROM plugin_kun_audit.attempts"));
         Assert.Equal(new AuditChainVerification(true, 1, null, null), await host.Audit.VerifyAsync(Ct));
         await using (var session = await host.Data.OpenTenantAsync("audit_tenant", Ct))
         {
             var tx = await session.BeginTransactionAsync(IsolationLevel.Serializable, Ct);
             Assert.Equal("40001", (await Assert.ThrowsAsync<PostgresException>(() => host.Audit.AppendEnlistedAsync(Record(), tx, Ct))).SqlState);
-            Assert.Equal(4L, await AdminScalar("SELECT last_value FROM plugin_qian_audit.attempts"));
+            Assert.Equal(4L, await AdminScalar("SELECT last_value FROM plugin_kun_audit.attempts"));
             await session.RollbackAsync(Ct);
         }
-        await Admin("DROP TRIGGER reject_append ON plugin_qian_audit.audit_entries");
+        await Admin("DROP TRIGGER reject_append ON plugin_kun_audit.audit_entries");
         Assert.Equal(2, (await host.Audit.AppendAsync(Record(), Ct)).Sequence);
-        await Admin("UPDATE plugin_qian_audit.audit_chain_state SET tip_seq=50");
+        await Admin("UPDATE plugin_kun_audit.audit_chain_state SET tip_seq=50");
         Assert.Equal("CONFLICT", (await Assert.ThrowsAsync<ErrorException>(() => host.Audit.AppendAsync(Record(), Ct))).Error.Code.Code);
         Assert.Equal("tip_mismatch", (await host.Audit.VerifyAsync(Ct)).Reason);
     }
@@ -105,29 +105,29 @@ public sealed partial class NativeAuditStoreTests(PostgresFixture postgres) : IC
             await using var sql = new NpgsqlConnection(connection); await sql.OpenAsync(Ct);
             var platform = connection == db.PlatformConnection;
             if (!platform) await Execute(sql, $"SELECT set_config('app.current_tenant_id','{A}',false)");
-            Assert.Equal(1L, await Scalar(sql, "SELECT count(*) FROM plugin_qian_audit.audit_entries"));
-            Assert.Equal(0L, await Scalar(sql, $"SELECT count(*) FROM plugin_qian_audit.audit_entries WHERE tenant_id='{B}'"));
+            Assert.Equal(1L, await Scalar(sql, "SELECT count(*) FROM plugin_kun_audit.audit_entries"));
+            Assert.Equal(0L, await Scalar(sql, $"SELECT count(*) FROM plugin_kun_audit.audit_entries WHERE tenant_id='{B}'"));
             foreach (var statement in new[] {
-                "UPDATE plugin_qian_audit.audit_entries SET result='forged'", "DELETE FROM plugin_qian_audit.audit_entries",
-                "TRUNCATE plugin_qian_audit.audit_entries", "UPDATE plugin_qian_audit.audit_chain_state SET tip_seq=0,tip_hash=NULL",
-                "DELETE FROM plugin_qian_audit.audit_chain_state", "INSERT INTO plugin_qian_audit.audit_chain_state VALUES ('platform',NULL,0,NULL)",
+                "UPDATE plugin_kun_audit.audit_entries SET result='forged'", "DELETE FROM plugin_kun_audit.audit_entries",
+                "TRUNCATE plugin_kun_audit.audit_entries", "UPDATE plugin_kun_audit.audit_chain_state SET tip_seq=0,tip_hash=NULL",
+                "DELETE FROM plugin_kun_audit.audit_chain_state", "INSERT INTO plugin_kun_audit.audit_chain_state VALUES ('platform',NULL,0,NULL)",
                 $"SET ROLE {db.Roles.FunctionOwner}", $"SET ROLE {(platform ? db.Roles.TenantLogin : db.Roles.PlatformLogin)}",
-                "SELECT plugin_qian_audit.native_context()" })
+                "SELECT plugin_kun_audit.native_context()" })
                 Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Execute(sql, statement))).SqlState);
             // 即便函数可调用，也要求真正的 SERIALIZABLE 事务以及租户匹配。
-            Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Execute(sql, "SELECT * FROM plugin_qian_audit.native_tip(gen_random_uuid())"))).SqlState);
+            Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Execute(sql, "SELECT * FROM plugin_kun_audit.native_tip(gen_random_uuid())"))).SqlState);
             if (platform)
             {
                 await Execute(sql, $"SELECT set_config('app.current_tenant_id','{A}',false)");
-                Assert.Equal(0L, await Scalar(sql, "SELECT count(*) FROM plugin_qian_audit.audit_entries"));
+                Assert.Equal(0L, await Scalar(sql, "SELECT count(*) FROM plugin_kun_audit.audit_entries"));
                 await using var tx = await sql.BeginTransactionAsync(IsolationLevel.Serializable, Ct);
-                Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Execute(sql, "SELECT * FROM plugin_qian_audit.native_tip(gen_random_uuid())"))).SqlState);
+                Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Execute(sql, "SELECT * FROM plugin_kun_audit.native_tip(gen_random_uuid())"))).SqlState);
             }
             else
             {
                 await using var tx = await sql.BeginTransactionAsync(IsolationLevel.Serializable, Ct);
                 var wrong = Record(B);
-                await using var call = NativeAuditStore.Command(sql, tx, "SELECT plugin_qian_audit.native_append(@body,NULL,@hash)", ("body", AuditProtocol.Content(wrong, 1)), ("hash", AuditProtocol.Hash(wrong, 1, null)));
+                await using var call = NativeAuditStore.Command(sql, tx, "SELECT plugin_kun_audit.native_append(@body,NULL,@hash)", ("body", AuditProtocol.Content(wrong, 1)), ("hash", AuditProtocol.Hash(wrong, 1, null)));
                 Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => call.ExecuteNonQueryAsync(Ct))).SqlState);
             }
         }
@@ -148,15 +148,15 @@ public sealed partial class NativeAuditStoreTests(PostgresFixture postgres) : IC
         var db = await NativeAuditDatabase.Create(postgres, Ct); await using var host = await NativeAuditTestHost.Create(db, Ct);
         var sql = violation switch
         {
-            "membership" => $"GRANT {db.Roles.PlatformLogin} TO qian_app",
-            "membership-nologin" => $"CREATE ROLE {db.Roles.FunctionOwner}_member NOLOGIN NOINHERIT; GRANT {db.Roles.PlatformLogin} TO {db.Roles.FunctionOwner}_member; GRANT {db.Roles.FunctionOwner}_member TO qian_app",
-            "extra-update" => $"GRANT UPDATE(tenant_id) ON plugin_qian_audit.audit_entries TO {db.Roles.TenantLogin}",
-            "owner-create" => $"GRANT CREATE ON SCHEMA plugin_qian_audit TO {db.Roles.FunctionOwner}",
-            "public-execute" => "GRANT EXECUTE ON FUNCTION plugin_qian_audit.native_append(text,text,text) TO PUBLIC",
-            "strict-function" => "ALTER FUNCTION plugin_qian_audit.native_append(text,text,text) STRICT",
-            "body-function" => "CREATE OR REPLACE FUNCTION plugin_qian_audit.native_append(p_body text,p_previous text,p_hash text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$ BEGIN RETURN; END $$",
-            "guard" => "ALTER POLICY qian_audit_native_guard ON plugin_qian_audit.audit_entries USING(true) WITH CHECK(true)",
-            "no-force" => "ALTER TABLE plugin_qian_audit.audit_entries NO FORCE ROW LEVEL SECURITY",
+            "membership" => $"GRANT {db.Roles.PlatformLogin} TO kun_app",
+            "membership-nologin" => $"CREATE ROLE {db.Roles.FunctionOwner}_member NOLOGIN NOINHERIT; GRANT {db.Roles.PlatformLogin} TO {db.Roles.FunctionOwner}_member; GRANT {db.Roles.FunctionOwner}_member TO kun_app",
+            "extra-update" => $"GRANT UPDATE(tenant_id) ON plugin_kun_audit.audit_entries TO {db.Roles.TenantLogin}",
+            "owner-create" => $"GRANT CREATE ON SCHEMA plugin_kun_audit TO {db.Roles.FunctionOwner}",
+            "public-execute" => "GRANT EXECUTE ON FUNCTION plugin_kun_audit.native_append(text,text,text) TO PUBLIC",
+            "strict-function" => "ALTER FUNCTION plugin_kun_audit.native_append(text,text,text) STRICT",
+            "body-function" => "CREATE OR REPLACE FUNCTION plugin_kun_audit.native_append(p_body text,p_previous text,p_hash text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$ BEGIN RETURN; END $$",
+            "guard" => "ALTER POLICY kun_audit_native_guard ON plugin_kun_audit.audit_entries USING(true) WITH CHECK(true)",
+            "no-force" => "ALTER TABLE plugin_kun_audit.audit_entries NO FORCE ROW LEVEL SECURITY",
             _ => throw new ArgumentException("未知反例", nameof(violation))
         };
         await Admin(sql);
@@ -167,9 +167,9 @@ public sealed partial class NativeAuditStoreTests(PostgresFixture postgres) : IC
         {
             await using var app = new NpgsqlConnection(postgres.AppConnectionString); await app.OpenAsync(Ct);
             await Execute(app, $"SET ROLE {db.Roles.PlatformLogin}");
-            Assert.Equal(0L, await Scalar(app, "SELECT count(*) FROM plugin_qian_audit.audit_entries"));
+            Assert.Equal(0L, await Scalar(app, "SELECT count(*) FROM plugin_kun_audit.audit_entries"));
             await using var tx = await app.BeginTransactionAsync(IsolationLevel.Serializable, Ct);
-            Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Execute(app, "SELECT * FROM plugin_qian_audit.native_tip(gen_random_uuid())"))).SqlState);
+            Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => Execute(app, "SELECT * FROM plugin_kun_audit.native_tip(gen_random_uuid())"))).SqlState);
         }
     }
 
@@ -177,7 +177,7 @@ public sealed partial class NativeAuditStoreTests(PostgresFixture postgres) : IC
     public async Task 表达式扩展的唯一索引不能冒充链序列唯一约束()
     {
         var db = await NativeAuditDatabase.Create(postgres, Ct); await using var host = await NativeAuditTestHost.Create(db, Ct);
-        await Admin("DROP INDEX plugin_qian_audit.ix_audit_entries_chain_key_seq; CREATE UNIQUE INDEX ix_audit_entries_chain_key_seq ON plugin_qian_audit.audit_entries(chain_key,seq,(id::text))");
+        await Admin("DROP INDEX plugin_kun_audit.ix_audit_entries_chain_key_seq; CREATE UNIQUE INDEX ix_audit_entries_chain_key_seq ON plugin_kun_audit.audit_entries(chain_key,seq,(id::text))");
         await host.Loader.UnmountAsync("audit", ScopeKey.Global, Ct); await host.MountAudit(Ct);
         Assert.Equal(PluginState.Failed, host.Loader.GetState("audit", ScopeKey.Global));
     }
@@ -210,7 +210,7 @@ public sealed partial class NativeAuditStoreTests(PostgresFixture postgres) : IC
         var db = await NativeAuditDatabase.Create(postgres, Ct); await using var host = await NativeAuditTestHost.Create(db, Ct);
         using var tenant = host.Tenant.BeginScope(Guid.ParseExact(A, "D")); var service = host.Audit;
         await using var locker = new NpgsqlConnection(postgres.ConnectionString); await locker.OpenAsync(Ct);
-        await Execute(locker, $"SELECT pg_advisory_lock(hashtextextended('qian.audit:tenant:{A}',0))");
+        await Execute(locker, $"SELECT pg_advisory_lock(hashtextextended('kun.audit:tenant:{A}',0))");
         var pending = service.AppendAsync(Record(), Ct);
         try
         {

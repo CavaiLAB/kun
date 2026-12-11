@@ -12,7 +12,7 @@ public sealed class ComponentGeneratorTests
     private const string Source = """
         using System; using System.Threading; using System.Threading.Tasks; using System.Collections.Generic;
         using System.Text.Json; using Kun.Runtime; using Kun.Plugin.Sdk;
-        [KunPlugin("qian.example")]
+        [KunPlugin("kun.example")]
         public sealed class Plugin : IKunPlugin
         {
             public IReadOnlyList<ServiceKey> Inject => [];
@@ -56,7 +56,7 @@ public sealed class ComponentGeneratorTests
     [InlineData("registry.Register(\"mysql\", new object());", false)]
     public void 独立贡献绑定实际注册表符号_同名无关方法不能冒充(string registration, bool valid)
     {
-        var source = Source.Replace("[KunPlugin(\"qian.example\")]", "[KunPlugin(\"qian.example\")][Contributes(typeof(Keys), nameof(Keys.Dialects), \"pg\", RegistryType = typeof(IRegistry))]", StringComparison.Ordinal)
+        var source = Source.Replace("[KunPlugin(\"kun.example\")]", "[KunPlugin(\"kun.example\")][Contributes(typeof(Keys), nameof(Keys.Dialects), \"pg\", RegistryType = typeof(IRegistry))]", StringComparison.Ordinal)
             .Replace("ctx.Provide(new ServiceKey(\"Visible\"), new object());", "IRegistry registry = null!; Other unrelated = null!; " + registration, StringComparison.Ordinal) + """
             public static class Keys { public static readonly ServiceKey Dialects = new("Data.Dialects"); }
             public interface IRegistry { IDisposable Register(string name, object value); }
@@ -67,16 +67,16 @@ public sealed class ComponentGeneratorTests
     }
 
     [Theory]
-    [InlineData("qian.audit", "Audit", true)]
-    [InlineData("qian.audit.native", "Audit", true)]
-    [InlineData("qian.audit.native", "Authorization", false)]
-    [InlineData("qian.audit.native.forged", "Audit", false)]
-    [InlineData("qian.authz", "Authorization", true)]
-    [InlineData("qian.tenancy", "Tenancy", true)]
-    [InlineData("qian.example", "Audit", false)]
+    [InlineData("kun.audit", "Audit", true)]
+    [InlineData("kun.audit.native", "Audit", true)]
+    [InlineData("kun.audit.native", "Authorization", false)]
+    [InlineData("kun.audit.native.forged", "Audit", false)]
+    [InlineData("kun.authz", "Authorization", true)]
+    [InlineData("kun.tenancy", "Tenancy", true)]
+    [InlineData("kun.example", "Audit", false)]
     public void CommandPolicies按实际SDK语义与组件归属派生(string component, string kind, bool valid)
     {
-        var source = Source.Replace("qian.example", component, StringComparison.Ordinal).Replace("ctx.Provide(new ServiceKey(\"Visible\"), new object());",
+        var source = Source.Replace("kun.example", component, StringComparison.Ordinal).Replace("ctx.Provide(new ServiceKey(\"Visible\"), new object());",
             "CommandPolicies.Register(ctx, CommandPolicyKind." + kind + ", (invocation, next) => next());", StringComparison.Ordinal);
         var result = Generate(source);
         if (valid) { Assert.Empty(result.Diagnostics); Assert.Contains(kind + "Key.Name", Assert.Single(result.GeneratedTrees).ToString(), StringComparison.Ordinal); }
@@ -92,7 +92,7 @@ public sealed class ComponentGeneratorTests
     {
         var source = """
             using System; using System.Collections.Generic; using System.Text.Json; using System.Threading; using System.Threading.Tasks; using Kun.Runtime; using Kun.Plugin.Sdk;
-            [KunPlugin("qian.example")][DelegatePlugin(typeof(Implementation))][Provides(typeof(Keys), nameof(Keys.Value))]
+            [KunPlugin("kun.example")][DelegatePlugin(typeof(Implementation))][Provides(typeof(Keys), nameof(Keys.Value))]
             public sealed class Entry : IKunPlugin {
                 public IReadOnlyList<ServiceKey> Inject => [];
                 public ValueTask ApplyAsync(IPluginContext ctx, JsonElement config, CancellationToken ct) => CALL;
@@ -111,7 +111,7 @@ public sealed class ComponentGeneratorTests
     public void 重复组件ID不能生成竞争入口()
     {
         var source = Source + """
-            [KunPlugin("qian.example")] public sealed class Second : IKunPlugin {
+            [KunPlugin("kun.example")] public sealed class Second : IKunPlugin {
                 public IReadOnlyList<ServiceKey> Inject => [];
                 public ValueTask ApplyAsync(IPluginContext ctx, JsonElement config, CancellationToken ct) => ValueTask.CompletedTask;
             }
@@ -130,12 +130,12 @@ public sealed class ComponentGeneratorTests
     {
         var source = """
             using System; using System.Collections.Generic; using System.Text.Json; using System.Threading; using System.Threading.Tasks; using Kun.Runtime; using Kun.Plugin.Sdk;
-            [KunPlugin("qian.owner", MetadataTypes = [typeof(Events)])]
+            [KunPlugin("kun.owner", MetadataTypes = [typeof(Events)])]
             public sealed class Owner : IKunPlugin {
                 public IReadOnlyList<ServiceKey> Inject => [];
                 public ValueTask ApplyAsync(IPluginContext ctx, JsonElement config, CancellationToken ct) => ValueTask.CompletedTask;
             }
-            [KunPlugin("qian.consumer")][SharedEvents(typeof(Events), "qian.owner")]
+            [KunPlugin("kun.consumer")][SharedEvents(typeof(Events), "kun.owner")]
             public sealed class Consumer : IKunPlugin {
                 public IReadOnlyList<ServiceKey> Inject => [];
                 public ValueTask ApplyAsync(IPluginContext ctx, JsonElement config, CancellationToken ct) => ValueTask.CompletedTask;
@@ -147,8 +147,8 @@ public sealed class ComponentGeneratorTests
         source = scenario switch
         {
             "missing-owner" => source.Replace("MetadataTypes = [typeof(Events)]", "MetadataTypes = []", StringComparison.Ordinal),
-            "wrong-owner" => source.Replace("SharedEvents(typeof(Events), \"qian.owner\")", "SharedEvents(typeof(Events), \"qian.missing\")", StringComparison.Ordinal),
-            "duplicate-owner" => source.Replace("KunPlugin(\"qian.consumer\")", "KunPlugin(\"qian.consumer\", MetadataTypes = [typeof(Events)])", StringComparison.Ordinal),
+            "wrong-owner" => source.Replace("SharedEvents(typeof(Events), \"kun.owner\")", "SharedEvents(typeof(Events), \"kun.missing\")", StringComparison.Ordinal),
+            "duplicate-owner" => source.Replace("KunPlugin(\"kun.consumer\")", "KunPlugin(\"kun.consumer\", MetadataTypes = [typeof(Events)])", StringComparison.Ordinal),
             "permissions" => source.Replace("public static class Events", "[Kun.Authorization.Rbac.Abstractions.Permission(\"notes\", \"read\")] public static class Events", StringComparison.Ordinal),
             "empty" => source.Replace("[KunEvent(Mode = DispatchMode.Emit)]", "", StringComparison.Ordinal),
             _ => source
@@ -157,7 +157,7 @@ public sealed class ComponentGeneratorTests
         if (valid)
         {
             Assert.Empty(result.Diagnostics); Assert.Equal(2, result.GeneratedTrees.Length);
-            Assert.All(result.GeneratedTrees, tree => Assert.Contains("global::Events.Reloaded, (global::Kun.Runtime.DispatchMode)0, \"Events.Reloaded\", \"qian.owner\"", tree.ToString(), StringComparison.Ordinal));
+            Assert.All(result.GeneratedTrees, tree => Assert.Contains("global::Events.Reloaded, (global::Kun.Runtime.DispatchMode)0, \"Events.Reloaded\", \"kun.owner\"", tree.ToString(), StringComparison.Ordinal));
         }
         else Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Id == "KUNSDK002");
     }

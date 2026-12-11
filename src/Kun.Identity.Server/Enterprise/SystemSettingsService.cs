@@ -391,7 +391,7 @@ internal sealed class SystemSettingsService(IdentityAccountContext context)
         var db = session.Context;
         await using var tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
         await db.Database.ExecuteSqlRawAsync(
-            "SELECT pg_advisory_xact_lock(hashtextextended('qian.identity:system_settings', 0))", ct)
+            "SELECT pg_advisory_xact_lock(hashtextextended('kun.identity:system_settings', 0))", ct)
             .ConfigureAwait(false);
 
         var row = await db.EnterpriseProfileConfig

@@ -13,7 +13,7 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.AddColumn<bool>(
                 name: "directory_deleted",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "memberships",
                 type: "boolean",
                 nullable: false,
@@ -21,13 +21,13 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.AddUniqueConstraint(
                 name: "ak_memberships_tenant_id_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "memberships",
                 columns: new[] { "tenant_id", "id" });
 
             migrationBuilder.CreateTable(
                 name: "groups",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -42,7 +42,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateTable(
                 name: "org_types",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(36)", maxLength: 36, nullable: false),
@@ -56,7 +56,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateTable(
                 name: "user_profiles",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     membership_id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -73,7 +73,7 @@ namespace Kun.Identity.Server.Migrations
                     table.ForeignKey(
                         name: "FK_user_profiles_memberships_tenant_id_membership_id",
                         columns: x => new { x.tenant_id, x.membership_id },
-                        principalSchema: "plugin_qian_identity",
+                        principalSchema: "plugin_kun_identity",
                         principalTable: "memberships",
                         principalColumns: new[] { "tenant_id", "id" },
                         onDelete: ReferentialAction.Restrict);
@@ -81,7 +81,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateTable(
                 name: "member_relations",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -100,14 +100,14 @@ namespace Kun.Identity.Server.Migrations
                     table.ForeignKey(
                         name: "FK_member_relations_groups_tenant_id_group_id",
                         columns: x => new { x.tenant_id, x.group_id },
-                        principalSchema: "plugin_qian_identity",
+                        principalSchema: "plugin_kun_identity",
                         principalTable: "groups",
                         principalColumns: new[] { "tenant_id", "id" },
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_member_relations_memberships_tenant_id_membership_id",
                         columns: x => new { x.tenant_id, x.membership_id },
-                        principalSchema: "plugin_qian_identity",
+                        principalSchema: "plugin_kun_identity",
                         principalTable: "memberships",
                         principalColumns: new[] { "tenant_id", "id" },
                         onDelete: ReferentialAction.Restrict);
@@ -115,7 +115,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateTable(
                 name: "organizations",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -136,21 +136,21 @@ namespace Kun.Identity.Server.Migrations
                     table.ForeignKey(
                         name: "FK_organizations_memberships_tenant_id_manager_membership_id",
                         columns: x => new { x.tenant_id, x.manager_membership_id },
-                        principalSchema: "plugin_qian_identity",
+                        principalSchema: "plugin_kun_identity",
                         principalTable: "memberships",
                         principalColumns: new[] { "tenant_id", "id" },
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_organizations_org_types_tenant_id_type_code",
                         columns: x => new { x.tenant_id, x.type_code },
-                        principalSchema: "plugin_qian_identity",
+                        principalSchema: "plugin_kun_identity",
                         principalTable: "org_types",
                         principalColumns: new[] { "tenant_id", "code" },
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_organizations_organizations_tenant_id_parent_id",
                         columns: x => new { x.tenant_id, x.parent_id },
-                        principalSchema: "plugin_qian_identity",
+                        principalSchema: "plugin_kun_identity",
                         principalTable: "organizations",
                         principalColumns: new[] { "tenant_id", "id" },
                         onDelete: ReferentialAction.Restrict);
@@ -158,7 +158,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateTable(
                 name: "positions",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -180,21 +180,21 @@ namespace Kun.Identity.Server.Migrations
                     table.ForeignKey(
                         name: "FK_positions_memberships_tenant_id_responsible_membership_id",
                         columns: x => new { x.tenant_id, x.responsible_membership_id },
-                        principalSchema: "plugin_qian_identity",
+                        principalSchema: "plugin_kun_identity",
                         principalTable: "memberships",
                         principalColumns: new[] { "tenant_id", "id" },
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_positions_organizations_tenant_id_organization_id",
                         columns: x => new { x.tenant_id, x.organization_id },
-                        principalSchema: "plugin_qian_identity",
+                        principalSchema: "plugin_kun_identity",
                         principalTable: "organizations",
                         principalColumns: new[] { "tenant_id", "id" },
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_positions_positions_tenant_id_parent_id",
                         columns: x => new { x.tenant_id, x.parent_id },
-                        principalSchema: "plugin_qian_identity",
+                        principalSchema: "plugin_kun_identity",
                         principalTable: "positions",
                         principalColumns: new[] { "tenant_id", "id" },
                         onDelete: ReferentialAction.Restrict);
@@ -202,20 +202,20 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_groups_tenant_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "groups",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_groups_tenant_id_name",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "groups",
                 columns: new[] { "tenant_id", "name" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_member_relations_primary",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "member_relations",
                 columns: new[] { "tenant_id", "membership_id", "target_type" },
                 unique: true,
@@ -223,19 +223,19 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_member_relations_tenant_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "member_relations",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_member_relations_tenant_id_group_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "member_relations",
                 columns: new[] { "tenant_id", "group_id" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_member_relations_tenant_id_membership_id_group_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "member_relations",
                 columns: new[] { "tenant_id", "membership_id", "group_id" },
                 unique: true,
@@ -243,7 +243,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_member_relations_tenant_id_membership_id_organization_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "member_relations",
                 columns: new[] { "tenant_id", "membership_id", "organization_id" },
                 unique: true,
@@ -251,7 +251,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_member_relations_tenant_id_membership_id_position_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "member_relations",
                 columns: new[] { "tenant_id", "membership_id", "position_id" },
                 unique: true,
@@ -259,25 +259,25 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_member_relations_tenant_id_organization_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "member_relations",
                 columns: new[] { "tenant_id", "organization_id" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_member_relations_tenant_id_position_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "member_relations",
                 columns: new[] { "tenant_id", "position_id" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_org_types_tenant_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "org_types",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_organizations_single_root",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "organizations",
                 column: "tenant_id",
                 unique: true,
@@ -285,38 +285,38 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_organizations_tenant_id_manager_membership_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "organizations",
                 columns: new[] { "tenant_id", "manager_membership_id" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_organizations_tenant_id_parent_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "organizations",
                 columns: new[] { "tenant_id", "parent_id" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_organizations_tenant_id_path",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "organizations",
                 columns: new[] { "tenant_id", "path" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_organizations_tenant_id_responsible_position_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "organizations",
                 columns: new[] { "tenant_id", "responsible_position_id" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_organizations_tenant_id_type_code",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "organizations",
                 columns: new[] { "tenant_id", "type_code" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_positions_default",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "positions",
                 columns: new[] { "tenant_id", "organization_id" },
                 unique: true,
@@ -324,61 +324,61 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_positions_tenant_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "positions",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_positions_tenant_id_parent_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "positions",
                 columns: new[] { "tenant_id", "parent_id" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_positions_tenant_id_path",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "positions",
                 columns: new[] { "tenant_id", "path" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_positions_tenant_id_responsible_membership_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "positions",
                 columns: new[] { "tenant_id", "responsible_membership_id" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_user_profiles_tenant_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "user_profiles",
                 column: "tenant_id");
 
             migrationBuilder.AddForeignKey(
                 name: "FK_member_relations_organizations_tenant_id_organization_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "member_relations",
                 columns: new[] { "tenant_id", "organization_id" },
-                principalSchema: "plugin_qian_identity",
+                principalSchema: "plugin_kun_identity",
                 principalTable: "organizations",
                 principalColumns: new[] { "tenant_id", "id" },
                 onDelete: ReferentialAction.Restrict);
 
             migrationBuilder.AddForeignKey(
                 name: "FK_member_relations_positions_tenant_id_position_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "member_relations",
                 columns: new[] { "tenant_id", "position_id" },
-                principalSchema: "plugin_qian_identity",
+                principalSchema: "plugin_kun_identity",
                 principalTable: "positions",
                 principalColumns: new[] { "tenant_id", "id" },
                 onDelete: ReferentialAction.Restrict);
 
             migrationBuilder.AddForeignKey(
                 name: "FK_organizations_positions_tenant_id_responsible_position_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "organizations",
                 columns: new[] { "tenant_id", "responsible_position_id" },
-                principalSchema: "plugin_qian_identity",
+                principalSchema: "plugin_kun_identity",
                 principalTable: "positions",
                 principalColumns: new[] { "tenant_id", "id" },
                 onDelete: ReferentialAction.Restrict);
@@ -389,41 +389,41 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.DropForeignKey(
                 name: "FK_positions_organizations_tenant_id_organization_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "positions");
 
             migrationBuilder.DropTable(
                 name: "member_relations",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropTable(
                 name: "user_profiles",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropTable(
                 name: "groups",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropTable(
                 name: "organizations",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropTable(
                 name: "org_types",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropTable(
                 name: "positions",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropUniqueConstraint(
                 name: "ak_memberships_tenant_id_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "memberships");
 
             migrationBuilder.DropColumn(
                 name: "directory_deleted",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "memberships");
         }
     }

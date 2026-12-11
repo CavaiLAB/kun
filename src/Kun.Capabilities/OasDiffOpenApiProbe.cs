@@ -20,7 +20,7 @@ public sealed class OasDiffOpenApiProbe : IOpenApiCompatibilityProbe
     {
         cancellationToken.ThrowIfCancellationRequested();
         var before = Validate(baseline); var after = Validate(candidate);
-        var directory = Directory.CreateTempSubdirectory("qian-openapi-check-");
+        var directory = Directory.CreateTempSubdirectory("kun-openapi-check-");
         try
         {
             var version = await Run(directory.FullName, ["--version"], cancellationToken).ConfigureAwait(false);

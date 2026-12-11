@@ -26,7 +26,7 @@ public sealed class CommandBoundaryTests
         services.AddSingleton<HandlerCounter>();
         services.AddKunMediator(builder => builder.AddKunCapability<CreateRequest, CustomerResponse, BoundaryHandler, BoundaryContext>(_ => source.Context!));
         using var provider = services.BuildServiceProvider(); await using var runtime = new PluginLoader(provider);
-        await runtime.MountAsync([Define("source", "qian.sdk-tests", source)], ct);
+        await runtime.MountAsync([Define("source", "kun.sdk-tests", source)], ct);
         using var scope = tenant.BeginScope(Guid.ParseExact(Tenant, "D"));
         var error = await Assert.ThrowsAsync<ErrorException>(() => provider.GetRequiredService<ISender>().Send(new CreateRequest(Guid.CreateVersion7(), "never execute"), ct).AsTask());
         Assert.Equal("AUTHZ_DENIED", error.Error.Code.Code); Assert.Equal(0, provider.GetRequiredService<HandlerCounter>().Calls); Assert.Equal(0, provider.GetRequiredService<HandlerCounter>().Constructors);
@@ -61,7 +61,7 @@ public sealed class CommandBoundaryTests
     {
         var ct = TestContext.Current.CancellationToken;
         using var provider = new ServiceCollection().BuildServiceProvider(); await using var runtime = new PluginLoader(provider);
-        await runtime.MountAsync([Define("foreign", "qian.sdk-tests", new ForeignPolicy())], ct);
+        await runtime.MountAsync([Define("foreign", "kun.sdk-tests", new ForeignPolicy())], ct);
         Assert.Equal(PluginState.Failed, runtime.GetState("foreign", ScopeKey.Global));
         Assert.Equal("AUTHZ_DENIED", Assert.IsType<ErrorException>(runtime.GetFailure("foreign", ScopeKey.Global)).Error.Code.Code);
     }
@@ -86,12 +86,12 @@ public sealed class CommandBoundaryTests
         public Principal Principal { get; } = new()
         {
             Issuer = "test-port",
-            Audience = ["qian.sdk-tests"],
+            Audience = ["kun.sdk-tests"],
             Subject = "client",
             Kind = PrincipalKind.Service,
             TenantId = Tenant,
             Roles = [],
-            Scope = "qian.sdk-tests:write",
+            Scope = "kun.sdk-tests:write",
             SessionId = Guid.CreateVersion7().ToString(),
             TokenId = Guid.CreateVersion7().ToString(),
             IssuedAt = 1,

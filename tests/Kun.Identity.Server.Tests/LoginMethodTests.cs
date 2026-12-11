@@ -25,7 +25,7 @@ public sealed class LoginMethodTests(PostgresFixture postgres, RedisFixture redi
         var descriptor = new OpenIddictApplicationDescriptor { ClientId = Desktop, ClientType = ClientTypes.Public, ApplicationType = ApplicationTypes.Native, ConsentType = ConsentTypes.Explicit };
         descriptor.RedirectUris.Add(new Uri("http://127.0.0.1/callback"));
         descriptor.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.GrantTypes.AuthorizationCode,
-            Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "qian.api"]);
+            Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "kun.api"]);
         return new IdentityClientRegistration { Application = descriptor, Resources = [AccountsHost.Resource], DeviceType = "desktop" };
     }
 
@@ -308,7 +308,7 @@ public sealed class LoginMethodTests(PostgresFixture postgres, RedisFixture redi
 
         // 存着的文档：不认识与重复的方式丢掉，缺了的按缺省值补在后面（以后加了方式，老文档照样能读）；缺了的节按缺省值。
         await host.Exec("""
-            UPDATE plugin_qian_identity.login_method_config SET revision = 7, document = '{"methods":[{"id":"sso","web":false,"desktop":true},{"id":"qrcode","web":true,"desktop":true},
+            UPDATE plugin_kun_identity.login_method_config SET revision = 7, document = '{"methods":[{"id":"sso","web":false,"desktop":true},{"id":"qrcode","web":true,"desktop":true},
               {"id":"sso","web":true,"desktop":true}],"sso":{"defaultDomain":null,"domainSuffix":null,"searchEnabled":true}}'::jsonb WHERE id = 1
             """);
         view = await service.ViewAsync(Ct);

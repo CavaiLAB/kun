@@ -6,7 +6,7 @@ using Kun.Runtime;
 namespace Kun.Audit;
 
 /// <summary>清单分发的稳定入口；程序化适配模式由 AuditPlugin 保留。</summary>
-[KunPlugin("qian.audit")]
+[KunPlugin("kun.audit")]
 [KunConfigSchema(ComponentConfiguration.Schema)]
 [DelegatePlugin(typeof(AuditPlugin))]
 [Provides(typeof(AuditDefinition), nameof(AuditDefinition.Key))]

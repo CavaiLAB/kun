@@ -10,8 +10,8 @@ using Microsoft.IdentityModel.Tokens;
 namespace Kun.Sample.Crm;
 
 // 只消费认证事件已验证的 SecurityToken；请求头、正文与客户端提供的布尔值均不是身份来源。
-// 本宿主（受众 qian.sample.crm）验签只接受服务与 Agent 两类机器主体：Agent 只用于验证能力目录与执行入口的过滤（S1 的 RBAC 不授予 Agent 权限，REST 端点仍只收服务主体）。
-// 同进程的平台表面宿主（受众 qian-platform）借用本宿主的运行时，它验证过的主体经 AcceptPlatformSurface 交进同一个快照位（S1-YUE-015 裁决 A1）：
+// 本宿主（受众 kun.sample.crm）验签只接受服务与 Agent 两类机器主体：Agent 只用于验证能力目录与执行入口的过滤（S1 的 RBAC 不授予 Agent 权限，REST 端点仍只收服务主体）。
+// 同进程的平台表面宿主（受众 jiangxin-platform）借用本宿主的运行时，它验证过的主体经 AcceptPlatformSurface 交进同一个快照位（S1-YUE-015 裁决 A1）：
 // 经通用执行入口调用的能力在本应用的命令管道里以调用者本人执行，user 也不例外，由命令 PEP 按其角色判定、审计记 actor_type = user。
 // 任何带 act 的委托令牌都拒绝。
 internal sealed class CrmCurrentUser(IHttpContextAccessor accessor) : ICurrentUser
@@ -45,7 +45,7 @@ internal sealed class CrmCurrentUser(IHttpContextAccessor accessor) : ICurrentUs
         catch (JsonException) { context.Fail("身份快照无效。"); }
     }
 
-    // 平台表面宿主在它自己的认证事件里交来的已验证主体（受众 qian-platform，验签与快照一致性由它负责）；只收 user / service / agent，带 act 的不收。
+    // 平台表面宿主在它自己的认证事件里交来的已验证主体（受众 jiangxin-platform，验签与快照一致性由它负责）；只收 user / service / agent，带 act 的不收。
     internal static void AcceptPlatformSurface(HttpContext http, Principal principal)
     {
         if (principal is { Kind: PrincipalKind.User or PrincipalKind.Service or PrincipalKind.Agent, Actor: null }) http.Items[Key] = new Snapshot(principal, PlatformSurface: true);

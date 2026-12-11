@@ -21,15 +21,15 @@ namespace Kun.Lifecycle;
 // AppendPlatformEnlistedAsync，S1-AUD-009）：审计写不进去或提交失败时两者都不留。
 internal sealed partial class LifecycleController
 {
-    internal const string ProvisionAuditCapability = "qian.lifecycle/tenant-plugin.provision";
-    internal const string UpgradeAuditCapability = "qian.lifecycle/tenant-plugin.upgrade";
-    internal const string UninstallAuditCapability = "qian.lifecycle/tenant-plugin.uninstall";
-    internal const string PurgeAuditCapability = "qian.lifecycle/tenant-plugin.purge";
-    internal const string InstallAuditCapability = "qian.lifecycle/plugin-revision.install";
-    internal const string ActivateAuditCapability = "qian.lifecycle/plugin-revision.activate";
-    internal const string RollbackAuditCapability = "qian.lifecycle/plugin-revision.rollback";
-    internal const string DeprecateAuditCapability = "qian.lifecycle/plugin-revision.deprecate";
-    internal const string RetireAuditCapability = "qian.lifecycle/plugin-revision.retire";
+    internal const string ProvisionAuditCapability = "kun.lifecycle/tenant-plugin.provision";
+    internal const string UpgradeAuditCapability = "kun.lifecycle/tenant-plugin.upgrade";
+    internal const string UninstallAuditCapability = "kun.lifecycle/tenant-plugin.uninstall";
+    internal const string PurgeAuditCapability = "kun.lifecycle/tenant-plugin.purge";
+    internal const string InstallAuditCapability = "kun.lifecycle/plugin-revision.install";
+    internal const string ActivateAuditCapability = "kun.lifecycle/plugin-revision.activate";
+    internal const string RollbackAuditCapability = "kun.lifecycle/plugin-revision.rollback";
+    internal const string DeprecateAuditCapability = "kun.lifecycle/plugin-revision.deprecate";
+    internal const string RetireAuditCapability = "kun.lifecycle/plugin-revision.retire";
     private const string LifecycleAuditContract = "v1";
 
     // 该租户 scope 可见的审计服务。宿主没有装配时 fail-closed：记一条不含载荷的宿主级告警，再以稳定错误码拒绝，让装配错误与状态冲突、无权限可区分。
@@ -45,7 +45,7 @@ internal sealed partial class LifecycleController
     private IAuditWriter RequirePlatformAudit(string operation)
     {
         if (context.TryInject<IAuditService>(AuditDefinition.Key) is { } audit) return audit;
-        LifecycleLog.PlatformAuditUnavailable(context.Logger, operation, "宿主没有装配 qian.audit");
+        LifecycleLog.PlatformAuditUnavailable(context.Logger, operation, "宿主没有装配 kun.audit");
         throw AuditUnavailable(operation);
     }
 
@@ -132,7 +132,7 @@ internal sealed partial class LifecycleController
 
     private static (string Type, EventActor Actor) Actor()
     {
-        var actor = EventEnvelopeScope.Current?.Actor ?? EventActor.Service("qian.lifecycle");
+        var actor = EventEnvelopeScope.Current?.Actor ?? EventActor.Service("kun.lifecycle");
         return (actor.Kind switch { EventActorKind.User => "user", EventActorKind.Agent => "agent", _ => "service" }, actor);
     }
 

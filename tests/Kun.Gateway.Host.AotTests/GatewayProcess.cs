@@ -27,9 +27,9 @@ internal sealed class GatewayProcess : IAsyncDisposable
     }
     internal static GatewayProcess Start(string directory, string settings, IDisposable port, params string[] secrets)
     {
-        var executable = Environment.GetEnvironmentVariable("QIAN_GATEWAY_HOST_EXECUTABLE");
-        var jit = Environment.GetEnvironmentVariable("QIAN_GATEWAY_HOST_DLL");
-        Assert.True((executable is null) != (jit is null), "必须显式选择生产原生可执行文件；JIT 预检只能单独声明 QIAN_GATEWAY_HOST_DLL。");
+        var executable = Environment.GetEnvironmentVariable("KUN_GATEWAY_HOST_EXECUTABLE");
+        var jit = Environment.GetEnvironmentVariable("KUN_GATEWAY_HOST_DLL");
+        Assert.True((executable is null) != (jit is null), "必须显式选择生产原生可执行文件；JIT 预检只能单独声明 KUN_GATEWAY_HOST_DLL。");
         if (executable is not null)
         {
             Assert.True(OperatingSystem.IsLinux(), "原生验收必须在 Linux 上运行。");
@@ -55,7 +55,7 @@ internal sealed class GatewayProcess : IAsyncDisposable
         start.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
         start.Environment["DOTNET_ENVIRONMENT"] = "Development";
         start.Environment["DOTNET_NOLOGO"] = "true";
-        foreach (var name in start.Environment.Keys.Where(key => key.StartsWith("QIAN_", StringComparison.Ordinal)).ToArray()) start.Environment.Remove(name);
+        foreach (var name in start.Environment.Keys.Where(key => key.StartsWith("KUN_", StringComparison.Ordinal)).ToArray()) start.Environment.Remove(name);
         // 占住的端口在复制完、起进程前的一刻才放开。
         port.Dispose();
         return new GatewayProcess(Process.Start(start)!, executable is not null, secrets);
@@ -81,7 +81,7 @@ internal sealed class GatewayProcess : IAsyncDisposable
             try
             {
                 using var ready = await client.GetAsync(new Uri(address, "readyz"), ct);
-                if (ready.IsSuccessStatusCode && Output.Contains("qian.gateway 全部业务组件已就绪", StringComparison.Ordinal))
+                if (ready.IsSuccessStatusCode && Output.Contains("kun.gateway 全部业务组件已就绪", StringComparison.Ordinal))
                 {
                     if (Native) Assert.True(Output.Contains("dynamic-code=False", StringComparison.Ordinal), "原生产物不应支持动态代码。");
                     return;

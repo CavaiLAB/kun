@@ -36,7 +36,7 @@ Kun.Authorization.AspNetCore.AuthzPermissionView.StepUp.get -> bool
 Kun.Authorization.AspNetCore.AuthzPermissionView.StepUp.init -> void
 Kun.Authorization.AspNetCore.AuthzPermissionView.Terminals.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Kun.Authorization.AspNetCore.AuthzPermissionView.Terminals.init -> void
-const Kun.Authorization.AspNetCore.AuthzGrpcServerInterceptor.ErrorDetailTrailer = "qian-error-bin" -> string!
+const Kun.Authorization.AspNetCore.AuthzGrpcServerInterceptor.ErrorDetailTrailer = "kun-error-bin" -> string!
 override Kun.Authorization.AspNetCore.AuthzGrpcServerInterceptor.ClientStreamingServerHandler<TRequest, TResponse>(Grpc.Core.IAsyncStreamReader<TRequest!>! requestStream, Grpc.Core.ServerCallContext! context, Grpc.Core.ClientStreamingServerMethod<TRequest!, TResponse!>! continuation) -> System.Threading.Tasks.Task<TResponse!>!
 override Kun.Authorization.AspNetCore.AuthzGrpcServerInterceptor.DuplexStreamingServerHandler<TRequest, TResponse>(Grpc.Core.IAsyncStreamReader<TRequest!>! requestStream, Grpc.Core.IServerStreamWriter<TResponse!>! responseStream, Grpc.Core.ServerCallContext! context, Grpc.Core.DuplexStreamingServerMethod<TRequest!, TResponse!>! continuation) -> System.Threading.Tasks.Task!
 override Kun.Authorization.AspNetCore.AuthzGrpcServerInterceptor.ServerStreamingServerHandler<TRequest, TResponse>(TRequest! request, Grpc.Core.IServerStreamWriter<TResponse!>! responseStream, Grpc.Core.ServerCallContext! context, Grpc.Core.ServerStreamingServerMethod<TRequest!, TResponse!>! continuation) -> System.Threading.Tasks.Task!

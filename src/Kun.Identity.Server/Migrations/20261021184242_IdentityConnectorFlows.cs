@@ -14,12 +14,12 @@ namespace Kun.Identity.Server.Migrations
             // S1-IDP-007：上游连接器登录流程（全局表，state 与浏览器密钥只存哈希），以及连接器登录的一次性票据（login_tickets 新用途与审计原因）。
             migrationBuilder.DropCheckConstraint(
                 name: "ck_login_tickets_purpose",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "login_tickets");
 
             migrationBuilder.AddColumn<string>(
                 name: "reason",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "login_tickets",
                 type: "character varying(64)",
                 maxLength: 64,
@@ -27,7 +27,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateTable(
                 name: "connector_flows",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -66,19 +66,19 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.AddCheckConstraint(
                 name: "ck_login_tickets_purpose",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "login_tickets",
                 sql: "purpose IN ('selection', 'password_change', 'connector')");
 
             migrationBuilder.CreateIndex(
                 name: "ix_connector_flows_expires_at",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connector_flows",
                 column: "expires_at");
 
             migrationBuilder.CreateIndex(
                 name: "ix_connector_flows_state_hash",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connector_flows",
                 column: "state_hash",
                 unique: true);
@@ -89,21 +89,21 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.DropTable(
                 name: "connector_flows",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropCheckConstraint(
                 name: "ck_login_tickets_purpose",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "login_tickets");
 
             migrationBuilder.DropColumn(
                 name: "reason",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "login_tickets");
 
             migrationBuilder.AddCheckConstraint(
                 name: "ck_login_tickets_purpose",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "login_tickets",
                 sql: "purpose IN ('selection', 'password_change')");
         }

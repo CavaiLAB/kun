@@ -47,7 +47,7 @@ public sealed class ConsoleAuthEndpointsTests(PostgresFixture postgres, RedisFix
             Assert.Equal("INPUT_INVALID", err.GetProperty("code").GetString());
         }
 
-        // 4. 即使请求体伪造其他 client_id，网关也会强制改写为自身登记的 ClientId，当场完成 OIDC PKCE 换码并写入 qian.sid
+        // 4. 即使请求体伪造其他 client_id，网关也会强制改写为自身登记的 ClientId，当场完成 OIDC PKCE 换码并写入 kun.sid
         using (var loginReq = new HttpRequestMessage(HttpMethod.Post, new Uri(address, "auth/identity/login"))
         {
             Content = new StringContent(

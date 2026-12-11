@@ -9,7 +9,7 @@ namespace Kun.Lifecycle;
 public sealed class LifecycleDbContext(DbContextOptions<LifecycleDbContext> options, ITenantContext tenant) : KunStrictDbContext(options, tenant)
 {
     /// <summary>组件规格 §7.6 的唯一数据库 schema。</summary>
-    public const string Schema = "plugin_qian_lifecycle";
+    public const string Schema = "plugin_kun_lifecycle";
     internal DbSet<PluginRevisionRow> Revisions => Set<PluginRevisionRow>();
     internal DbSet<TenantInstallRow> Installs => Set<TenantInstallRow>();
     internal DbSet<LifecycleRunRow> Runs => Set<LifecycleRunRow>();

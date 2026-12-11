@@ -20,7 +20,7 @@ namespace Kun.Identity.Server;
 /// </summary>
 internal static class IdentityConnectorEndpoints
 {
-    internal const string BrowserCookie = "qian.identity.browser";
+    internal const string BrowserCookie = "kun.identity.browser";
     private const int MaxCallbackParameters = 32;
     private const int MaxCallbackValue = 4096;
 

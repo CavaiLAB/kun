@@ -20,16 +20,16 @@ builder.Services.AddDataProtection();
 builder.Services.AddKunIdentityClient(new IdentityClientOptions
 {
     Authority = new Uri("https://127.0.0.1:9/"),
-    ClientId = "qian-gateway",
+    ClientId = "jiangxin-gateway",
     Scopes = ["openid", "offline_access"],
-    Resource = "https://api.qian.test",
-    RedirectUri = new Uri("https://gw.qian.test/auth/callback"),
+    Resource = "https://api.kun.test",
+    RedirectUri = new Uri("https://gw.kun.test/auth/callback"),
     UseInMemorySessionStore = true
 });
 builder.Services.AddKunIdentityS2s(new IdentityS2sOptions
 {
-    Issuer = "https://gw.qian.test/s2s",
-    Audience = "qian-platform",
+    Issuer = "https://gw.kun.test/s2s",
+    Audience = "jiangxin-platform",
     JwksUri = new Uri("https://127.0.0.1:9/.well-known/jwks.json")
 });
 builder.Services.AddAuthorization();
@@ -51,8 +51,8 @@ await Expect("挂载前登录端点关闭", HttpMethod.Get, "/auth/login", HttpS
 // 挂载清单 runtime.entry 指向的 IdentityClientComponent，形状与 profile 条目相同：组件 ID、global scope 与 JSON 配置；
 // 配置直接解析 JSON，不序列化匿名类型。
 var loader = new PluginLoader(app.Services);
-using (var config = JsonDocument.Parse("""{"issuer":"https://127.0.0.1:9/","clientId":"qian-gateway"}"""))
-    await loader.MountAsync([new PluginDefinition(new PluginEntry("identity", "qian.identity.client", "1.0.0", ScopeKey.Global, 0, config.RootElement.Clone()),
+using (var config = JsonDocument.Parse("""{"issuer":"https://127.0.0.1:9/","clientId":"jiangxin-gateway"}"""))
+    await loader.MountAsync([new PluginDefinition(new PluginEntry("identity", "kun.identity.client", "1.0.0", ScopeKey.Global, 0, config.RootElement.Clone()),
         new IdentityClientComponent(), [IdentityDefinition.Key])]);
 if (loader.GetState("identity", ScopeKey.Global) != PluginState.Ready)
 {

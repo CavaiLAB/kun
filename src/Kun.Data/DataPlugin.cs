@@ -7,8 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kun.Data;
 
-/// <summary>qian.data 的真实 Provider；挂载提供 Data，卸载撤销服务并释放未关闭的会话。</summary>
-[KunPlugin("qian.data")]
+/// <summary>kun.data 的真实 Provider；挂载提供 Data，卸载撤销服务并释放未关闭的会话。</summary>
+[KunPlugin("kun.data")]
 [KunConfigSchema(ComponentConfiguration.Schema)]
 public sealed class DataPlugin : IKunPlugin
 {

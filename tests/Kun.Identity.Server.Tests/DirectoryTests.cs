@@ -32,7 +32,7 @@ public sealed class DirectoryTests(PostgresFixture postgres) : IClassFixture<Pos
         var after = await directory.Directory.GetOrganizationTreeAsync(Ct); var movedChild = Assert.Single(after, row => row.Id == child.Id);
         Assert.Equal((root.Path + $"{b.Id:D}/{a.Id:D}/", 3), (moved.Path, moved.Depth));
         Assert.Equal((moved.Path + $"{child.Id:D}/", 4), (movedChild.Path, movedChild.Depth));
-        Assert.Equal(movedChild.Path, await host.Text("SELECT path FROM plugin_qian_identity.organizations WHERE id=@id", ("id", child.Id)));
+        Assert.Equal(movedChild.Path, await host.Text("SELECT path FROM plugin_kun_identity.organizations WHERE id=@id", ("id", child.Id)));
         await Rejected("DIRECTORY_CYCLE", () => directory.Directory.UpdateOrganizationAsync(b.Id, new("乙", "dept", child.Id), Ct).AsTask());
         await Rejected("CONFLICT", () => directory.Directory.CreateOrganizationAsync(new("第二根", "company"), Ct).AsTask());
         var last = child;
@@ -73,9 +73,9 @@ public sealed class DirectoryTests(PostgresFixture postgres) : IClassFixture<Pos
             var profile = await directory.Directory.SetProfileAsync(member.Id, new("职员甲", "zhiyuanjia", "13812345678", "employee@example.test", JsonSerializer.SerializeToElement(new { locale = "zh-CN" })), Ct);
             Assert.Equal("zhiyuanjia", profile.Pinyin); Assert.Contains("*", profile.Phone!, StringComparison.Ordinal); Assert.Contains("*", profile.Email!, StringComparison.Ordinal);
             Assert.Equal("zh-CN", (await directory.Directory.GetProfileAsync(member.Id, Ct))!.Extensions.GetProperty("locale").GetString());
-            Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.user_profiles WHERE membership_id=@id", ("id", member.Id)));
+            Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.user_profiles WHERE membership_id=@id", ("id", member.Id)));
             await directory.Directory.SetProfileAsync(member.Id, new("更新姓名"), Ct);
-            Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.user_profiles WHERE membership_id=@id", ("id", member.Id)));
+            Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.user_profiles WHERE membership_id=@id", ("id", member.Id)));
             await Rejected("NOT_FOUND", () => directory.Directory.SetRelationsAsync(other.Id, [new("organization", root.Id)], Ct).AsTask());
         }
         using (host.Tenant.BeginScope(b.Id))
@@ -90,11 +90,11 @@ public sealed class DirectoryTests(PostgresFixture postgres) : IClassFixture<Pos
         // 真实受限应用角色直接 SQL：A 看不到 B 的字典；tenant 复合外键拒绝把 A 的关系指向 B 成员。
         await using var connection = new NpgsqlConnection(postgres.AppConnectionString); await connection.OpenAsync(Ct);
         await using var set = new NpgsqlCommand("SELECT set_config('app.current_tenant_id', @tenant, false)", connection); set.Parameters.AddWithValue("tenant", a.Id.ToString("D")); await set.ExecuteNonQueryAsync(Ct);
-        await using var count = new NpgsqlCommand("SELECT count(*) FROM plugin_qian_identity.org_types", connection); Assert.Equal(1L, await count.ExecuteScalarAsync(Ct));
-        await using var cross = new NpgsqlCommand("INSERT INTO plugin_qian_identity.user_profiles(tenant_id,membership_id,name,extensions) VALUES(@tenant,@member,'越界','{}')", connection);
+        await using var count = new NpgsqlCommand("SELECT count(*) FROM plugin_kun_identity.org_types", connection); Assert.Equal(1L, await count.ExecuteScalarAsync(Ct));
+        await using var cross = new NpgsqlCommand("INSERT INTO plugin_kun_identity.user_profiles(tenant_id,membership_id,name,extensions) VALUES(@tenant,@member,'越界','{}')", connection);
         cross.Parameters.AddWithValue("tenant", a.Id.ToString("D")); cross.Parameters.AddWithValue("member", other.Id);
         Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, (await Assert.ThrowsAsync<PostgresException>(() => cross.ExecuteNonQueryAsync(Ct))).SqlState);
-        await using var forge = new NpgsqlCommand("INSERT INTO plugin_qian_identity.org_types(tenant_id,code,name) VALUES(@tenant,'forge','越界')", connection); forge.Parameters.AddWithValue("tenant", b.Id.ToString("D"));
+        await using var forge = new NpgsqlCommand("INSERT INTO plugin_kun_identity.org_types(tenant_id,code,name) VALUES(@tenant,'forge','越界')", connection); forge.Parameters.AddWithValue("tenant", b.Id.ToString("D"));
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => forge.ExecuteNonQueryAsync(Ct))).SqlState);
     }
 
@@ -130,9 +130,9 @@ public sealed class DirectoryTests(PostgresFixture postgres) : IClassFixture<Pos
         await host.Accounts.SetMembershipStatusAsync(members[2].Id, AccountStatuses.Disabled, "trusted_unlock", Ct);
         await directory.Directory.DeleteMemberAsync(members[2].Id, "remove", Ct);
         Assert.DoesNotContain(await directory.Directory.ListMembersAsync(cancellationToken: Ct), row => row.Membership.Id == members[2].Id);
-        Assert.Equal("disabled:true", await host.Text("SELECT status || ':' || directory_deleted::text FROM plugin_qian_identity.memberships WHERE id=@id", ("id", members[2].Id)));
+        Assert.Equal("disabled:true", await host.Text("SELECT status || ':' || directory_deleted::text FROM plugin_kun_identity.memberships WHERE id=@id", ("id", members[2].Id)));
         await Rejected("NOT_FOUND", () => host.Accounts.SetMembershipStatusAsync(members[2].Id, AccountStatuses.Active, "no_revive", Ct).AsTask());
-        Assert.Equal(1, int.Parse(await host.Text("SELECT count(*) FROM plugin_qian_identity.memberships WHERE id=@id", ("id", extra.Id)), System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(1, int.Parse(await host.Text("SELECT count(*) FROM plugin_kun_identity.memberships WHERE id=@id", ("id", extra.Id)), System.Globalization.CultureInfo.InvariantCulture));
         await Rejected("DIRECTORY_ADMINISTRATOR_PROTECTED", () => directory.Directory.DeleteMemberAsync(members[0].Id, "protected", Ct).AsTask());
     }
 
@@ -158,7 +158,7 @@ public sealed class DirectoryTests(PostgresFixture postgres) : IClassFixture<Pos
         Assert.Equal(new[] { administrator.Id, member.Id }.Order(), list.Body.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("membership").GetProperty("id").GetGuid()).Order());
         var inOrg = await ordinary.Json(HttpMethod.Get, $"api/directory/orgs/{root:D}/members");
         Assert.Equal(member.Id, Assert.Single(inOrg.Body.GetProperty("items").EnumerateArray()).GetProperty("membership").GetProperty("id").GetGuid());
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.memberships WHERE person_id=@person", ("person", platform.Id)));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.memberships WHERE person_id=@person", ("person", platform.Id)));
         Assert.Equal(HttpStatusCode.NotFound, (await otherBrowser.Json(HttpMethod.Get, $"api/directory/orgs/{root:D}/members")).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await browser.Json(HttpMethod.Post, $"api/directory/members/{member.Id:D}/purge")).Status);
         await host.Loader.UnmountAsync("identity", Kun.Runtime.ScopeKey.Global, Ct);

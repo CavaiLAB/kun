@@ -30,15 +30,15 @@ public sealed class GatewayBootstrapTests(ApolloFixture apollo) : IClassFixture<
     public async Task 环境与CLI引导的AccessKey文件在Apollo首个签名之前可用_密钥目录与轮换生效(bool commandLine)
     {
         var ct = TestContext.Current.CancellationToken;
-        var directory = Directory.CreateTempSubdirectory("qian-gateway-bootstrap-").FullName;
+        var directory = Directory.CreateTempSubdirectory("jiangxin-gateway-bootstrap-").FullName;
         var mounted = Directory.CreateDirectory(Path.Combine(directory, "mounted")).FullName;
         var keyPath = Path.Combine(directory, "access-key");
         var appId = "bootstrap-" + Guid.NewGuid().ToString("N");
         var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         var changes = new Dictionary<string, string?>
         {
-            ["QIAN_ConnectionFiles__ApolloAccessKey"] = commandLine ? null : keyPath,
-            ["QIAN_Secrets__Directory"] = commandLine ? null : mounted
+            ["KUN_ConnectionFiles__ApolloAccessKey"] = commandLine ? null : keyPath,
+            ["KUN_Secrets__Directory"] = commandLine ? null : mounted
         };
         var previous = changes.Keys.ToDictionary(key => key, Environment.GetEnvironmentVariable, StringComparer.Ordinal);
         try

@@ -66,7 +66,7 @@ public sealed partial class PatchPersistenceTests
         Assert.Equal("test.private", view.GetProperty("pluginId").GetString()); Assert.Equal("1.0.0", view.GetProperty("version").GetString());
         Assert.Equal("tenant:" + HttpTenantA, view.GetProperty("scope").GetString()); Assert.Equal(1, view.GetProperty("revision").GetInt32());
 
-        // B 不写：持 qian.registry:scope:read 者得到 403 PLUGIN_NOT_MOUNTED（R48：原因即错误码），pointer 指向 B 的 scope patch 层。
+        // B 不写：持 kun.registry:scope:read 者得到 403 PLUGIN_NOT_MOUNTED（R48：原因即错误码），pointer 指向 B 的 scope patch 层。
         var path = $"/api/registry/scopes/tenant:{HttpTenantB}/entries/private";
         using var notMounted = await http.Get(path, HttpTenantB, Holder);
         Assert.Equal(HttpStatusCode.Forbidden, notMounted.StatusCode);
@@ -161,8 +161,8 @@ public sealed partial class PatchPersistenceTests
     [Fact]
     public void 注册表判定的权限点由仓库metadata声明_经真实编译器_默认只授予租户Owner与Admin()
     {
-        static JsonElement Read(string name) => JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins", "qian.registry", "metadata", name)));
-        var catalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("qian.registry", "1.0.0", Read("permissions.json"), Read("roles.json"));
+        static JsonElement Read(string name) => JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins", "kun.registry", "metadata", name)));
+        var catalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("kun.registry", "1.0.0", Read("permissions.json"), Read("roles.json"));
         Assert.Equal([RegistryDefinition.ScopeReadPermission, RegistryDefinition.ScopeWritePermission], catalog.Permissions.Select(permission => permission.Code));
         Assert.Equal(["tenant.admin", "tenant.owner"], catalog.Roles.Select(role => role.Role).Order(StringComparer.Ordinal));
         Assert.Equal([RegistryDefinition.ScopeReadPermission, RegistryDefinition.ScopeWritePermission], catalog.Roles.Single(role => role.Role == "tenant.owner").Grants);
@@ -181,7 +181,7 @@ public sealed partial class PatchPersistenceTests
     {
         using var scope = host.Services.CreateScope();
         var sql = "DROP SCHEMA IF EXISTS " + AuthzDbContext.Schema + " CASCADE;\n" + scope.ServiceProvider.GetRequiredService<AuthzDbContext>().GetService<IMigrator>().GenerateScript() +
-            $"\nGRANT USAGE ON SCHEMA {AuthzDbContext.Schema} TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {AuthzDbContext.Schema} TO qian_app;";
+            $"\nGRANT USAGE ON SCHEMA {AuthzDbContext.Schema} TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {AuthzDbContext.Schema} TO kun_app;";
         await using var admin = new NpgsqlConnection(postgres.ConnectionString); await admin.OpenAsync(Ct);
         await using var create = new NpgsqlCommand(sql, admin); await create.ExecuteNonQueryAsync(Ct);
     }
@@ -189,7 +189,7 @@ public sealed partial class PatchPersistenceTests
     // 权限声明取自注册表的预装快照（仓库 metadata），经真实编译器登记目录与活动声明；两租户的 Owner 持读取权限，使用者没有。
     private static async Task<IDisposable> GrantRegistryRoles(RunningRegistry running, AsyncLocalTenantContext tenant)
     {
-        var metadata = Assert.Single(running.Registry.GetInstalledComponents(), component => component.PluginId == "qian.registry");
+        var metadata = Assert.Single(running.Registry.GetInstalledComponents(), component => component.PluginId == "kun.registry");
         var catalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromInstalled(metadata);
         var data = running.Host.Services.GetRequiredService<IDataService>();
         await new PostgresPermissionCatalogStore(data).PutAsync(catalog, Ct);
@@ -199,7 +199,7 @@ public sealed partial class PatchPersistenceTests
             using var current = tenant.BeginScope(Guid.ParseExact(id, "D"));
             var roles = new PostgresTenantRoleStore(data, tenant);
             await roles.EnsureBuiltinsAsync("test-bootstrap", Ct);
-            await roles.InstallDefaultsAsync("qian.registry", metadata.Version, null, "test-bootstrap", Ct);
+            await roles.InstallDefaultsAsync("kun.registry", metadata.Version, null, "test-bootstrap", Ct);
             await roles.AssignAsync("tenant.owner", "service", Holder, "test-bootstrap", Ct);
             await roles.AssignAsync("tenant.user", "service", Reader, "test-bootstrap", Ct);
         }

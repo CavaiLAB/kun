@@ -37,14 +37,14 @@ using ProtocolErrors = OpenIddict.Abstractions.OpenIddictConstants.Errors;
 
 namespace Kun.Identity.Server.Tests;
 
-// RFC 8707 resource：第一层由 Qian 在 OpenIddict 管道里按客户端白名单逐字比较（不做 URI 规范化，只有主机的标识也能用），
+// RFC 8707 resource：第一层由 Kun 在 OpenIddict 管道里按客户端白名单逐字比较（不做 URI 规范化，只有主机的标识也能用），
 // 第二层是 OpenIddict 按 Resources 推导的 rsrc: 权限；协议端点再兜底，多资源客户端必须指定 resource，单资源客户端按登记缺省，
 // 换码与 refresh 只能在原授权内收窄。资源标识都只有主机、不带结尾斜杠，正是 OpenIddict 自带第一层永远对不上的写法。
 public sealed partial class ResourceIndicatorTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
-    private const string Api = "https://api.qian.test";
-    private const string Files = "https://files.qian.test";
-    private const string Other = "https://other.qian.test";
+    private const string Api = "https://api.kun.test";
+    private const string Files = "https://files.kun.test";
+    private const string Other = "https://other.kun.test";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -65,8 +65,8 @@ public sealed partial class ResourceIndicatorTests(PostgresFixture postgres) : I
     {
         await using var host = await ResourceHost.Start(postgres);
         // 第一层：不在本客户端白名单内的一律 invalid_target，包括没有任何客户端登记的资源……
-        Assert.Equal(ProtocolErrors.InvalidTarget, await Rejected(await host.Authorize("multi", "https://unregistered.qian.test")));
-        Assert.Equal(ProtocolErrors.InvalidTarget, await Rejected(await host.ClientCredentials("machine", "https://unregistered.qian.test")));
+        Assert.Equal(ProtocolErrors.InvalidTarget, await Rejected(await host.Authorize("multi", "https://unregistered.kun.test")));
+        Assert.Equal(ProtocolErrors.InvalidTarget, await Rejected(await host.ClientCredentials("machine", "https://unregistered.kun.test")));
         // ……和登记在别的客户端名下的资源。
         Assert.Equal(ProtocolErrors.InvalidTarget, await Rejected(await host.Authorize("multi", Other)));
         Assert.Equal(ProtocolErrors.InvalidTarget, await Rejected(await host.Authorize("single", Files)));
@@ -187,7 +187,7 @@ public sealed partial class ResourceIndicatorTests(PostgresFixture postgres) : I
         {
             var issuer = $"http://127.0.0.1:{port}/";
             using var rsa = RSA.Create(2048);
-            var certificate = new CertificateRequest("CN=Qian resource indicators", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+            var certificate = new CertificateRequest("CN=Kun resource indicators", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
                 .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
             var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
@@ -195,7 +195,7 @@ public sealed partial class ResourceIndicatorTests(PostgresFixture postgres) : I
             builder.Services.AddSingleton<ITenantContext>(new AsyncLocalTenantContext()); builder.Services.AddKunEventBus(_ => { });
             builder.Services.AddKunData<IdentityDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(IdentityDbContext.Schema));
             builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
-            builder.Services.AddAuthentication("qian.identity.signin").AddCookie("qian.identity.signin");
+            builder.Services.AddAuthentication("kun.identity.signin").AddCookie("kun.identity.signin");
             builder.Services.AddKunIdentityServer(new IdentityServerOptions
             {
                 Issuer = new Uri(issuer),
@@ -210,19 +210,19 @@ public sealed partial class ResourceIndicatorTests(PostgresFixture postgres) : I
             {
                 new Claim("sub", Guid.CreateVersion7().ToString()), new Claim("tenant_id", Guid.CreateVersion7().ToString()), new Claim("membership_id", Guid.CreateVersion7().ToString()),
                 new Claim("identity_revision", "0"), new Claim("sid", Guid.CreateVersion7().ToString()), new Claim("amr", "pwd")
-            }, "test-account")), authenticationScheme: "qian.identity.signin"));
+            }, "test-account")), authenticationScheme: "kun.identity.signin"));
             await using (var scope = app.Services.CreateAsyncScope())
             {
                 var sql = scope.ServiceProvider.GetRequiredService<IdentityDbContext>().GetService<IMigrator>().GenerateScript();
                 await using var db = new NpgsqlConnection(postgres.ConnectionString); await db.OpenAsync(Ct);
-                await using var command = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_qian_identity CASCADE;" + sql +
-                    "GRANT USAGE ON SCHEMA plugin_qian_identity TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_identity TO qian_app;", db);
+                await using var command = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_kun_identity CASCADE;" + sql +
+                    "GRANT USAGE ON SCHEMA plugin_kun_identity TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_identity TO kun_app;", db);
                 await command.ExecuteNonQueryAsync(Ct);
             }
             var loader = new PluginLoader(app.Services);
             await loader.MountAsync([
-                new(new PluginEntry("data", "qian.data", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new DataPlugin(), [DataDefinition.Key]),
-                new(new PluginEntry("identity", "qian.identity.server", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { issuer })), new IdentityServerPlugin(new Accounts()), [IdentityDefinition.Key])], Ct);
+                new(new PluginEntry("data", "kun.data", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new DataPlugin(), [DataDefinition.Key]),
+                new(new PluginEntry("identity", "kun.identity.server", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { issuer })), new IdentityServerPlugin(new Accounts()), [IdentityDefinition.Key])], Ct);
             Assert.True(loader.GetState("identity", ScopeKey.Global) == PluginState.Ready, loader.GetFailure("identity", ScopeKey.Global)?.ToString());
             // 启动失败（含端口被占）先释放这次建的宿主，才能换端口重来。
             try { await app.StartAsync(Ct); }
@@ -237,14 +237,14 @@ public sealed partial class ResourceIndicatorTests(PostgresFixture postgres) : I
             var application = new OpenIddictApplicationDescriptor { ClientId = id, ClientSecret = secret, ClientType = ClientTypes.Confidential, ConsentType = ConsentTypes.Implicit };
             application.RedirectUris.Add(new Uri(issuer + "callback"));
             application.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.GrantTypes.AuthorizationCode,
-                Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "qian.api"]);
+                Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "kun.api"]);
             return new IdentityClientRegistration { Application = application, Resources = resources };
         }
 
         private static IdentityClientRegistration Machine(string secret, params string[] resources)
         {
             var application = new OpenIddictApplicationDescriptor { ClientId = "machine", ClientSecret = secret, ClientType = ClientTypes.Confidential, ConsentType = ConsentTypes.Implicit };
-            application.Permissions.UnionWith([Permissions.Endpoints.Token, Permissions.GrantTypes.ClientCredentials, Permissions.Prefixes.Scope + "qian.api"]);
+            application.Permissions.UnionWith([Permissions.Endpoints.Token, Permissions.GrantTypes.ClientCredentials, Permissions.Prefixes.Scope + "kun.api"]);
             return new IdentityClientRegistration { Application = application, Resources = resources };
         }
 
@@ -280,16 +280,16 @@ public sealed partial class ResourceIndicatorTests(PostgresFixture postgres) : I
             Token(client, Secret, [new("grant_type", "refresh_token"), new("refresh_token", refreshToken)], resources);
 
         internal Task<HttpResponseMessage> ClientCredentials(string client, params string[] resources) =>
-            Token(client, Secret, [new("grant_type", "client_credentials"), new("scope", "qian.api")], resources);
+            Token(client, Secret, [new("grant_type", "client_credentials"), new("scope", "kun.api")], resources);
 
         internal Task<HttpResponseMessage> ForgedClientCredentials(string client, params string[] resources) =>
-            Token(client, "forged-" + Secret, [new("grant_type", "client_credentials"), new("scope", "qian.api")], resources);
+            Token(client, "forged-" + Secret, [new("grant_type", "client_credentials"), new("scope", "kun.api")], resources);
 
         private Task<HttpResponseMessage> Authorize(string client, string verifier, string[] resources)
         {
             var query = new List<KeyValuePair<string, string?>>
             {
-                new("client_id", client), new("redirect_uri", Issuer + "callback"), new("response_type", "code"), new("scope", "openid offline_access qian.api"),
+                new("client_id", client), new("redirect_uri", Issuer + "callback"), new("response_type", "code"), new("scope", "openid offline_access kun.api"),
                 new("nonce", Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(24))), new("code_challenge_method", "S256"),
                 new("code_challenge", Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))))
             };

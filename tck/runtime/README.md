@@ -1,6 +1,6 @@
 # 运行时场景格式 v1
 
-权威语义见 [规格 §10.2](../../docs/prd/specs/component-model.md#102-运行时语义-tck)。场景数据不包含 .NET 类型名或代码。`.NET harness` 位于 [RuntimeScenarioTests.cs](../../tests/Kun.Runtime.Tests/RuntimeScenarioTests.cs)，TS 适配器为 `harness-ts.mjs`（由测试入口传入真实运行时和解析器：本仓库是 `packages/qian-cli/test/runtime-tck.test.mjs`，对包源上的 `@cavailab/qian-runtime` 跑；CavaiLAB/qian 的运行时 CI 也检出本仓库读同一组数据）。两侧从相同的 YAML 读取断言，不复制另一份预期数据；每个核心场景先解析交付的 minimal profile 与其空组合包。
+权威语义见 [规格 §10.2](../../docs/prd/specs/component-model.md#102-运行时语义-tck)。场景数据不包含 .NET 类型名或代码。`.NET harness` 位于 [RuntimeScenarioTests.cs](../../tests/Kun.Runtime.Tests/RuntimeScenarioTests.cs)，TS 适配器为 `harness-ts.mjs`（由测试入口传入真实运行时和解析器：本仓库是 `packages/kun-cli/test/runtime-tck.test.mjs`，对本仓库的 `@kun/runtime` 跑；CavaiLAB/kun 的运行时 CI 也检出本仓库读同一组数据）。两侧从相同的 YAML 读取断言，不复制另一份预期数据；每个核心场景先解析交付的 minimal profile 与其空组合包。
 
 每个 `*.scenario.yml` 是独立场景；YAML 标量保留 string / number / boolean / null 类型，UTF-8。未知版本或操作必须报错。
 
@@ -59,7 +59,7 @@ scope 写作 `global` 或 `tenant:id`、`app:id`、`agent-session:id`。服务�
 
 ## 尚未完成的产品验收
 
-S1-RT-003 的两侧测试读取本目录的同一组场景。分片 k 运行 [Kun.Runtime.Tests](../../tests/Kun.Runtime.Tests/RuntimeScenarioTests.cs)。本仓库的 [CLI 测试](../../packages/qian-cli/test/runtime-tck.test.mjs) 使用锁定版本的 `@cavailab/qian-runtime`。前端框架的 [runtime-ts 工作流](https://github.com/CavaiLAB/qian/blob/main/.github/workflows/runtime-ts.yml) 检出契约清单钉住的后端提交，以该仓库构建的运行时复验相同场景。
+S1-RT-003 的两侧测试读取本目录的同一组场景。分片 k 运行 [Kun.Runtime.Tests](../../tests/Kun.Runtime.Tests/RuntimeScenarioTests.cs)。本仓库的 [CLI 测试](../../packages/kun-cli/test/runtime-tck.test.mjs) 使用锁定版本的 `@kun/runtime`。前端框架的 [runtime-ts 工作流](https://github.com/CavaiLAB/kun/blob/main/.github/workflows/runtime-ts.yml) 检出契约清单钉住的后端提交，以该仓库构建的运行时复验相同场景。
 
 真实目录、提示词与执行已有下节的产品联调场景；核心运行时的双侧语义与产品 HTTP 联调分别给出证据，不能互相替代。T19 有双侧实际文件监视证据；T23 有下节的同组真实 Provider 双宿主对照。RT-009 的完整 hooks/生产触发仍需收尾，ADR-019 的 Files/Authz/Identity.Client 独立安装和文件上传验收由 QA-003/QA-005 跟踪。
 
@@ -69,7 +69,7 @@ S1-RT-003 的两侧测试读取本目录的同一组场景。分片 k 运行 [Ku
 
 `ProfileModeAssembly` 在首次 Mount 之前调用实际 ProfileLoader。minimal 复用仓库交付的空组合包，经 profile patch 装入 Data、Events、Tenancy、RbacCommandPolicy、Audit、Crm 六个生产 Provider；platform 用 TCK 的实际组合包装入同样六个 Provider，另加真正 Registry/Capabilities，并启动数据库通知监听及 SDK 插件入口中间件。清单指向真实模块类型，inject/provides 与实际实现核对，所有叶节点须 Ready，拒绝 x-skeleton。两种模式的业务 Provider 类型必须完全相同，业务 handler 不含模式分支。平台额外验证 Registry 卸载后，虽然 Crm 仍 Ready，写入口仍返回 NOT_FOUND，数据库不变、审计链上只多出 HTTP PEP 的放行决策日志（命令管道未执行，没有命令审计）；停止后整棵运行时树清空。
 
-这是 runtime TCK 所需的宿主组合，不是默认 platform 中全部 S1 产品模块或正式部署的验收。Node 在此是同场景 HTTP 消费者，业务 Provider 运行于 .NET；.NET/TS 运行时自身的注入、scope、事件、效果与表面语义由其余共用 TCK 独立验证。设置 `QIAN_PROFILE_EQUIVALENCE_REPORT` 可导出实际 Provider 类型及四份响应/数据库报告，dotnet CI 保存该文件。独立安装包、文件上传、真实交互式登录和完整平台产品交付仍按各自任务验收。
+这是 runtime TCK 所需的宿主组合，不是默认 platform 中全部 S1 产品模块或正式部署的验收。Node 在此是同场景 HTTP 消费者，业务 Provider 运行于 .NET；.NET/TS 运行时自身的注入、scope、事件、效果与表面语义由其余共用 TCK 独立验证。设置 `KUN_PROFILE_EQUIVALENCE_REPORT` 可导出实际 Provider 类型及四份响应/数据库报告，dotnet CI 保存该文件。独立安装包、文件上传、真实交互式登录和完整平台产品交付仍按各自任务验收。
 
 ### 产品目录、提示词与实际执行
 
@@ -77,12 +77,12 @@ S1-RT-003 的两侧测试读取本目录的同一组场景。分片 k 运行 [Ku
 
 .NET HTTP 客户端与 [Node HTTP 消费者](capability-filter-client.mjs) 直接读取同一文件，分别请求实际目录、生产 ComposePrompt 与实际 Invoke。隐藏能力与未知能力的 ErrorDetail 除请求 trace/instance 外必须一致。两个客户端复用同一个幂等键：业务和 Outbox 只写一份，成功调用各进入一次真实审计；每步读取真库核对拒绝时没有副作用。平台包目前以 .NET 实现，Node 消费者证明 HTTP 观测一致，不代表 TS 平台 Provider、TS 运行时 scope 或 T23。TS/.NET 运行时遮蔽与交集由既有 T12/T13 共用场景独立覆盖。
 
-设置 `QIAN_PRODUCT_FILTER_REPORT` 可导出两客户端对照后的实际结果与数据库计数；dotnet CI 保存为测试证据。该场景不实现真正 Qian Identity 的登录/PKCE，也不以测试签发器替代该独立验收。
+设置 `KUN_PRODUCT_FILTER_REPORT` 可导出两客户端对照后的实际结果与数据库计数；dotnet CI 保存为测试证据。该场景不实现真正 Kun Identity 的登录/PKCE，也不以测试签发器替代该独立验收。
 
 ### T19 的实际文件监视场景
 
-[hotreload.json](hotreload.json) 由 Kun.Surfaces 的 .NET 与 TypeScript 测试直接读取。测试启动真实监视器并写入技能文件，在五秒界限内观察 Tools 与 Skills 的内容变化，同时验证代码对象未替换、代码效果未释放；非法更新保留旧内容，src 变化只标记需要重启，卸载后效果恰好释放一次。两侧还校验实际诊断注册的 scope 隔离、共享响应 Schema、重启状态与卸载后的旧引用失效。设置 QIAN_HOT_RELOAD_REPORT 可保存实际断言后的结果，surfaces CI 会精确比较两侧报告。真实 CLI 读取运行态另由 CRM 的签名认证 Kestrel 集成测试及 TS 宿主测试覆盖，包含错误更新恢复。RT-009 的完整 hook 生产方与生产注册表触发、QA-002 的其余验收仍分别跟踪。
+[hotreload.json](hotreload.json) 由 Kun.Surfaces 的 .NET 与 TypeScript 测试直接读取。测试启动真实监视器并写入技能文件，在五秒界限内观察 Tools 与 Skills 的内容变化，同时验证代码对象未替换、代码效果未释放；非法更新保留旧内容，src 变化只标记需要重启，卸载后效果恰好释放一次。两侧还校验实际诊断注册的 scope 隔离、共享响应 Schema、重启状态与卸载后的旧引用失效。设置 KUN_HOT_RELOAD_REPORT 可保存实际断言后的结果，surfaces CI 会精确比较两侧报告。真实 CLI 读取运行态另由 CRM 的签名认证 Kestrel 集成测试及 TS 宿主测试覆盖，包含错误更新恢复。RT-009 的完整 hook 生产方与生产注册表触发、QA-002 的其余验收仍分别跟踪。
 
 ### 无代码技能的 minimal 装载
 
-[skill-only.json](skill-only.json) 包含同一份清单、技能正文及租户 A 的 overlay。两端先复制仓库交付的 minimal profile 与组合包，再把仅有两个文件、没有 runtime 声明和 src 的组件交给实际装配器、HotReloadSurfacePlugin 与 Runtime；TS 侧的装配输入由真实 CLI dump-config 产生。断言 Skills/Tools 可见、租户 B 不可见、运行时 dump 中存在条目以及卸载无残留。`QIAN_SKILL_ONLY_REPORT` 输出实际结果，surfaces CI 精确对照 .NET 与 TS。该场景对应 RT-009 第一项验收，不替代平台 Provider 的 T23 对照。
+[skill-only.json](skill-only.json) 包含同一份清单、技能正文及租户 A 的 overlay。两端先复制仓库交付的 minimal profile 与组合包，再把仅有两个文件、没有 runtime 声明和 src 的组件交给实际装配器、HotReloadSurfacePlugin 与 Runtime；TS 侧的装配输入由真实 CLI dump-config 产生。断言 Skills/Tools 可见、租户 B 不可见、运行时 dump 中存在条目以及卸载无残留。`KUN_SKILL_ONLY_REPORT` 输出实际结果，surfaces CI 精确对照 .NET 与 TS。该场景对应 RT-009 第一项验收，不替代平台 Provider 的 T23 对照。

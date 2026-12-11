@@ -132,18 +132,18 @@
 
 | 名字 | 出处 | 现状 |
 |---|---|---|
-| 组件 `qian.model-gateway` | `plugins/qian.model-gateway/`，见[它的说明](../../../plugins/qian.model-gateway/README.md) | 已有骨架：清单标了 `x-skeleton`，`inject` 与 `provides` 都是空的，配置 Schema 只有一个字符串属性。没有代码 |
-| 组合包 `qian.bundle.model-gateway` | `plugins/qian.bundle.model-gateway/`；`platform` 这个 profile 引用了它 | 已有骨架：只插入一个停用的条目 |
-| 包 `Qian.ModelGateway.Abstractions` 与 `Qian.ModelGateway`，服务键 `ctx.ModelGateway` | [需求文档第 7 章](../07-s1-foundation.md) 7.16 节 | 规划，没有项目。照合并蓝图，包名的前缀应当是 `Kun.` |
-| 接口 `IModelCatalog`、`IModelProviderAdapter`；扩展点 `qian.model-gateway.provider/v1`；事件 `model.catalog.changed.v1` | 同上 | 规划：只有名字，没有方法 |
+| 组件 `kun.model-gateway` | `plugins/kun.model-gateway/`，见[它的说明](../../../plugins/kun.model-gateway/README.md) | 已有骨架：清单标了 `x-skeleton`，`inject` 与 `provides` 都是空的，配置 Schema 只有一个字符串属性。没有代码 |
+| 组合包 `kun.bundle.model-gateway` | `plugins/kun.bundle.model-gateway/`；`platform` 这个 profile 引用了它 | 已有骨架：只插入一个停用的条目 |
+| 包 `Kun.ModelGateway.Abstractions` 与 `Kun.ModelGateway`，服务键 `ctx.ModelGateway` | [需求文档第 7 章](../07-s1-foundation.md) 7.16 节 | 规划，没有项目。照合并蓝图，包名的前缀应当是 `Kun.` |
+| 接口 `IModelCatalog`、`IModelProviderAdapter`；扩展点 `kun.model-gateway.provider/v1`；事件 `model.catalog.changed.v1` | 同上 | 规划：只有名字，没有方法 |
 | 契约 `model-capabilities`、`model-governance` | ADR-015 D15.12；7.16 节 | 规划：写的是直接用［下游智能体平台］的，本仓库里没有这两份 Schema |
 | 管理接口 `GET /api/models`、`GET /api/models/{id}/health`、`POST /api/models:sync` | 7.16 节 | 规划 |
 | 目录接口 `GET /model-gateway/catalog` | [需求文档第 10 章](../10-s4-agent.md) 10.5.11 节 | 规划。与上一行的路径不一致 |
 | 调用端点 `/v1/chat/completions`、`/v1/embeddings`，另有第二种消息协议的端点 | 7.16 节；10.5.1 节 | 规划。需求文档写的是由模型网关提供；照 ADR-024 改由模型入口提供，2026-11-27 定了 |
 | 逻辑模型名 `chat-default`、`embedding-default` 等；用途槽位 `form-generation` 等 | 7.16 节；10.5.1、10.5.11 节 | 规划。嵌入的缺省名两处写法不一致：7.16 节是 `embedding-default`，10.5 节是 `embed-default` |
 | Agent 表面里的 `model` 字段，取模型别名 `default`、`fast`、`reasoning` | 组件模型规格 4.2 节 | 已有：只校验结构，不解析 |
-| 限流桶的请求头 `x-qian-consumer`；模型网关上的消费者 | 7.16 节；10.5.3 节 | 规划。照 ADR-024 不装模型网关，这两样都不再需要：限流的桶由模型入口从验过的凭据里取 |
-| 计量事件 `qian.meter.v1` 与 `IMeter` | 7.11.2 节；任务 [S1-AUD-004](../../../pm/tasks/S1-AUD-004.md) | 规划，没有代码 |
+| 限流桶的请求头 `x-kun-consumer`；模型网关上的消费者 | 7.16 节；10.5.3 节 | 规划。照 ADR-024 不装模型网关，这两样都不再需要：限流的桶由模型入口从验过的凭据里取 |
+| 计量事件 `kun.meter.v1` 与 `IMeter` | 7.11.2 节；任务 [S1-AUD-004](../../../pm/tasks/S1-AUD-004.md) | 规划，没有代码 |
 | 错误码 `MODEL_BUDGET_EXCEEDED` | 10.5.11 节 | 规划：错误码目录里没有 |
 | 密钥引用 `secretRef://…` 与解析 | `src/Kun.Configuration.Abstractions`；[密钥解析的说明](../../../src/Kun.Configuration.Secrets/README.md) | 已有：解析，密钥从挂载的文件读。可写密钥库的写入、轮换、删除端口与解析接入也已有（可信宿主 API，S1-CFG-010 的服务端一半），但 `Kun.Platform.Host` 还没有装配，平台上现在还不能用；还没有管理接口 |
 | 注册表 seam 的写法，如 `Identity.Connectors:oidc` | 组件模型规格 6.1 节；`src/Kun.Identity.Abstractions` | 已有：身份连接器照这个写法实现了，模型的适配可以照它写 |
@@ -432,7 +432,7 @@ flowchart LR
 - 积分系统按租户开关，关着时用量照记、不拦（已定，原表第 15 条照建议；他的原话里有「积分按租户开关，关闭时仍记录用量。」）。单租户版只有一个租户，就是整个部署一个开关。关着时积分照算，只是不拦，这样打开的时候数字是连续的（已定，第二张表第 8 条照建议，ADR-024 D24.11）。
 - 按模型组分桶：一个模型组的积分用完，不影响别的组；用完就拒，不自动换模型，用户可以自己选另一个已获授权且有额度的模型（已定，原表第 14 条与 ADR-024 D24.9）。模型组怎么分，由平台管理员在目录里定，是提议。
 - 剩余的积分在 DSH 里显示，剩一成时提醒（已定，原表第 15 条）。显示与提醒在匠心一侧；平台给的是剩余与重置时间，接口见第 8.1 节（提议）。
-- 限流的桶由入口从验过的凭据里取，不读调用方的请求头；现行需求文档里的 `x-qian-consumer` 不再需要。缺省一个租户一个桶，可以再按凭据分。
+- 限流的桶由入口从验过的凭据里取，不读调用方的请求头；现行需求文档里的 `x-kun-consumer` 不再需要。缺省一个租户一个桶，可以再按凭据分。
 - 带 `Retry-After` 的只有限流这两层。积分用尽带重置时间，写法见第 6.4 节。
 - token 的限流与积分都是事后扣：一次请求完了才知道用了多少，所以并发时会略超。这是通行的做法，不当作缺陷。
 - 入口多副本时，计数要放在共享的存储里，这一点没有实测过。计数存储不可用时放行并告警，沿用需求文档 10.5.3 节的口径；接第三方时放行是要花钱的，所以这一条做成配置项。
@@ -494,7 +494,7 @@ flowchart LR
 
 ### 7.1 注册表 seam 与清单里的声明
 
-需求文档里的扩展点 `qian.model-gateway.provider/v1` 是清单 v1 的写法。照组件模型 v2，模型后端的适配是连接器，连接器一律走注册表 seam（规格 3.6、6.1 节，R38），与身份连接器同一个写法。v2 里「扩展点」这个词指的是事件定义，这里不用它。两个名字（2026-11-26 的版本里另有数据面绑定的注册表，见第 7.5 节）：
+需求文档里的扩展点 `kun.model-gateway.provider/v1` 是清单 v1 的写法。照组件模型 v2，模型后端的适配是连接器，连接器一律走注册表 seam（规格 3.6、6.1 节，R38），与身份连接器同一个写法。v2 里「扩展点」这个词指的是事件定义，这里不用它。两个名字（2026-11-26 的版本里另有数据面绑定的注册表，见第 7.5 节）：
 
 - 服务键 `ModelGateway`：模型服务本身，单例 seam，由模型组件提供。
 - 注册表 `ModelGateway.Providers`：适配按名字登记，清单里写 `ModelGateway.Providers:<名字>`。
@@ -505,11 +505,11 @@ Definition 包叫 `Kun.ModelGateway.Abstractions`，平台档的契约包。
 
 ```json
 {
-  "$schema": "https://qian.dev/schemas/plugin/v2",
-  "id": "qian.model-gateway.provider.openai-compatible",
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.model-gateway.provider.openai-compatible",
   "version": "1.0.0",
   "description": "模型后端的适配：对接 OpenAI 兼容的模型后端，回答有哪些模型、是否健康、怎么调",
-  "author": { "name": "Qian" },
+  "author": { "name": "Kun" },
   "license": "MIT",
   "interface": { "displayName": "OpenAI 兼容的通用适配", "category": "platform" },
   "runtime": {
@@ -725,7 +725,7 @@ public sealed record ModelUpstreamUsage(DateOnly Day, string UpstreamModel, long
 
 **凭据的引用。**
 
-- 上游的配置里，密钥类的属性只收 `secretRef://platform/…`。适配清单里的配置 Schema 给这些属性标 `x-qian-sensitive`，与身份连接器的清单是同一个规则，登记时校验。
+- 上游的配置里，密钥类的属性只收 `secretRef://platform/…`。适配清单里的配置 Schema 给这些属性标 `x-kun-sensitive`，与身份连接器的清单是同一个规则，登记时校验。
 - 适配自己要调上游（发现、探测、部署）时，在使用的那一刻经自己的组件上下文解析引用，不缓存。能解析哪些引用，由它清单里的声明与宿主的审批决定。
 - 转发描述里只有引用。模型入口转发时经自己的组件上下文解析引用；能解析哪些引用，同样由它清单里的声明与宿主的审批决定。
 - 上游只归平台，用不到租户范围的引用。
@@ -764,12 +764,12 @@ public sealed record ModelUpstreamUsage(DateOnly Day, string UpstreamModel, long
 
 ### 7.6 组件设计的四个问题
 
-| 问题 | 模型组件 `qian.model-gateway` | 适配组件 |
+| 问题 | 模型组件 `kun.model-gateway` | 适配组件 |
 |---|---|---|
 | 文件夹里有哪些表面 | 清单；配置 Schema；`metadata/` 里的权限点、默认角色与事件；`tools/` 里管理面的能力，由代码派生。不带界面 | 清单与配置 Schema |
-| 装进哪个 profile | `platform`，经组合包 `qian.bundle.model-gateway`；可以拆成独立的 profile `model-gateway`，需求文档 7.0.4 节已预留。模型入口是这个组件的一部分，不装进 `gateway` 的宿主（已定，问题 9） | 与模型组件同一个 profile |
+| 装进哪个 profile | `platform`，经组合包 `kun.bundle.model-gateway`；可以拆成独立的 profile `model-gateway`，需求文档 7.0.4 节已预留。模型入口是这个组件的一部分，不装进 `gateway` 的宿主（已定，问题 9） | 与模型组件同一个 profile |
 | 哪个 seam 的哪个角色 | `ModelGateway` 的 Provider；适配注册表的所有者 | `ModelGateway.Providers:<名字>` 的 Provider，是连接器，声明出网 |
-| 能否 `qian add` | 目标是能。现在是骨架，不能说已经可以安装 | 目标是能：换形态就是加减一个适配 |
+| 能否 `kun add` | 目标是能。现在是骨架，不能说已经可以安装 | 目标是能：换形态就是加减一个适配 |
 
 需求文档 7.16 节给模型组件写的 `runtime.form` 是 `service`，草案不改这一点。模型入口是这个 service 的一部分（已定，原表第 11 条）。2026-11-26 的版本里另有一栏「数据面绑定组件」，随第 7.5 节去掉了。
 
@@ -823,26 +823,26 @@ public sealed record ModelUpstreamUsage(DateOnly Day, string UpstreamModel, long
 
 | 权限点 | 管什么 | 风险 |
 |---|---|---|
-| `qian.model-gateway:model:invoke` | 调模型。签发调用方凭据时判 | 中 |
-| `qian.model-gateway:model:read` | 看管理视角的目录 | |
-| `qian.model-gateway:model:write` | 建、改、删逻辑模型，连同开放范围；改槽位 | 高 |
-| `qian.model-gateway:model:publish` | 上线，下线 | 高 |
-| `qian.model-gateway:upstream:read` | 看上游 | |
-| `qian.model-gateway:upstream:write` | 登记、修改、删除上游。能改流量的出口与凭据的引用 | 极高 |
-| `qian.model-gateway:upstream:test` | 探测，发现 | 中 |
-| `qian.model-gateway:deployment:read` | 看部署 | |
-| `qian.model-gateway:deployment:write` | 发起部署，调副本 | 高 |
-| `qian.model-gateway:deployment:retire` | 下线部署 | 极高 |
-| `qian.model-gateway:deployment:logs` | 看部署的实例、事件与日志（2026-12-11 加，S1-DEC-056） | 中 |
-| `qian.model-gateway:compute:read` | 看推理服务的节点、加速卡、概览与监控（2026-12-11 加，S1-DEC-056） | |
-| `qian.model-gateway:compute:manage` | 节点停止调度与恢复（2026-12-11 加，S1-DEC-056） | 高 |
-| `qian.model-gateway:key:read` | 看调用方凭据的清单，不含值 | |
-| `qian.model-gateway:key:issue` | 给本租户登记过的应用签发应用级的密钥 | 高 |
-| `qian.model-gateway:key:issue-on-behalf` | 代别人签发。只给服务主体 | 极高 |
-| `qian.model-gateway:key:revoke` | 吊销 | 高 |
-| `qian.model-gateway:limit:read` | 看限流与积分 | |
-| `qian.model-gateway:limit:write` | 改限流与积分，包括开关、周期、每个人的额度与系数 | 高 |
-| `qian.model-gateway:usage:read` | 看用量 | |
+| `kun.model-gateway:model:invoke` | 调模型。签发调用方凭据时判 | 中 |
+| `kun.model-gateway:model:read` | 看管理视角的目录 | |
+| `kun.model-gateway:model:write` | 建、改、删逻辑模型，连同开放范围；改槽位 | 高 |
+| `kun.model-gateway:model:publish` | 上线，下线 | 高 |
+| `kun.model-gateway:upstream:read` | 看上游 | |
+| `kun.model-gateway:upstream:write` | 登记、修改、删除上游。能改流量的出口与凭据的引用 | 极高 |
+| `kun.model-gateway:upstream:test` | 探测，发现 | 中 |
+| `kun.model-gateway:deployment:read` | 看部署 | |
+| `kun.model-gateway:deployment:write` | 发起部署，调副本 | 高 |
+| `kun.model-gateway:deployment:retire` | 下线部署 | 极高 |
+| `kun.model-gateway:deployment:logs` | 看部署的实例、事件与日志（2026-12-11 加，S1-DEC-056） | 中 |
+| `kun.model-gateway:compute:read` | 看推理服务的节点、加速卡、概览与监控（2026-12-11 加，S1-DEC-056） | |
+| `kun.model-gateway:compute:manage` | 节点停止调度与恢复（2026-12-11 加，S1-DEC-056） | 高 |
+| `kun.model-gateway:key:read` | 看调用方凭据的清单，不含值 | |
+| `kun.model-gateway:key:issue` | 给本租户登记过的应用签发应用级的密钥 | 高 |
+| `kun.model-gateway:key:issue-on-behalf` | 代别人签发。只给服务主体 | 极高 |
+| `kun.model-gateway:key:revoke` | 吊销 | 高 |
+| `kun.model-gateway:limit:read` | 看限流与积分 | |
+| `kun.model-gateway:limit:write` | 改限流与积分，包括开关、周期、每个人的额度与系数 | 高 |
+| `kun.model-gateway:usage:read` | 看用量 | |
 
 默认角色的提议。`metadata/roles.json` 里只能写租户的角色：四个内置的，或者模板里新起的，开通租户时在租户里建出；`platform.` 开头的会被拒绝。草案只用四个内置的：
 
@@ -883,7 +883,7 @@ public sealed record ModelUpstreamUsage(DateOnly Day, string UpstreamModel, long
 | 是否发生了失败转移 | 从哪个目标换到哪个 |
 | 上游的请求编号 | 上游在响应里回了才有，两边对账用 |
 
-- 用量记录投影成计量事件 `qian.meter.v1`，输入与输出分开计。计量事件还没有实现，它的形状这里不定。
+- 用量记录投影成计量事件 `kun.meter.v1`，输入与输出分开计。计量事件还没有实现，它的形状这里不定。
 - 「没拿到」的记录也要记，好算出漏记的比例。需求文档里对账的口径是差异不超过百分之二。
 - 读数接口给的是汇总。明细能不能给到租户管理员，随权限点。
 
@@ -969,7 +969,7 @@ public sealed record ModelUpstreamUsage(DateOnly Day, string UpstreamModel, long
 | 需求文档 10.5.1 节「约定 4」：模型网关是逻辑模型名唯一的真源。10.5 节已加 ADR-024 的标注 | 平台的目录是真源 | 原写法照 ADR-024 不再成立 |
 | 本仓库的规则：错误响应一律用统一的错误模型 | 管理面照做。调用面的错误体跟公开协议走 | 有出入。理由：调用面是别人定的协议，现成的 SDK 与 Agent 运行时按它的错误体分支。要不要在规则里写一条例外，这次没有问，没有定 |
 | 需求文档 7.16 节：组件的 `runtime.form` 是 `service`，可以拆成独立的 profile | 不改。模型入口是这个 service 的一部分 | 没有出入 |
-| 组件模型 v2：连接器一律走注册表 seam；「扩展点」指事件定义 | 照 v2 写，适配是连接器 | 需求文档里 `qian.model-gateway.provider/v1` 这个名字是 v1 的写法，以后不用 |
+| 组件模型 v2：连接器一律走注册表 seam；「扩展点」指事件定义 | 照 v2 写，适配是连接器 | 需求文档里 `kun.model-gateway.provider/v1` 这个名字是 v1 的写法，以后不用 |
 
 ### 10.3 现行的三个任务
 

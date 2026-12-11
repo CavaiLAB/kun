@@ -59,7 +59,7 @@ internal sealed partial class LifecycleController
                 if (active.Form == "service" && active.Health != DeploymentHealthStates.Healthy) throw Conflict("激活的 service 修订尚未健康。");
                 if (install is null)
                 {
-                    // policy.required 的平台组件与宿主预装的 system 级组件恒视为已授权（组件规格 plugin-manifest 4.5，R151 ②）；其余组件须先经 qian.entitlement 授权。
+                    // policy.required 的平台组件与宿主预装的 system 级组件恒视为已授权（组件规格 plugin-manifest 4.5，R151 ②）；其余组件须先经 kun.entitlement 授权。
                     if (!active.Required && !SystemPreinstalled(active)) throw new ErrorException(new Error(LifecycleErrors.NotEntitled));
                     install = new TenantInstallRow { TenantId = tenantId, PluginId = pluginId };
                     db.Installs.Add(install);

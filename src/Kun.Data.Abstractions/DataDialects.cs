@@ -7,7 +7,7 @@ namespace Kun.Data;
 public static class DataDialectContract
 {
     /// <summary>扩展点 ID（plugin-manifest 的 S1 扩展点之一）。</summary>
-    public const string ExtensionPoint = "qian.data.dialect/v1";
+    public const string ExtensionPoint = "kun.data.dialect/v1";
     /// <summary>Data seam 的方言注册表子服务；具名注册写作 <c>Data.Dialects:&lt;name&gt;</c>（R38）。</summary>
     public const string Registry = "Data.Dialects";
     /// <summary>方言组件向运行时具名提供的服务键；消费者遵循当前 scope 的可见性。</summary>
@@ -20,7 +20,7 @@ public sealed record DataConnectionTarget(string Host, int Port, string Database
 /// <summary>一次成功探测得到的服务端信息。</summary>
 public sealed record DataConnectionProbe(string ServerVersion);
 
-/// <summary>方言 SPI（qian.data.dialect/v1）：方言组件提供描述数据（驱动、连接串模板、类型映射）与连通探测。</summary>
+/// <summary>方言 SPI（kun.data.dialect/v1）：方言组件提供描述数据（驱动、连接串模板、类型映射）与连通探测。</summary>
 public interface IDataDialect
 {
     /// <summary>方言描述数据；代码即注册名。</summary>

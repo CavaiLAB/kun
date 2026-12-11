@@ -22,7 +22,7 @@ public static class FilesDefinition
 }
 
 /// <summary>
-/// 文件能力门面：每个操作都作为 qian.files 的能力经 Mediator 命令管道执行，租户、授权与审计三个强制执行点与同事务 Outbox 一并生效；
+/// 文件能力门面：每个操作都作为 kun.files 的能力经 Mediator 命令管道执行，租户、授权与审计三个强制执行点与同事务 Outbox 一并生效；
 /// 缺少任一基础策略时 fail-closed 拒绝。租户只取自已验证令牌，调用方不能指定租户或存储键。
 /// </summary>
 public interface IFileService
@@ -31,17 +31,17 @@ public interface IFileService
     IUploadPolicyRegistry Policies { get; }
     /// <summary>当前后端需要宿主代为执行直传与直下时的网关（local 后端）；后端自带签名（S3 / OSS）时为 null。</summary>
     IFileTransferGateway? Transfer { get; }
-    /// <summary>能力 qian.files/presign-upload：校验策略与配额、预占配额并签发短时 PUT 地址（不超过 15 分钟）。</summary>
+    /// <summary>能力 kun.files/presign-upload：校验策略与配额、预占配额并签发短时 PUT 地址（不超过 15 分钟）。</summary>
     ValueTask<PresignedUpload> PresignUploadAsync(PresignUploadRequest request, CancellationToken cancellationToken = default);
-    /// <summary>能力 qian.files/complete-upload：服务端自算大小与 SHA-256 并嗅探类型；不符时文件转入隔离并以错误返回。</summary>
+    /// <summary>能力 kun.files/complete-upload：服务端自算大小与 SHA-256 并嗅探类型；不符时文件转入隔离并以错误返回。</summary>
     ValueTask<FileDescriptor> CompleteAsync(CompleteUploadRequest request, CancellationToken cancellationToken = default);
-    /// <summary>能力 qian.files/get：读取当前租户一个文件的元数据；其它租户或不存在一律 NOT_FOUND。</summary>
+    /// <summary>能力 kun.files/get：读取当前租户一个文件的元数据；其它租户或不存在一律 NOT_FOUND。</summary>
     ValueTask<FileDescriptor> GetAsync(Guid fileId, CancellationToken cancellationToken = default);
-    /// <summary>能力 qian.files/download-url：签发不超过 5 分钟的下载地址，恒定 Content-Disposition: attachment，每次签发都记审计。</summary>
+    /// <summary>能力 kun.files/download-url：签发不超过 5 分钟的下载地址，恒定 Content-Disposition: attachment，每次签发都记审计。</summary>
     ValueTask<DownloadTicket> GetDownloadUrlAsync(Guid fileId, CancellationToken cancellationToken = default);
-    /// <summary>能力 qian.files/delete：软删并立即释放配额；对象的物理删除由保留期作业负责（S1-FILE-003）。</summary>
+    /// <summary>能力 kun.files/delete：软删并立即释放配额；对象的物理删除由保留期作业负责（S1-FILE-003）。</summary>
     ValueTask<FileDescriptor> DeleteAsync(DeleteFileRequest request, CancellationToken cancellationToken = default);
-    /// <summary>能力 qian.files/quota：当前租户的配额上限、已用字节与文件数。</summary>
+    /// <summary>能力 kun.files/quota：当前租户的配额上限、已用字节与文件数。</summary>
     ValueTask<FileQuota> GetQuotaAsync(CancellationToken cancellationToken = default);
 }
 

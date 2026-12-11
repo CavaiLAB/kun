@@ -18,10 +18,10 @@ namespace Kun.Platform.Host;
 /// </summary>
 internal static class PlatformMigrations
 {
-    // 两张审计表的租户守卫都带原生审计的迁移标记（策略注释以 qian-audit-native-v1: 开头）。
+    // 两张审计表的租户守卫都带原生审计的迁移标记（策略注释以 kun-audit-native-v1: 开头）。
     private const string NativeGuardInstalled = """
         SELECT count(*) = 2 FROM pg_catalog.pg_policy p JOIN pg_catalog.pg_class c ON c.oid = p.polrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'plugin_qian_audit' AND c.relname IN ('audit_entries', 'audit_chain_state') AND p.polname = 'qian_tenant_guard'
+        WHERE n.nspname = 'plugin_kun_audit' AND c.relname IN ('audit_entries', 'audit_chain_state') AND p.polname = 'kun_tenant_guard'
           AND pg_catalog.obj_description(p.oid, 'pg_policy') LIKE @value
         """;
 
@@ -35,6 +35,7 @@ internal static class PlatformMigrations
         var appRole = admin is null ? null : configuration["Migrations:AppRole"] is { Length: > 0 } role ? Role(role)
             : throw new InvalidOperationException("配置了 ConnectionFiles:MigrationAdmin 时必须给出 Migrations:AppRole（应用登录的角色名）。");
         var catalog = services.GetRequiredService<IDataContextCatalog>().ContextTypes;
+        await LegacyNamingMigration.MigrateAsync(admin ?? settings.Connection("Migrations"), configuration["Identity:DataProtectionKeysDirectory"], ct).ConfigureAwait(false);
         var roles = admin is null ? null : ReadRoles(runtime, configuration, appRole!);
         if (admin is not null)
             await AdoptLegacyAsync(services, catalog, admin, settings.Connection("Migrations"), roles!, ct).ConfigureAwait(false);
@@ -96,7 +97,7 @@ internal static class PlatformMigrations
     private static async Task ConfigureRolesAsync(RoleScripts scripts, string admin, CancellationToken ct)
     {
         // 带原生标记的守卫包含网关分支。保留它，再由原生脚本核对既有角色和策略。
-        var auditPlatform = scripts.AuditPlatform is not null && !await ExistsAsync(admin, NativeGuardInstalled, "qian-audit-native-v1:%", ct).ConfigureAwait(false)
+        var auditPlatform = scripts.AuditPlatform is not null && !await ExistsAsync(admin, NativeGuardInstalled, "kun-audit-native-v1:%", ct).ConfigureAwait(false)
             ? scripts.AuditPlatform : null;
         var grants = string.Concat(scripts.AuditWriter, auditPlatform, scripts.Authz);
         if (grants.Length != 0) await ExecuteAsync(admin, "BEGIN;" + grants + "COMMIT;", ct).ConfigureAwait(false);

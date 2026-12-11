@@ -267,7 +267,7 @@ internal static partial class McpConfigParser
             }
         }
 
-        var syntheticUrl = $"https://stdio-runner.qian.internal/{derivedId}";
+        var syntheticUrl = $"https://stdio-runner.kun.internal/{derivedId}";
         var stored = new StoredMcpConfig(
             ServerKey: string.IsNullOrWhiteSpace(serverKey) ? derivedId : serverKey,
             Command: command,

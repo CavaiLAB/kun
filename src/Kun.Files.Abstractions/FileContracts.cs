@@ -28,32 +28,32 @@ public static class FileQuarantineReason
     public const string TypeNotAllowed = "type_not_allowed";
 }
 
-/// <summary>qian.files 的权限点（R9 全名）；与 plugins/qian.files/metadata/permissions.json 一致。</summary>
+/// <summary>kun.files 的权限点（R9 全名）；与 plugins/kun.files/metadata/permissions.json 一致。</summary>
 public static class FilesPermissions
 {
     /// <summary>读取文件元数据、配额与签发下载地址。</summary>
-    public const string Read = "qian.files:file:read";
+    public const string Read = "kun.files:file:read";
     /// <summary>申请上传与完成上传。</summary>
-    public const string Write = "qian.files:file:write";
+    public const string Write = "kun.files:file:write";
     /// <summary>软删文件。</summary>
-    public const string Delete = "qian.files:file:delete";
+    public const string Delete = "kun.files:file:delete";
 }
 
-/// <summary>qian.files 的能力 ID（R23：&lt;plugin&gt;/&lt;name&gt;）。</summary>
+/// <summary>kun.files 的能力 ID（R23：&lt;plugin&gt;/&lt;name&gt;）。</summary>
 public static class FilesCapabilities
 {
     /// <summary>申请上传。</summary>
-    public const string PresignUpload = "qian.files/presign-upload";
+    public const string PresignUpload = "kun.files/presign-upload";
     /// <summary>完成上传。</summary>
-    public const string CompleteUpload = "qian.files/complete-upload";
+    public const string CompleteUpload = "kun.files/complete-upload";
     /// <summary>读取文件元数据。</summary>
-    public const string Get = "qian.files/get";
+    public const string Get = "kun.files/get";
     /// <summary>签发下载地址。</summary>
-    public const string DownloadUrl = "qian.files/download-url";
+    public const string DownloadUrl = "kun.files/download-url";
     /// <summary>软删文件。</summary>
-    public const string Delete = "qian.files/delete";
+    public const string Delete = "kun.files/delete";
     /// <summary>读取配额。</summary>
-    public const string Quota = "qian.files/quota";
+    public const string Quota = "kun.files/quota";
 }
 
 /// <summary>

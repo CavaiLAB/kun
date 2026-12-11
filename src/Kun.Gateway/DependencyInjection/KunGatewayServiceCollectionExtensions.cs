@@ -55,7 +55,7 @@ public static class KunGatewayServiceCollectionExtensions
         else
         {
             if (sessionAuthenticationScheme is not null || configuration.Routes is { Count: > 0 } || configuration.Clusters is { Count: > 0 })
-                configuration = GatewayHosting.AddManaged(services, configuration, sessionAuthenticationScheme ?? "qian.session");
+                configuration = GatewayHosting.AddManaged(services, configuration, sessionAuthenticationScheme ?? "kun.session");
             services.AddSingleton(Options.Create(configuration));
         }
 

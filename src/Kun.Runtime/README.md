@@ -11,7 +11,7 @@
 - 文件夹包含运行时代码、公共 API 清单与本文；业务插件的声明式表面由对应组件管理。
 - 每个 profile 的宿主都可引用此包，`minimal` 无需数据库注册表就能装载插件。
 - 运行时服务于所有 seam；Definition 与 Provider 各自位于组件包中。
-- `qian add` 的安装编排由 CLI 任务提供；本包承接装配后已解析的条目与清单 `provides[]`。
+- `kun add` 的安装编排由 CLI 任务提供；本包承接装配后已解析的条目与清单 `provides[]`。
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
@@ -63,7 +63,7 @@ restriction 谓词应为无副作用的纯函数，抛异常时记录日志并�
 
 运行时报错一律抛 `Kun.Errors` 的 `ErrorException`；Kun 的 `Result` 带的也是同一个 `Error`，两边之间没有转换。HTTP 映射只在 `Kun.Errors.AspNetCore`。
 
-运行时对 Kun 只有一个项目引用：同在仓库根 `src/` 下、零依赖的 `Kun.Errors`。启动诊断新增的 `DEPENDENCY_MISSING`、`DEPENDENCY_CYCLE` 与注册冲突码均在平台目录中，owner 为 `qian.runtime`。
+运行时对 Kun 只有一个项目引用：同在仓库根 `src/` 下、零依赖的 `Kun.Errors`。启动诊断新增的 `DEPENDENCY_MISSING`、`DEPENDENCY_CYCLE` 与注册冲突码均在平台目录中，owner 为 `kun.runtime`。
 
 ## 验证与已知限制
 

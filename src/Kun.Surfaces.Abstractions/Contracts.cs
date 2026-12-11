@@ -42,7 +42,7 @@ public sealed class SurfaceValidationOptions
     public IReadOnlyList<string> Tools { get; init; } = [];
     /// <summary>外部技能全局名。</summary>
     public IReadOnlyList<string> Skills { get; init; } = [];
-    /// <summary>除固定矩阵外的 Qian 事件名。</summary>
+    /// <summary>除固定矩阵外的 Kun 事件名。</summary>
     public IReadOnlyList<string> Events { get; init; } = [];
     /// <summary>可调用能力 ID、plugin/handler 或 service.method 绑定。</summary>
     public IReadOnlyList<string> Capabilities { get; init; } = [];

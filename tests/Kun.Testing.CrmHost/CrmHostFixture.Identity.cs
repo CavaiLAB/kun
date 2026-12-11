@@ -39,8 +39,8 @@ namespace Kun.Testing.CrmHost;
 public abstract partial class CrmHostFixture
 {
     private protected const string IdentityPassword = "Correct-Horse-9";
-    private protected const string IdentityResource = "https://api.qian.test";
-    private protected const string GatewayClientId = "qian-web";
+    private protected const string IdentityResource = "https://api.kun.test";
+    private protected const string GatewayClientId = "kun-web";
     private protected const string MachineClientId = "crm-shell-machine";
 
     /// <summary>身份侧的测试句柄：发行方、客户端密钥、签名证书，以及挂载后可用的账号端口。</summary>
@@ -61,7 +61,7 @@ public abstract partial class CrmHostFixture
     private protected sealed class DevelopmentEnvironment : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = Environments.Development;
-        public string ApplicationName { get; set; } = "qian.sample.crm.tests";
+        public string ApplicationName { get; set; } = "kun.sample.crm.tests";
         public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
@@ -70,23 +70,23 @@ public abstract partial class CrmHostFixture
     private protected static IdentityParts NewIdentityParts(int port)
     {
         var key = RSA.Create(2048);
-        var certificate = new CertificateRequest("CN=Qian crm identity", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+        var certificate = new CertificateRequest("CN=Kun crm identity", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
             .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
         return new IdentityParts($"http://127.0.0.1:{port}/", Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), certificate, key);
     }
 
-    // relyingParty 给出时（网关在前）另登记两个机密客户端，与 web 同一密钥：qian-web 回调即该地址，供网关 BFF 走完整的授权码登录（外壳 bootstrap 验收）；
+    // relyingParty 给出时（网关在前）另登记两个机密客户端，与 web 同一密钥：kun-web 回调即该地址，供网关 BFF 走完整的授权码登录（外壳 bootstrap 验收）；
     // crm-shell-machine 是归属甲方的机器客户端，供外部机器客户端取 client_credentials 令牌、带 Bearer 经网关执行能力（S1-YUE-016）。
     private protected void ConfigureIdentity(WebApplicationBuilder builder, IdentityParts parts, Uri? relyingParty = null)
     {
         builder.Services.AddKunData<IdentityDbContext>((_, options) => options.UseNpgsql(Postgres.AppConnectionString).UseKunSchema(IdentityDbContext.Schema));
         builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
-        builder.Services.AddAuthentication().AddCookie("qian.identity.signin");
+        builder.Services.AddAuthentication().AddCookie("kun.identity.signin");
         builder.Services.AddHttpClient();
         var web = new OpenIddictApplicationDescriptor { ClientId = "web", ClientSecret = parts.Secret, ClientType = ClientTypes.Confidential, ConsentType = ConsentTypes.Implicit };
         web.RedirectUris.Add(new Uri(parts.Issuer + "callback"));
         web.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.Endpoints.EndSession, Permissions.Endpoints.Revocation,
-            Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "qian.api"]);
+            Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "kun.api"]);
         // 同机混合部署：身份的账号接口在 /api 之下，而业务宿主对 /api 一律要求已认证的租户。身份请求走自己的分支，不经过业务管线。
         builder.Services.AddSingleton<IStartupFilter>(new IdentityBranchFilter());
         builder.Services.AddKunIdentityServer(new IdentityServerOptions
@@ -123,11 +123,11 @@ public abstract partial class CrmHostFixture
     // 身份库的建表脚本（与生产同一套迁移）与应用角色授权。
     private protected static string IdentitySchemaSql(IServiceProvider services) =>
         services.GetRequiredService<IdentityDbContext>().GetService<IMigrator>().GenerateScript() +
-        "GRANT USAGE ON SCHEMA plugin_qian_identity TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_identity TO qian_app;";
+        "GRANT USAGE ON SCHEMA plugin_kun_identity TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_identity TO kun_app;";
 
     private protected static void MapIdentity(WebApplication app, IdentityParts parts)
     {
-        // 测试里的资源服务：像任何 Qian 业务服务一样，只认已验签的用户令牌，租户只取自令牌，数据由 RLS 隔离。
+        // 测试里的资源服务：像任何 Kun 业务服务一样，只认已验签的用户令牌，租户只取自令牌，数据由 RLS 隔离。
         async Task<Guid?> TokenTenant(HttpContext http)
         {
             var header = http.Request.Headers.Authorization.ToString();
@@ -170,12 +170,12 @@ public abstract partial class CrmHostFixture
     private protected static async Task MountIdentity(WebApplication app, IdentityParts parts)
     {
         var loader = app.Services.GetRequiredService<CrmCommandRuntime>().Loader;
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/qian.identity.server/.qian-plugin/plugin.json")));
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/kun.identity.server/.kun-plugin/plugin.json")));
         var code = ((IComponentCodeMetadataFactory)Activator.CreateInstance(typeof(IdentityServerComponent).Assembly.GetCustomAttribute<KunCodeMetadataAttribute>()!.FactoryType)!).Create();
         var type = Type.GetType(manifest.RootElement.GetProperty("runtime").GetProperty("entry").GetString()!, throwOnError: true)!;
         Assert.Equal(code.RuntimeEntry, manifest.RootElement.GetProperty("runtime").GetProperty("entry").GetString());
         Assert.Equal(code.Provides, manifest.RootElement.GetProperty("provides").EnumerateArray().Select(item => item.GetString()!));
-        await loader.MountAsync([new PluginDefinition(new PluginEntry("identity", "qian.identity.server", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { issuer = parts.Issuer })),
+        await loader.MountAsync([new PluginDefinition(new PluginEntry("identity", "kun.identity.server", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { issuer = parts.Issuer })),
             (IKunPlugin)Activator.CreateInstance(type)!, code.Provides.Select(name => new ServiceKey(name)).ToArray())], Ct);
         Assert.True(loader.GetState("identity", ScopeKey.Global) == PluginState.Ready, loader.GetFailure("identity", ScopeKey.Global)?.ToString());
         foreach (var key in code.Provides) Assert.NotNull(loader.GetContext("identity", ScopeKey.Global).TryInject<object>(new ServiceKey(key)));
@@ -231,7 +231,7 @@ public abstract partial class CrmHostFixture
             ["client_id"] = "web",
             ["redirect_uri"] = parts.Issuer + "callback",
             ["response_type"] = "code",
-            ["scope"] = "openid offline_access qian.api",
+            ["scope"] = "openid offline_access kun.api",
             ["nonce"] = nonce,
             ["code_challenge_method"] = "S256",
             ["code_challenge"] = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)))

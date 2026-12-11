@@ -35,7 +35,7 @@ Kun.Capabilities.OpenApiContractPlugin
 Kun.Capabilities.OpenApiContractPlugin.ApplyAsync(Kun.Runtime.IPluginContext! ctx, System.Text.Json.JsonElement config, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
 Kun.Capabilities.OpenApiContractPlugin.Inject.get -> System.Collections.Generic.IReadOnlyList<Kun.Runtime.ServiceKey>!
 Kun.Capabilities.OpenApiContractPlugin.OpenApiContractPlugin(Kun.Runtime.IKunPlugin! inner, Kun.Capabilities.IOpenApiCompatibilityProbe! probe, string! contractId, System.Text.Json.JsonElement baseline, System.Text.Json.JsonElement candidate) -> void
-const Kun.Capabilities.CapabilitiesDbContext.Schema = "plugin_qian_capabilities" -> string!
+const Kun.Capabilities.CapabilitiesDbContext.Schema = "plugin_kun_capabilities" -> string!
 static Kun.Capabilities.CapabilitiesComponent.OptionalInject.get -> System.Collections.Generic.IReadOnlyList<Kun.Runtime.ServiceKey>!
 static Kun.Capabilities.CapabilitiesPlugin.OptionalInject.get -> System.Collections.Generic.IReadOnlyList<Kun.Runtime.ServiceKey>!
 static Kun.Capabilities.CapabilityContractCompiler.CreateOpenApi(System.Collections.Generic.IReadOnlyList<Kun.Plugin.Sdk.CapabilityContract!>! contracts, Kun.Surfaces.Abstractions.ISurfaceReader! schemas, Kun.Surfaces.Abstractions.IToolContractHasher! hasher) -> System.Text.Json.JsonElement

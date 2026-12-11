@@ -10,12 +10,12 @@ public static class LifecycleDefinition
     /// <summary>平台生命周期控制器服务键。</summary>
     public static readonly ServiceKey Key = new("Lifecycle");
     /// <summary>管理面读取装配诊断的权限点：GET /api/lifecycle/diagnostics；无该权限者与不存在同为 404（R32）。</summary>
-    public const string DiagnosticsReadPermission = "qian.lifecycle:diagnostics:read";
+    public const string DiagnosticsReadPermission = "kun.lifecycle:diagnostics:read";
     /// <summary>
     /// 管理面批准与读取组件反向权限的权限点：PUT / GET /api/lifecycle/tenants/{tenant}/plugins/{plugin}/versions/{version}/permissions；
     /// 无该权限者与不存在同为 404（R32）。平台运营代批经 Authz 的超管显式旁路并审计（S1 的批准形态，plugin-manifest T5）。
     /// </summary>
-    public const string InstallApprovePermission = "qian.lifecycle:install:approve";
+    public const string InstallApprovePermission = "kun.lifecycle:install:approve";
     /// <summary>取得已挂载的生命周期控制器。</summary>
     public static IPluginLifecycleController Lifecycle(this IPluginContext context) => context.Inject<IPluginLifecycleController>(Key);
 }
@@ -28,7 +28,7 @@ public static class LifecycleDefinition
 public interface IPluginLifecycleController
 {
     /// <summary>
-    /// 安装制品修订：先以信任根（Apollo qian.common.trust 引用的 K8s Secret 公钥）验 Ed25519 分离签名，未签名或签名不符直接失败；再经 Registry 登记
+    /// 安装制品修订：先以信任根（Apollo kun.common.trust 引用的 K8s Secret 公钥）验 Ed25519 分离签名，未签名或签名不符直接失败；再经 Registry 登记
     /// （核验完整字节摘要与静态校验）。module 须已随宿主镜像预装同一摘要；service 经部署执行器提交期望状态并记录健康；同一摘要重复安装返回已有修订。
     /// </summary>
     ValueTask<PluginRevisionView> InstallAsync(PluginArtifact artifact, string actor, CancellationToken cancellationToken = default);
@@ -45,7 +45,7 @@ public interface IPluginLifecycleController
     /// <summary>某组件的全部修订，按修订号排序。</summary>
     ValueTask<IReadOnlyList<PluginRevisionView>> GetRevisionsAsync(string pluginId, CancellationToken cancellationToken = default);
 
-    /// <summary>记录租户已获授权（Entitled）；qian.entitlement 的授予经此进入状态机。policy.required 的平台插件恒视为已授权。</summary>
+    /// <summary>记录租户已获授权（Entitled）；kun.entitlement 的授予经此进入状态机。policy.required 的平台插件恒视为已授权。</summary>
     ValueTask<TenantPluginInstallView> EntitleAsync(string tenantId, string pluginId, string actor, CancellationToken cancellationToken = default);
     /// <summary>
     /// 开通当前 Active 修订：Entitled → Provisioning → 执行 tenant-provision 钩子 → Installed。钩子以 (tenant, plugin, hook, toVersion) 为幂等键记入

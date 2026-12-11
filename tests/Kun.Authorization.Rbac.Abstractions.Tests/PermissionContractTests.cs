@@ -16,8 +16,8 @@ public sealed class PermissionContractTests
     }
 
     [Theory]
-    [InlineData("qian.sample.crm", "customer", "read")]
-    [InlineData("qian.crm-v2", "customer_group", "bulk-write")]
+    [InlineData("kun.sample.crm", "customer", "read")]
+    [InlineData("kun.crm-v2", "customer_group", "bulk-write")]
     public void Qualified_names_agree_with_frozen_capability_contract(string plugin, string resource, string action)
     {
         var code = PermissionCode.Format(plugin, resource, action);
@@ -32,31 +32,31 @@ public sealed class PermissionContractTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("sample:customer:read")]
-    [InlineData("Qian.crm:customer:read")]
-    [InlineData("qian.crm:qian.crm.customer:read")]
-    [InlineData("qian.crm:customer:")]
-    [InlineData("qian.crm:customer:read:all")]
-    [InlineData("qian.crm:customer:read\n")]
-    [InlineData("qian.crm:customer:*")]
+    [InlineData("Kun.crm:customer:read")]
+    [InlineData("kun.crm:kun.crm.customer:read")]
+    [InlineData("kun.crm:customer:")]
+    [InlineData("kun.crm:customer:read:all")]
+    [InlineData("kun.crm:customer:read\n")]
+    [InlineData("kun.crm:customer:*")]
     public void Invalid_names_are_rejected(string? code) => Assert.False(PermissionCode.IsValid(code));
 
     [Fact]
     public void Metadata_roundtrip_preserves_short_resource_and_copies_terminal_list()
     {
         var terminals = new List<string> { "web", "mobile" };
-        var declaration = new PermissionDefinition("qian.sample.crm", "customer", "export", PermissionRisk.High, true, terminals);
+        var declaration = new PermissionDefinition("kun.sample.crm", "customer", "export", PermissionRisk.High, true, terminals);
         terminals.Clear();
         var json = JsonSerializer.Serialize(declaration);
         Assert.Contains("\"Risk\":\"high\"", json, StringComparison.Ordinal);
         var copy = JsonSerializer.Deserialize<PermissionDefinition>(json)!;
-        Assert.Equal("qian.sample.crm:customer:export", copy.Code);
+        Assert.Equal("kun.sample.crm:customer:export", copy.Code);
         Assert.Equal("customer", copy.Resource);
         Assert.True(copy.RequiresStepUp);
         Assert.Equal(["web", "mobile"], copy.Terminals);
-        Assert.Throws<ArgumentException>(() => PermissionCode.Format("qian.crm", "qian.crm:customer", "read"));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PermissionDefinition("qian.crm", "customer", "read", (PermissionRisk)100, false, []));
-        Assert.Throws<ArgumentException>(() => new PermissionDefinition("qian.crm", "customer", "read", PermissionRisk.Low, false, ["web", "web"]));
-        Assert.Throws<ArgumentException>(() => new PermissionDefinition("qian.crm", "customer", "read", PermissionRisk.Low, false, [" "]));
+        Assert.Throws<ArgumentException>(() => PermissionCode.Format("kun.crm", "kun.crm:customer", "read"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PermissionDefinition("kun.crm", "customer", "read", (PermissionRisk)100, false, []));
+        Assert.Throws<ArgumentException>(() => new PermissionDefinition("kun.crm", "customer", "read", PermissionRisk.Low, false, ["web", "web"]));
+        Assert.Throws<ArgumentException>(() => new PermissionDefinition("kun.crm", "customer", "read", PermissionRisk.Low, false, [" "]));
     }
 
     [Fact]

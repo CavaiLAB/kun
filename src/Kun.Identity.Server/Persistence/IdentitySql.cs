@@ -45,7 +45,7 @@ internal static class IdentitySql
 
     /// <summary>事务级咨询锁，随事务结束释放；同一键的并发事务串行。</summary>
     internal static Task LockAsync(DbContext db, string key, CancellationToken ct) =>
-        ExecuteAsync(db, "SELECT pg_advisory_xact_lock(hashtextextended(@key, 0))", ct, ("key", "qian.identity:" + key));
+        ExecuteAsync(db, "SELECT pg_advisory_xact_lock(hashtextextended(@key, 0))", ct, ("key", "kun.identity:" + key));
 
     private static async Task<DbCommand> CreateAsync(DbContext db, string sql, (string Name, object? Value)[] args, CancellationToken ct)
     {

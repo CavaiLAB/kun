@@ -5,7 +5,7 @@ using Kun.Plugin.Sdk;
 
 namespace Kun.Files.Tests;
 
-// 仓库里 qian.files 的唯一清单：代码字段由源生成器派生，每个能力一个工具文件且与生成契约一致（CI 另由 scripts/check_plugin_manifests.py 跑 Plugin.Tool check）。
+// 仓库里 kun.files 的唯一清单：代码字段由源生成器派生，每个能力一个工具文件且与生成契约一致（CI 另由 scripts/check_plugin_manifests.py 跑 Plugin.Tool check）。
 // 已过锁步发布与平台源真实安装两门（S1-FILE-004，R100 口径），清单不再带 x-skeleton，NuGet 条目钉同一锁步版本并带归档摘要；权限与角色声明能被授权组件编译成目录。
 public sealed class FilesComponentManifestTests
 {
@@ -14,12 +14,12 @@ public sealed class FilesComponentManifestTests
     [Fact]
     public void 清单代码字段与生成元数据一致_工具文件与六个能力契约一一对应_骨架标记已移除_NuGet条目钉锁步版本并带摘要()
     {
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "plugins/qian.files/.qian-plugin/plugin.json")));
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "plugins/kun.files/.kun-plugin/plugin.json")));
         var json = manifest.RootElement;
         var factory = typeof(FilesPlugin).Assembly.GetCustomAttribute<KunCodeMetadataAttribute>()!.FactoryType;
         var code = ((IComponentCodeMetadataFactory)Activator.CreateInstance(factory)!).Create();
         var runtime = json.GetProperty("runtime");
-        Assert.Equal(("qian.files", "qian.files"), (code.ComponentId, json.GetProperty("id").GetString()));
+        Assert.Equal(("kun.files", "kun.files"), (code.ComponentId, json.GetProperty("id").GetString()));
         Assert.Equal((code.RuntimeEntry, "module"), (runtime.GetProperty("entry").GetString(), runtime.GetProperty("form").GetString()));
         Assert.Same(typeof(FilesPlugin), Type.GetType(code.RuntimeEntry, throwOnError: true));
         Assert.Equal(["Data"], code.Inject);
@@ -40,17 +40,17 @@ public sealed class FilesComponentManifestTests
         Assert.Equal(["global", "tenant"], Strings(json.GetProperty("scopes")));
         Assert.False(json.TryGetProperty("x-skeleton", out _));
 
-        var generated = json.GetProperty("x-qian-generated");
+        var generated = json.GetProperty("x-kun-generated");
         Assert.True(generated.GetProperty("$generated").GetBoolean());
         Assert.Equal(["/inject", "/provides", "/runtime/form", "/runtime/entry"], Strings(generated.GetProperty("fields")));
         // 权限与角色声明仍为手写 metadata，没有代码派生的表面。
         Assert.Empty(generated.GetProperty("metadata").EnumerateObject());
         Assert.Equal(code.Capabilities.Select(contract => "tools/" + contract.Name + ".json"), Strings(generated.GetProperty("tools")));
         Assert.Equal(code.Capabilities.Select(contract => contract.Name + ".json"),
-            Directory.EnumerateFiles(Path.Combine(Root, "plugins/qian.files/tools")).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+            Directory.EnumerateFiles(Path.Combine(Root, "plugins/kun.files/tools")).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         foreach (var contract in code.Capabilities)
         {
-            using var tool = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "plugins/qian.files/tools", contract.Name + ".json")));
+            using var tool = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "plugins/kun.files/tools", contract.Name + ".json")));
             var file = tool.RootElement; var metadata = contract.Metadata;
             Assert.Equal(contract.Id, file.GetProperty("binding").GetProperty("id").GetString());
             foreach (var field in new[] { "sideEffect", "policyHint", "requiredPermission", "description" })
@@ -58,7 +58,7 @@ public sealed class FilesComponentManifestTests
             Assert.Equal((metadata.GetProperty("idempotent").GetBoolean(), metadata.GetProperty("audit").GetBoolean()),
                 (file.GetProperty("idempotent").GetBoolean(), file.GetProperty("audit").GetBoolean()));
             Assert.True(JsonElement.DeepEquals(metadata.GetProperty("agent"), file.GetProperty("agent")), contract.Name);
-            Assert.StartsWith("qian.files:file:", file.GetProperty("requiredPermission").GetString(), StringComparison.Ordinal);
+            Assert.StartsWith("kun.files:file:", file.GetProperty("requiredPermission").GetString(), StringComparison.Ordinal);
             Assert.False(file.GetProperty("inputSchema").GetProperty("additionalProperties").GetBoolean());
         }
     }
@@ -67,7 +67,7 @@ public sealed class FilesComponentManifestTests
     public void 权限与角色声明编译为目录_三个权限点_owner与admin全权_developer与user只读写()
     {
         var catalog = FilesMetadata.Catalog();
-        Assert.Equal(("qian.files", FilesMetadata.Version()), (catalog.PluginId, catalog.Version));
+        Assert.Equal(("kun.files", FilesMetadata.Version()), (catalog.PluginId, catalog.Version));
         Assert.Equal([(FilesPermissions.Delete, PermissionRisk.High), (FilesPermissions.Read, PermissionRisk.Low), (FilesPermissions.Write, PermissionRisk.Medium)],
             catalog.Permissions.Select(permission => (permission.Code, permission.Risk)).OrderBy(item => item.Code, StringComparer.Ordinal));
         var roles = catalog.Roles.ToDictionary(role => role.Role, role => role.Grants.Order(StringComparer.Ordinal).ToArray());

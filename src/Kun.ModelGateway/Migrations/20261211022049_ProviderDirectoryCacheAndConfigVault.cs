@@ -13,14 +13,14 @@ namespace Kun.ModelGateway.Migrations
         {
             migrationBuilder.AddColumn<string>(
                 name: "vault_item_id",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 table: "upstreams",
                 type: "text",
                 nullable: true);
 
             migrationBuilder.CreateTable(
                 name: "provider_directory_snapshots",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 columns: table => new
                 {
                     source_key = table.Column<string>(type: "text", nullable: false),
@@ -37,7 +37,7 @@ namespace Kun.ModelGateway.Migrations
 
             migrationBuilder.CreateTable(
                 name: "vault_items",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 columns: table => new
                 {
                     id = table.Column<string>(type: "text", nullable: false),
@@ -64,7 +64,7 @@ namespace Kun.ModelGateway.Migrations
 
             migrationBuilder.CreateTable(
                 name: "vault_versions",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 columns: table => new
                 {
                     item_id = table.Column<string>(type: "text", nullable: false),
@@ -81,7 +81,7 @@ namespace Kun.ModelGateway.Migrations
                     table.ForeignKey(
                         name: "FK_vault_versions_vault_items_item_id",
                         column: x => x.item_id,
-                        principalSchema: "plugin_qian_model_gateway",
+                        principalSchema: "plugin_kun_model_gateway",
                         principalTable: "vault_items",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Cascade);
@@ -89,22 +89,22 @@ namespace Kun.ModelGateway.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_upstreams_vault_item_id",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 table: "upstreams",
                 column: "vault_item_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_vault_items_category_environment",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 table: "vault_items",
                 columns: new[] { "category", "environment" });
 
             migrationBuilder.AddForeignKey(
                 name: "FK_upstreams_vault_items_vault_item_id",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 table: "upstreams",
                 column: "vault_item_id",
-                principalSchema: "plugin_qian_model_gateway",
+                principalSchema: "plugin_kun_model_gateway",
                 principalTable: "vault_items",
                 principalColumn: "id",
                 onDelete: ReferentialAction.Restrict);
@@ -115,29 +115,29 @@ namespace Kun.ModelGateway.Migrations
         {
             migrationBuilder.DropForeignKey(
                 name: "FK_upstreams_vault_items_vault_item_id",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 table: "upstreams");
 
             migrationBuilder.DropTable(
                 name: "provider_directory_snapshots",
-                schema: "plugin_qian_model_gateway");
+                schema: "plugin_kun_model_gateway");
 
             migrationBuilder.DropTable(
                 name: "vault_versions",
-                schema: "plugin_qian_model_gateway");
+                schema: "plugin_kun_model_gateway");
 
             migrationBuilder.DropTable(
                 name: "vault_items",
-                schema: "plugin_qian_model_gateway");
+                schema: "plugin_kun_model_gateway");
 
             migrationBuilder.DropIndex(
                 name: "ix_upstreams_vault_item_id",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 table: "upstreams");
 
             migrationBuilder.DropColumn(
                 name: "vault_item_id",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 table: "upstreams");
         }
     }

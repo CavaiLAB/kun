@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Kun.Capabilities.Tests;
 
-// S1-RT-020 第 3 项：设计时入口与运行时同一装配，模型与包内迁移一致；RLS 与策略在迁移执行期由 Qian 迁移生成器补出，不在迁移文件里。
+// S1-RT-020 第 3 项：设计时入口与运行时同一装配，模型与包内迁移一致；RLS 与策略在迁移执行期由 Kun 迁移生成器补出，不在迁移文件里。
 public sealed class CapabilitiesMigrationTests
 {
     [Fact]
@@ -19,12 +19,12 @@ public sealed class CapabilitiesMigrationTests
             var name = CapabilitiesDbContext.Schema + "." + table;
             Assert.Contains("ALTER TABLE " + name + " ENABLE ROW LEVEL SECURITY;", script, StringComparison.Ordinal);
             Assert.Contains("ALTER TABLE " + name + " FORCE ROW LEVEL SECURITY;", script, StringComparison.Ordinal);
-            Assert.Contains("CREATE POLICY qian_tenant_access ON " + name + " FOR ALL USING (true) WITH CHECK (true);", script, StringComparison.Ordinal);
-            Assert.Contains("CREATE POLICY qian_tenant_guard ON " + name + " AS RESTRICTIVE FOR ALL", script, StringComparison.Ordinal);
+            Assert.Contains("CREATE POLICY kun_tenant_access ON " + name + " FOR ALL USING (true) WITH CHECK (true);", script, StringComparison.Ordinal);
+            Assert.Contains("CREATE POLICY kun_tenant_guard ON " + name + " AS RESTRICTIVE FOR ALL", script, StringComparison.Ordinal);
         }
         // Outbox 表的租户列可空，不是租户表，不加策略；迁移文件本身不含任何 RLS 语句。
         Assert.DoesNotContain("ALTER TABLE " + CapabilitiesDbContext.Schema + ".outbox_messages ENABLE ROW LEVEL SECURITY", script, StringComparison.Ordinal);
-        Assert.DoesNotContain("POLICY qian_tenant_guard ON " + CapabilitiesDbContext.Schema + ".outbox_messages", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("POLICY kun_tenant_guard ON " + CapabilitiesDbContext.Schema + ".outbox_messages", script, StringComparison.Ordinal);
         Assert.Contains("ck_invoke_receipts_response_size", script, StringComparison.Ordinal);
         var sources = Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "src/Kun.Capabilities/Migrations"), "*.cs");
         Assert.All(sources, file => Assert.DoesNotContain("ROW LEVEL SECURITY", File.ReadAllText(file), StringComparison.Ordinal));

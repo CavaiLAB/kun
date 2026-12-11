@@ -28,18 +28,18 @@ public sealed class SubscriberConfigurationTests
     public void 订阅登记的冲突在登记时拒绝_同一宿主只能有一个服务名()
     {
         var services = new ServiceCollection();
-        Assert.Equal(EventsErrors.Misconfigured, Assert.Throws<KunEventsException>(() => services.AddKunEventsSubscriber("qian.tests", subscriber => subscriber
+        Assert.Equal(EventsErrors.Misconfigured, Assert.Throws<KunEventsException>(() => services.AddKunEventsSubscriber("kun.tests", subscriber => subscriber
             .Subscribe<PingSent, FirstHandler>("work").Subscribe<PingSent, SecondHandler>("work"))).Error.Code);
-        Assert.Throws<KunEventsException>(() => new ServiceCollection().AddKunEventsSubscriber("qian.tests", subscriber => subscriber
+        Assert.Throws<KunEventsException>(() => new ServiceCollection().AddKunEventsSubscriber("kun.tests", subscriber => subscriber
             .Subscribe<PingSent, FirstHandler>("one", EventSubscriptionMode.Broadcast).Subscribe<PingSent, SecondHandler>("two", EventSubscriptionMode.Broadcast)));
-        Assert.Throws<KunEventsException>(() => new ServiceCollection().AddKunEventsSubscriber("qian.tests", subscriber => subscriber
+        Assert.Throws<KunEventsException>(() => new ServiceCollection().AddKunEventsSubscriber("kun.tests", subscriber => subscriber
             .Subscribe<PingSent, FirstHandler>("work").Subscribe<OtherSent, OtherHandler>("work", EventSubscriptionMode.Broadcast)));
-        Assert.Throws<KunEventsException>(() => new ServiceCollection().AddKunEventsSubscriber("qian.tests", subscriber => subscriber
+        Assert.Throws<KunEventsException>(() => new ServiceCollection().AddKunEventsSubscriber("kun.tests", subscriber => subscriber
             .Subscribe<PingSent, FirstHandler>("work-dlq")));
-        Assert.Throws<KunEventsException>(() => new ServiceCollection().AddKunEventsSubscriber("Qian.Tests", subscriber => subscriber.Subscribe<PingSent, FirstHandler>("work")));
+        Assert.Throws<KunEventsException>(() => new ServiceCollection().AddKunEventsSubscriber("Kun.Tests", subscriber => subscriber.Subscribe<PingSent, FirstHandler>("work")));
         var shared = new ServiceCollection();
-        shared.AddKunEventsSubscriber("qian.tests", subscriber => subscriber.Subscribe<PingSent, FirstHandler>("work"));
-        Assert.Throws<KunEventsException>(() => shared.AddKunEventsSubscriber("qian.other", subscriber => subscriber.Subscribe<OtherSent, OtherHandler>("other")));
+        shared.AddKunEventsSubscriber("kun.tests", subscriber => subscriber.Subscribe<PingSent, FirstHandler>("work"));
+        Assert.Throws<KunEventsException>(() => shared.AddKunEventsSubscriber("kun.other", subscriber => subscriber.Subscribe<OtherSent, OtherHandler>("other")));
     }
 
     [Fact]
@@ -49,17 +49,17 @@ public sealed class SubscriberConfigurationTests
         services.AddLogging();
         services.AddSingleton<ITenantContext>(new AsyncLocalTenantContext());
         services.AddKunEventBus(events => events.Register(PingSent.Type, TestEventJson.Default.PingSent).Register(OtherSent.Type, OtherJson.Default.OtherSent));
-        services.AddKunEventsSubscriber("qian.tests", subscriber => subscriber.Subscribe<PingSent, FirstHandler>("work"));
-        services.AddKunEventsSubscriber("qian.tests", subscriber => subscriber
+        services.AddKunEventsSubscriber("kun.tests", subscriber => subscriber.Subscribe<PingSent, FirstHandler>("work"));
+        services.AddKunEventsSubscriber("kun.tests", subscriber => subscriber
             .Subscribe<OtherSent, OtherHandler>("work")
             .Subscribe<PingSent, SecondHandler>("notice", EventSubscriptionMode.Broadcast, acceptPlatformEvents: true));
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         var events = provider.GetRequiredService<IEventsService>();
         Assert.Equal(
         [
-            new EventSubscriptionDescriptor("qian.tests", "notice", EventSubscriptionMode.Broadcast, PingSent.Type, "tests.ping.sent", 1, typeof(SecondHandler).FullName!, true),
-            new EventSubscriptionDescriptor("qian.tests", "work", EventSubscriptionMode.Competing, OtherSent.Type, "tests.other.sent", 2, typeof(OtherHandler).FullName!, false),
-            new EventSubscriptionDescriptor("qian.tests", "work", EventSubscriptionMode.Competing, PingSent.Type, "tests.ping.sent", 1, typeof(FirstHandler).FullName!, false),
+            new EventSubscriptionDescriptor("kun.tests", "notice", EventSubscriptionMode.Broadcast, PingSent.Type, "tests.ping.sent", 1, typeof(SecondHandler).FullName!, true),
+            new EventSubscriptionDescriptor("kun.tests", "work", EventSubscriptionMode.Competing, OtherSent.Type, "tests.other.sent", 2, typeof(OtherHandler).FullName!, false),
+            new EventSubscriptionDescriptor("kun.tests", "work", EventSubscriptionMode.Competing, PingSent.Type, "tests.ping.sent", 1, typeof(FirstHandler).FullName!, false),
         ], events.Subscriptions);
         Assert.All(events.Subscriptions, subscription => Assert.NotNull(events.Find(subscription.Type)));
         using var scope = provider.CreateScope();
@@ -70,27 +70,27 @@ public sealed class SubscriberConfigurationTests
     [Fact]
     public void 死信与重试队列命名_保留后缀不能用作订阅名或实例名_默认实例名规范化()
     {
-        Assert.Equal("q.qian.sample.crm.customer-created-dlq", KunEventTopology.DeadLetterQueue("qian.sample.crm", "customer-created"));
-        Assert.Equal("q.qian.sample.crm.customer-created-retry-3-4000", KunEventTopology.RetryQueue("qian.sample.crm", "customer-created", 3, TimeSpan.FromSeconds(4)));
-        Assert.Equal("q.qian.gateway.gw-1-retry-1-250", KunEventTopology.RetryQueue("qian.gateway", "gw-1", 1, TimeSpan.FromMilliseconds(250)));
+        Assert.Equal("q.kun.sample.crm.customer-created-dlq", KunEventTopology.DeadLetterQueue("kun.sample.crm", "customer-created"));
+        Assert.Equal("q.kun.sample.crm.customer-created-retry-3-4000", KunEventTopology.RetryQueue("kun.sample.crm", "customer-created", 3, TimeSpan.FromSeconds(4)));
+        Assert.Equal("q.kun.gateway.gw-1-retry-1-250", KunEventTopology.RetryQueue("kun.gateway", "gw-1", 1, TimeSpan.FromMilliseconds(250)));
         foreach (var name in new[] { "orders-dlq", "orders-retry-1-1000", "Orders", "orders.sync" })
         {
-            Assert.Throws<ArgumentException>(() => KunEventTopology.SubscriptionQueue("qian.tests", name));
-            Assert.Throws<ArgumentException>(() => KunEventTopology.BroadcastQueue("qian.tests", name));
-            Assert.Throws<ArgumentException>(() => KunEventTopology.DeadLetterQueue("qian.tests", name));
+            Assert.Throws<ArgumentException>(() => KunEventTopology.SubscriptionQueue("kun.tests", name));
+            Assert.Throws<ArgumentException>(() => KunEventTopology.BroadcastQueue("kun.tests", name));
+            Assert.Throws<ArgumentException>(() => KunEventTopology.DeadLetterQueue("kun.tests", name));
         }
-        Assert.Throws<ArgumentOutOfRangeException>(() => KunEventTopology.RetryQueue("qian.tests", "orders", 0, TimeSpan.FromSeconds(1)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => KunEventTopology.RetryQueue("qian.tests", "orders", 1, TimeSpan.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => KunEventTopology.RetryQueue("kun.tests", "orders", 0, TimeSpan.FromSeconds(1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => KunEventTopology.RetryQueue("kun.tests", "orders", 1, TimeSpan.Zero));
         Assert.Equal("dawns-macbook-pro-local-4242", KunEventsSubscriberOptions.Normalize("Dawns-MacBook-Pro.local-4242"));
         Assert.Equal("i-7f3a-k8s-12", KunEventsSubscriberOptions.Normalize("7F3A_K8S-12"));
         Assert.Equal("node-retry-1-12-i", KunEventsSubscriberOptions.Normalize("node-retry-1-12"));
-        Assert.Equal("q.qian.tests." + KunEventsSubscriberOptions.DefaultInstance(), KunEventTopology.BroadcastQueue("qian.tests", KunEventsSubscriberOptions.DefaultInstance()));
+        Assert.Equal("q.kun.tests." + KunEventsSubscriberOptions.DefaultInstance(), KunEventTopology.BroadcastQueue("kun.tests", KunEventsSubscriberOptions.DefaultInstance()));
         var options = new KunEventsSubscriberOptions();
         Assert.Equal((5, TimeSpan.FromSeconds(1), TimeSpan.FromDays(7)), (options.MaxRetries, options.RetryBaseDelay, options.IdempotencyTtl));
         // 第 n 次重试前退避 RetryBaseDelay × 2^(n-1)，封顶一分钟。
         Assert.Equal([1d, 2d, 4d, 8d, 16d, 32d, 60d, 60d], Enumerable.Range(1, 8).Select(attempt => options.RetryDelay(attempt).TotalSeconds));
         options.MaxRetries = -1;
-        Assert.Throws<KunEventsException>(() => options.Validate("qian.tests"));
+        Assert.Throws<KunEventsException>(() => options.Validate("kun.tests"));
     }
 
     private static IHost Host(bool broker, bool register, bool store = false)
@@ -103,8 +103,8 @@ public sealed class SubscriberConfigurationTests
             if (register) events.Register(PingSent.Type, TestEventJson.Default.PingSent);
             if (store) events.UseInMemoryIdempotency();
         });
-        if (broker) builder.Services.AddKunEventsBroker(_ => "amqp://qian:unused@127.0.0.1:1/");
-        builder.Services.AddKunEventsSubscriber("qian.tests", subscriber => subscriber.Subscribe<PingSent, FirstHandler>("work"));
+        if (broker) builder.Services.AddKunEventsBroker(_ => "amqp://kun:unused@127.0.0.1:1/");
+        builder.Services.AddKunEventsSubscriber("kun.tests", subscriber => subscriber.Subscribe<PingSent, FirstHandler>("work"));
         return builder.Build();
     }
 

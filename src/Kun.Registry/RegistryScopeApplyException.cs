@@ -17,7 +17,7 @@ internal sealed class RegistryScopeApplyException : InvalidOperationException
     }
     internal ScopeKey Scope { get; }
     internal string EntryId { get; }
-    // 组件 ID 与版本，形如 qian.sample.crm@1.0.1。
+    // 组件 ID 与版本，形如 kun.sample.crm@1.0.1。
     internal string Plugin { get; }
     // 该条目在 scope_patches 中的修订号；条目不来自 scope patch 时为 null。
     internal int? Revision { get; }

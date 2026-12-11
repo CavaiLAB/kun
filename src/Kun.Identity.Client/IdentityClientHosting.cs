@@ -21,7 +21,7 @@ using Microsoft.Extensions.Logging;
 namespace Kun.Identity.Client;
 
 /// <summary>
-/// 依赖方装配：服务端授权码 + PKCE 换取、<c>qian.sid</c> Cookie 会话、访问令牌刷新与 discovery 定期刷新，以及下游的 S2S 校验。
+/// 依赖方装配：服务端授权码 + PKCE 换取、<c>kun.sid</c> Cookie 会话、访问令牌刷新与 discovery 定期刷新，以及下游的 S2S 校验。
 /// 薄包装 Kun.Identity / Kun.Identity.AspNetCore / Kun.Security；浏览器流程在 <see cref="IdentityClientPlugin"/> 挂载后才生效。
 /// </summary>
 public static class IdentityClientHosting
@@ -49,7 +49,7 @@ public static class IdentityClientHosting
         services.AddSingleton<IdentityAccessTokens>();
         services.AddSingleton(provider => new IdentitySessionTokens(provider.GetRequiredService<IdentityClientRuntime>(), provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<ILogger<IdentitySessionTokens>>()));
-        services.AddHealthChecks().AddCheck<IdentityClientHealthCheck>("qian.identity.client", tags: ["ready"]);
+        services.AddHealthChecks().AddCheck<IdentityClientHealthCheck>("kun.identity.client", tags: ["ready"]);
         AddCurrentUser(services);
         if (options.RedirectUri is null) return services;
         services.AddSingleton<BrowserLoginRecovery>();
@@ -68,7 +68,7 @@ public static class IdentityClientHosting
         }));
         if (options.Resource is not null)
         {
-            // 规范模式：缺省方案是 qian.session（Kun 会话之上的访问令牌校验）；先于 Kun 的缺省方案登记。
+            // 规范模式：缺省方案是 kun.session（Kun 会话之上的访问令牌校验）；先于 Kun 的缺省方案登记。
             services.Configure<AuthenticationOptions>(authentication => authentication.DefaultScheme ??= IdentityClientDefaults.SessionScheme);
             services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, IdentitySessionHandler>(IdentityClientDefaults.SessionScheme, _ => { });
         }
@@ -186,7 +186,7 @@ public static class IdentityClientHosting
 }
 
 /// <summary>
-/// Identity seam 的依赖方 Provider（组件 <c>qian.identity.client</c>，只允许 global scope）。配置的 issuer、clientId 必须与宿主
+/// Identity seam 的依赖方 Provider（组件 <c>kun.identity.client</c>，只允许 global scope）。配置的 issuer、clientId 必须与宿主
 /// <see cref="IdentityClientOptions"/> 一致；clientSecret 只接受 platform / dev 的 secretRef，第一次换码时经 Config 的密钥策略解析，
 /// 公开客户端省略它即可不依赖 Config。卸载后浏览器端点返回 404，Cookie 会话不再生效。
 /// </summary>

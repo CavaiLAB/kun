@@ -3,19 +3,19 @@ using System.Globalization;
 namespace Kun.Platform.Host;
 
 /// <summary>
-/// 平台宿主的启动输入。来源与网关宿主相同：<c>appsettings.json</c>、<c>QIAN_</c> 前缀的环境变量、命令行，测试可再加内存配置源。
+/// 平台宿主的启动输入。来源与网关宿主相同：<c>appsettings.json</c>、<c>KUN_</c> 前缀的环境变量、命令行，测试可再加内存配置源。
 /// 凭据不进配置值：配置里只写 Secret 文件的绝对路径，宿主在建上下文或连接时现读文件。
 /// </summary>
 public sealed class PlatformHostSettings
 {
     /// <summary>网关为能力目录、导航、外壳目录与有效权限签发 S2S 时用的受众（网关的簇 id）。</summary>
-    public const string PlatformAudience = "qian-platform";
+    public const string PlatformAudience = "jiangxin-platform";
     /// <summary>网关为平台运营接口签发 S2S 时用的受众（R144：与平台表面同进程、同端口，受众独立）。</summary>
-    public const string OperationsAudience = "qian-operations";
+    public const string OperationsAudience = "jiangxin-operations";
     /// <summary>宿主 overlay 的缺省文件名，随发布产物放在程序目录。</summary>
     public const string HostOverlayFile = "platform.overlay.yml";
 
-    /// <summary>profile 与组件目录的根（镜像里是 <c>QIAN_ROOT=/app/qian</c>），其下有 <c>profiles/</c> 与 <c>plugins/</c>。</summary>
+    /// <summary>profile 与组件目录的根（镜像里是 <c>KUN_ROOT=/app/kun</c>），其下有 <c>profiles/</c> 与 <c>plugins/</c>。</summary>
     public required string Root { get; init; }
     /// <summary>宿主 overlay：关掉本宿主没有 Provider 的条目，规定数据连接的绑定方式；先于其它 overlay 应用。</summary>
     public required string HostOverlay { get; init; }
@@ -40,8 +40,8 @@ public sealed class PlatformHostSettings
     public static PlatformHostSettings Read(IConfiguration configuration, IReadOnlyList<string> arguments)
     {
         ArgumentNullException.ThrowIfNull(configuration); ArgumentNullException.ThrowIfNull(arguments);
-        var root = Required(configuration, "Root", "QIAN_ROOT");
-        if (!Path.IsPathFullyQualified(root)) throw new InvalidOperationException("平台宿主配置 Root（QIAN_ROOT）必须是绝对路径。");
+        var root = Required(configuration, "Root", "KUN_ROOT");
+        if (!Path.IsPathFullyQualified(root)) throw new InvalidOperationException("平台宿主配置 Root（KUN_ROOT）必须是绝对路径。");
         var issuer = Required(configuration, "S2S:Issuer");
         var jwks = Required(configuration, "S2S:JwksUri");
         if (!Uri.TryCreate(jwks, UriKind.Absolute, out var jwksUri) || jwksUri.Query.Length != 0 || jwksUri.Fragment.Length != 0 ||

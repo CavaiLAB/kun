@@ -190,7 +190,7 @@ public sealed class CapabilityInputTests
     {
         Assert.Equal(1000, CapabilitiesOptions.Parse(Json("{}")).CatalogTtlMs);
         Assert.Equal(1000, CapabilitiesOptions.Default.CatalogTtlMs);
-        var schema = JsonSchema.FromText(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/qian.capabilities/schemas/config.schema.json")));
+        var schema = JsonSchema.FromText(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/kun.capabilities/schemas/config.schema.json")));
         var cases = new (string Config, int? Ttl, string? Code, string? Pointer)[]
         {
             ("{}", 1000, null, null), ("""{"catalogTtlMs":1.0}""", 1, null, null), ("""{"catalogTtlMs":2e3}""", 2000, null, null), ("""{"catalogTtlMs":0}""", 0, null, null), ("""{"catalogTtlMs":3000}""", 3000, null, null), ("""{"catalogTtlMs":250}""", 250, null, null),
@@ -220,7 +220,7 @@ public sealed class CapabilityInputTests
         Assert.Equal(65536, CapabilitiesOptions.Default.ReceiptMaxBytes);
         // 配置上限与回执表的检查约束一致。
         Assert.Equal(CapabilitiesDbContext.ReceiptResponseLimit, CapabilitiesOptions.MaxReceiptMaxBytes);
-        var schema = JsonSchema.FromText(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/qian.capabilities/schemas/config.schema.json")));
+        var schema = JsonSchema.FromText(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/kun.capabilities/schemas/config.schema.json")));
         var cases = new (string Config, int? Limit, string? Code)[]
         {
             ("""{"receiptMaxBytes":0}""", 0, null), ("""{"receiptMaxBytes":1048576}""", 1048576, null), ("""{"receiptMaxBytes":1024,"catalogTtlMs":2500}""", 1024, null),
@@ -264,7 +264,7 @@ public sealed class CapabilityInputTests
     public async Task buf退出码与输出组合_标准输出噪声与标准错误分别写日志_缺规则或执行失败带两路诊断拒绝()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "替身检查器是 POSIX shell 脚本。");
-        var directory = Directory.CreateTempSubdirectory("qian-buf-stub-");
+        var directory = Directory.CreateTempSubdirectory("kun-buf-stub-");
         try
         {
             var logger = new RecordingLogger();

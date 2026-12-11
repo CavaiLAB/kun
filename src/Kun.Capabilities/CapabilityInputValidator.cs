@@ -11,7 +11,7 @@ namespace Kun.Capabilities;
 internal sealed partial class CapabilityInputValidator
 {
     private const int CacheLimit = 1024;
-    private static readonly Uri BaseUri = new("https://qian.dev/capabilities/input.schema.json");
+    private static readonly Uri BaseUri = new("https://kun.dev/capabilities/input.schema.json");
     // 只强制与 System.Text.Json 解析口径一致的格式。date-time、time、uri 等交给绑定反序列化：System.Text.Json 接受不带时区偏移的
     // DateTime、TimeOnly 与相对 Uri，按 RFC 3339 / RFC 3986 校验会拒绝绑定本来能处理的输入。
     private static readonly HashSet<string> EnforcedFormats = new(StringComparer.Ordinal) { "uuid", "date" };

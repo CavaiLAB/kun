@@ -28,12 +28,12 @@ public sealed partial class IdentityAuthzTests
 
         // 对账（宿主里缩到 1 秒）把失效持久化：会话行记下原因，旁路收尾后发出 session_revoked 事件。
         var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
-        while (await Text($"SELECT count(*) FROM plugin_qian_identity.sessions WHERE id = '{sessionA}'::uuid AND revoke_reason = 'tenant_suspended' AND revocation_processed_at IS NOT NULL") != "1")
+        while (await Text($"SELECT count(*) FROM plugin_kun_identity.sessions WHERE id = '{sessionA}'::uuid AND revoke_reason = 'tenant_suspended' AND revocation_processed_at IS NOT NULL") != "1")
         {
             Assert.True(DateTimeOffset.UtcNow < deadline, "对账没有在 30 秒内吊销被冻结租户的会话");
             await Task.Delay(100, Ct);
         }
-        var envelope = await Text("SELECT payload FROM plugin_qian_identity.outbox_messages WHERE event_type_id = 'identity.session_revoked.v1'");
+        var envelope = await Text("SELECT payload FROM plugin_kun_identity.outbox_messages WHERE event_type_id = 'identity.session_revoked.v1'");
         Assert.Contains(sessionA, envelope, StringComparison.Ordinal);
         Assert.Contains(A, envelope, StringComparison.Ordinal);
         Assert.Contains("tenant_suspended", envelope, StringComparison.Ordinal);

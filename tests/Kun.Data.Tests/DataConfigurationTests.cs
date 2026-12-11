@@ -102,7 +102,7 @@ public sealed class DataConfigurationTests(PostgresFixture postgres) : IClassFix
         return builder.Build();
     }
     private static PluginDefinition Definition(JsonElement config, ScopeKey scope) => new(
-        new PluginEntry("data", "qian.data", "1.0.0", scope, 0, config), new DataPlugin(), [DataDefinition.Key]);
+        new PluginEntry("data", "kun.data", "1.0.0", scope, 0, config), new DataPlugin(), [DataDefinition.Key]);
     public sealed class FirstContext(DbContextOptions<FirstContext> options, ITenantContext tenant) : KunStrictDbContext(options, tenant);
     public sealed class SecondContext(DbContextOptions<SecondContext> options, ITenantContext tenant) : KunStrictDbContext(options, tenant);
 }

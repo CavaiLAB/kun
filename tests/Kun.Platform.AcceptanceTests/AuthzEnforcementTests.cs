@@ -30,7 +30,7 @@ public sealed partial class IdentityAuthzTests
             app.MapGrpcService<AcceptanceEcho>().RequireAuthorization("crm-command-reader");
             // 带组件端点绑定却没有 RequireKunPermission 的端点：生产模式缺省拒绝。
             app.MapGet("/api/acceptance/undeclared", () => Results.Ok(new { ok = true })).RequireAuthorization("crm-command-reader")
-                .WithMetadata(new PluginEndpointBinding("crm", "qian.sample.crm", CapabilityBindingRegistration.Key, "qian.sample.crm/customer.list"));
+                .WithMetadata(new PluginEndpointBinding("crm", "kun.sample.crm", CapabilityBindingRegistration.Key, "kun.sample.crm/customer.list"));
         });
         var tenant = host.App.Services.GetRequiredService<ITenantContext>();
         using var channel = GrpcChannel.ForAddress(host.GrpcAddress, new GrpcChannelOptions { HttpHandler = new SocketsHttpHandler { UseProxy = false }, DisposeHttpClient = true });
@@ -62,7 +62,7 @@ public sealed partial class IdentityAuthzTests
             Assert.Equal(
             [
                 (Writer, "allowed", AuthzEnforcement.HttpEntryPoint, "GET /api/customers", "role_grant"),
-                (Writer, "allowed", AuthzEnforcement.CommandEntryPoint, "qian.sample.crm/customer.list", "role_grant"),
+                (Writer, "allowed", AuthzEnforcement.CommandEntryPoint, "kun.sample.crm/customer.list", "role_grant"),
                 (Reader, "denied", AuthzEnforcement.HttpEntryPoint, "GET /api/customers", "no_matching_grant"),
                 (Writer, "allowed", AuthzEnforcement.GrpcEntryPoint, "/crm.acceptance.Echo/Read", "role_grant"),
                 (Writer, "allowed", AuthzEnforcement.GrpcEntryPoint, "/crm.acceptance.Echo/Stream", "role_grant"),
@@ -137,7 +137,7 @@ public sealed partial class IdentityAuthzTests
     }
 
     [Fact]
-    public async Task OpenAPI中每个组件端点带x_qian_permission_与端点声明一致_并记录401与403响应()
+    public async Task OpenAPI中每个组件端点带x_kun_permission_与端点声明一致_并记录401与403响应()
     {
         await using var host = await Start(capabilities: true);
         using var response = await CatalogRequest(host, A, "/api/capabilities/openapi.json");
@@ -147,8 +147,8 @@ public sealed partial class IdentityAuthzTests
         foreach (var path in api.GetProperty("paths").EnumerateObject())
             foreach (var operation in path.Value.EnumerateObject())
             {
-                if (!operation.Value.TryGetProperty("x-qian-plugin", out var plugin) || plugin.GetString() != "qian.sample.crm") continue;
-                Assert.True(operation.Value.TryGetProperty("x-qian-permission", out var permission), operation.Name + " " + path.Name + " 没有 x-qian-permission");
+                if (!operation.Value.TryGetProperty("x-kun-plugin", out var plugin) || plugin.GetString() != "kun.sample.crm") continue;
+                Assert.True(operation.Value.TryGetProperty("x-kun-permission", out var permission), operation.Name + " " + path.Name + " 没有 x-kun-permission");
                 declared[operation.Name.ToUpperInvariant() + " " + path.Name] = permission.GetString()!;
                 Assert.NotEmpty(operation.Value.GetProperty("security").EnumerateArray());
                 var responses = operation.Value.GetProperty("responses");

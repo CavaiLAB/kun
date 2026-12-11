@@ -25,7 +25,7 @@ internal sealed class TenantSettingsService(IPluginContext context, PostgresTena
     public void Dispose() { Interlocked.Exchange(ref _disposed, 1); _cache.Clear(); }
     internal void Invalidate(HookNotification notification)
     {
-        if (notification.Source.Entry.Plugin != "qian.registry") return;
+        if (notification.Source.Entry.Plugin != "kun.registry") return;
         Interlocked.Increment(ref _generation);
         var prefix = notification.Source.Scope.Kind == "tenant" ? notification.Source.Scope.Id + ":" : "";
         foreach (var key in _cache.Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal))) _cache.TryRemove(key, out _);
@@ -94,7 +94,7 @@ internal sealed class TenantSettingsService(IPluginContext context, PostgresTena
         _cache.TryRemove(id + ":settings:" + pluginId, out _);
         var result = await Read(pluginId, cancellationToken, fresh: true).ConfigureAwait(false);
         await TenantAuditCompletion.AppendAsync(context, new AuditRecord(Guid.CreateVersion7(), id.ToString(), "user", actor, null,
-            "qian.tenancy/settings.write", "v1", Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(request.Config.GetRawText()))),
+            "kun.tenancy/settings.write", "v1", Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(request.Config.GetRawText()))),
             "api", pluginId, "success", System.Diagnostics.ActivityTraceId.CreateRandom().ToHexString(), DateTimeOffset.UtcNow,
             JsonSerializer.SerializeToElement(new { pluginId, entryId = result.EntryId, revision = saved.Revision })),
             (record, token) => context.Scoped(Scope()).Audit().AppendAsync(record, token)).ConfigureAwait(false);

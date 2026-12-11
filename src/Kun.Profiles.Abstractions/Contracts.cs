@@ -15,11 +15,11 @@ public sealed class ProfileLoadOptions
     public string Profile { get; init; } = "platform";
     /// <summary>按出现顺序应用的 CLI overlay。</summary>
     public IReadOnlyList<string> Patches { get; init; } = [];
-    /// <summary>QIAN_HOME；null 时取环境变量或用户 .qian 目录。</summary>
+    /// <summary>KUN_HOME；null 时取环境变量或用户 .kun 目录。</summary>
     public string? HomeDirectory { get; init; }
     /// <summary>测试和可复现构建可关闭 home 层。</summary>
     public bool IncludeHomePatch { get; init; } = true;
-    /// <summary>额外本地组件根目录，支持包里的 qian 内容目录。</summary>
+    /// <summary>额外本地组件根目录，支持包里的 kun 内容目录。</summary>
     public IReadOnlyList<string> ComponentDirectories { get; init; } = [];
     /// <summary>在文件层之后合入的数据库 scope 层；调用方负责租户归属、权限与权益。</summary>
     public IReadOnlyList<ScopePatchLayer> ScopePatches { get; init; } = [];
@@ -71,7 +71,7 @@ public interface IProfileLoader
 public static class ProfileErrors
 {
     /// <summary>装配规则失败，说明与 pointer 指向来源文件。</summary>
-    public static readonly ErrorCode Invalid = ErrorCode.Field("PROFILE_INVALID", "qian.profiles",
+    public static readonly ErrorCode Invalid = ErrorCode.Field("PROFILE_INVALID", "kun.profiles",
         new Dictionary<string, string> { ["zh-CN"] = "profile 装配失败", ["en"] = "Profile composition failed" },
         new Dictionary<string, string> { ["zh-CN"] = "{reason}", ["en"] = "{reason}" });
 }

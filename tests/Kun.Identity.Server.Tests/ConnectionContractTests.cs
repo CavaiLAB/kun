@@ -85,7 +85,7 @@ public sealed partial class ConnectionContractTests
             {
                 var operation = contract.Document["paths"]![path]![method]!.AsObject();
                 Assert.Equal(id, operation["operationId"]!.GetValue<string>());
-                Assert.Equal(sideEffect, operation["x-qian-side-effect"]!.GetValue<string>());
+                Assert.Equal(sideEffect, operation["x-kun-side-effect"]!.GetValue<string>());
             }
         }
         var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -217,7 +217,7 @@ public sealed partial class ConnectionContractTests
         // 认人：代发只认这个人的访问令牌；查询与管理接口认访问令牌或网关的登录会话。账号页用的认身份服务的账号 Cookie，写在说明里。
         var schemes = gateway.Document["components"]!["securitySchemes"]!;
         Assert.Equal(("http", "bearer"), (schemes["bearerAuth"]!["type"]!.GetValue<string>(), schemes["bearerAuth"]!["scheme"]!.GetValue<string>()));
-        Assert.Equal(("apiKey", "cookie", "qian.sid"), (schemes["gatewaySession"]!["type"]!.GetValue<string>(), schemes["gatewaySession"]!["in"]!.GetValue<string>(),
+        Assert.Equal(("apiKey", "cookie", "kun.sid"), (schemes["gatewaySession"]!["type"]!.GetValue<string>(), schemes["gatewaySession"]!["in"]!.GetValue<string>(),
             schemes["gatewaySession"]!["name"]!.GetValue<string>()));
         foreach (var (path, method, operation) in gateway.Operations())
         {
@@ -225,9 +225,9 @@ public sealed partial class ConnectionContractTests
             string[] schemesExpected = path.EndsWith("/mcp", StringComparison.Ordinal) ? ["bearerAuth"] : ["bearerAuth", "gatewaySession"];
             Assert.Equal(schemesExpected, security);
             // 权限点：管理接口读用 connection:read、写用 connection:manage；本人的查询与代发不写权限点。
-            var permission = operation["x-qian-permission"]?.GetValue<string>();
+            var permission = operation["x-kun-permission"]?.GetValue<string>();
             var expected = !path.StartsWith("/api/connections/admin/", StringComparison.Ordinal) ? null
-                : method == "get" ? "qian.identity.server:connection:read" : "qian.identity.server:connection:manage";
+                : method == "get" ? "kun.identity.server:connection:read" : "kun.identity.server:connection:manage";
             Assert.True(expected == permission, path + " " + method + " 的权限点不对：" + permission);
         }
         Assert.All(account.Operations(), operation => Assert.Null(operation.Operation["security"]));
@@ -293,17 +293,17 @@ public sealed partial class ConnectionContractTests
             Assert.All(ParametersOf(contract, path, operation), parameter => Assert.Contains(parameter["name"]!.GetValue<string>(), UsageParameters));
             Assert.Contains("D25.14", Description(contract, path, "get"), StringComparison.Ordinal);
         }
-        // 平台运营这一步不看：两份契约的路径都不在网关缺省路由表里运营受众（qian-operations）的路由下，经网关的都落在平台受众的路由上。
+        // 平台运营这一步不看：两份契约的路径都不在网关缺省路由表里运营受众（jiangxin-operations）的路由下，经网关的都落在平台受众的路由上。
         using var routes = JsonDocument.Parse(File.ReadAllText(Path.Combine(DirectoryAgentContract.Root, "hosts/Kun.Gateway.Host/appsettings.json")));
         var table = routes.RootElement.GetProperty("Gateway").GetProperty("Routes").EnumerateArray()
             .Select(route => (Prefix: route.GetProperty("Path").GetString()!.Replace("{**rest}", "", StringComparison.Ordinal), Cluster: route.GetProperty("Cluster").GetString()!))
             .OrderByDescending(route => route.Prefix.Length).ToArray();
-        Assert.Contains(table, route => route.Cluster == "qian-operations");
+        Assert.Contains(table, route => route.Cluster == "jiangxin-operations");
         foreach (var (_, path, method, _) in Each(account, gateway))
         {
             if (!path.StartsWith("/api/", StringComparison.Ordinal)) continue;
             var matched = table.First(route => path.StartsWith(route.Prefix, StringComparison.OrdinalIgnoreCase));
-            Assert.True(matched.Cluster == "qian-platform", method + " " + path + " 落到了 " + matched.Cluster);
+            Assert.True(matched.Cluster == "jiangxin-platform", method + " " + path + " 落到了 " + matched.Cluster);
         }
     }
 
@@ -349,7 +349,7 @@ public sealed partial class ConnectionContractTests
             {
                 var path = RouteParameter().Replace(endpoint.RoutePattern.RawText!, "{$1}");
                 var method = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Single().ToLowerInvariant();
-                var expectedPermission = gateway.Document["paths"]![path]![method]!["x-qian-permission"]?.GetValue<string>();
+                var expectedPermission = gateway.Document["paths"]![path]![method]!["x-kun-permission"]?.GetValue<string>();
                 var actualPermission = endpoint.Metadata.GetMetadata<RecordedPermission>()?.Permission;
                 Assert.Equal(expectedPermission, actualPermission);
                 if (actualPermission is not null) recordedPermissions.Add((path, actualPermission));
@@ -358,14 +358,14 @@ public sealed partial class ConnectionContractTests
         }
 
         // 清单与角色授予：connection:read（low）与 connection:manage（high）在清单里声明，并授给 tenant.owner 与 tenant.admin。
-        using var permissionsDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(DirectoryAgentContract.Root, "plugins/qian.identity.server/metadata/permissions.json")));
+        using var permissionsDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(DirectoryAgentContract.Root, "plugins/kun.identity.server/metadata/permissions.json")));
         var connPerms = permissionsDoc.RootElement.EnumerateArray()
             .Where(item => item.GetProperty("resource").GetString() == "connection")
             .ToDictionary(item => item.GetProperty("actions")[0].GetString()!, item => item.GetProperty("risk").GetProperty(item.GetProperty("actions")[0].GetString()!).GetString()!);
         Assert.Equal("low", connPerms["read"]);
         Assert.Equal("high", connPerms["manage"]);
 
-        using var rolesDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(DirectoryAgentContract.Root, "plugins/qian.identity.server/metadata/roles.json")));
+        using var rolesDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(DirectoryAgentContract.Root, "plugins/kun.identity.server/metadata/roles.json")));
         var roles = rolesDoc.RootElement.EnumerateArray().ToDictionary(
             item => item.GetProperty("role").GetString()!,
             item => item.GetProperty("grant").EnumerateArray().Select(g => g.GetString()!).ToHashSet(StringComparer.Ordinal));

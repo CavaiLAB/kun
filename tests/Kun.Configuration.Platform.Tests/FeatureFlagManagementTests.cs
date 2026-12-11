@@ -21,7 +21,7 @@ public sealed class FeatureFlagManagementTests(PostgresFixture postgres) : IClas
     {
         var metadata = typeof(FeatureFlagManagementPlugin).Assembly.GetCustomAttributes<KunCodeMetadataAttribute>()
             .Select(attribute => ((IComponentCodeMetadataFactory)Activator.CreateInstance(attribute.FactoryType)!).Create())
-            .Single(item => item.ComponentId == "qian.config.flags");
+            .Single(item => item.ComponentId == "kun.config.flags");
         Assert.Equal(["Audit", "AuthzEnforcement", "Config", "NativeData"], metadata.Inject);
         Assert.Equal(["FeatureFlagDrafts"], metadata.Provides);
         var definition = metadata.Capabilities.Single();
@@ -54,7 +54,7 @@ public sealed class FeatureFlagManagementTests(PostgresFixture postgres) : IClas
         host.Audit.FailStart = false; host.Audit.FailCompletion = true;
         var result = await host.Drafts.SetAsync(Request(), Ct);
         Assert.Equal("pending-publish", result.Status);
-        Assert.Equal("/openapi/v1/envs/UAT/apps/trusted-app/clusters/default/namespaces/qian.common.flags/items/flag.preview?createIfNotExists=true", portal.Path);
+        Assert.Equal("/openapi/v1/envs/UAT/apps/trusted-app/clusters/default/namespaces/kun.common.flags/items/flag.preview?createIfNotExists=true", portal.Path);
         using var body = JsonDocument.Parse(portal.Body!);
         Assert.Equal("flag.preview", body.RootElement.GetProperty("key").GetString());
         Assert.Equal("apollo", body.RootElement.GetProperty("dataChangeLastModifiedBy").GetString());
@@ -89,15 +89,15 @@ public sealed class FeatureFlagManagementTests(PostgresFixture postgres) : IClas
         second.User.Value = FlagManagementTestHost.MutableUser.PlatformPrincipal(subject: "other-user");
         await Error("CONFLICT", () => second.Drafts.SetAsync(request, Ct));
         await using var restricted = new NpgsqlConnection(first.PlatformConnection); await restricted.OpenAsync(Ct);
-        await using (var receipt = new NpgsqlCommand("SELECT request_hash FROM plugin_qian_config_flags.draft_receipts WHERE idempotency_key=@key", restricted))
+        await using (var receipt = new NpgsqlCommand("SELECT request_hash FROM plugin_kun_config_flags.draft_receipts WHERE idempotency_key=@key", restricted))
         { receipt.Parameters.AddWithValue("key", request.IdempotencyKey); Assert.Equal(audit.InputHash, await receipt.ExecuteScalarAsync(Ct)); }
-        await using (var command = new NpgsqlCommand("DELETE FROM plugin_qian_config_flags.draft_receipts", restricted))
+        await using (var command = new NpgsqlCommand("DELETE FROM plugin_kun_config_flags.draft_receipts", restricted))
             Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync(Ct))).SqlState);
-        await using (var command = new NpgsqlCommand("UPDATE plugin_qian_config_flags.draft_receipts SET request_hash=repeat('0',64)", restricted))
+        await using (var command = new NpgsqlCommand("UPDATE plugin_kun_config_flags.draft_receipts SET request_hash=repeat('0',64)", restricted))
             Assert.Equal("42501", (await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync(Ct))).SqlState);
         await using (var command = new NpgsqlCommand("SELECT set_config('app.current_tenant_id',@tenant,false)", restricted))
         { command.Parameters.AddWithValue("tenant", Guid.NewGuid().ToString("D")); await command.ExecuteNonQueryAsync(Ct); }
-        await using (var command = new NpgsqlCommand("SELECT count(*) FROM plugin_qian_config_flags.draft_receipts", restricted))
+        await using (var command = new NpgsqlCommand("SELECT count(*) FROM plugin_kun_config_flags.draft_receipts", restricted))
             Assert.Equal(0L, await command.ExecuteScalarAsync(Ct));
     }
 
@@ -115,9 +115,9 @@ public sealed class FeatureFlagManagementTests(PostgresFixture postgres) : IClas
         Assert.Equal(1, portal.Requests);
         await using var admin = new NpgsqlConnection(postgres.ConnectionString); await admin.OpenAsync(Ct);
         await using (var command = new NpgsqlCommand("""
-            CREATE FUNCTION plugin_qian_config_flags.fail_completion() RETURNS trigger LANGUAGE plpgsql AS $$
+            CREATE FUNCTION plugin_kun_config_flags.fail_completion() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN IF NEW.state='pending-publish' THEN RAISE EXCEPTION 'fixture_receipt_failure'; END IF; RETURN NEW; END $$;
-            CREATE TRIGGER fail_completion BEFORE UPDATE ON plugin_qian_config_flags.draft_receipts FOR EACH ROW EXECUTE FUNCTION plugin_qian_config_flags.fail_completion();
+            CREATE TRIGGER fail_completion BEFORE UPDATE ON plugin_kun_config_flags.draft_receipts FOR EACH ROW EXECUTE FUNCTION plugin_kun_config_flags.fail_completion();
             """, admin)) await command.ExecuteNonQueryAsync(Ct);
         var ambiguous = Request(enabled: false);
         try
@@ -126,13 +126,13 @@ public sealed class FeatureFlagManagementTests(PostgresFixture postgres) : IClas
             Assert.Equal(2, portal.Requests);
             await Error("CONFLICT", () => host.Drafts.SetAsync(ambiguous, Ct));
             Assert.Equal(2, portal.Requests);
-            await using var state = new NpgsqlCommand("SELECT state FROM plugin_qian_config_flags.draft_receipts WHERE idempotency_key=@key", admin);
+            await using var state = new NpgsqlCommand("SELECT state FROM plugin_kun_config_flags.draft_receipts WHERE idempotency_key=@key", admin);
             state.Parameters.AddWithValue("key", ambiguous.IdempotencyKey);
             Assert.Equal("uncertain", await state.ExecuteScalarAsync(Ct));
         }
         finally
         {
-            await using var remove = new NpgsqlCommand("DROP TRIGGER fail_completion ON plugin_qian_config_flags.draft_receipts; DROP FUNCTION plugin_qian_config_flags.fail_completion();", admin);
+            await using var remove = new NpgsqlCommand("DROP TRIGGER fail_completion ON plugin_kun_config_flags.draft_receipts; DROP FUNCTION plugin_kun_config_flags.fail_completion();", admin);
             await remove.ExecuteNonQueryAsync(Ct);
         }
     }
@@ -163,12 +163,12 @@ public sealed class FeatureFlagManagementTests(PostgresFixture postgres) : IClas
         await using var portal = await Portal.Start();
         await using var host = await FlagManagementTestHost.Create(postgres, portal.Uri, "trusted-app", "test-token", Ct);
         await using var admin = new NpgsqlConnection(postgres.ConnectionString); await admin.OpenAsync(Ct);
-        await Ddl("GRANT UPDATE(actor) ON plugin_qian_config_flags.draft_receipts TO " + host.Role);
+        await Ddl("GRANT UPDATE(actor) ON plugin_kun_config_flags.draft_receipts TO " + host.Role);
         await Error("CONFIG_BOOTSTRAP_INVALID", () => host.Drafts.SetAsync(Request(), Ct));
-        await Ddl("REVOKE UPDATE(actor) ON plugin_qian_config_flags.draft_receipts FROM " + host.Role);
-        await Ddl("ALTER TABLE plugin_qian_config_flags.draft_receipts DROP CONSTRAINT draft_receipts_pkey");
+        await Ddl("REVOKE UPDATE(actor) ON plugin_kun_config_flags.draft_receipts FROM " + host.Role);
+        await Ddl("ALTER TABLE plugin_kun_config_flags.draft_receipts DROP CONSTRAINT draft_receipts_pkey");
         try { await Error("CONFIG_BOOTSTRAP_INVALID", () => host.Drafts.SetAsync(Request(), Ct)); }
-        finally { await Ddl("ALTER TABLE plugin_qian_config_flags.draft_receipts ADD PRIMARY KEY(target_hash,idempotency_key)"); }
+        finally { await Ddl("ALTER TABLE plugin_kun_config_flags.draft_receipts ADD PRIMARY KEY(target_hash,idempotency_key)"); }
         Assert.Equal(0, portal.Requests);
         Assert.Equal("pending-publish", (await host.Drafts.SetAsync(Request(), Ct)).Status);
         async Task Ddl(string sql) { await using var command = new NpgsqlCommand(sql, admin); await command.ExecuteNonQueryAsync(Ct); }

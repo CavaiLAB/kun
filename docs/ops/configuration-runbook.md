@@ -12,7 +12,7 @@
 | 租户级在线设置 | ITenantSettings | 不进入 Apollo；能力随 TEN 任务交付 |
 | 前端公开运行配置 | 同源 `/app-config.json`（ConfigMap 挂载，S1-YUE-012） | 只允许浏览器可公开的数据，不能放原始密钥或后端解析能力；外壳只解析与校验，从不执行 |
 
-密钥解析、审计端口与内存边界见 [密钥 Provider 开发说明](../../src/Kun.Configuration.Secrets/README.md)，可写密钥库的迁移、主密钥文件与换主密钥的步骤在同一份说明的「可写密钥库」一节；提交发布前使用 [配置扫描门禁](../../tools/Kun.Configuration.Secrets.Tool/README.md)。`ApolloConfigurationSchema` 由宿主传入合成配置 Schema，敏感属性使用 `x-qian-sensitive`；Schema 自动收集仍属后续 CFG 任务。属性名与 `patternProperties` 的键都和配置键一样不区分大小写；模式按 ECMA-262 可移植子集解释，超出子集或规模上限即判 Schema 无效，键名含各方言判断不同的字符时按敏感处理。
+密钥解析、审计端口与内存边界见 [密钥 Provider 开发说明](../../src/Kun.Configuration.Secrets/README.md)，可写密钥库的迁移、主密钥文件与换主密钥的步骤在同一份说明的「可写密钥库」一节；提交发布前使用 [配置扫描门禁](../../tools/Kun.Configuration.Secrets.Tool/README.md)。`ApolloConfigurationSchema` 由宿主传入合成配置 Schema，敏感属性使用 `x-kun-sensitive`；Schema 自动收集仍属后续 CFG 任务。属性名与 `patternProperties` 的键都和配置键一样不区分大小写；模式按 ECMA-262 可移植子集解释，超出子集或规模上限即判 Schema 无效，键名含各方言判断不同的字符时按敏感处理。
 
 ## 降级矩阵
 
@@ -40,21 +40,21 @@ platform profile 宿主（包括自建的组合包）在登记 `ISurfaceReader` 
 
 ## 部署步骤：数据库迁移
 
-带迁移的组件上下文（如 `qian.capabilities` 的菜单偏好与幂等回执表）随宿主镜像交付迁移，每次发布按下面的顺序上线：
+带迁移的组件上下文（如 `kun.capabilities` 的菜单偏好与幂等回执表）随宿主镜像交付迁移，每次发布按下面的顺序上线：
 
 1. 以 `--migrate-only` 启动迁移任务（K8s Job），用迁移属主连接执行全部待应用迁移。属主同样必须是 NOSUPERUSER / NOBYPASSRLS。
-2. 用 [Kun.Data](https://github.com/CavaiLAB/kun/blob/main/src/Kun.Data/README.md) 「迁移执行与 RLS 核查」一节的 SQL 核对：每张租户表都强制 RLS，且恰有 `qian_tenant_access` 与 `qian_tenant_guard` 两条策略。不要用 `dotnet ef database update` 代替第 1 步：RLS 由 `AddKunData<T>` 登记的生成器在迁移执行期产出，`dotnet ef` 的设计时入口没有经 `AddKunData<T>` 装配时用的是 Npgsql 默认生成器，建出的租户表没有 RLS 与策略。设计时入口经 `AddKunData<T>` 装配时，`dotnet ef migrations script` 同样带 RLS，可以用来审阅将要执行的 SQL。
-3. 再滚动在线副本。启动检查发现未应用的迁移，或迁移生成器不是 Qian 的，会拒绝启动；按第 1 步处理，不要绕过。
+2. 用 [Kun.Data](https://github.com/CavaiLAB/kun/blob/main/src/Kun.Data/README.md) 「迁移执行与 RLS 核查」一节的 SQL 核对：每张租户表都强制 RLS，且恰有 `kun_tenant_access` 与 `kun_tenant_guard` 两条策略。不要用 `dotnet ef database update` 代替第 1 步：RLS 由 `AddKunData<T>` 登记的生成器在迁移执行期产出，`dotnet ef` 的设计时入口没有经 `AddKunData<T>` 装配时用的是 Npgsql 默认生成器，建出的租户表没有 RLS 与策略。设计时入口经 `AddKunData<T>` 装配时，`dotnet ef migrations script` 同样带 RLS，可以用来审阅将要执行的 SQL。
+3. 再滚动在线副本。启动检查发现未应用的迁移，或迁移生成器不是 Kun 的，会拒绝启动；按第 1 步处理，不要绕过。
 
 ## 过期幂等回执清理
 
-通用执行入口的幂等回执（`plugin_qian_capabilities.invoke_receipts`）过期后不再回放。物理删除靠本租户后续带键写调用登记时的惰性清理，每次最多 100 行；长期没有带键写调用的租户，过期回执会一直留在表里，其中可能有 `public` / `internal` 能力的响应原文。按需定期用下面的 SQL 清理，删除条件与惰性清理相同（`expires_at <= now()`）。执行中的登记租约未到期，不会被删。
+通用执行入口的幂等回执（`plugin_kun_capabilities.invoke_receipts`）过期后不再回放。物理删除靠本租户后续带键写调用登记时的惰性清理，每次最多 100 行；长期没有带键写调用的租户，过期回执会一直留在表里，其中可能有 `public` / `internal` 能力的响应原文。按需定期用下面的 SQL 清理，删除条件与惰性清理相同（`expires_at <= now()`）。执行中的登记租约未到期，不会被删。
 
 有 BYPASSRLS 的维护角色（如数据库管理员）一次清理全部租户，分批删除以免长时间持锁，重复执行到返回 `DELETE 0`：
 
 ```sql
-DELETE FROM plugin_qian_capabilities.invoke_receipts
-WHERE ctid = ANY (ARRAY(SELECT ctid FROM plugin_qian_capabilities.invoke_receipts WHERE expires_at <= now() LIMIT 10000));
+DELETE FROM plugin_kun_capabilities.invoke_receipts
+WHERE ctid = ANY (ARRAY(SELECT ctid FROM plugin_kun_capabilities.invoke_receipts WHERE expires_at <= now() LIMIT 10000));
 ```
 
 迁移属主与在线业务角色都是 NOBYPASSRLS，表又强制 RLS，它们只看得到会话变量 `app.current_tenant_id` 指定的租户，要逐个租户执行（把 `<租户 ID>` 换成租户主档里的 ID）：
@@ -62,7 +62,7 @@ WHERE ctid = ANY (ARRAY(SELECT ctid FROM plugin_qian_capabilities.invoke_receipt
 ```sql
 BEGIN;
 SELECT set_config('app.current_tenant_id', '<租户 ID>', true);
-DELETE FROM plugin_qian_capabilities.invoke_receipts WHERE expires_at <= now();
+DELETE FROM plugin_kun_capabilities.invoke_receipts WHERE expires_at <= now();
 COMMIT;
 ```
 
@@ -78,7 +78,7 @@ COMMIT;
 
 ## 热更新被拒、发布审计与 namespace 比对（S1-CFG-003）
 
-1. **强类型配置没有跟着 Apollo 变。** 原始配置根已是新值、`IOptionsMonitor` 仍是旧值，说明候选值未通过校验、宿主保留了上一份有效值。看指标 `qian_config_reload_failed_total`（标签 `options_type`、`options_name`、`plugin`）是否增长、日志 EventId 2101，以及进程内事件 `config/reload-failed`；三者都不含配置值。修正候选值后重新发布，下一次变更即恢复。不要靠重启“刷新”：关键配置启动即校验，同一个非法值会让宿主启动失败（L4）。
-2. **核对一次发布有没有被接受。** 每个 namespace 快照的接受与拒绝在平台审计链各记一条：能力 ID `qian.config/release.applied` / `qian.config/release.rejected`，资源 `apollo://<AppId>/<Env>/<Cluster>/<namespace>`，拒绝记录的 reasons 给出原因码（如 `CONFIG_SECRET_EXPOSED`）。日志 EventId 2112「发布记录未能写入平台审计链」表示平台链未显式启用 `chain.platformRole` 或审计组件故障：配置照常生效，但这次发布没有审计记录，需要对照 Apollo 的发布历史补查。审计组件缺席时最多暂存 256 条，就绪后按序补写。
-3. **发布前比对 namespace 骨架。** 部署流水线（S1-DEP-002 / S1-DEP-005）从仓库根目录运行 `dotnet build tools/Kun.Configuration.Tool/Kun.Configuration.Tool.csproj -c Release`，发布前对目标环境的 ConfigService 运行 `dotnet tools/Kun.Configuration.Tool/bin/Release/net10.0/Kun.Configuration.Tool.dll . --profile platform --compare <ConfigService 地址> --access-key-env <存放 AccessKey 的环境变量名>`，见 [Apollo namespace 骨架工具](../../tools/Kun.Configuration.Tool/README.md)。退出码 1 时按 findings 的 kind、key、pointer 处理：missing 在 Apollo 补键或修正 Schema 的 required；extra 删除线上多余键或把键补进 Schema；namespace 本身 missing 表示宿主已订阅却没建。退出码 2 是参数、网络或 AccessKey 问题，输出不含配置值。namespace 名超过 32 个字符的组件（目前是 qian.notify.channel.sms / email）建不出来，工具只给 warning，处置见 S1-CFG-003 任务日志的建议裁决。CI 每次构建把各 profile 的骨架写进测试结果 `evidence/apollo-namespaces`，可作为新建 namespace 的导入稿。
-4. **配置值接口返回 403 / 404。** `GET /api/config/values/{plugin}` 只对平台主体开放。403 先确认不是租户令牌，再看决策审计的 reason：`permission_not_registered` 表示权限目录里没有 `qian.config:values:read`，应核对实际预装制品是否含该权限声明、Authz 是否已读取目录；qian.config 已通过既有安装门，不能再把未登记当作骨架期的默认状态。404 表示组件未预装、只有静态绑定没有制品文件快照、组件没有 Schema，或审计组件不可用。
+1. **强类型配置没有跟着 Apollo 变。** 原始配置根已是新值、`IOptionsMonitor` 仍是旧值，说明候选值未通过校验、宿主保留了上一份有效值。看指标 `kun_config_reload_failed_total`（标签 `options_type`、`options_name`、`plugin`）是否增长、日志 EventId 2101，以及进程内事件 `config/reload-failed`；三者都不含配置值。修正候选值后重新发布，下一次变更即恢复。不要靠重启“刷新”：关键配置启动即校验，同一个非法值会让宿主启动失败（L4）。
+2. **核对一次发布有没有被接受。** 每个 namespace 快照的接受与拒绝在平台审计链各记一条：能力 ID `kun.config/release.applied` / `kun.config/release.rejected`，资源 `apollo://<AppId>/<Env>/<Cluster>/<namespace>`，拒绝记录的 reasons 给出原因码（如 `CONFIG_SECRET_EXPOSED`）。日志 EventId 2112「发布记录未能写入平台审计链」表示平台链未显式启用 `chain.platformRole` 或审计组件故障：配置照常生效，但这次发布没有审计记录，需要对照 Apollo 的发布历史补查。审计组件缺席时最多暂存 256 条，就绪后按序补写。
+3. **发布前比对 namespace 骨架。** 部署流水线（S1-DEP-002 / S1-DEP-005）从仓库根目录运行 `dotnet build tools/Kun.Configuration.Tool/Kun.Configuration.Tool.csproj -c Release`，发布前对目标环境的 ConfigService 运行 `dotnet tools/Kun.Configuration.Tool/bin/Release/net10.0/Kun.Configuration.Tool.dll . --profile platform --compare <ConfigService 地址> --access-key-env <存放 AccessKey 的环境变量名>`，见 [Apollo namespace 骨架工具](../../tools/Kun.Configuration.Tool/README.md)。退出码 1 时按 findings 的 kind、key、pointer 处理：missing 在 Apollo 补键或修正 Schema 的 required；extra 删除线上多余键或把键补进 Schema；namespace 本身 missing 表示宿主已订阅却没建。退出码 2 是参数、网络或 AccessKey 问题，输出不含配置值。namespace 名超过 32 个字符的组件（目前是 kun.notify.channel.sms / email）建不出来，工具只给 warning，处置见 S1-CFG-003 任务日志的建议裁决。CI 每次构建把各 profile 的骨架写进测试结果 `evidence/apollo-namespaces`，可作为新建 namespace 的导入稿。
+4. **配置值接口返回 403 / 404。** `GET /api/config/values/{plugin}` 只对平台主体开放。403 先确认不是租户令牌，再看决策审计的 reason：`permission_not_registered` 表示权限目录里没有 `kun.config:values:read`，应核对实际预装制品是否含该权限声明、Authz 是否已读取目录；kun.config 已通过既有安装门，不能再把未登记当作骨架期的默认状态。404 表示组件未预装、只有静态绑定没有制品文件快照、组件没有 Schema，或审计组件不可用。

@@ -10,8 +10,8 @@ using Microsoft.Extensions.Logging;
 
 namespace Kun.Tenancy.Signup.Tests;
 
-// 组件 HTTP 契约由真实端点导出（两组端点同一份文档），与 plugins/qian.tenancy.signup/contracts/http-v1.openapi.json 比对漂移；
-// QIAN_UPDATE_SIGNUP_CONTRACT=1 时重写发布契约。
+// 组件 HTTP 契约由真实端点导出（两组端点同一份文档），与 plugins/kun.tenancy.signup/contracts/http-v1.openapi.json 比对漂移；
+// KUN_UPDATE_SIGNUP_CONTRACT=1 时重写发布契约。
 public sealed class SignupContractTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -52,7 +52,7 @@ public sealed class SignupContractTests
         foreach (var path in paths.EnumerateObject())
             foreach (var operation in path.Value.EnumerateObject())
             {
-                Assert.Equal(TenancySignupDefinition.ComponentId, operation.Value.GetProperty("x-qian-plugin").GetString());
+                Assert.Equal(TenancySignupDefinition.ComponentId, operation.Value.GetProperty("x-kun-plugin").GetString());
                 var anonymous = operation.Value.GetProperty("security").GetArrayLength() == 0;
                 // 申请人接口（含本人的申请）公开、只认申请人会话 Cookie；运营接口一律要求宿主认证（Bearer）。
                 Assert.Equal(TenancySignupEndpoints.IsApplicantPath(new Microsoft.AspNetCore.Http.PathString(path.Name)), anonymous);
@@ -87,8 +87,8 @@ public sealed class SignupContractTests
         // 发布的契约位于仓库根的组件文件夹里。
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "Kun.slnx"))) root = root.Parent;
-        var file = Path.Combine(root!.FullName, "plugins/qian.tenancy.signup/contracts/http-v1.openapi.json");
-        if (Environment.GetEnvironmentVariable("QIAN_UPDATE_SIGNUP_CONTRACT") == "1")
+        var file = Path.Combine(root!.FullName, "plugins/kun.tenancy.signup/contracts/http-v1.openapi.json");
+        if (Environment.GetEnvironmentVariable("KUN_UPDATE_SIGNUP_CONTRACT") == "1")
         { Directory.CreateDirectory(Path.GetDirectoryName(file)!); await File.WriteAllTextAsync(file, JsonSerializer.Serialize(contract, ContractJson) + "\n", Ct); }
         Assert.True(JsonElement.DeepEquals(JsonSerializer.Deserialize<JsonElement>(await File.ReadAllTextAsync(file, Ct)), contract), "真实端点与发布契约漂移。");
     }

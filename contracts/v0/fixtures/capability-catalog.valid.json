@@ -12,8 +12,8 @@
     "data": {
       "items": [
         {
-          "id": "qian.files/upload",
-          "plugin": "qian.files",
+          "id": "kun.files/upload",
+          "plugin": "kun.files",
           "name": "upload",
           "kind": "command",
           "description": "把一个文件上传到当前租户的文件库并返回文件 id；用于附件、头像、导出件。不用于批量迁移历史文件。",
@@ -68,9 +68,9 @@
           "idempotent": true,
           "async": "none",
           "requiredScopes": [
-            "qian.files:write"
+            "kun.files:write"
           ],
-          "requiredPermission": "qian.files:file:write",
+          "requiredPermission": "kun.files:file:write",
           "requiredSecrets": [],
           "dataClassification": "internal",
           "costTier": "low",
@@ -83,8 +83,8 @@
           }
         },
         {
-          "id": "qian.sample.crm/customer.search",
-          "plugin": "qian.sample.crm",
+          "id": "kun.sample.crm/customer.search",
+          "plugin": "kun.sample.crm",
           "name": "customer.search",
           "kind": "query",
           "description": "按名称或手机号在当前租户里查找客户，返回最多 20 条摘要；要看详情再按 id 取。",
@@ -112,9 +112,9 @@
           "idempotent": true,
           "async": "none",
           "requiredScopes": [
-            "qian.sample.crm:read"
+            "kun.sample.crm:read"
           ],
-          "requiredPermission": "qian.sample.crm:customer:read",
+          "requiredPermission": "kun.sample.crm:customer:read",
           "requiredSecrets": [],
           "dataClassification": "pii",
           "costTier": "low",
@@ -136,8 +136,8 @@
     "data": {
       "items": [
         {
-          "id": "qian.sample.crm/customer.search",
-          "plugin": "qian.sample.crm",
+          "id": "kun.sample.crm/customer.search",
+          "plugin": "kun.sample.crm",
           "name": "customer.search",
           "kind": "query",
           "description": "按名称或手机号在当前租户里查找客户，返回最多 20 条摘要；要看详情再按 id 取。",
@@ -165,9 +165,9 @@
           "idempotent": true,
           "async": "none",
           "requiredScopes": [
-            "qian.sample.crm:read"
+            "kun.sample.crm:read"
           ],
-          "requiredPermission": "qian.sample.crm:customer:read",
+          "requiredPermission": "kun.sample.crm:customer:read",
           "requiredSecrets": [],
           "dataClassification": "pii",
           "costTier": "low",

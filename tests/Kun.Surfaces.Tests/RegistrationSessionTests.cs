@@ -123,15 +123,15 @@ public sealed class RegistrationSessionTests
 
     private static SurfaceValidationResult Snapshot(params (string Name, string Description)[] skills)
     {
-        var directory = Directory.CreateTempSubdirectory("qian-session-");
+        var directory = Directory.CreateTempSubdirectory("kun-session-");
         try
         {
-            Write(".qian-plugin/plugin.json", JsonSerializer.Serialize(new
+            Write(".kun-plugin/plugin.json", JsonSerializer.Serialize(new
             {
                 id = Plugin,
                 version = "1.0.0",
                 description = "声明式表面替换的并发读取验收组件。",
-                author = new { name = "Qian" },
+                author = new { name = "Kun" },
                 license = "Apache-2.0",
                 @interface = new { displayName = "表面替换", category = "testing" },
                 inject = Array.Empty<string>(),

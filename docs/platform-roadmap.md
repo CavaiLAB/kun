@@ -1,8 +1,8 @@
-# Qian 阶段路线图
+# Kun 阶段路线图
 
 > 状态：草案 v1 · 更新日期：2026-10-07 · 本文件是**阶段、里程碑与退出标准的唯一真相源**；PRD §15 只保留总览表与指针，决策理由见 `docs/adr/`（ADR-018 为阶段切分决策；ADR-020 组件模型 v2 已于 2026-10-07 Accepted、§7 待确认项全部拍板，S1 交付与退出标准已按其 §6 更新），可测的退出准则细化见 PRD §16。
 >
-> 命名约定：产品 = Qian · 底座 = Kun · 组件库 = 前端框架 · 插件前缀 = `qian.` · 阶段 = S1–S4 · 优先级 = P0 / P1 / P2。
+> 命名约定：产品 = Kun · 底座 = Kun · 组件库 = 前端框架 · 插件前缀 = `kun.` · 阶段 = S1–S4 · 优先级 = P0 / P1 / P2。
 >
 > 状态图例：✅ 已完成 · 🚧 进行中 · ⬜ 未开始。里程碑只用 M1 / M2 … 占位，不编日期；日期在阶段启动评审时填入。
 >
@@ -12,7 +12,7 @@
 
 | 阶段 | 名称 | 目标（一句话） | 状态 |
 |---|---|---|---|
-| S1 | 技术底座 | 开发者用代码在 Qian 上写出一个多租户应用 | ⬜ |
+| S1 | 技术底座 | 开发者用代码在 Kun 上写出一个多租户应用 | ⬜ |
 | S2 | 低代码构建 | 搭建者不写代码建出带审批的应用并授权给租户用户 | ⬜ |
 | S3 | 面向客户 | 租户从应用市场自助选购、开通、配置 | ⬜ |
 | S4 | AI 原生 Agent 平台 | Agent 发现、调用、编排乃至生成平台能力与应用 | ⬜ |
@@ -25,54 +25,54 @@
 
 ### 目标
 
-开发人员用代码在 Qian 上写出一个多租户应用，登录 / SSO、鉴权、数据存储、文件上传、配置、网关、事件、审计全部由平台提供；平台自身能力以 `platform` profile 的 base 组合包交付（原 18 个系统插件按 seam 三角色拆包，ADR-020），每个插件能独立出修订、逐租户迁移、回切；开发者在空白项目里 `qian add identity authz files` 即可直接使用这些能力。
+开发人员用代码在 Kun 上写出一个多租户应用，登录 / SSO、鉴权、数据存储、文件上传、配置、网关、事件、审计全部由平台提供；平台自身能力以 `platform` profile 的 base 组合包交付（原 18 个系统插件按 seam 三角色拆包，ADR-020），每个插件能独立出修订、逐租户迁移、回切；开发者在空白项目里 `kun add identity authz files` 即可直接使用这些能力。
 
 ### 退出标准（ADR-018）
 
-- 开发人员用代码在 Qian 上写出一个多租户应用：登录 / SSO、鉴权、数据存储、文件上传、配置、网关、事件、审计全部由平台提供。
+- 开发人员用代码在 Kun 上写出一个多租户应用：登录 / SSO、鉴权、数据存储、文件上传、配置、网关、事件、审计全部由平台提供。
 - 一个官方 module 插件能独立出修订、逐租户迁移、回切。
-- 在空白项目里 `qian add identity authz files` 后 30 分钟内跑通登录、权限检查与上传（ADR-020 §6）。
+- 在空白项目里 `kun add identity authz files` 后 30 分钟内跑通登录、权限检查与上传（ADR-020 §6）。
 - 可测项 E1-1 … E1-14 见 PRD §16.1（含：跨租户渗透测试 0 漏洞；集成测试覆盖多副本消费 0 丢失；`platform` profile base 组合包内全部插件 TCK 100%——原「18 个系统插件」口径，ADR-020）。
 
 ### 核心交付
 
 | 类别 | 交付物 | 优先级 |
 |---|---|---|
-| 运行时（原「内核」，ADR-020） | `Qian.Runtime`（.NET）/ `@qian/runtime`（TS）：上下文 `ctx`、服务注册、类型化事件（`emit / waterfall / parallel / serial / bail`）、可逆副作用 `ctx.Effect()`、加载器；profile / 组合包 / patch 装载器与 `dump-config`；运行时语义 TCK。原内核的注册表、生命周期控制器、能力目录、契约仓库改为普通插件（`qian.registry` / `qian.lifecycle` / `qian.capabilities`）；租户上下文（fail-closed）、主体身份与 S2S、PDP/PEP、审计、计量等强制执行点作为 base 组合包里的 waterfall 监听器 | P0 |
-| `platform` profile base 组合包 = 平台插件（原 18 个系统插件按 seam 拆包，ADR-020；规范术语 R30） | `qian.registry` / `qian.lifecycle` / `qian.capabilities`（原 `qian.kernel`；`qian.plugin-sdk` 的大部分并入 `Qian.Runtime` 与 `qian` CLI）、`qian.tenancy`、`qian.identity`（+ `connector.*`：通用 OIDC、企业微信，作为 `ctx.Identity` 的 Provider；组织目录最小集为其子模块）、`qian.authz`、`qian.data`、`qian.files`、`qian.config`、`qian.gateway`、`qian.events`、`qian.audit`、`qian.observability`、`qian.shell`、`qian.entitlement`（授权 v0）、`qian.model-gateway`（可选）、`qian.notify`、`qian.scheduler`、`qian.realtime`；每项拆为 Service Definition（`Qian.<X>.Abstractions`）+ Provider + Consumer，数量由组合包定义而不是决策 | P0（model-gateway、realtime P1） |
+| 运行时（原「内核」，ADR-020） | `Kun.Runtime`（.NET）/ `@kun/runtime`（TS）：上下文 `ctx`、服务注册、类型化事件（`emit / waterfall / parallel / serial / bail`）、可逆副作用 `ctx.Effect()`、加载器；profile / 组合包 / patch 装载器与 `dump-config`；运行时语义 TCK。原内核的注册表、生命周期控制器、能力目录、契约仓库改为普通插件（`kun.registry` / `kun.lifecycle` / `kun.capabilities`）；租户上下文（fail-closed）、主体身份与 S2S、PDP/PEP、审计、计量等强制执行点作为 base 组合包里的 waterfall 监听器 | P0 |
+| `platform` profile base 组合包 = 平台插件（原 18 个系统插件按 seam 拆包，ADR-020；规范术语 R30） | `kun.registry` / `kun.lifecycle` / `kun.capabilities`（原 `kun.kernel`；`kun.plugin-sdk` 的大部分并入 `Kun.Runtime` 与 `kun` CLI）、`kun.tenancy`、`kun.identity`（+ `connector.*`：通用 OIDC、企业微信，作为 `ctx.Identity` 的 Provider；组织目录最小集为其子模块）、`kun.authz`、`kun.data`、`kun.files`、`kun.config`、`kun.gateway`、`kun.events`、`kun.audit`、`kun.observability`、`kun.shell`、`kun.entitlement`（授权 v0）、`kun.model-gateway`（可选）、`kun.notify`、`kun.scheduler`、`kun.realtime`；每项拆为 Service Definition（`Kun.<X>.Abstractions`）+ Provider + Consumer，数量由组合包定义而不是决策 | P0（model-gateway、realtime P1） |
 | profile ×5（原可部署单元 ×5，ADR-020） | `platform`、`gateway`、`identity`、`standalone`、`minimal`；可部署单元 = profile，新增只是新增一个 profile 文件；原可部署单元 ↔ v2 落位见本表之后的映射表（R31）；`gateway` 等边缘 profile 可 AOT，`platform` 不承诺 AOT | P0 |
-| `qian` CLI / SDK / TCK | `qian add <component>[@version]` / `remove` / `list` / `doctor` / `dump-config` / `init --template <stack>`（等价 `npx qian@latest --skill x --agent y --plugin z --yes`；原 validate / pack / publish / provision / tck 子命令并入；Node / TS 实现、Node ≥ 22 前置，`dotnet qian` 薄包装 S1 可选 P2，ADR-020 §7 第 3 条）、源生成器（代码部分字段派生并合并进 `plugin.json`）、TCK 用例集（含运行时语义：可逆副作用、scope 过滤、五种分发）、契约生成（OpenAPI 3.1、TS 客户端、MCP 工具描述、权限点） | P0 |
+| `kun` CLI / SDK / TCK | `kun add <component>[@version]` / `remove` / `list` / `doctor` / `dump-config` / `init --template <stack>`（等价 `npx kun@latest --skill x --agent y --plugin z --yes`；原 validate / pack / publish / provision / tck 子命令并入；Node / TS 实现、Node ≥ 22 前置，`dotnet kun` 薄包装 S1 可选 P2，ADR-020 §7 第 3 条）、源生成器（代码部分字段派生并合并进 `plugin.json`）、TCK 用例集（含运行时语义：可逆副作用、scope 过滤、五种分发）、契约生成（OpenAPI 3.1、TS 客户端、MCP 工具描述、权限点） | P0 |
 | 声明式表面 ×5（ADR-020） | skills / agents / commands / hooks / MCP 五种表面的解析器与校验器，另有 `tools/`、`ui/`；运行中重载；`AGENTS.md` 进每个仓库与每个包；包 README 含「模型体验」「已知限制与延期项」节 | P0 |
-| 官方市场（ADR-020） | 官方市场仓库 `qian-plugins`（S1 私有，S3 随许可证评估公开，ADR-020 §7 第 4 条）与 `.qian/marketplace.json`、目录网站生成、`qian doctor` 健康检查；租户私有市场与社区市场发现 S3 | P0 |
+| 官方市场（ADR-020） | 官方市场仓库 `kun-plugins`（S1 私有，S3 随许可证评估公开，ADR-020 §7 第 4 条）与 `.kun/marketplace.json`、目录网站生成、`kun doctor` 健康检查；租户私有市场与社区市场发现 S3 | P0 |
 | 租户 scope patch（ADR-020） | 租户启用插件 = 在租户 scope 挂载配置条目（存数据库、与文件 patch 同格式同校验器）；带作用域的遮蔽注册与 `restrict`；S1 scope 种类：租户 / 应用 / Agent 会话 | P0 |
 | 文档生成与 CI 门禁（ADR-020） | 配置目录、模块图、事件图、seam 图、事件生产方 / 消费方映射由代码生成；新鲜度门禁；事件分发模式声明与调用点一致性校验 | P0 |
 | Kun 缺口修复 | 后台链路租户回灌（含 Saga 执行器）、至少一次消费、Outbox 多副本锁（Saga 锁等其余修补 P1 可选）、网关强制认证与限流、gRPC 流式鉴权、OIDC 客户端链路、签发器与审计路径收敛、安全默认值强制装配 | P0 |
 | 身份 | OpenIddict 唯一 issuer、Person + Membership、密码 / 短信 / TOTP、会话中心（强制下线、后通道登出、refresh 轮换、`identity_revision`）、client_credentials、多租户账号选择 | P0 |
 | 鉴权 | `Kun.Authorization` 端口、权限点清单声明、租户域 RBAC、默认角色模板、`check / batchCheck / listAllowedActions / explain`、决策审计；数据权限契约与系统变量（编译器在 S2） | P0 |
-| 数据与文件 | PostgreSQL 唯一一等库、共享库 + RLS 默认装配、schema-per-service、`qian.files` 新线（分片、MD5、预览票据契约）、基准类型与 PG 方言、Filter AST 定义 | P0 |
+| 数据与文件 | PostgreSQL 唯一一等库、共享库 + RLS 默认装配、schema-per-service、`kun.files` 新线（分片、MD5、预览票据契约）、基准类型与 PG 方言、Filter AST 定义 | P0 |
 | 配置 | Apollo 部署（≥ 2.5.2，需 MySQL）、自研 .NET provider、secretRef、配置 Schema 化、租户级配置服务、变更先校验失败保留 | P0 |
 | 事件与审计 | RabbitMQ K8s 化、Outbox 至少一次、事件信封对齐、事件目录；审计一套（命令级哈希链 + 实体级同事务）、`actor_type` 含 `agent` | P0 |
-| 网关 | Traefik → `qian.gateway` → 服务；Higress 只管模型与 MCP；职责从 S1 画清 | P0 |
+| 网关 | Traefik → `kun.gateway` → 服务；Higress 只管模型与 MCP；职责从 S1 画清 | P0 |
 | 组织与导航 | 组织树、岗位、责任岗位链查询契约、用户档案、菜单与资源模型、URN、偏好 KV、字典、i18n | P0 |
-| 消息与调度 | `qian.notify`（通知内核 + 站内信 / 邮件 / 短信渠道）、`qian.scheduler`（集群安全调度器 + 回调契约）、`qian.realtime`（实时推送）、凭证保管；三者在 `platform` profile 的 base 组合包内（原 ADR-003 的 18 个系统插件，R1） | P0（realtime P1） |
-| 前端框架 | `@cavailab/qian-tokens`（三层、明暗）、`@cavailab/qian-core`、`@cavailab/qian-shell`（AppShell、MF2、插槽注册表、单一侧栏）、`@cavailab/qian-data` DataTable 基础版、`@cavailab/qian-form` SchemaForm、`@cavailab/qian-biz` 选择器、认证页族、`@cavailab/qian-sdk`、元数据契约草案 | P0 |
-| 包与市场前置 | 包格式 v0 = 组件文件夹 + marketplace 条目（ADR-014 经 ADR-020 修订，原 bundle v0）、组合包格式、代码部分制品库（OCI → Harbor，仅代码部分）、安装 / 升级 / 卸载引擎（`qian add / remove`）、修订回切、强制验签、授权 v0（手工授予）与租户 scope patch 分离 | P0 |
-| 部署 | `qian-<env>` 命名空间、专属 PG / Redis、Argo CD app-of-apps、Kustomize、`/healthz /readyz`、default-deny NetworkPolicy、ResourceQuota、按 digest 发布事件、Alertmanager | P0（Alertmanager P1） |
+| 消息与调度 | `kun.notify`（通知内核 + 站内信 / 邮件 / 短信渠道）、`kun.scheduler`（集群安全调度器 + 回调契约）、`kun.realtime`（实时推送）、凭证保管；三者在 `platform` profile 的 base 组合包内（原 ADR-003 的 18 个系统插件，R1） | P0（realtime P1） |
+| 前端框架 | `@cavailab/kun-tokens`（三层、明暗）、`@cavailab/kun-core`、`@cavailab/kun-shell`（AppShell、MF2、插槽注册表、单一侧栏）、`@cavailab/kun-data` DataTable 基础版、`@cavailab/kun-form` SchemaForm、`@cavailab/kun-biz` 选择器、认证页族、`@cavailab/kun-sdk`、元数据契约草案 | P0 |
+| 包与市场前置 | 包格式 v0 = 组件文件夹 + marketplace 条目（ADR-014 经 ADR-020 修订，原 bundle v0）、组合包格式、代码部分制品库（OCI → Harbor，仅代码部分）、安装 / 升级 / 卸载引擎（`kun add / remove`）、修订回切、强制验签、授权 v0（手工授予）与租户 scope patch 分离 | P0 |
+| 部署 | `kun-<env>` 命名空间、专属 PG / Redis、Argo CD app-of-apps、Kustomize、`/healthz /readyz`、default-deny NetworkPolicy、ResourceQuota、按 digest 发布事件、Alertmanager | P0（Alertmanager P1） |
 | Agent 防返工 | 带 Schema 的写命令（sideEffect / idempotencyKey / dryRun）、结构化错误、统一主体模型与委托链字段、`inputSchema` 禁租户字段 lint、审计含主体链与来源通道、trace + 计量标签贯通、事件契约化 | P0 |
-| 可选 | Operation/Task 服务实现（S1 末；其资源契约由 `qian.capabilities`（原 `qian.kernel`）在 S1 预留，导入导出等长操作返回 Operation 资源，R8）、模型网关底座接线（GPUStack 注册进 Higress + Provider Adapter）、SchemaPerTenant 真库验证、DTCG 导出、Elsa PoC 对照、流程内核 API 提前 | P1 / P2 |
+| 可选 | Operation/Task 服务实现（S1 末；其资源契约由 `kun.capabilities`（原 `kun.kernel`）在 S1 预留，导入导出等长操作返回 Operation 资源，R8）、模型网关底座接线（GPUStack 注册进 Higress + Provider Adapter）、SchemaPerTenant 真库验证、DTCG 导出、Elsa PoC 对照、流程内核 API 提前 | P1 / P2 |
 
 原可部署单元 ↔ v2 落位（R31，S1 默认）：
 
 | 原可部署单元 | v2 落位 |
 |---|---|
-| `qian-platform` | profile `platform` |
-| `qian-gateway` | profile `gateway`（可 AOT） |
-| `qian-identity` | profile `identity` |
-| `qian-shell` | 不是 profile；前端框架外壳为 `platform` profile 的 `shell` 组合包（静态前端制品，经 gateway 提供） |
-| `qian-model-gateway-adapter` | `model-gateway` 组合包，默认挂在 `platform`，可选独立 profile `model-gateway`（S1 · P1） |
-| S2 `qian-lowcode` | profile `lowcode` |
-| S2 `qian-workflow` | profile `workflow` |
-| S2 `qian-file-preview` | `file-preview` 组合包，挂在 `lowcode` profile |
+| `jiangxin-platform` | profile `platform` |
+| `jiangxin-gateway` | profile `gateway`（可 AOT） |
+| `kun-identity` | profile `identity` |
+| `kun-shell` | 不是 profile；前端框架外壳为 `platform` profile 的 `shell` 组合包（静态前端制品，经 gateway 提供） |
+| `kun-model-gateway-adapter` | `model-gateway` 组合包，默认挂在 `platform`，可选独立 profile `model-gateway`（S1 · P1） |
+| S2 `kun-lowcode` | profile `lowcode` |
+| S2 `kun-workflow` | profile `workflow` |
+| S2 `kun-file-preview` | `file-preview` 组合包，挂在 `lowcode` profile |
 | `standalone` | 消费者自己的宿主，装 `standalone` profile 的最小组合包 |
 | `minimal` | 测试与 SDK 用的最小树 |
 
@@ -82,9 +82,9 @@
 
 | 里程碑 | 内容 | 状态 |
 |---|---|---|
-| S1-M1 | ADR-001 … ADR-020 定稿（ADR-019 / ADR-020 已于 2026-10-07 转 Accepted，§7 待确认项全部拍板）；`plugin.json` 清单 Schema 与校验器、五种表面的解析器；`Qian.Runtime` 语义 TCK 首版；Kun 缺口修复 PR 提交；K3s 基线（Apollo、MySQL、RabbitMQ、NetworkPolicy）就绪 | ⬜ |
-| S1-M2 | `Qian.Runtime` + profile / 组合包 / patch 装载器 + `qian.tenancy / identity / authz / data / config / events / audit` 可运行；`qian add identity authz files` 可在空白项目装入并跑通；`identity` profile 通过 OIDC 基本一致性测试；TCK 首版 | ⬜ |
-| S1-M3 | `platform` profile base 组合包内全部插件过 TCK；`qian` CLI 与官方市场仓库可用，五种表面热重载；租户 scope patch 替代数据库开关；文档生成与 CI 门禁上线；前端框架令牌层 + 核心组件 + 后台壳；§06 S1 Demo 由运行时外的开发者走通 | ⬜ |
+| S1-M1 | ADR-001 … ADR-020 定稿（ADR-019 / ADR-020 已于 2026-10-07 转 Accepted，§7 待确认项全部拍板）；`plugin.json` 清单 Schema 与校验器、五种表面的解析器；`Kun.Runtime` 语义 TCK 首版；Kun 缺口修复 PR 提交；K3s 基线（Apollo、MySQL、RabbitMQ、NetworkPolicy）就绪 | ⬜ |
+| S1-M2 | `Kun.Runtime` + profile / 组合包 / patch 装载器 + `kun.tenancy / identity / authz / data / config / events / audit` 可运行；`kun add identity authz files` 可在空白项目装入并跑通；`identity` profile 通过 OIDC 基本一致性测试；TCK 首版 | ⬜ |
+| S1-M3 | `platform` profile base 组合包内全部插件过 TCK；`kun` CLI 与官方市场仓库可用，五种表面热重载；租户 scope patch 替代数据库开关；文档生成与 CI 门禁上线；前端框架令牌层 + 核心组件 + 后台壳；§06 S1 Demo 由运行时外的开发者走通 | ⬜ |
 | S1-M4 | 跨租户渗透测试、多副本消费集成测试、修订回切演练通过；退出评审 | ⬜ |
 
 ### 依赖与风险
@@ -97,7 +97,7 @@
 | 现网单点与治理缺失 | 三节点只跨两台宿主、几乎全钉首节点、无 NetworkPolicy / ResourceQuota / Alertmanager | S1 补齐；生产与兄弟系统共集群但独立节点池 |
 | AOT 与动态性 | 严格 AOT 不能热插；低代码需运行时元数据 | AOT 只留网关 / gRPC 边缘；业务服务 JIT；运行时装载只对 package / service 成立 |
 | Base UI 成熟度 | 原语覆盖未经验证 | 首迭代验证门，不过整体切 Radix，不混用 |
-| 与兄弟系统（Agent 运行时）的对齐 | S2S claim、事件信封、工具元数据、MCP 版本（对方钉在旧版） | 制定对齐计划；Qian 以 2026-07-28 为目标版本并兼容旧客户端 |
+| 与兄弟系统（Agent 运行时）的对齐 | S2S claim、事件信封、工具元数据、MCP 版本（对方钉在旧版） | 制定对齐计划；Kun 以 2026-07-28 为目标版本并兼容旧客户端 |
 
 ---
 
@@ -117,8 +117,8 @@
 
 | 类别 | 交付物 | 优先级 |
 |---|---|---|
-| 可部署单元（经 ADR-020：以 profile 形式新增） | 新增第 6 个可部署单元 `qian-lowcode`（JIT 宿主 / 非 AOT 孤岛；v2 口径为 profile `lowcode`；`qian-workflow` 为 profile `workflow`，`qian-file-preview` 为挂在 `lowcode` 的 `file-preview` 组合包，R31），承载 `qian.metadata`、`qian.dynamic-data`、`qian.schema-migrator`、`qian.expression`、`qian.forms` / `qian.lists`（服务端部分）、`qian.widgets`（Field Type Provider）、`qian.data-model`、`qian.data-api`；`qian.operations` 住 `platform` profile | P0 |
-| 元数据与动态数据 | `qian.metadata` 元数据注册表与版本化仓储（草稿 / 发布 / 快照、diff、回滚、校验器、包层 / 租户层分层）、`qian.dynamic-data`（混合存储、Filter AST → SQL、泛型 CRUD 命令、`qian.record.changed.v1`）、Field Type Catalog、`qian.schema-migrator`（扩展 → 迁移 → 收缩、逐租户分批）、`qian.expression`（JSON AST 解释器 + 函数注册表） | P0 |
+| 可部署单元（经 ADR-020：以 profile 形式新增） | 新增第 6 个可部署单元 `kun-lowcode`（JIT 宿主 / 非 AOT 孤岛；v2 口径为 profile `lowcode`；`kun-workflow` 为 profile `workflow`，`kun-file-preview` 为挂在 `lowcode` 的 `file-preview` 组合包，R31），承载 `kun.metadata`、`kun.dynamic-data`、`kun.schema-migrator`、`kun.expression`、`kun.forms` / `kun.lists`（服务端部分）、`kun.widgets`（Field Type Provider）、`kun.data-model`、`kun.data-api`；`kun.operations` 住 `platform` profile | P0 |
+| 元数据与动态数据 | `kun.metadata` 元数据注册表与版本化仓储（草稿 / 发布 / 快照、diff、回滚、校验器、包层 / 租户层分层）、`kun.dynamic-data`（混合存储、Filter AST → SQL、泛型 CRUD 命令、`kun.record.changed.v1`）、Field Type Catalog、`kun.schema-migrator`（扩展 → 迁移 → 收缩、逐租户分批）、`kun.expression`（JSON AST 解释器 + 函数注册表） | P0 |
 | 设计器与运行时 | 表单 / 列表设计器（三栏、单一 Schema + 端可见性、结构化校验错误）、表单 / 列表运行时（三态、子表、三层联动）、控件注册表交付控件集、发布向导（编译 → 迁移 → 切流 → 挂载）、权限资源同步 | P0 |
 | 审批 | 自研 .NET 轻量审批内核最小集（发起 / 审批 / 结束、三种网关、抄送、四种审批人来源、兜底三档、或签 / 会签 / 依次、八类动作、子流程、超时催办）、纵向节点树设计器、工作台四列表、`actions` 契约、`node.stalled` | P0 |
 | 权限 | 数据权限编译器、字段权限、授权界面（含字段 / 数据）、创建者自动 Owner、责任人解析契约 | P0 |
@@ -194,7 +194,7 @@
 | 第三方代码上架边界 | 已裁决不允许第三方 `service` 上架 | 只开放 package / function / connector / 受限 ui；私有化客户装自己的 service 属运维行为 |
 | 国内生态 ISV 模式 | 开源 IdP 普遍缺国内第三方应用模式 | 自研连接器；资质门槛 + 安全审查并行 |
 | 计费与合规 | 发票、分成、个人信息处理与跨境声明 | 首版「免费 / 联系销售 / 授权码」三种开通方式；在线支付后置 |
-| 与兄弟系统的市场 / 注册表合并 | 两个市场是否合成一个注册表待定 | 以 Qian 注册表为真相源，对外接口参照官方 MCP Registry OpenAPI |
+| 与兄弟系统的市场 / 注册表合并 | 两个市场是否合成一个注册表待定 | 以 Kun 注册表为真相源，对外接口参照官方 MCP Registry OpenAPI |
 
 ---
 
@@ -202,7 +202,7 @@
 
 ### 目标
 
-Agent 能发现、调用、编排乃至生成平台能力与应用；Qian 作为能力提供方与业务主数据权威，经 MCP / HTTP 对接外部 Agent 运行时，不自建 Agent loop。
+Agent 能发现、调用、编排乃至生成平台能力与应用；Kun 作为能力提供方与业务主数据权威，经 MCP / HTTP 对接外部 Agent 运行时，不自建 Agent loop。
 
 ### 退出标准（ADR-018）
 
@@ -262,6 +262,6 @@ Agent 能发现、调用、编排乃至生成平台能力与应用；Qian 作为
 
 - 2026-10-06：草案 v1，依据关键决策 D18（后转为 [ADR-018](adr/ADR-018-stages-s1-scope.md)）与基线汇编阶段矩阵整理。
 - 2026-10-06：一致性复核 R1–R20 落实——S1 系统插件 18 个；Wasm `function` S2 可选（P2）；微信网站扫码 S2 P1；Operation/Task 契约 S1 预留；Saga 其余修补 P1 可选；Higress ≥ 2.2.4 + MCP 托管列为 S4 启动前置（S3 末）。
-- 2026-10-06：组件模型 v2 回填（ADR-020，Proposed）——S1 目标 / 退出标准 / 核心交付按 ADR-020 §6 第一行更新：新增 `Qian.Runtime` / `@qian/runtime`、`qian` CLI、官方市场仓库、五种表面、五个 profile、租户 scope patch、文档生成与 CI 门禁；「系统插件 ×18」改为 `platform` profile base 组合包；退出标准加「空白项目 `qian add identity authz files` 30 分钟跑通」；S2 加低代码声明式表面；S3 加商业市场叠加；S4 加 `extensions`；跨阶段约束加第 12 条。
+- 2026-10-06：组件模型 v2 回填（ADR-020，Proposed）——S1 目标 / 退出标准 / 核心交付按 ADR-020 §6 第一行更新：新增 `Kun.Runtime` / `@kun/runtime`、`kun` CLI、官方市场仓库、五种表面、五个 profile、租户 scope patch、文档生成与 CI 门禁；「系统插件 ×18」改为 `platform` profile base 组合包；退出标准加「空白项目 `kun add identity authz files` 30 分钟跑通」；S2 加低代码声明式表面；S3 加商业市场叠加；S4 加 `extensions`；跨阶段约束加第 12 条。
 - 2026-10-06：裁决 R27（热装卸口径）、R30（平台插件术语）、R31（原可部署单元 ↔ v2 落位映射表，S1 核心交付之后）落实。
-- 2026-10-07：ADR-020 §7 八条与 ADR-019 §7 待确认项全部拍板，ADR-019 / ADR-020 转为 Accepted——S1 CLI 行补 Node / TS 实现与 `npx qian@latest`（Node ≥ 22，`dotnet qian` 薄包装 P2）；官方市场行补仓库名 `qian-plugins`（S1 私有）；S2 热装卸改为 RT 领域 5 天 spike、不进核心交付；S1-M1 的 ADR 定稿项按已拍板更新。
+- 2026-10-07：ADR-020 §7 八条与 ADR-019 §7 待确认项全部拍板，ADR-019 / ADR-020 转为 Accepted——S1 CLI 行补 Node / TS 实现与 `npx kun@latest`（Node ≥ 22，`dotnet kun` 薄包装 P2）；官方市场行补仓库名 `kun-plugins`（S1 私有）；S2 热装卸改为 RT 领域 5 天 spike、不进核心交付；S1-M1 的 ADR 定稿项按已拍板更新。

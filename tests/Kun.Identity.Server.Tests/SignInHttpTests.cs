@@ -60,7 +60,7 @@ public sealed class SignInHttpTests(PostgresFixture postgres) : IClassFixture<Po
         using var kun = host.Kun("web");
         var first = await Tokens(host, browser, kun);
         var accessA = new JsonWebToken(first.AccessToken);
-        var sidA = await host.Text("SELECT id FROM plugin_qian_identity.sessions WHERE revoked_at IS NULL");
+        var sidA = await host.Text("SELECT id FROM plugin_kun_identity.sessions WHERE revoked_at IS NULL");
         Assert.Equal(Id(person.Id), first.ValidatedPrincipal!.FindFirst("sub")!.Value);
         Assert.Equal(Id(a.Id), first.ValidatedPrincipal.FindFirst("tenant_id")!.Value);
         Assert.Equal(Id(inA.Id), first.ValidatedPrincipal.FindFirst("membership_id")!.Value);
@@ -69,7 +69,7 @@ public sealed class SignInHttpTests(PostgresFixture postgres) : IClassFixture<Po
         Assert.Equal("0", first.ValidatedPrincipal.FindFirst("identity_revision")!.Value);
         Assert.Equal((Id(person.Id), Id(a.Id), Id(inA.Id), sidA, "user"),
             (accessA.Subject, accessA.GetClaim("tenant_id").Value, accessA.GetClaim("membership_id").Value, accessA.GetClaim("sid").Value, accessA.GetClaim("principal_kind").Value));
-        Assert.Contains("qian.api", accessA.GetClaim("scope").Value, StringComparison.Ordinal);
+        Assert.Contains("kun.api", accessA.GetClaim("scope").Value, StringComparison.Ordinal);
         Assert.False(accessA.TryGetClaim("acr", out _));
         // 令牌承载身份，不承载权限。
         Assert.DoesNotContain(accessA.Claims, claim => claim.Type is "permissions" or "permission" or "roles" or "role" or "groups");
@@ -88,7 +88,7 @@ public sealed class SignInHttpTests(PostgresFixture postgres) : IClassFixture<Po
         Assert.NotEqual(sidA, accessB.GetClaim("sid").Value);
         Assert.Equal(accessA.GetClaim("auth_time").Value, accessB.GetClaim("auth_time").Value);
         Assert.Equal(Id(person.Id), accessB.Subject);
-        Assert.Equal("switch", await host.Text("SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = @sid::uuid", ("sid", sidA)));
+        Assert.Equal("switch", await host.Text("SELECT revoke_reason FROM plugin_kun_identity.sessions WHERE id = @sid::uuid", ("sid", sidA)));
         // 旧会话（A）已吊销：它的刷新被拒；新会话的刷新可用且仍是 B。
         using (var stale = await browser.Grant("web", new() { ["grant_type"] = "refresh_token", ["refresh_token"] = first.RefreshToken! }))
             Assert.Equal(HttpStatusCode.BadRequest, stale.StatusCode);
@@ -141,7 +141,7 @@ public sealed class SignInHttpTests(PostgresFixture postgres) : IClassFixture<Po
         Assert.Equal("nosniff", Assert.Single(any.Raw.Headers.GetValues("X-Content-Type-Options")));
         Assert.Equal("no-referrer", Assert.Single(any.Raw.Headers.GetValues("Referrer-Policy")));
         Assert.Contains("frame-ancestors 'none'", Assert.Single(any.Raw.Headers.GetValues("Content-Security-Policy")), StringComparison.Ordinal);
-        Assert.False(any.Raw.Headers.Contains("Set-Cookie") && any.Raw.Headers.GetValues("Set-Cookie").Any(cookie => cookie.Contains("qian.identity.signin", StringComparison.Ordinal)));
+        Assert.False(any.Raw.Headers.Contains("Set-Cookie") && any.Raw.Headers.GetValues("Set-Cookie").Any(cookie => cookie.Contains("kun.identity.signin", StringComparison.Ordinal)));
         // 登录失败的响应体不回显账号或密码。
         Assert.DoesNotContain(phone, any.Body.GetRawText(), StringComparison.Ordinal); Assert.DoesNotContain("Wrong-Pass-1", any.Body.GetRawText(), StringComparison.Ordinal);
         Assert.Equal("INVALID_CREDENTIALS", Code(any.Body));

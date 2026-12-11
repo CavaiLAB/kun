@@ -14,28 +14,28 @@ public sealed class TenantInitializationAuthorizationTests
     {
         using var services = new ServiceCollection().BuildServiceProvider();
         await using var loader = new PluginLoader(services);
-        await loader.MountAsync([new PluginDefinition(new PluginEntry("tenancy", "qian.tenancy", "1.0.0", ScopeKey.Global, 0,
+        await loader.MountAsync([new PluginDefinition(new PluginEntry("tenancy", "kun.tenancy", "1.0.0", ScopeKey.Global, 0,
             JsonSerializer.SerializeToElement(new { })), new Producer(), [])], TestContext.Current.CancellationToken);
         var source = loader.GetContext("tenancy", ScopeKey.Global).Scoped(new ScopeKey("tenant", Guid.NewGuid().ToString()));
         var wrong = source.Scoped(new ScopeKey("tenant", Guid.NewGuid().ToString()));
-        Assert.False(TenantInitializationAccess.Allows("qian.test/init", source.Scope));
-        using (TenantInitializationAccess.Begin(source, "operator", new HashSet<string> { "qian.test/init" }))
+        Assert.False(TenantInitializationAccess.Allows("kun.test/init", source.Scope));
+        using (TenantInitializationAccess.Begin(source, "operator", new HashSet<string> { "kun.test/init" }))
         {
-            Assert.Throws<ErrorException>(() => TenantInitializationAccess.Enter(wrong, "qian.test/init", typeof(Request), Request.RequiredPermissions));
-            Assert.Throws<ErrorException>(() => TenantInitializationAccess.Enter(source, "qian.test/other", typeof(Request), Request.RequiredPermissions));
-            using (TenantInitializationAccess.Enter(source, "qian.test/init", typeof(Request), Request.RequiredPermissions))
+            Assert.Throws<ErrorException>(() => TenantInitializationAccess.Enter(wrong, "kun.test/init", typeof(Request), Request.RequiredPermissions));
+            Assert.Throws<ErrorException>(() => TenantInitializationAccess.Enter(source, "kun.test/other", typeof(Request), Request.RequiredPermissions));
+            using (TenantInitializationAccess.Enter(source, "kun.test/init", typeof(Request), Request.RequiredPermissions))
             {
                 Assert.True(TenantInitializationAccess.Allows<Request>());
                 Assert.False(TenantInitializationAccess.Allows<Other>());
                 Assert.Equal("operator", TenantInitializationAccess.Actor);
                 Assert.Equal(source.Scope.Id, TenantInitializationAccess.Tenant);
-                Assert.False(TenantInitializationAccess.Allows("qian.test/init", wrong.Scope));
-                TenantInitializationAccess.Claim<Request>("qian.test/init", source.Scope);
-                Assert.Throws<ErrorException>(() => TenantInitializationAccess.Claim<Request>("qian.test/init", source.Scope));
+                Assert.False(TenantInitializationAccess.Allows("kun.test/init", wrong.Scope));
+                TenantInitializationAccess.Claim<Request>("kun.test/init", source.Scope);
+                Assert.Throws<ErrorException>(() => TenantInitializationAccess.Claim<Request>("kun.test/init", source.Scope));
             }
-            Assert.Throws<ErrorException>(() => TenantInitializationAccess.Enter(source, "qian.test/init", typeof(Request), Request.RequiredPermissions));
+            Assert.Throws<ErrorException>(() => TenantInitializationAccess.Enter(source, "kun.test/init", typeof(Request), Request.RequiredPermissions));
         }
-        Assert.False(TenantInitializationAccess.Allows("qian.test/init", source.Scope));
+        Assert.False(TenantInitializationAccess.Allows("kun.test/init", source.Scope));
     }
 
     [Fact]
@@ -43,16 +43,16 @@ public sealed class TenantInitializationAuthorizationTests
     {
         using var services = new ServiceCollection().BuildServiceProvider();
         await using var loader = new PluginLoader(services);
-        await loader.MountAsync([new PluginDefinition(new PluginEntry("tenancy", "qian.tenancy", "1.0.0", ScopeKey.Global, 0,
+        await loader.MountAsync([new PluginDefinition(new PluginEntry("tenancy", "kun.tenancy", "1.0.0", ScopeKey.Global, 0,
             JsonSerializer.SerializeToElement(new { })), new Producer(), [])], TestContext.Current.CancellationToken);
         var source = loader.GetContext("tenancy", ScopeKey.Global).Scoped(new ScopeKey("tenant", Guid.NewGuid().ToString()));
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Task escaped;
-        using (TenantInitializationAccess.Begin(source, "operator", new HashSet<string> { "qian.test/init" }))
+        using (TenantInitializationAccess.Begin(source, "operator", new HashSet<string> { "kun.test/init" }))
             escaped = Task.Run(async () =>
             {
                 await gate.Task;
-                Assert.Throws<ErrorException>(() => TenantInitializationAccess.Enter(source, "qian.test/init", typeof(Request), Request.RequiredPermissions));
+                Assert.Throws<ErrorException>(() => TenantInitializationAccess.Enter(source, "kun.test/init", typeof(Request), Request.RequiredPermissions));
             }, TestContext.Current.CancellationToken);
         gate.SetResult(); await escaped;
     }
@@ -71,10 +71,10 @@ public sealed class TenantInitializationAuthorizationTests
         using var services = new ServiceCollection().BuildServiceProvider();
         await using var loader = new PluginLoader(services);
         var source = await Source(loader);
-        using var grant = TenantInitializationAccess.Begin(source, "operator", new HashSet<string> { "qian.test/init", "qian.test/other" });
+        using var grant = TenantInitializationAccess.Begin(source, "operator", new HashSet<string> { "kun.test/init", "kun.test/other" });
         Assert.Throws<ErrorException>(() => TenantInitializationAccess.Begin(source, "operator", new HashSet<string>()));
-        using var invocation = TenantInitializationAccess.Enter(source, "qian.test/init", typeof(Request), Request.RequiredPermissions);
-        Assert.Throws<ErrorException>(() => TenantInitializationAccess.Enter(source, "qian.test/other", typeof(Request), Request.RequiredPermissions));
+        using var invocation = TenantInitializationAccess.Enter(source, "kun.test/init", typeof(Request), Request.RequiredPermissions);
+        Assert.Throws<ErrorException>(() => TenantInitializationAccess.Enter(source, "kun.test/other", typeof(Request), Request.RequiredPermissions));
     }
 
     [Fact]
@@ -83,12 +83,12 @@ public sealed class TenantInitializationAuthorizationTests
         using var services = new ServiceCollection().BuildServiceProvider();
         await using var loader = new PluginLoader(services);
         var source = await Source(loader);
-        using var grant = TenantInitializationAccess.Begin(source, "operator", new HashSet<string> { "qian.test/init" });
+        using var grant = TenantInitializationAccess.Begin(source, "operator", new HashSet<string> { "kun.test/init" });
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var attempts = Enumerable.Range(0, 8).Select(_ => Task.Run(async () =>
         {
             await start.Task;
-            try { using var invocation = TenantInitializationAccess.Enter(source, "qian.test/init", typeof(Request), Request.RequiredPermissions); return true; }
+            try { using var invocation = TenantInitializationAccess.Enter(source, "kun.test/init", typeof(Request), Request.RequiredPermissions); return true; }
             catch (ErrorException error) { Assert.Equal("AUTHZ_DENIED", error.Error.Code.Code); return false; }
         }, TestContext.Current.CancellationToken)).ToArray();
         start.SetResult();
@@ -101,13 +101,13 @@ public sealed class TenantInitializationAuthorizationTests
         using var services = new ServiceCollection().BuildServiceProvider();
         await using var loader = new PluginLoader(services);
         var source = await Source(loader);
-        using var grant = TenantInitializationAccess.Begin(source, "operator", new HashSet<string> { "qian.test/init" });
-        using var invocation = TenantInitializationAccess.Enter(source, "qian.test/init", typeof(Request), Request.RequiredPermissions);
+        using var grant = TenantInitializationAccess.Begin(source, "operator", new HashSet<string> { "kun.test/init" });
+        using var invocation = TenantInitializationAccess.Enter(source, "kun.test/init", typeof(Request), Request.RequiredPermissions);
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var attempts = Enumerable.Range(0, 8).Select(_ => Task.Run(async () =>
         {
             await start.Task;
-            try { TenantInitializationAccess.Claim<Request>("qian.test/init", source.Scope); return true; }
+            try { TenantInitializationAccess.Claim<Request>("kun.test/init", source.Scope); return true; }
             catch (ErrorException error) { Assert.Equal("AUTHZ_DENIED", error.Error.Code.Code); return false; }
         }, TestContext.Current.CancellationToken)).ToArray();
         start.SetResult();
@@ -116,7 +116,7 @@ public sealed class TenantInitializationAuthorizationTests
 
     private static async Task<IPluginContext> Source(PluginLoader loader)
     {
-        await loader.MountAsync([new PluginDefinition(new PluginEntry("tenancy", "qian.tenancy", "1.0.0", ScopeKey.Global, 0,
+        await loader.MountAsync([new PluginDefinition(new PluginEntry("tenancy", "kun.tenancy", "1.0.0", ScopeKey.Global, 0,
             JsonSerializer.SerializeToElement(new { })), new Producer(), [])], TestContext.Current.CancellationToken);
         return loader.GetContext("tenancy", ScopeKey.Global).Scoped(new ScopeKey("tenant", Guid.NewGuid().ToString()));
     }
@@ -126,6 +126,6 @@ public sealed class TenantInitializationAuthorizationTests
         public IReadOnlyList<ServiceKey> Inject => [];
         public ValueTask ApplyAsync(IPluginContext ctx, JsonElement config, CancellationToken ct) => ValueTask.CompletedTask;
     }
-    private sealed class Request : IPermissionProtectedRequest { public static IReadOnlyList<string> RequiredPermissions => ["qian.test:seed:write"]; }
-    private sealed class Other : IPermissionProtectedRequest { public static IReadOnlyList<string> RequiredPermissions => ["qian.test:seed:write"]; }
+    private sealed class Request : IPermissionProtectedRequest { public static IReadOnlyList<string> RequiredPermissions => ["kun.test:seed:write"]; }
+    private sealed class Other : IPermissionProtectedRequest { public static IReadOnlyList<string> RequiredPermissions => ["kun.test:seed:write"]; }
 }

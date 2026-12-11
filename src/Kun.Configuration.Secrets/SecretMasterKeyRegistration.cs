@@ -21,7 +21,7 @@ internal static class SecretMasterKeyRegistration
         await SecretStoreStorage.RequireUnrestrictedAsync(connection, tx, ct).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.Transaction = tx;
-        command.CommandText = "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('qian.config.secrets:migration', 0));";
+        command.CommandText = "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('kun.config.secrets:migration', 0));";
         await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         var id = command.CreateParameter();
         id.ParameterName = "key";

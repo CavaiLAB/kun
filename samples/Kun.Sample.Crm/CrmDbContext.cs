@@ -15,7 +15,7 @@ public sealed class Customer : AggregateRoot<Guid, string>, IMultiTenant
 
 public sealed class CrmDbContext(DbContextOptions<CrmDbContext> options, ITenantContext tenant) : KunStrictDbContext(options, tenant)
 {
-    public const string Schema = "plugin_qian_sample_crm";
+    public const string Schema = "plugin_kun_sample_crm";
     public const string ListIndex = "ix_customers_tenant_id_id";
     public DbSet<Customer> Customers => Set<Customer>();
     internal DbSet<CustomerReceipt> CustomerReceipts => Set<CustomerReceipt>();

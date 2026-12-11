@@ -5,15 +5,15 @@ name: ci
 # - 变更检测（changes）按 scripts/ci_changes.py 的区域表算出哪些区域改动了；推 main 与手动触发时全部区域都跑。
 #   区域表与本文件的结构各有自测（scripts/tests/test_ci_changes.py、test_ci_workflow.py），变更检测每次都先跑它们。
 # - 其余作业都依赖变更检测，按所属区域决定跑不跑：.NET 的构建、门禁、格式、测试分片、原生发布与使用文档的示例在本文件里；
-#   镜像自检也在本文件里；前端与文档的 10 个工作流由本文件调用（uses），它们的触发只剩 workflow_call 与 workflow_dispatch。
+#   镜像自检也在本文件里；工具与文档的 5 个工作流由本文件调用（uses），它们的触发只剩 workflow_call 与 workflow_dispatch。
 # - 最后一个作业「CI 汇总」等全部作业结束：变更检测没有成功、或任一作业失败或取消，就失败；跳过算通过。
 #   它的作业 id（summary）与名字（「CI 汇总」）固定不改：规则集里的必需检查按名字认它。
 # - 拉取请求触发不设 paths、paths-ignore 与 branches 过滤：只改文档或任务文件的 PR 也会跑出「CI 汇总」。
 #   提交说明里不要写 [skip ci] 一类的跳过标记：设为必需检查后，跳过的 PR 会一直停在「等待」。
 # - 以后开合并队列时，要给本文件加 merge_group 触发，「CI 汇总」才会在队列里出结果。
 #
-# 权限：顶层只给 contents: read。调用前端与文档工作流的作业各给 packages: read（它们装 GitHub Packages 上的
-# @cavailab/qian-*）；调用文档站的作业另给 contents: write，被调用方只有推 main 时的发布作业用它。
+# 权限：顶层只给 contents: read。私有 NuGet 验收和文档作业按各自用途声明附加权限。
+# 调用文档站的作业另给 contents: write，被调用方只有推 main 时的发布作业用它。
 # 被调用工作流里的作业权限只能比调用方给的低。
 #
 # .NET 作业统一在 ubuntu-24.04 上跑，SDK 由复合动作 .github/actions/setup-dotnet 按仓库根的 global.json 装到独立目录。
@@ -54,12 +54,7 @@ jobs:
       docs-examples: ${{ steps.detect.outputs.docs-examples }}
       documentation: ${{ steps.detect.outputs.documentation }}
       dev-tenant-ops: ${{ steps.detect.outputs.dev-tenant-ops }}
-      directory-e2e: ${{ steps.detect.outputs.directory-e2e }}
-      shell-auth: ${{ steps.detect.outputs.shell-auth }}
-      shell-federation: ${{ steps.detect.outputs.shell-federation }}
       surfaces: ${{ steps.detect.outputs.surfaces }}
-      tenant-ui: ${{ steps.detect.outputs.tenant-ui }}
-      ui: ${{ steps.detect.outputs.ui }}
     steps:
       # 拉取请求检出的是合并提交，取两层：HEAD^1 是目标分支，对它求差就是本 PR 带来的改动。
       - uses: actions/checkout@v4
@@ -185,7 +180,7 @@ jobs:
         include:
           - shard: a
           - shard: b
-            doctor: true # Sample.Crm 与 Registry 的用例调真实 qian CLI
+            doctor: true # Sample.Crm 与 Registry 的用例调真实 kun CLI
           - shard: c
           - shard: k # 仓库根 tests/ 下的单元测试（tests/kun-unit.slnf，收覆盖率）与集成测试
     steps:
@@ -222,7 +217,7 @@ jobs:
         if: matrix.doctor
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: pnpm install --frozen-lockfile && pnpm --filter qian... build
+        run: pnpm install --frozen-lockfile && pnpm --filter kun... build
 
       - name: 还原
         if: matrix.shard != 'k'
@@ -236,7 +231,7 @@ jobs:
 
       - name: 安装固定摘要的真实 OpenAPI 兼容检查器
         if: matrix.shard != 'k'
-        run: python3 scripts/prepare_contract_tools.py --destination "$RUNNER_TEMP/qian-contract-tools"
+        run: python3 scripts/prepare_contract_tools.py --destination "$RUNNER_TEMP/kun-contract-tools"
 
       - name: 等待镜像预拉结束（至多 120 秒，超时照常测试，没拉完的由 Testcontainers 补拉）
         if: matrix.shard != 'k'
@@ -245,11 +240,11 @@ jobs:
       - name: 单元与集成测试（本分片的模块，共享容器与真实 Apollo）
         if: matrix.shard != 'k'
         env:
-          QIAN_BUF_PATH: ${{ runner.temp }}/qian-contract-tools/buf
-          QIAN_OASDIFF_PATH: ${{ runner.temp }}/qian-contract-tools/oasdiff
-          QIAN_TEST_EVIDENCE_DIR: ${{ github.workspace }}/TestResults/evidence
-          QIAN_PRODUCT_FILTER_REPORT: ${{ github.workspace }}/TestResults/evidence/product-capability-filter.json
-          QIAN_PROFILE_EQUIVALENCE_REPORT: ${{ github.workspace }}/TestResults/evidence/profile-equivalence.json
+          KUN_BUF_PATH: ${{ runner.temp }}/kun-contract-tools/buf
+          KUN_OASDIFF_PATH: ${{ runner.temp }}/kun-contract-tools/oasdiff
+          KUN_TEST_EVIDENCE_DIR: ${{ github.workspace }}/TestResults/evidence
+          KUN_PRODUCT_FILTER_REPORT: ${{ github.workspace }}/TestResults/evidence/product-capability-filter.json
+          KUN_PROFILE_EQUIVALENCE_REPORT: ${{ github.workspace }}/TestResults/evidence/profile-equivalence.json
         run: |
           dotnet test --solution "$RUNNER_TEMP/tests.slnf" -c Release --no-build --results-directory TestResults --report-xunit-trx -p:KunTrxPerModule=true
 
@@ -477,8 +472,8 @@ jobs:
         run: test -x "$RUNNER_TEMP/native-data/Kun.Data.Native.Probe" && test ! -e "$RUNNER_TEMP/native-data/Kun.Data.Native.Probe.dll"
       - name: 原生进程执行真实受限 PostgreSQL 事务与隔离
         env:
-          QIAN_REQUIRE_DOCKER: '1'
-          QIAN_NATIVE_DATA_EXECUTABLE: ${{ runner.temp }}/native-data/Kun.Data.Native.Probe
+          KUN_REQUIRE_DOCKER: '1'
+          KUN_NATIVE_DATA_EXECUTABLE: ${{ runner.temp }}/native-data/Kun.Data.Native.Probe
         working-directory: .
         run: dotnet test --project tests/Kun.Data.Native.Postgres.AotTests -c Release --report-xunit-trx --results-directory TestResults/native-data-aot
       - uses: actions/upload-artifact@v4
@@ -515,8 +510,8 @@ jobs:
           cmp "$RUNNER_TEMP/gateway-host/appsettings.json" hosts/Kun.Gateway.Host/appsettings.json
       - name: 原生网关运行真实 Apollo、受限 PG、Redis 与身份登录换签
         env:
-          QIAN_REQUIRE_DOCKER: '1'
-          QIAN_GATEWAY_HOST_EXECUTABLE: ${{ runner.temp }}/gateway-host/Kun.Gateway.Host
+          KUN_REQUIRE_DOCKER: '1'
+          KUN_GATEWAY_HOST_EXECUTABLE: ${{ runner.temp }}/gateway-host/Kun.Gateway.Host
         working-directory: .
         run: dotnet test --project tests/Kun.Gateway.Host.AotTests -c Release --report-xunit-trx --results-directory TestResults/gateway-host-aot
       - uses: actions/upload-artifact@v4
@@ -545,8 +540,8 @@ jobs:
         run: test -x "$RUNNER_TEMP/native-audit/Kun.Audit.Postgres.Probe" && test ! -e "$RUNNER_TEMP/native-audit/Kun.Audit.Postgres.Probe.dll"
       - name: 原生进程执行真实受限 PostgreSQL 审计链与业务事务
         env:
-          QIAN_REQUIRE_DOCKER: '1'
-          QIAN_NATIVE_AUDIT_EXECUTABLE: ${{ runner.temp }}/native-audit/Kun.Audit.Postgres.Probe
+          KUN_REQUIRE_DOCKER: '1'
+          KUN_NATIVE_AUDIT_EXECUTABLE: ${{ runner.temp }}/native-audit/Kun.Audit.Postgres.Probe
         working-directory: .
         run: dotnet test --project tests/Kun.Audit.Postgres.AotTests -c Release --report-xunit-trx --results-directory TestResults/native-audit-aot
       - uses: actions/upload-artifact@v4
@@ -626,7 +621,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: ./.github/workflows/qian-docs-and-pm.yml
+    uses: ./.github/workflows/kun-docs-and-pm.yml
 
   docs-site:
     name: 文档站
@@ -645,7 +640,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: ./.github/workflows/qian-documentation.yml
+    uses: ./.github/workflows/kun-documentation.yml
 
   dev-tenant-ops:
     name: 租户运营手测环境
@@ -654,34 +649,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: ./.github/workflows/qian-dev-tenant-ops.yml
-
-  directory-e2e:
-    name: 目录选择器验收
-    needs: changes
-    if: needs.changes.outputs.directory-e2e == 'true'
-    permissions:
-      contents: read
-      packages: read
-    uses: ./.github/workflows/qian-directory-e2e.yml
-
-  shell-auth:
-    name: 外壳认证验收
-    needs: changes
-    if: needs.changes.outputs.shell-auth == 'true'
-    permissions:
-      contents: read
-      packages: read
-    uses: ./.github/workflows/qian-shell-auth.yml
-
-  shell-federation:
-    name: 外壳联邦验收
-    needs: changes
-    if: needs.changes.outputs.shell-federation == 'true'
-    permissions:
-      contents: read
-      packages: read
-    uses: ./.github/workflows/qian-shell-federation.yml
+    uses: ./.github/workflows/kun-dev-tenant-ops.yml
 
   surfaces:
     name: 声明式表面
@@ -690,25 +658,7 @@ jobs:
     permissions:
       contents: read
       packages: read
-    uses: ./.github/workflows/qian-surfaces.yml
-
-  tenant-ui:
-    name: 租户运营页面验收
-    needs: changes
-    if: needs.changes.outputs.tenant-ui == 'true'
-    permissions:
-      contents: read
-      packages: read
-    uses: ./.github/workflows/qian-tenant-ui.yml
-
-  ui:
-    name: 外壳与界面包门禁
-    needs: changes
-    if: needs.changes.outputs.ui == 'true'
-    permissions:
-      contents: read
-      packages: read
-    uses: ./.github/workflows/qian-ui.yml
+    uses: ./.github/workflows/kun-surfaces.yml
 
   summary:
     name: CI 汇总
@@ -731,12 +681,7 @@ jobs:
       - docs-site
       - documentation
       - dev-tenant-ops
-      - directory-e2e
-      - shell-auth
-      - shell-federation
       - surfaces
-      - tenant-ui
-      - ui
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

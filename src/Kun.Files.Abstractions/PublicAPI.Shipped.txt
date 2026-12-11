@@ -206,17 +206,17 @@ const Kun.Files.FileStatus.Available = "available" -> string!
 const Kun.Files.FileStatus.Deleted = "deleted" -> string!
 const Kun.Files.FileStatus.Quarantined = "quarantined" -> string!
 const Kun.Files.FileStatus.Uploading = "uploading" -> string!
-const Kun.Files.FilesCapabilities.CompleteUpload = "qian.files/complete-upload" -> string!
-const Kun.Files.FilesCapabilities.Delete = "qian.files/delete" -> string!
-const Kun.Files.FilesCapabilities.DownloadUrl = "qian.files/download-url" -> string!
-const Kun.Files.FilesCapabilities.Get = "qian.files/get" -> string!
-const Kun.Files.FilesCapabilities.PresignUpload = "qian.files/presign-upload" -> string!
-const Kun.Files.FilesCapabilities.Quota = "qian.files/quota" -> string!
+const Kun.Files.FilesCapabilities.CompleteUpload = "kun.files/complete-upload" -> string!
+const Kun.Files.FilesCapabilities.Delete = "kun.files/delete" -> string!
+const Kun.Files.FilesCapabilities.DownloadUrl = "kun.files/download-url" -> string!
+const Kun.Files.FilesCapabilities.Get = "kun.files/get" -> string!
+const Kun.Files.FilesCapabilities.PresignUpload = "kun.files/presign-upload" -> string!
+const Kun.Files.FilesCapabilities.Quota = "kun.files/quota" -> string!
 const Kun.Files.FilesEventIds.ObjectCreated = "files.object.created.v1" -> string!
 const Kun.Files.FilesEventIds.ObjectDeleted = "files.object.deleted.v1" -> string!
-const Kun.Files.FilesPermissions.Delete = "qian.files:file:delete" -> string!
-const Kun.Files.FilesPermissions.Read = "qian.files:file:read" -> string!
-const Kun.Files.FilesPermissions.Write = "qian.files:file:write" -> string!
+const Kun.Files.FilesPermissions.Delete = "kun.files:file:delete" -> string!
+const Kun.Files.FilesPermissions.Read = "kun.files:file:read" -> string!
+const Kun.Files.FilesPermissions.Write = "kun.files:file:write" -> string!
 override Kun.Files.CompleteUploadRequest.Equals(object? obj) -> bool
 override Kun.Files.CompleteUploadRequest.GetHashCode() -> int
 override Kun.Files.CompleteUploadRequest.ToString() -> string!

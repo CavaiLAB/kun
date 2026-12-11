@@ -25,7 +25,7 @@ public sealed class NativeConfigurationTests
             [new("plugin_test", "items", "guard", predicate, predicate)]));
         await using var provider = services.BuildServiceProvider(); await using var loader = new PluginLoader(provider);
         using var config = JsonDocument.Parse("""{"connections":["tenant"]}""");
-        await loader.MountAsync([new(new PluginEntry("native", "qian.data.native", "1.0.0", ScopeKey.Global, 0, config.RootElement.Clone()),
+        await loader.MountAsync([new(new PluginEntry("native", "kun.data.native", "1.0.0", ScopeKey.Global, 0, config.RootElement.Clone()),
             new NativeDataComponent(), [NativeDataDefinition.Key])], TestContext.Current.CancellationToken);
         Assert.Equal(PluginState.Failed, loader.GetState("native", ScopeKey.Global));
         var error = Assert.IsType<ErrorException>(loader.GetFailure("native", ScopeKey.Global));

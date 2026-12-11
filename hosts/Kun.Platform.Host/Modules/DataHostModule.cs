@@ -4,7 +4,7 @@ namespace Kun.Platform.Host;
 
 internal sealed class DataHostModule : IPlatformHostModule
 {
-    public PlatformComponent Component { get; } = new("qian.data", "Kun.Data.DataPlugin, Kun.Data", _ => new DataPlugin(), services =>
+    public PlatformComponent Component { get; } = new("kun.data", "Kun.Data.DataPlugin, Kun.Data", _ => new DataPlugin(), services =>
     {
         // 平台宿主按登录分别绑定上下文（应用登录、平台授权登录、平台审计登录）：data 条目不能再用 connection 把它们收窄到一个引用。
         if (services.ConfigString("connection") is not null)

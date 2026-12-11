@@ -43,8 +43,8 @@ internal sealed class NativeAuditReader(ServiceProvider provider, PluginLoader l
         try
         {
             await loader.MountAsync([
-                Define("data", "qian.data.native", new NativeDataComponent(), new { connections = s_bindings }, NativeDataDefinition.Key),
-                Define("audit", "qian.audit.native", new NativeAuditComponent(), new
+                Define("data", "kun.data.native", new NativeDataComponent(), new { connections = s_bindings }, NativeDataDefinition.Key),
+                Define("audit", "kun.audit.native", new NativeAuditComponent(), new
                 {
                     tenantBinding = "audit_tenant", platformBinding = "audit_platform", tenantRole = database.Roles.TenantLogin,
                     platformRole = database.Roles.PlatformLogin, functionOwner = database.Roles.FunctionOwner, maxAttempts = 6

@@ -75,7 +75,7 @@ public sealed class CrmCurrentUserTests
         Assert.True(Adapter(machine).IsAuthenticated);
     }
 
-    // 本宿主（受众 qian.sample.crm）在认证事件里只收服务与 Agent：已验证的 user 令牌、带 act 的机器令牌都判失败且不留快照。
+    // 本宿主（受众 kun.sample.crm）在认证事件里只收服务与 Agent：已验证的 user 令牌、带 act 的机器令牌都判失败且不留快照。
     [Fact]
     public void 本宿主验签_已验证的user令牌与带act的机器令牌判失败不留快照_服务与Agent令牌照收()
     {
@@ -114,7 +114,7 @@ public sealed class CrmCurrentUserTests
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); var id = Guid.CreateVersion7().ToString();
         return new Principal
         {
-            Issuer = "https://gateway.qian.test/s2s",
+            Issuer = "https://gateway.kun.test/s2s",
             Audience = [PlatformSurfaceHost.Audience],
             Subject = subject,
             Kind = kind,
@@ -139,7 +139,7 @@ public sealed class CrmCurrentUserTests
         var payload = new Dictionary<string, object?>
         {
             ["iss"] = "crm-command-acceptance",
-            ["aud"] = new[] { "qian.sample.crm" },
+            ["aud"] = new[] { "kun.sample.crm" },
             ["sub"] = subject,
             ["principal_kind"] = kind,
             ["tenant_id"] = Tenant,

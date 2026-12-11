@@ -49,7 +49,7 @@ internal sealed partial class RegistryService
         if (patch.TryGetProperty("disabled", out var requestedDisable) && requestedDisable.ValueKind == JsonValueKind.True &&
             patch.EnumerateObject().Any(property => property.Name is not ("id" or "scope" or "disabled")))
             throw Invalid("#/patch", "卸载只接受 id、scope 与 disabled，不能同时修改配置或组件引用。");
-        using var origin = EventEnvelopeScope.Begin(new EventOrigin("qian.registry", EventActor.User(principal.Subject)));
+        using var origin = EventEnvelopeScope.Begin(new EventOrigin("kun.registry", EventActor.User(principal.Subject)));
         MountResult result;
         try
         {

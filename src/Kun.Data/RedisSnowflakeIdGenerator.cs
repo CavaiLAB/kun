@@ -37,7 +37,7 @@ public sealed class KunSnowflakeOptions
 /// <summary>雪花 ID 的宿主装配。</summary>
 public static class KunSnowflakeExtensions
 {
-    /// <summary>登记雪花 ID 生成器：启动时经 Redis 租约 <c>qian:snowflake:worker:{n}</c> 取得 WorkerId，后台续租，停止时释放。宿主须登记 IConnectionMultiplexer。</summary>
+    /// <summary>登记雪花 ID 生成器：启动时经 Redis 租约 <c>kun:snowflake:worker:{n}</c> 取得 WorkerId，后台续租，停止时释放。宿主须登记 IConnectionMultiplexer。</summary>
     public static IServiceCollection AddKunSnowflakeIds(this IServiceCollection services, Action<KunSnowflakeOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -55,7 +55,7 @@ public static class KunSnowflakeExtensions
 }
 
 /// <summary>
-/// WorkerId 经 Redis 租约分配：<c>SET qian:snowflake:worker:{n} 持有者 NX PX</c> 取最小空闲编号，后台按间隔比对持有者后续期。
+/// WorkerId 经 Redis 租约分配：<c>SET kun:snowflake:worker:{n} 持有者 NX PX</c> 取最小空闲编号，后台按间隔比对持有者后续期。
 /// 本地只在「最后一次成功续租的发出时刻 + 租约时长」之前发号，因此 Redis 上租约过期、编号被他人取得时，本副本已经停发。
 /// 每个编号另记高水位（<c>…:hwm</c>，本编号已用或可能用到的最大毫秒），新持有者从高水位之后开始，
 /// 编号在副本重启、崩溃或时钟不一致时被回收复用也不会产生重复 ID。
@@ -63,7 +63,7 @@ public static class KunSnowflakeExtensions
 internal sealed partial class RedisSnowflakeIdGenerator(IConnectionMultiplexer redis, IOptions<KunSnowflakeOptions> settings, TimeProvider clock,
     ErrorCatalog catalog, ILogger<RedisSnowflakeIdGenerator> logger) : BackgroundService, ISnowflakeIdGenerator
 {
-    internal const string KeyPrefix = "qian:snowflake:worker:";
+    internal const string KeyPrefix = "kun:snowflake:worker:";
     private const int SequenceBits = 12;
     private const int WorkerBits = 10;
     private const long MaxSequence = (1L << SequenceBits) - 1;

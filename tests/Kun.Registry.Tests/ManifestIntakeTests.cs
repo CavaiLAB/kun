@@ -38,7 +38,7 @@ public sealed partial class PatchPersistenceTests
             var digest = TestDigest(files);
             var expected = item.GetProperty("expected").EnumerateArray().Select(issue => issue.GetProperty("pointer").GetString()!).ToArray();
             // fixture 演示离线校验省略服务键目录时不检查 inject；注册表的准入始终带预装目录，同一清单因此被拒。
-            if (name == "inject-unchecked-without-catalog") expected = [".qian-plugin/plugin.json#/inject/0"];
+            if (name == "inject-unchecked-without-catalog") expected = [".kun-plugin/plugin.json#/inject/0"];
             if (expected.Length == 0)
             {
                 var entry = await running.Registry.SubmitArtifactAsync(files, digest, "tck", Ct);

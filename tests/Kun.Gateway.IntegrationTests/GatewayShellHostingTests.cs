@@ -14,16 +14,16 @@ public sealed class GatewayShellHostingTests
     [Fact]
     public async Task 外壳入口与深链接不缓存_带哈希资源长缓存_远程制品按组件目录_运行时配置每次现读_非页面导航不回入口_安全头齐全()
     {
-        var root = Directory.CreateTempSubdirectory("qian-shell-static-");
+        var root = Directory.CreateTempSubdirectory("kun-shell-static-");
         try
         {
             var dist = Write(root, "dist/index.html", "<!doctype html><title>shell</title>");
             Write(root, "dist/assets/index-Ab12Cd34.js", "export {};");
             Write(root, "dist/favicon.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
-            var remote = Write(root, "remotes/crm/mf-manifest.json", "{\"id\":\"qian.sample.crm\"}");
+            var remote = Write(root, "remotes/crm/mf-manifest.json", "{\"id\":\"kun.sample.crm\"}");
             var config = Path.Combine(root.FullName, "config", "app-config.json");
             Write(root, "config/app-config.json", "{\"apiBase\":\"/api\"}");
-            var options = new ShellStaticOptions { Root = dist, ConfigFile = config, Remotes = new Dictionary<string, string> { ["qian.sample.crm"] = remote } };
+            var options = new ShellStaticOptions { Root = dist, ConfigFile = config, Remotes = new Dictionary<string, string> { ["kun.sample.crm"] = remote } };
             var builder = WebApplication.CreateBuilder(); builder.WebHost.UseUrls("http://127.0.0.1:0"); builder.Logging.ClearProviders();
             await using var app = builder.Build();
             app.UseKunShell(options); app.UseRouting();
@@ -41,9 +41,9 @@ public sealed class GatewayShellHostingTests
             using (var html = await http.GetAsync("/index.html", Ct)) await AssertBody(html, HttpStatusCode.OK, "no-store", "<!doctype html><title>shell</title>");
             using (var asset = await http.GetAsync("/assets/index-Ab12Cd34.js", Ct)) await AssertBody(asset, HttpStatusCode.OK, "public, max-age=31536000, immutable", "export {};");
             using (var icon = await http.GetAsync("/favicon.svg", Ct)) await AssertBody(icon, HttpStatusCode.OK, "no-cache", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
-            using (var manifest = await http.GetAsync("/remotes/qian.sample.crm/mf-manifest.json", Ct)) await AssertBody(manifest, HttpStatusCode.OK, "no-cache", "{\"id\":\"qian.sample.crm\"}");
+            using (var manifest = await http.GetAsync("/remotes/kun.sample.crm/mf-manifest.json", Ct)) await AssertBody(manifest, HttpStatusCode.OK, "no-cache", "{\"id\":\"kun.sample.crm\"}");
             // 不存在的资源与未部署的组件是 404，不是入口页（脚本请求拿到 HTML 会以错误的 MIME 执行失败）。
-            foreach (var path in new[] { "/assets/missing.js", "/remotes/qian.sample.crm/missing.js", "/remotes/other/mf-manifest.json" })
+            foreach (var path in new[] { "/assets/missing.js", "/remotes/kun.sample.crm/missing.js", "/remotes/other/mf-manifest.json" })
                 using (var missing = await http.GetAsync(path, Ct)) Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
             // 非页面导航（fetch 的 JSON 请求、其它方法）不回入口：API 前缀下打错的路径是 404，不拿 HTML 冒充 JSON。
             using (var json = await http.GetAsync("/api/typo", Ct)) await AssertBody(json, HttpStatusCode.NotFound, "no-store", "");
@@ -68,7 +68,7 @@ public sealed class GatewayShellHostingTests
     [Fact]
     public void 外壳目录缺入口_远程制品键不是组件id或目录不存在_拒绝启动()
     {
-        var root = Directory.CreateTempSubdirectory("qian-shell-static-");
+        var root = Directory.CreateTempSubdirectory("kun-shell-static-");
         try
         {
             var dist = Write(root, "dist/index.html", "<!doctype html>");
@@ -76,7 +76,7 @@ public sealed class GatewayShellHostingTests
             var app = WebApplication.CreateBuilder().Build();
             Assert.Throws<ArgumentException>(() => app.UseKunShell(new ShellStaticOptions { Root = Path.Combine(root.FullName, "remotes") }));
             Assert.Throws<ArgumentException>(() => app.UseKunShell(new ShellStaticOptions { Root = dist, Remotes = new Dictionary<string, string> { ["../crm"] = remote } }));
-            Assert.Throws<ArgumentException>(() => app.UseKunShell(new ShellStaticOptions { Root = dist, Remotes = new Dictionary<string, string> { ["qian.sample.crm"] = Path.Combine(root.FullName, "nope") } }));
+            Assert.Throws<ArgumentException>(() => app.UseKunShell(new ShellStaticOptions { Root = dist, Remotes = new Dictionary<string, string> { ["kun.sample.crm"] = Path.Combine(root.FullName, "nope") } }));
             Assert.Throws<ArgumentException>(() => app.MapKunShellBootstrap("https://evil.test/bootstrap"));
             Assert.Throws<ArgumentException>(() => app.MapKunShellBootstrap("/api/shell/bootstrap/"));
         }

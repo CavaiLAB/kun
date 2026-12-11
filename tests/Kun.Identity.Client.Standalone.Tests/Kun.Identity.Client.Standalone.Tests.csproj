@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup><Using Include="Xunit" /></ItemGroup>
-  <!-- 独立宿主 E2E：被测代码只引用 Kun.Identity.Client；容器夹具只提供外部发行方 Dex，不引入其它 Qian Provider。 -->
+  <!-- 独立宿主 E2E：被测代码只引用 Kun.Identity.Client；容器夹具只提供外部发行方 Dex，不引入其它 Kun Provider。 -->
   <ItemGroup>
     <ProjectReference Include="../../src/Kun.Identity.Client/Kun.Identity.Client.csproj" />
     <ProjectReference Include="../../src/Kun.Testing.Containers/Kun.Testing.Containers.csproj" />

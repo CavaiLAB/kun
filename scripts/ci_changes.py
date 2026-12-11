@@ -39,20 +39,20 @@ ROOT = Path(__file__).resolve().parents[1]
 DOTNET_BASE: Tuple[str, ...] = ("src/**", "Kun.slnx", "Directory.Build.props", "Directory.Build.targets",
                                 "Directory.Packages.props", "global.json", "NuGet.config", ".editorconfig",
                                 "BannedSymbols.txt")
-# 装 GitHub Packages 上的 @cavailab/qian-* 的区域都含这一组：包源写在这个文件里。
+# 执行 Node 工作区安装的区域都含这个包源配置。
 NPMRC: Tuple[str, ...] = (".npmrc",)
 # 组件、Node 工作区、镜像与共同契约在仓库根使用的路径。
-PLATFORM_ASSETS: Tuple[str, ...] = ("apps/**", "contracts/**", "deploy/baseline.json", "deploy/baseline/**", "deploy/images/**",
-     "packages/qian-*/**", "plugins/**", "profiles/**", "samples/qian-sample-crm-ui/**", "schemas/**",
-     "tck/**", "tests/directory-e2e/**", "tests/gates/ui/**", "tests/gates/test_images.py",
+PLATFORM_ASSETS: Tuple[str, ...] = ("contracts/**", "deploy/baseline.json", "deploy/baseline/**", "deploy/images/**",
+     "packages/kun-*/**", "plugins/**", "profiles/**", "schemas/**",
+     "tck/**", "tests/gates/test_images.py",
      "tests/gates/test_config_namespaces.py", "tests/gates/test_secret_scan.py",
-     "tools/openapi-codegen/**", "website/**", ".dependency-cruiser.cjs", ".npmrc",
-     "eslint.boundaries.config.mjs", "eslint.config.mjs", "eslint.i18n.mjs", "package.json",
-     "pnpm-lock.yaml", "pnpm-workspace.yaml", "scripts/contract-tools.lock.json", "scripts/dev-shell.sh",
+     "tools/openapi-codegen/**", "website/**", ".npmrc",
+     "package.json",
+     "pnpm-lock.yaml", "pnpm-workspace.yaml", "scripts/contract-tools.lock.json",
      "scripts/dev-tenant-ops.sh", "scripts/generate_surface_fixtures.py", "scripts/image-tools.lock.json",
      "scripts/images.py", "scripts/prepare_contract_tools.py", "scripts/prepare_image_tools.py",
      "scripts/proto-tools.lock.json", "scripts/sign-system-revisions.py", "scripts/staging-e2e.py",
-     "scripts/ui-tokens.mjs", "tsconfig.base.json", "turbo.json", "vitest.config.ts")
+     "turbo.json")
 
 PLATFORM_BOARD: Tuple[str, ...] = ("pm/**", "scripts/pm.py", "tests/gates/test_pm.py", "deploy/pm-board/**")
 
@@ -76,7 +76,7 @@ class Area(NamedTuple):
     groups: Tuple[Tuple[str, ...], ...]
     # 要构建 .NET：必须含 DOTNET_BASE。
     builds_dotnet: bool = False
-    # 装 GitHub Packages 上的 @cavailab/qian-*：必须含仓库根的 .npmrc。
+    # 执行 Node 工作区安装：包含仓库根的 .npmrc。
     installs_npm: bool = False
 
 
@@ -86,7 +86,7 @@ AREAS: Dict[str, Area] = {
         (
             PLATFORM_ASSETS,
             (".github/workflows/release.yml", "CHANGELOG.md", "docs/guides/package-migration.md"),
-            ("docs/generated/**", "docs/ops/configuration-runbook.md", "deploy/docs-site/**", "deploy/pm-board/**"),
+            ("docs/generated/**", "docs/ops/configuration-runbook.md", "docs/adr/ADR-026-kun-jiangxin-naming.md", "deploy/docs-site/**", "deploy/pm-board/**"),
             # tests/** 覆盖内核测试与各平台分片（含模型目录、平台宿主与集成验收）；打包或测试读取的 Markdown 在排除规则后列出。
             ("src/**", "hosts/**", "tests/**", "samples/**", "benchmarks/**", "tools/**", "scripts/**", "!**/*.md",
              "src/Kun.Gateway/GATEWAY.md", ".gitignore", "tools/**/*.md", "tests/**/*.md", "samples/Kun.Sample.Crm/**", "README.md", ".gitattributes"),
@@ -108,7 +108,7 @@ AREAS: Dict[str, Area] = {
     "docs-and-pm": Area(
         "文档门禁、任务文件与看板",
         (PLATFORM_ASSETS, PLATFORM_DOCUMENTATION, PLATFORM_BOARD, DOCUMENTATION_LINK_TARGETS,
-         (".github/workflows/qian-docs-and-pm.yml",)),),
+         (".github/workflows/kun-docs-and-pm.yml",)),),
     "docs-site": Area(
         "文档站",
         (
@@ -139,7 +139,7 @@ AREAS: Dict[str, Area] = {
 
             ("docs/generated/**", "packages/**", "plugins/**", "profiles/**", "schemas/**", "tck/runtime/**", "package.json",
              "pnpm*"),
-            (".github/workflows/qian-documentation.yml", "tests/Kun.Docs.Tests/**", "tests/Directory.Build.props"),
+            (".github/workflows/kun-documentation.yml", "tests/Kun.Docs.Tests/**", "tests/Directory.Build.props"),
             ("tools/Kun.Docs.Tool/**",),
             DOTNET_BASE, NPMRC,
         ),
@@ -149,90 +149,25 @@ AREAS: Dict[str, Area] = {
         (
             ("tools/Kun.Build.Analyzers/**",),
 
-            ("packages/**", "samples/qian-sample-crm-ui/**", "plugins/**", "schemas/**", "contracts/**",
+            ("packages/**", "plugins/**", "schemas/**", "contracts/**",
              "scripts/dev-tenant-ops.sh"),
-            (".github/workflows/qian-dev-tenant-ops.yml",),
+            (".github/workflows/kun-dev-tenant-ops.yml",),
             ("tools/Kun.Dev.TenantOps/**", "samples/Kun.Sample.Crm/**"),
             DOTNET_BASE,
         ),
         builds_dotnet=True),
-    "directory-e2e": Area(
-        "目录选择器验收",
-        (
-            ("tools/Kun.Build.Analyzers/**",),
-
-            ("tests/directory-e2e/**", "tests/gates/ui/pins.test.ts", "plugins/**", "schemas/**",
-             "contracts/**", "tools/openapi-codegen/**", "scripts/dev-tenant-ops.sh", "package.json",
-             "pnpm-lock.yaml", "pnpm-workspace.yaml", "turbo.json"),
-            (".github/workflows/qian-directory-e2e.yml", "tests/Kun.Identity.Server.Tests/Contracts/biz.openapi.json"),
-            ("tools/Kun.Dev.TenantOps/**", "samples/Kun.Sample.Crm/**"),
-            DOTNET_BASE, NPMRC,
-        ),
-        builds_dotnet=True, installs_npm=True),
-    "shell-auth": Area(
-        "外壳认证验收",
-        (
-            ("tools/Kun.Build.Analyzers/**",),
-
-            ("apps/qian-shell/**", "packages/qian-shell-kit/**", "packages/qian-identity-ui/**",
-             "samples/qian-sample-crm-ui/**", "packages/qian-tenancy-ui/**",
-             "packages/qian-tenancy-signup-ui/**", "plugins/**", "schemas/**", "contracts/**",
-             "scripts/dev-shell.sh", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"),
-            (".github/workflows/qian-shell-auth.yml",),
-            ("tools/Kun.Dev.Shell/**", "tools/Kun.Dev.TenantOps/**", "samples/Kun.Sample.Crm/**"),
-            DOTNET_BASE, NPMRC,
-        ),
-        builds_dotnet=True, installs_npm=True),
-    "shell-federation": Area(
-        "外壳联邦验收",
-        (
-
-            ("apps/qian-shell/**", "packages/qian-shell-kit/**", "packages/qian-tenancy-ui/**",
-             "plugins/qian.shell/**", "plugins/qian.tenancy/ui/**", "pnpm-lock.yaml",
-             "pnpm-workspace.yaml", "package.json"),
-            ("src/Kun.Audit*/**", ".github/workflows/qian-shell-federation.yml"),
-            ("tests/Kun.Shell.TestHost/**", "tests/Shared/NativeAuditDatabase.cs", "tests/Directory.Build.props"),
-            DOTNET_BASE, NPMRC,
-        ),
-        builds_dotnet=True, installs_npm=True),
     "surfaces": Area(
         "声明式表面",
         (
 
-            ("packages/qian-surfaces/**", "packages/qian-cli/**", "profiles/**", "plugins/**",
+            ("packages/kun-surfaces/**", "packages/kun-cli/**", "profiles/**", "plugins/**",
              "tck/profiles/**", "tck/registry-artifacts/**", "package.json", "schemas/v2/**",
              "tck/surfaces/**", "tck/runtime/**", "tck/marketplaces/**", "contracts/v0/**",
              "scripts/generate_surface_fixtures.py", "pnpm*"),
-            (".github/workflows/qian-surfaces.yml", "tests/Kun.Profiles.Tests/**", "tests/Kun.Surfaces.Tests/**", "tests/Directory.Build.props"),
+            (".github/workflows/kun-surfaces.yml", "tests/Kun.Profiles.Tests/**", "tests/Kun.Surfaces.Tests/**", "tests/Directory.Build.props"),
             DOTNET_BASE, NPMRC,
         ),
         builds_dotnet=True, installs_npm=True),
-    "tenant-ui": Area(
-        "租户运营页面验收",
-        (
-            ("tools/Kun.Build.Analyzers/**",),
-
-            ("packages/qian-tenancy-ui/**", "turbo.json", "plugins/**", "schemas/**", "contracts/**",
-             "tools/openapi-codegen/**", "scripts/dev-tenant-ops.sh", "package.json", "pnpm-lock.yaml",
-             "pnpm-workspace.yaml"),
-            (".github/workflows/qian-tenant-ui.yml",),
-            ("tools/Kun.Dev.TenantOps/**", "samples/Kun.Sample.Crm/**"),
-            DOTNET_BASE, NPMRC,
-        ),
-        builds_dotnet=True, installs_npm=True),
-    "ui": Area(
-        "外壳与界面包门禁",
-        (
-            ("apps/**", "packages/qian-tenancy-ui/**", "packages/qian-tenancy-signup-ui/**",
-             "packages/qian-identity-ui/**", "packages/qian-shell-kit/**", "samples/qian-sample-crm-ui/**",
-             "tests/directory-e2e/**", "tests/gates/ui/**", "plugins/qian.tenancy/contracts/**",
-             "plugins/qian.tenancy.signup/contracts/**", "tools/openapi-codegen/**",
-             "scripts/ui-tokens.mjs", "eslint.config.mjs", "eslint.boundaries.config.mjs",
-             "eslint.i18n.mjs", ".dependency-cruiser.cjs", "vitest.config.ts", "tsconfig.base.json",
-             "turbo.json", ".npmrc", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"),
-            (".github/workflows/qian-ui.yml", "tests/Kun.Identity.Server.Tests/Contracts/biz.openapi.json"),
-        ),
-        installs_npm=True),
 }
 
 

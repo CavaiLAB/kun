@@ -16,8 +16,8 @@ internal sealed class ManifestPlan(string root, IReadOnlyList<PlannedFile> files
     internal string Root { get; } = root;
     internal IReadOnlyList<PlannedFile> Files { get; } = files;
     internal IReadOnlyList<ManifestDrift> Drift { get; } = drift;
-    internal const string ManifestFile = ".qian-plugin/plugin.json";
-    private const string Marker = "x-qian-generated";
+    internal const string ManifestFile = ".kun-plugin/plugin.json";
+    private const string Marker = "x-kun-generated";
     private static readonly JsonSerializerOptions Formatting = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     internal static string ReadComponentId(string directory) => Read(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)), ManifestFile, new SurfaceValidator())?["id"]?.GetValue<string>()
@@ -43,7 +43,7 @@ internal sealed class ManifestPlan(string root, IReadOnlyList<PlannedFile> files
             var file = tools + "/" + contract.Name + ".json"; var tool = JsonNode.Parse(contract.Metadata.GetRawText())!.AsObject();
             _ = Safe(root, file); var previous = Read(root, file, validator);
             if (previous is not null && !Owned(previous, code.ComponentId)) throw new ManifestException(ManifestErrors.HandwrittenConflict, "不能覆盖手写的同名工具表面：" + file, file + "#");
-            tool["$schema"] = "https://qian.dev/schemas/tool/v2"; tool["inputSchema"] = contract.InputSchema; tool["outputSchema"] = contract.OutputSchema;
+            tool["$schema"] = "https://kun.dev/schemas/tool/v2"; tool["inputSchema"] = contract.InputSchema; tool["outputSchema"] = contract.OutputSchema;
             tool["schemaSha256"] = ToolContractHash.Compute(Element(tool));
             tool[Marker] = new JsonObject { ["$generated"] = true, ["component"] = code.ComponentId };
             EnsureSchema(validator, "tool", file, tool);
@@ -139,7 +139,7 @@ internal sealed class ManifestPlan(string root, IReadOnlyList<PlannedFile> files
 
     private void ValidateStaged(ComponentCodeMetadata code, SurfaceValidator validator)
     {
-        var stage = Path.Combine(Path.GetTempPath(), "qian-manifest-" + Guid.NewGuid().ToString("N"));
+        var stage = Path.Combine(Path.GetTempPath(), "kun-manifest-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(stage);
         var count = 0; long bytes = 0;
         try
@@ -170,7 +170,7 @@ internal sealed class ManifestPlan(string root, IReadOnlyList<PlannedFile> files
                 else
                 {
                     if (++count > 4096 || (bytes += new FileInfo(entry).Length) > 64L * 1024 * 1024) throw new InvalidDataException("组件预检快照超过文件或体积限制。");
-                    if ((name == "plugin.json" && relative != ManifestFile) || name == "qian-plugin.yaml" || (name.Contains(".generated.", StringComparison.Ordinal) && Path.GetExtension(name) is ".json" or ".yaml" or ".yml"))
+                    if ((name == "plugin.json" && relative != ManifestFile) || name == "kun-plugin.yaml" || (name.Contains(".generated.", StringComparison.Ordinal) && Path.GetExtension(name) is ".json" or ".yaml" or ".yml"))
                         throw new ManifestException(ManifestErrors.ManifestDuplicate, "组件不能保留第二份清单：" + relative, relative + "#");
                     File.Copy(entry, Path.Combine(destination, name));
                 }

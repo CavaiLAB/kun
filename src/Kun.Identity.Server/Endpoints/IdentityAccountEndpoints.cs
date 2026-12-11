@@ -295,7 +295,7 @@ public static class IdentityAccountEndpoints
         if (session.MembershipId is { } membership) claims.Add(new Claim("membership_id", membership.ToString("D")));
         claims.AddRange(session.Amr.Select(method => new Claim("amr", method)));
         if (session.Acr is not null) claims.Add(new Claim("acr", session.Acr));
-        return new ClaimsPrincipal(new ClaimsIdentity(claims, "Qian.Identity.SignIn"));
+        return new ClaimsPrincipal(new ClaimsIdentity(claims, "Kun.Identity.SignIn"));
     }
 
     internal static AccountSession? SessionOf(ClaimsPrincipal cookie)

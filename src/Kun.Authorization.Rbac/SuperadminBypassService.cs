@@ -17,7 +17,7 @@ namespace Kun.Authorization.Rbac;
 internal sealed class SuperadminBypassService(IDataService data, ITenantContext tenant, IPermissionRegistry registry,
     PostgresPlatformRoleStore? platform, IPluginContext producer) : ISuperadminBypass
 {
-    internal const string CapabilityId = "qian.authz/superadmin.bypass";
+    internal const string CapabilityId = "kun.authz/superadmin.bypass";
     private static readonly Action<ILogger, Exception?> s_auditFailed = LoggerMessage.Define(
         LogLevel.Warning, new EventId(1, "SuperadminBypassAuditFailed"), "平台超管旁路的审计写入失败，已拒绝本次访问。");
     private static readonly IReadOnlyList<string> Policies = Array.AsReadOnly(["role:" + PlatformRoles.Superadmin, "bypass:" + PlatformRoles.SuperadminBypass]);
@@ -119,7 +119,7 @@ internal sealed class SuperadminBypassService(IDataService data, ITenantContext 
         };
         if (grantingRole is null) fields["bypass"] = PlatformRoles.SuperadminBypass;
         var payload = JsonSerializer.SerializeToElement(fields, AuthzJson.Default.DictionaryStringString);
-        var capability = grantingRole is null ? CapabilityId : "qian.authz/platform-role.access";
+        var capability = grantingRole is null ? CapabilityId : "kun.authz/platform-role.access";
         return new AuditRecord(Guid.CreateVersion7(), access.TenantId, "user", access.Subject.Id, null, capability, "1.0.0",
             Convert.ToHexStringLower(SHA256.HashData(input)), access.Channel, access.Resource, "allowed", trace, DateTimeOffset.UtcNow, payload);
     }

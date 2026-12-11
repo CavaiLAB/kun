@@ -22,12 +22,12 @@ namespace Kun.Sample.Crm;
 // 接受 user / service / agent 主体，主体快照取自令牌，按其 tenant_id 进入租户 scope；平台身份（tenant_id 为 null）没有租户表面，按未认证拒绝，
 // 只读平台控制台目录（GET /api/capabilities/console，S1-YUE-018）：用 Capabilities 的全局上下文，按平台超管只读判定列出平台组件的远程与菜单，带租户的请求按不存在拒绝。
 // 授权 PEP 按生产模式装配：处理器内判定的端点也比对 identity_revision，旧修订的令牌 401 UNAUTHENTICATED（客户端据此换令牌）。
-// 参考应用的命令宿主（受众 qian.sample.crm）验签只认机器身份，用户主体的平台表面因此单独成宿主，网关按受众分簇转发；本宿主借用它的运行时，
+// 参考应用的命令宿主（受众 kun.sample.crm）验签只认机器身份，用户主体的平台表面因此单独成宿主，网关按受众分簇转发；本宿主借用它的运行时，
 // 验证过的主体同时交给参考应用的身份适配器，经通用执行入口调用的能力在应用命令管道里以调用者本人执行（S1-YUE-015）。生产宿主由 platform profile 的平台镜像提供（S1-DEP-009）。
 public static class PlatformSurfaceHost
 {
     /// <summary>网关为本宿主签发 S2S 时使用的受众（cluster id）。</summary>
-    public const string Audience = "qian-platform";
+    public const string Audience = "jiangxin-platform";
 
     /// <summary><paramref name="component"/> 按组件 id 返回其全局上下文（每次现取：声明式重挂载后不持有失效的旧上下文）。</summary>
     public static WebApplication Build(Func<string, IPluginContext> component, TokenValidationParameters validation, Action<WebApplicationBuilder>? configure = null)

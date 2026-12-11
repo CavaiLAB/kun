@@ -24,7 +24,7 @@ namespace Kun.Identity.Client;
 /// <summary>
 /// 同源管理端认证 BFF 端点（<c>{PathPrefix}/identity/*</c>）：让网关托管的管理端在不发生跨源顶层跳转的前提下完成首次超管初始化、
 /// 登录渠道协商与登录提交；当身份服务返回 <c>authenticated</c> 时，服务端在本次请求内用瞬时账号 Cookie 走完标准 OIDC PKCE 授权码换取，
-/// 签发网关同源 <c>qian.sid</c> HttpOnly 会话，浏览器侧继续保持零令牌。仅在配置了 <see cref="IdentityClientOptions.Resource"/> 与
+/// 签发网关同源 <c>kun.sid</c> HttpOnly 会话，浏览器侧继续保持零令牌。仅在配置了 <see cref="IdentityClientOptions.Resource"/> 与
 /// <see cref="IdentityClientOptions.RedirectUri"/> 的规范模式下映射。
 /// </summary>
 internal static partial class IdentityClientConsoleEndpoints
@@ -453,7 +453,7 @@ internal static partial class IdentityClientConsoleEndpoints
             return;
         }
 
-        // 3. 身份服务已签发账号会话（置于瞬时 jar 中）：当场走完标准 OIDC 授权码 + PKCE 换取，建立网关 qian.sid 会话。
+        // 3. 身份服务已签发账号会话（置于瞬时 jar 中）：当场走完标准 OIDC 授权码 + PKCE 换取，建立网关 kun.sid 会话。
         var exchangeError = await EstablishGatewaySessionAsync(http, options, httpClient, jar, ct).ConfigureAwait(false);
         if (exchangeError is not null)
         {

@@ -12,7 +12,7 @@ public sealed record SecretDiagnostic(string Code, string Location, string Reaso
 public static partial class SecretSafety
 {
     // 键名会让各正则方言判断不同时，用这个敏感标记代替模式判定：值只能是合法引用。
-    private static readonly JsonElement Ambiguous = JsonElement.Parse("""{"x-qian-sensitive":true}""");
+    private static readonly JsonElement Ambiguous = JsonElement.Parse("""{"x-kun-sensitive":true}""");
 
     /// <summary>扫描 JSON；本地 Schema 引用和组合分支中的敏感标记都参与检查。</summary>
     public static IReadOnlyList<SecretDiagnostic> Scan(JsonElement value, JsonElement? schema = null)
@@ -170,7 +170,7 @@ public static partial class SecretSafety
     }
 
     private static bool IsSensitive(JsonElement schema) => schema.ValueKind == JsonValueKind.Object &&
-        ((schema.TryGetProperty("x-qian-sensitive", out var marker) && marker.ValueKind == JsonValueKind.True) ||
+        ((schema.TryGetProperty("x-kun-sensitive", out var marker) && marker.ValueKind == JsonValueKind.True) ||
          (schema.TryGetProperty("sensitive", out marker) && marker.ValueKind == JsonValueKind.True));
 
     private static bool SensitiveName(string name)

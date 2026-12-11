@@ -5,7 +5,7 @@ using Kun.Runtime;
 
 namespace Kun.Capabilities;
 
-/// <summary>当前租户内可访问的菜单项；资源引用使用 qian:{tenant}:{app}:page:{id}。</summary>
+/// <summary>当前租户内可访问的菜单项；资源引用使用 kun:{tenant}:{app}:page:{id}。</summary>
 public sealed record NavigationItem(string ResourceRef, string PluginId, string Route, string Title, string? Icon, int Order);
 
 /// <summary>仅限当前主体缓存的菜单结果。</summary>
@@ -31,7 +31,7 @@ public sealed record ShellTenant(string Id, string Name);
 /// <summary>
 /// 平台控制台目录（<c>GET /api/capabilities/console</c>，S1-YUE-018）：给持平台超管的平台身份列出全局 scope 实际挂载、Ready、带 UI 清单的平台组件
 /// （清单 <c>scopes</c> 只含 <c>global</c>）的远程、菜单与可用权限码。三者都按 Authz 的平台超管只读判定过滤（不写审计、不放行任何操作），
-/// 页面里的每次操作仍逐次经超管旁路判定并写平台审计链；不持角色、或没有任何可用页面时三者都为空。菜单的资源引用是 <c>qian:global:{组件}:page:{路由}</c>。
+/// 页面里的每次操作仍逐次经超管旁路判定并写平台审计链；不持角色、或没有任何可用页面时三者都为空。菜单的资源引用是 <c>kun:global:{组件}:page:{路由}</c>。
 /// </summary>
 public sealed record PlatformConsoleCatalog(IReadOnlyList<ShellRemote> Remotes, IReadOnlyList<NavigationItem> Navigation, IReadOnlyList<string> Permissions)
 {
@@ -46,7 +46,7 @@ public sealed record ShellRemote(string Id, string Version, string Scope, JsonEl
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record NavigationPreference(bool Hidden, int? Order = null);
 
-/// <summary>qian.navigation 在 S1 属于 Capabilities 的内部能力，不是另一个平台组件。</summary>
+/// <summary>kun.navigation 在 S1 属于 Capabilities 的内部能力，不是另一个平台组件。</summary>
 public interface INavigationService
 {
     /// <summary>按实际挂载、权限和当前主体偏好返回菜单。</summary>

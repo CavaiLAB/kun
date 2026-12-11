@@ -1,0 +1,10 @@
+- id: config
+  plugin: kun.config
+  config: {}
+- id: tenancy
+  plugin: kun.tenancy
+  config:
+    initializationCapabilities: []
+- id: data
+  plugin: kun.data
+  config: {}

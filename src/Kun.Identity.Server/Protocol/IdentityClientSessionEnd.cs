@@ -230,7 +230,7 @@ internal static partial class IdentityClientSessionEnd
         return Results.Json(new { bridge_url = bridgeUrl }, BridgeJsonOptions);
     }
 
-    // 浏览器顶层导航落点（GET /connect/sso-bridge?ticket=...）：原子核销一次性票据，在发行方域种植 qian.identity.signin Cookie 后 302 至目标应用，实现免二次登录 SSO。
+    // 浏览器顶层导航落点（GET /connect/sso-bridge?ticket=...）：原子核销一次性票据，在发行方域种植 kun.identity.signin Cookie 后 302 至目标应用，实现免二次登录 SSO。
     private static async Task<IResult> SsoLanding(HttpContext http)
     {
         var ct = http.RequestAborted;

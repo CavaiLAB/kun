@@ -42,9 +42,9 @@ Kun 每次 Send 建立新的 DI scope。SDK 在这个 scope 中通过 IDataServi
 
 写命令的 handler、领域通知与保存都运行在 SDK 开启的事件来源作用域（Kun.EventBus.Abstractions 的 EventEnvelopeScope）内：producer 是能力所属组件，actor 是已验证主体（有委托时 actor 为代理、on_behalf_of 为被代表人），causation_id 是本次调用 id，traceparent 与调用的 trace 一致。这样经 Outbox 发出的集成事件都带完整的 v1 信封；作用域外发布在运行时被拒绝，编译期另有 KUNEVENT001 拦截（见 [Kun.EventBus.EntityFrameworkCore](../Kun.EventBus.EntityFrameworkCore/README.md)）。
 
-CommandPolicies 只允许对应的 qian.tenancy、qian.authz、qian.audit 生产方登记监听器；服务键、监听器和取消资源归属同一 Effect 生命周期。执行前要求三种存活登记，进入链尾前要求三种监听器实际参与；重复调用 next 不能再次执行业务。卸载撤销后新请求拒绝，进行中的数据库操作可取消并回滚。租户策略读取真实主档，RBAC 策略读取真实授权并核对 OAuth scope，AuditPlugin 根据真实生成 Schema 写同事务审计。RBAC 策略由 Kun.Authorization.Rbac 的 `AuthzPlugin` 在 Apply 中登记（只含命令 PEP 的子插件为 `RbacCommandPolicyPlugin`）；完整 Authz 数据/字段策略与管理服务仍待完成。
+CommandPolicies 只允许对应的 kun.tenancy、kun.authz、kun.audit 生产方登记监听器；服务键、监听器和取消资源归属同一 Effect 生命周期。执行前要求三种存活登记，进入链尾前要求三种监听器实际参与；重复调用 next 不能再次执行业务。卸载撤销后新请求拒绝，进行中的数据库操作可取消并回滚。租户策略读取真实主档，RBAC 策略读取真实授权并核对 OAuth scope，AuditPlugin 根据真实生成 Schema 写同事务审计。RBAC 策略由 Kun.Authorization.Rbac 的 `AuthzPlugin` 在 Apply 中登记（只含命令 PEP 的子插件为 `RbacCommandPolicyPlugin`）；完整 Authz 数据/字段策略与管理服务仍待完成。
 
-身份适配器与数据组件的登记先后不影响结果：Kun 2026.10.25 起数据约定不再以匿名兜底占用 Kun 当前用户端口（S1-KUN-017）。`AddKunCapability` 另登记一个启动检查：宿主启动时这个端口解析为 `AnonymousCurrentUser` 就启动失败，错误里写明端口与改法，而不是等到执行时才对一切能力判拒（403 `AUTHZ_DENIED`，且到不了权限引擎、不写决策审计）。SDK 同时核验 Kun 与 Qian 身份一致，并复制主体快照；不通过替换成宽松策略修复装配错误。参考宿主的 S2S 验签与主体映射已经过真实 HTTP 回归，但不替代真实 Qian Identity 交互登录。
+身份适配器与数据组件的登记先后不影响结果：Kun 2026.10.25 起数据约定不再以匿名兜底占用 Kun 当前用户端口（S1-KUN-017）。`AddKunCapability` 另登记一个启动检查：宿主启动时这个端口解析为 `AnonymousCurrentUser` 就启动失败，错误里写明端口与改法，而不是等到执行时才对一切能力判拒（403 `AUTHZ_DENIED`，且到不了权限引擎、不写决策审计）。SDK 同时核验 Kun 与 Kun 身份一致，并复制主体快照；不通过替换成宽松策略修复装配错误。参考宿主的 S2S 验签与主体映射已经过真实 HTTP 回归，但不替代真实 Kun Identity 交互登录。
 
 SensitiveAttribute 把实际 JSON 属性标记为 sensitive。顶层字段及整个顶层容器可遮盖；发现尚未支持的嵌套敏感属性会编译失败，必须把其顶层容器整体标敏感，不能静默忽略。字段名沿实际 JsonPropertyName 或序列化命名策略派生，Audit 仍只存脱敏输入哈希。
 
@@ -55,11 +55,11 @@ SensitiveAttribute 把实际 JSON 属性标记为 sensitive。顶层字段及整
 工具只用于显式选择的本地可信项目构建。加载生成工厂及 JsonTypeInfo 会加载程序集，因此不能用于未知市场制品的准入或沙箱校验。工具与组件共用 SDK/Runtime 的程序集身份，避免独立加载上下文复制服务键类型。
 
 ```bash
-dotnet run --project tools/Kun.Plugin.Tool -c Release -- sync src/Kun.Data/bin/Release/net10.0/Kun.Data.dll plugins/qian.data
-dotnet run --project tools/Kun.Plugin.Tool -c Release -- check src/Kun.Data/bin/Release/net10.0/Kun.Data.dll plugins/qian.data
+dotnet run --project tools/Kun.Plugin.Tool -c Release -- sync src/Kun.Data/bin/Release/net10.0/Kun.Data.dll plugins/kun.data
+dotnet run --project tools/Kun.Plugin.Tool -c Release -- check src/Kun.Data/bin/Release/net10.0/Kun.Data.dll plugins/kun.data
 ```
 
-sync 合并唯一清单的派生字段与既有表面；数组与入口不改变协议形状。清单 x-qian-generated 记录字段指针、工具归属以及每份 metadata / 配置文件的来源、指针和内容哈希；权限文件仍是 authz-permissions 规定的数组，不往它里面塞生成标记。路径沿清单的 surfaces.tools、surfaces.metadata 与 runtime.configSchema；未声明时采用 ./tools、./metadata 与 ./schemas/config.schema.json。
+sync 合并唯一清单的派生字段与既有表面；数组与入口不改变协议形状。清单 x-kun-generated 记录字段指针、工具归属以及每份 metadata / 配置文件的来源、指针和内容哈希；权限文件仍是 authz-permissions 规定的数组，不往它里面塞生成标记。路径沿清单的 surfaces.tools、surfaces.metadata 与 runtime.configSchema；未声明时采用 ./tools、./metadata 与 ./schemas/config.schema.json。
 
 | 内容 | 真相源与派生位置 |
 |---|---|
@@ -78,7 +78,7 @@ check 只读，并以文件路径及 JSON Pointer 报告漂移，发现差异返
 
 工具的校验使用已有 SurfaceValidator 和 ToolContractHash，不另写 Schema 或哈希规范。能力绑定的已知目录来自这次实际编译出的能力列表；验证文件有效不代表它已安装、已授权或已真实执行。
 
-验收用例（Kun.Plugin.Sdk.Tests 的 CodeDerivedManifestTests）不手写元数据：组件源码经真实编译器、两个 SDK 源生成器与 System.Text.Json 源生成器编译成程序集，再起 CI 用的同一个工具进程。`[Capability]` 的 Description、SideEffect、PolicyHint、RequiredScopes 逐项落进清单 `surfaces.tools` 指向的工具文件（未写 PolicyHint 时 destructive 派生为 confirm、其余为 allow）；删掉代码里的一个 `[Capability]` 而保留清单与工具文件，check 返回 1 并列出 `tools/<name>.json` 与 `.qian-plugin/plugin.json#/x-qian-generated/tools` 两处漂移，且不改动任何文件。
+验收用例（Kun.Plugin.Sdk.Tests 的 CodeDerivedManifestTests）不手写元数据：组件源码经真实编译器、两个 SDK 源生成器与 System.Text.Json 源生成器编译成程序集，再起 CI 用的同一个工具进程。`[Capability]` 的 Description、SideEffect、PolicyHint、RequiredScopes 逐项落进清单 `surfaces.tools` 指向的工具文件（未写 PolicyHint 时 destructive 派生为 confirm、其余为 allow）；删掉代码里的一个 `[Capability]` 而保留清单与工具文件，check 返回 1 并列出 `tools/<name>.json` 与 `.kun-plugin/plugin.json#/x-kun-generated/tools` 两处漂移，且不改动任何文件。
 
 输入失败统一输出 ErrorDetail，包含 `errors[]` 的原因与文件指针：无入口为 SDK_METADATA_MISSING，ID 不匹配为 SDK_COMPONENT_MISMATCH，第二清单为 SDK_MANIFEST_DUPLICATE，手写冲突为 SDK_HANDWRITTEN_CONFLICT，路径逃逸为 SDK_PATH_ESCAPE；无效工厂/跨组件元数据为 SDK_METADATA_INVALID，文件语法或 Schema 问题为 SDK_MANIFEST_INVALID。check 的正常派生漂移返回 1 并列出差异；输入拒绝返回 2，sync 也不会写入。
 
@@ -98,7 +98,7 @@ Registry 条目整体卸载时，宿主上下文工厂的失效也映射为 NOT_
 
 ## 验证与剩余边界
 
-专项覆盖实际编译生成与 JsonTypeInfo、审计默认值、元数据副本、错误声明诊断、代码删除与重复能力、服务注册不可静态证明时拒绝、唯一清单同步/漂移以及手写文件和路径保护。全仓代码组件 check 与实现构件分类已接入 CI；Kun.Data.Tests 另按仓库清单的 runtime.entry 装载真实 Provider（不直接构造具体类型），核对清单派生字段与生成元数据一致，挂载后的会话默认带租户填充、租户过滤与 RLS。按 S1-DEC-018，S1-RT-011 从私有源真实执行 `qian add data` 并运行 Provider 后，Data、Events 与 Config 已通过对应真实安装门并移除 x-skeleton；其余组件补齐元数据后继续保留原门状态。
+专项覆盖实际编译生成与 JsonTypeInfo、审计默认值、元数据副本、错误声明诊断、代码删除与重复能力、服务注册不可静态证明时拒绝、唯一清单同步/漂移以及手写文件和路径保护。全仓代码组件 check 与实现构件分类已接入 CI；Kun.Data.Tests 另按仓库清单的 runtime.entry 装载真实 Provider（不直接构造具体类型），核对清单派生字段与生成元数据一致，挂载后的会话默认带租户填充、租户过滤与 RLS。按 S1-DEC-018，S1-RT-011 从私有源真实执行 `kun add data` 并运行 Provider 后，Data、Events 与 Config 已通过对应真实安装门并移除 x-skeleton；其余组件补齐元数据后继续保留原门状态。
 
 SDK 自身的依赖边界由 CI 的依赖图门禁守住：`Kun.Plugin.Sdk`、`.Commands`、`.AspNetCore`、`.Generators` 的完整传递依赖里不能出现任何 Provider 包与 `Kun.Registry` / `Kun.Lifecycle` / `Kun.Capabilities`，`Kun.Plugin.Sdk` 的完整传递依赖里平台档只有身份契约、没有 EF Core，门禁自测另断言这四个包在 `Kun.slnx` 的检查范围内（见 [tests/README.md](../../tests/README.md) 4.3）。
 

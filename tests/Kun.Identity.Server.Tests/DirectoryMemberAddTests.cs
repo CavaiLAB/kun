@@ -40,10 +40,10 @@ public sealed class DirectoryMemberAddTests(PostgresFixture postgres) : IClassFi
 
     // 库内事实（以超级用户绕过 RLS，只作断言）：自然人数、持某标识的自然人数、某租户的成员数与目录修订。
     private static async Task<(string Persons, string Identifiers, string Members, string Revision, int Events)> Facts(AccountsHost.Running host, TenantDescriptor tenant, string identifier) => (
-        await host.Text("SELECT count(*) FROM plugin_qian_identity.persons"),
-        await host.Text("SELECT count(*) FROM plugin_qian_identity.person_identifiers WHERE value = @v", ("v", identifier)),
-        await host.Text("SELECT count(*) FROM plugin_qian_identity.memberships WHERE tenant_id = @t", ("t", tenant.Id.ToString("D"))),
-        await host.Text("SELECT coalesce(max(revision), 0)::text FROM plugin_qian_identity.directory_revisions WHERE tenant_id = @t", ("t", tenant.Id.ToString("D"))),
+        await host.Text("SELECT count(*) FROM plugin_kun_identity.persons"),
+        await host.Text("SELECT count(*) FROM plugin_kun_identity.person_identifiers WHERE value = @v", ("v", identifier)),
+        await host.Text("SELECT count(*) FROM plugin_kun_identity.memberships WHERE tenant_id = @t", ("t", tenant.Id.ToString("D"))),
+        await host.Text("SELECT coalesce(max(revision), 0)::text FROM plugin_kun_identity.directory_revisions WHERE tenant_id = @t", ("t", tenant.Id.ToString("D"))),
         (await DirectoryEventTests.DirectoryEvents(host, tenant.Id)).Count);
 
     [Fact]
@@ -65,12 +65,12 @@ public sealed class DirectoryMemberAddTests(PostgresFixture postgres) : IClassFi
         // 真实响应符合发布的成员管理契约。
         Assert.Empty(DirectoryAgentContract.Load(ContractPath).ValidateComponent("AddMemberResult", added.Body));
         // 库内：管理员录入的手机号按未验证保存，首次登录须改密，凭据只有 Argon2id 哈希；登录索引含本租户。
-        Assert.Equal("", await host.Text("SELECT coalesce(verified_at::text, '') FROM plugin_qian_identity.person_identifiers WHERE person_id = @p", ("p", personId)));
-        Assert.Equal("True", await host.Text("SELECT must_change_password FROM plugin_qian_identity.persons WHERE id = @p", ("p", personId)));
-        Assert.StartsWith("$argon2id$", await host.Text("SELECT password_hash FROM plugin_qian_identity.persons WHERE id = @p", ("p", personId)), StringComparison.Ordinal);
-        Assert.Equal(tenant.Id.ToString("D"), await host.Text("SELECT array_to_string(tenant_ids, ',') FROM plugin_qian_identity.persons WHERE id = @p", ("p", personId)));
+        Assert.Equal("", await host.Text("SELECT coalesce(verified_at::text, '') FROM plugin_kun_identity.person_identifiers WHERE person_id = @p", ("p", personId)));
+        Assert.Equal("True", await host.Text("SELECT must_change_password FROM plugin_kun_identity.persons WHERE id = @p", ("p", personId)));
+        Assert.StartsWith("$argon2id$", await host.Text("SELECT password_hash FROM plugin_kun_identity.persons WHERE id = @p", ("p", personId)), StringComparison.Ordinal);
+        Assert.Equal(tenant.Id.ToString("D"), await host.Text("SELECT array_to_string(tenant_ids, ',') FROM plugin_kun_identity.persons WHERE id = @p", ("p", personId)));
         // 初始密码进密码历史（与开户同口径），之后几次改密都不能改回它。
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.password_history h JOIN plugin_qian_identity.persons p ON p.id = h.person_id " +
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.password_history h JOIN plugin_kun_identity.persons p ON p.id = h.person_id " +
             "WHERE h.person_id = @p AND h.hash = p.password_hash", ("p", personId)));
         // 新成员登录：先被引导修改初始密码，此前没有会话；不能「改」成初始密码本身（票据不因此作废），改密后建立本租户会话，授权端点签发授权码。
         var member = host.NewBrowser();
@@ -90,7 +90,7 @@ public sealed class DirectoryMemberAddTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(DirectoryEventIds.MemberCreated, created.Type); DirectoryEventTests.AssertSchema(created);
         Assert.Equal((personId, "active"), (created.Payload.GetProperty("person_id").GetGuid(), created.Payload.GetProperty("status").GetString()));
         Assert.Equal((EventActorKind.User, adminPerson.Id.ToString("D")), (created.Actor.Kind, created.Actor.Id));
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.outbox_messages WHERE payload LIKE @p OR payload LIKE @q", ("p", "%" + Initial + "%"), ("q", "%Brand-New-Pass-7%")));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.outbox_messages WHERE payload LIKE @p OR payload LIKE @q", ("p", "%" + Initial + "%"), ("q", "%Brand-New-Pass-7%")));
         Assert.DoesNotContain(host.Logs.Messages, message => message.Contains(Initial, StringComparison.Ordinal) || message.Contains("Brand-New-Pass-7", StringComparison.Ordinal));
     }
 
@@ -112,7 +112,7 @@ public sealed class DirectoryMemberAddTests(PostgresFixture postgres) : IClassFi
         await Join(host, b, other.Id, "乙方老员工", account: "b-side-account");
         var created = NextPhone();
         Assert.Equal(HttpStatusCode.OK, (await Add(otherAdmin, new { identifier = created, display_name = "乙方新人", initial_password = "Other-Side-Pass-1" })).Status);
-        var createdPerson = Guid.Parse(await host.Text("SELECT person_id::text FROM plugin_qian_identity.person_identifiers WHERE value = @v", ("v", E164(created))));
+        var createdPerson = Guid.Parse(await host.Text("SELECT person_id::text FROM plugin_kun_identity.person_identifiers WHERE value = @v", ("v", E164(created))));
         var (regular, regularPhone) = await CreatePerson(host, "甲方在册"); var regularMember = await Join(host, a, regular.Id, "甲方在册");
         var (paused, pausedPhone) = await CreatePerson(host, "甲方停用"); var pausedMember = await Join(host, a, paused.Id, "甲方停用");
         Assert.Equal(HttpStatusCode.OK, (await admin.Json(HttpMethod.Post, $"api/directory/members/{pausedMember.Id:D}/status", new { status = "disabled", reason = "test" })).Status);
@@ -138,19 +138,19 @@ public sealed class DirectoryMemberAddTests(PostgresFixture postgres) : IClassFi
         }
         Assert.Single(shapes);
         // 已有的自然人保持原样。
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.memberships WHERE tenant_id = @t AND person_id = ANY(@p)",
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.memberships WHERE tenant_id = @t AND person_id = ANY(@p)",
             ("t", a.Id.ToString("D")), ("p", new[] { other.Id, createdPerson, disabled.Id, locked.Id })));
-        Assert.Equal("false|true", await host.Text("SELECT (SELECT must_change_password::text FROM plugin_qian_identity.persons WHERE id = @o) || '|' || (SELECT must_change_password::text FROM plugin_qian_identity.persons WHERE id = @c)",
+        Assert.Equal("false|true", await host.Text("SELECT (SELECT must_change_password::text FROM plugin_kun_identity.persons WHERE id = @o) || '|' || (SELECT must_change_password::text FROM plugin_kun_identity.persons WHERE id = @c)",
             ("o", other.Id), ("c", createdPerson)));
         Assert.Equal("authenticated", (await host.NewBrowser().Login(otherPhone, Password, tenant: b.Id)).Body.GetProperty("status").GetString());
         foreach (var identifier in new[] { otherPhone, created, "private.handle" }) Assert.Equal(HttpStatusCode.Unauthorized, (await host.NewBrowser().Login(identifier, Initial)).Status);
-        Assert.Equal("disabled", await host.Text("SELECT status FROM plugin_qian_identity.memberships WHERE id = @id", ("id", pausedMember.Id)));
-        Assert.Equal(regularMember.Id, Guid.Parse(await host.Text("SELECT id::text FROM plugin_qian_identity.memberships WHERE tenant_id = @t AND person_id = @p", ("t", a.Id.ToString("D")), ("p", regular.Id))));
+        Assert.Equal("disabled", await host.Text("SELECT status FROM plugin_kun_identity.memberships WHERE id = @id", ("id", pausedMember.Id)));
+        Assert.Equal(regularMember.Id, Guid.Parse(await host.Text("SELECT id::text FROM plugin_kun_identity.memberships WHERE tenant_id = @t AND person_id = @p", ("t", a.Id.ToString("D")), ("p", regular.Id))));
         // 新用户名照常新建自然人，账号缺省取用户名。
-        var fresh = await Add(admin, new { identifier = "QianQi", display_name = "钱七", initial_password = Initial });
-        Assert.Equal((HttpStatusCode.OK, true, false, "qianqi"), (fresh.Status, fresh.Body.GetProperty("person_created").GetBoolean(), fresh.Body.GetProperty("restored").GetBoolean(),
+        var fresh = await Add(admin, new { identifier = "KunQi", display_name = "钱七", initial_password = Initial });
+        Assert.Equal((HttpStatusCode.OK, true, false, "kunqi"), (fresh.Status, fresh.Body.GetProperty("person_created").GetBoolean(), fresh.Body.GetProperty("restored").GetBoolean(),
             fresh.Body.GetProperty("membership").GetProperty("account").GetString()));
-        Assert.NotEqual("", await host.Text("SELECT coalesce(verified_at::text, '') FROM plugin_qian_identity.person_identifiers WHERE value = 'qianqi'"));
+        Assert.NotEqual("", await host.Text("SELECT coalesce(verified_at::text, '') FROM plugin_kun_identity.person_identifiers WHERE value = 'kunqi'"));
     }
 
     [Fact]
@@ -191,12 +191,12 @@ public sealed class DirectoryMemberAddTests(PostgresFixture postgres) : IClassFi
         Assert.Equal(untouched, await Facts(host, a, E164(newPhone)));
         // 指定的账号已被本租户别的成员占用时先报账号：标识没被占用、已被别处占用、是平台身份，响应都相同。
         var (_, platformPhone) = await CreatePerson(host, "平台运营", platform: true);
-        foreach (var identifier in new[] { takenPhone, platformPhone, "QianBa" })
+        foreach (var identifier in new[] { takenPhone, platformPhone, "KunBa" })
         {
             var same = await Add(admin, new { identifier, display_name = "账号重复", initial_password = Initial, account = "ZhaoLiu" });
             Assert.Equal((HttpStatusCode.Conflict, Shape(taken.Body)), (same.Status, Shape(same.Body)));
         }
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.person_identifiers WHERE value = 'qianba'"));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.person_identifiers WHERE value = 'kunba'"));
         // 边界：200 字的显示名、首尾空白去掉后入库，账号转小写。
         var longest = new string('名', 200);
         var ok = await Add(admin, new { identifier = newPhone, display_name = "  " + longest + "  ", initial_password = Initial, account = "Mixed.Case" });
@@ -226,13 +226,13 @@ public sealed class DirectoryMemberAddTests(PostgresFixture postgres) : IClassFi
             Assert.Equal(before, await Facts(host, tenant, E164(phone)));
         }
         Assert.Single(shapes);
-        Assert.Equal("disabled|true", await host.Text("SELECT status || '|' || directory_deleted FROM plugin_qian_identity.memberships WHERE id = @id", ("id", goneMember.Id)));
+        Assert.Equal("disabled|true", await host.Text("SELECT status || '|' || directory_deleted FROM plugin_kun_identity.memberships WHERE id = @id", ("id", goneMember.Id)));
         // 并发：只剩一个名额时三个请求同时到达，恰好一个成功，其余 422；成员计数锁串行判定，不会一起越过上限。
         var roomy = host.Tenants.Add("member-race", limit: 2); var (raceAdmin, _) = await Administrator(host, roomy);
         var racers = await Task.WhenAll(Enumerable.Range(0, 3).Select(index => Add(raceAdmin, new { identifier = NextPhone(), display_name = "并发" + index, initial_password = Initial })));
         Assert.Equal(1, racers.Count(result => result.Status == HttpStatusCode.OK));
         Assert.All(racers.Where(result => result.Status != HttpStatusCode.OK), result => Assert.Equal("CARDINALITY_USER_LIMIT", Code(result.Body)));
-        Assert.Equal("2", await host.Text("SELECT count(*) FROM plugin_qian_identity.memberships WHERE tenant_id = @t", ("t", roomy.Id.ToString("D"))));
+        Assert.Equal("2", await host.Text("SELECT count(*) FROM plugin_kun_identity.memberships WHERE tenant_id = @t", ("t", roomy.Id.ToString("D"))));
         // 与账号端口建成员对撞（开户、替换管理员走的端口）：每轮只剩一个名额，新增与端口同时到达，恰好一个成功，人数始终不超过上限。
         for (var round = 0; round < 6; round++)
         {
@@ -250,7 +250,7 @@ public sealed class DirectoryMemberAddTests(PostgresFixture postgres) : IClassFi
             }
             var outcomes = await Task.WhenAll(ViaAdd(), ViaPort());
             Assert.Equal(["CARDINALITY_USER_LIMIT", "OK"], outcomes.Order(StringComparer.Ordinal));
-            Assert.Equal("2", await host.Text("SELECT count(*) FROM plugin_qian_identity.memberships WHERE tenant_id = @t", ("t", edge.Id.ToString("D"))));
+            Assert.Equal("2", await host.Text("SELECT count(*) FROM plugin_kun_identity.memberships WHERE tenant_id = @t", ("t", edge.Id.ToString("D"))));
         }
     }
 
@@ -264,12 +264,12 @@ public sealed class DirectoryMemberAddTests(PostgresFixture postgres) : IClassFi
         await using var transaction = await holder.BeginTransactionAsync(Ct);
         await using (var command = new Npgsql.NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended(@key, 0))", holder, transaction))
         {
-            command.Parameters.AddWithValue("key", "qian.identity:members:" + tenant.Id.ToString("D"));
+            command.Parameters.AddWithValue("key", "kun.identity:members:" + tenant.Id.ToString("D"));
             await command.ExecuteNonQueryAsync(Ct);
         }
         var pending = Add(admin, new { identifier = NextPhone(), display_name = "等锁", initial_password = Initial });
         Assert.NotSame(pending, await Task.WhenAny(pending, Task.Delay(TimeSpan.FromSeconds(2), Ct)));
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.memberships WHERE tenant_id = @t", ("t", tenant.Id.ToString("D"))));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.memberships WHERE tenant_id = @t", ("t", tenant.Id.ToString("D"))));
         await transaction.CommitAsync(Ct);
         Assert.Equal(HttpStatusCode.OK, (await pending).Status);
     }
@@ -305,7 +305,7 @@ public sealed class DirectoryMemberAddTests(PostgresFixture postgres) : IClassFi
         await host.Accounts.SetPersonStatusAsync(person.Id, AccountStatuses.Active, "test", Ct);
         Assert.Equal(before, await Facts(host, tenant, E164(phone)));
         // 恢复：同一成员 id 与账号，显示名取这次的值，状态 active；请求里的初始密码不用，他用自己的密码登录本租户。
-        var revisionBefore = long.Parse(await host.Text("SELECT identity_revision::text FROM plugin_qian_identity.memberships WHERE id = @id", ("id", original.Id)), System.Globalization.CultureInfo.InvariantCulture);
+        var revisionBefore = long.Parse(await host.Text("SELECT identity_revision::text FROM plugin_kun_identity.memberships WHERE id = @id", ("id", original.Id)), System.Globalization.CultureInfo.InvariantCulture);
         var restored = await Add(admin, new { identifier = "LaoYuanGong", display_name = "老员工回来", initial_password = Initial, account = "lao" });
         Assert.Equal(HttpStatusCode.OK, restored.Status);
         Assert.Equal((true, false), (restored.Body.GetProperty("restored").GetBoolean(), restored.Body.GetProperty("person_created").GetBoolean()));
@@ -313,9 +313,9 @@ public sealed class DirectoryMemberAddTests(PostgresFixture postgres) : IClassFi
         Assert.Equal((original.Id, person.Id, "lao", "老员工回来", "active"), (membership.GetProperty("id").GetGuid(), membership.GetProperty("person_id").GetGuid(),
             membership.GetProperty("account").GetString(), membership.GetProperty("display_name").GetString(), membership.GetProperty("status").GetString()));
         Assert.Empty(DirectoryAgentContract.Load(ContractPath).ValidateComponent("AddMemberResult", restored.Body));
-        Assert.Equal("active|false", await host.Text("SELECT status || '|' || directory_deleted FROM plugin_qian_identity.memberships WHERE id = @id", ("id", original.Id)));
+        Assert.Equal("active|false", await host.Text("SELECT status || '|' || directory_deleted FROM plugin_kun_identity.memberships WHERE id = @id", ("id", original.Id)));
         Assert.Equal(2, await Counted());
-        Assert.Equal("False", await host.Text("SELECT must_change_password FROM plugin_qian_identity.persons WHERE id = @p", ("p", person.Id)));
+        Assert.Equal("False", await host.Text("SELECT must_change_password FROM plugin_kun_identity.persons WHERE id = @p", ("p", person.Id)));
         Assert.Equal(HttpStatusCode.Unauthorized, (await host.NewBrowser().Login(phone, Initial, tenant: tenant.Id)).Status);
         var back = host.NewBrowser();
         Assert.Equal("authenticated", (await back.Login(phone, Password, tenant: tenant.Id)).Body.GetProperty("status").GetString());
@@ -378,8 +378,8 @@ public sealed class DirectoryMemberAddTests(PostgresFixture postgres) : IClassFi
             Add(otherAdmin, new { identifier = shared, display_name = "同号乙", initial_password = Initial }));
         Assert.Single(both, result => result.Status == HttpStatusCode.OK);
         Assert.Single(both, result => result.Status == HttpStatusCode.Conflict && Code(result.Body) == "IDENTIFIER_IN_USE");
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.person_identifiers WHERE value = @v", ("v", E164(shared))));
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.memberships m JOIN plugin_qian_identity.person_identifiers i ON i.person_id = m.person_id WHERE i.value = @v",
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.person_identifiers WHERE value = @v", ("v", E164(shared))));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.memberships m JOIN plugin_kun_identity.person_identifiers i ON i.person_id = m.person_id WHERE i.value = @v",
             ("v", E164(shared))));
     }
 

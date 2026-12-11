@@ -43,7 +43,7 @@ public static class DocumentErrors
     public static readonly ErrorCode Source = Define("DOC_SOURCE_INVALID");
     /// <summary>全部文档诊断定义。</summary>
     public static IReadOnlyList<ErrorCode> All { get; } = [ModeMismatch, Declaration, Dynamic, Source];
-    private static ErrorCode Define(string code) => ErrorCode.Field(code, "qian.docs",
+    private static ErrorCode Define(string code) => ErrorCode.Field(code, "kun.docs",
         new Dictionary<string, string> { ["zh-CN"] = "文档派生校验", ["en"] = "Documentation validation" },
         new Dictionary<string, string> { ["zh-CN"] = "{reason}", ["en"] = "{reason}" });
 }

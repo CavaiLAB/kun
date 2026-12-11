@@ -12,11 +12,11 @@ namespace Kun.Scheduler.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.EnsureSchema(
-                name: "plugin_qian_scheduler");
+                name: "plugin_kun_scheduler");
 
             migrationBuilder.CreateTable(
                 name: "job_definitions",
-                schema: "plugin_qian_scheduler",
+                schema: "plugin_kun_scheduler",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(36)", maxLength: 36, nullable: false),
@@ -36,7 +36,7 @@ namespace Kun.Scheduler.Migrations
 
             migrationBuilder.CreateTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_scheduler",
+                schema: "plugin_kun_scheduler",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -59,7 +59,7 @@ namespace Kun.Scheduler.Migrations
 
             migrationBuilder.CreateTable(
                 name: "job_triggers",
-                schema: "plugin_qian_scheduler",
+                schema: "plugin_kun_scheduler",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(36)", maxLength: 36, nullable: false),
@@ -81,7 +81,7 @@ namespace Kun.Scheduler.Migrations
                     table.ForeignKey(
                         name: "FK_job_triggers_job_definitions_tenant_id_id",
                         columns: x => new { x.tenant_id, x.id },
-                        principalSchema: "plugin_qian_scheduler",
+                        principalSchema: "plugin_kun_scheduler",
                         principalTable: "job_definitions",
                         principalColumns: new[] { "tenant_id", "id" },
                         onDelete: ReferentialAction.Restrict);
@@ -89,7 +89,7 @@ namespace Kun.Scheduler.Migrations
 
             migrationBuilder.CreateTable(
                 name: "job_runs",
-                schema: "plugin_qian_scheduler",
+                schema: "plugin_kun_scheduler",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(36)", maxLength: 36, nullable: false),
@@ -110,7 +110,7 @@ namespace Kun.Scheduler.Migrations
                     table.ForeignKey(
                         name: "FK_job_runs_job_triggers_tenant_id_trigger_id",
                         columns: x => new { x.tenant_id, x.trigger_id },
-                        principalSchema: "plugin_qian_scheduler",
+                        principalSchema: "plugin_kun_scheduler",
                         principalTable: "job_triggers",
                         principalColumns: new[] { "tenant_id", "id" },
                         onDelete: ReferentialAction.Restrict);
@@ -118,45 +118,45 @@ namespace Kun.Scheduler.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_job_definitions_tenant_id",
-                schema: "plugin_qian_scheduler",
+                schema: "plugin_kun_scheduler",
                 table: "job_definitions",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_job_definitions_tenant_id_business_key",
-                schema: "plugin_qian_scheduler",
+                schema: "plugin_kun_scheduler",
                 table: "job_definitions",
                 columns: new[] { "tenant_id", "business_key" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_job_runs_tenant_id",
-                schema: "plugin_qian_scheduler",
+                schema: "plugin_kun_scheduler",
                 table: "job_runs",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_job_runs_tenant_id_trigger_id_scheduled_at",
-                schema: "plugin_qian_scheduler",
+                schema: "plugin_kun_scheduler",
                 table: "job_runs",
                 columns: new[] { "tenant_id", "trigger_id", "scheduled_at" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_job_triggers_state_next_run_at_available_at",
-                schema: "plugin_qian_scheduler",
+                schema: "plugin_kun_scheduler",
                 table: "job_triggers",
                 columns: new[] { "state", "next_run_at", "available_at" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_job_triggers_tenant_id",
-                schema: "plugin_qian_scheduler",
+                schema: "plugin_kun_scheduler",
                 table: "job_triggers",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_outbox_messages_status_occurred_at",
-                schema: "plugin_qian_scheduler",
+                schema: "plugin_kun_scheduler",
                 table: "outbox_messages",
                 columns: new[] { "status", "occurred_at" });
         }
@@ -166,19 +166,19 @@ namespace Kun.Scheduler.Migrations
         {
             migrationBuilder.DropTable(
                 name: "job_runs",
-                schema: "plugin_qian_scheduler");
+                schema: "plugin_kun_scheduler");
 
             migrationBuilder.DropTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_scheduler");
+                schema: "plugin_kun_scheduler");
 
             migrationBuilder.DropTable(
                 name: "job_triggers",
-                schema: "plugin_qian_scheduler");
+                schema: "plugin_kun_scheduler");
 
             migrationBuilder.DropTable(
                 name: "job_definitions",
-                schema: "plugin_qian_scheduler");
+                schema: "plugin_kun_scheduler");
         }
     }
 }

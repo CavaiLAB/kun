@@ -1,24 +1,24 @@
 # Kun.Files.AspNetCore
 
-`qian.files` 的 HTTP 表面（S1-FILE-001）：每个端点调用 `IFileService` 的能力门面，错误一律 ErrorDetail；另有 local 后端的直传 / 直下端点。本包不引用任何 Provider，权限点由宿主回调接到 PEP。
+`kun.files` 的 HTTP 表面（S1-FILE-001）：每个端点调用 `IFileService` 的能力门面，错误一律 ErrorDetail；另有 local 后端的直传 / 直下端点。本包不引用任何 Provider，权限点由宿主回调接到 PEP。
 
 ## 映射
 
 ```csharp
 app.MapKunFiles(
-    http => /* 按请求租户收窄、可注入 Files 的 qian.files 上下文 */,
+    http => /* 按请求租户收窄、可注入 Files 的 kun.files 上下文 */,
     (endpoint, permission) => endpoint.RequireKunPermission(permission), // Kun.Authorization.AspNetCore 的 HTTP PEP
-    new FilesEndpointOptions { TransferSource = http => /* qian.files 的 global 上下文 */ });
+    new FilesEndpointOptions { TransferSource = http => /* kun.files 的 global 上下文 */ });
 ```
 
 | 端点 | 能力 | 权限点 | 成功 |
 | --- | --- | --- | --- |
-| `POST /api/files/uploads:presign` | `qian.files/presign-upload` | `qian.files:file:write` | 201 `PresignedUpload` |
-| `POST /api/files/{id}:complete` | `qian.files/complete-upload` | `qian.files:file:write` | 200 `FileDescriptor` |
-| `GET /api/files/{id}` | `qian.files/get` | `qian.files:file:read` | 200 `FileDescriptor` |
-| `GET /api/files/{id}/download-url` | `qian.files/download-url` | `qian.files:file:read` | 200 `DownloadTicket` |
-| `DELETE /api/files/{id}` | `qian.files/delete` | `qian.files:file:delete` | 200 `FileDescriptor` |
-| `GET /api/files/quota` | `qian.files/quota` | `qian.files:file:read` | 200 `FileQuota` |
+| `POST /api/files/uploads:presign` | `kun.files/presign-upload` | `kun.files:file:write` | 201 `PresignedUpload` |
+| `POST /api/files/{id}:complete` | `kun.files/complete-upload` | `kun.files:file:write` | 200 `FileDescriptor` |
+| `GET /api/files/{id}` | `kun.files/get` | `kun.files:file:read` | 200 `FileDescriptor` |
+| `GET /api/files/{id}/download-url` | `kun.files/download-url` | `kun.files:file:read` | 200 `DownloadTicket` |
+| `DELETE /api/files/{id}` | `kun.files/delete` | `kun.files:file:delete` | 200 `FileDescriptor` |
+| `GET /api/files/quota` | `kun.files/quota` | `kun.files:file:read` | 200 `FileQuota` |
 
 - 每个端点带 `PluginEndpointBinding`（条目 ID 缺省 `files`）；`RequirePlugin = true` 时改用 `RequireKunPlugin`，要求条目在请求租户 scope 已挂载（平台宿主须装 `AddKunPluginEndpoints` / `UseKunPluginEndpoints`）。
 - `requirePermission` 回调要给端点加上执行该权限点的授权要求，例如 `RequireKunPermission`。构建端点时核对：端点带该权限点的 `RequiresPermissionAttribute`，授权策略里有权限点相同的 `Kun.Authorization.IPermissionEnforcementRequirement`，端点（含外层分组）没有匿名放行标记；任一项不满足即抛出。
@@ -40,4 +40,4 @@ app.MapKunFiles(
 - 只为 local 后端提供直传网关；s3 / oss 的直传直接指向对象存储（S1-FILE-002），届时 `TransferSource` 可不设。
 - 没有列表端点（也没有对应能力）；按业务对象列文件由业务组件保存文件 ID 后自行查询。
 - 直传地址是持有即可用的短时凭证：上传不超过 15 分钟、下载不超过 5 分钟，泄露期间任何人都能用；需要更短时限时由后续任务调整，不在端点上另加开关。
-- 分片上传、秒传协议（`@cavailab/qian-data` 的 Upload 组件契约）归 S1-FILE-003；Upload 组件的端到端与 `qian add files` 端到端不在本任务。
+- 分片上传、秒传协议（`@cavailab/kun-data` 的 Upload 组件契约）归 S1-FILE-003；Upload 组件的端到端与 `kun add files` 端到端不在本任务。

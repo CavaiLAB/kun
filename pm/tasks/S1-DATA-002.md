@@ -18,7 +18,7 @@ updated: 2026-10-14
 
 ## 背景
 
-`MigrateAsync` 前取 `pg_advisory_lock(hash(schema))`，K8s 迁移 Job 先行（`--migrate-only`），多副本启动时只校验不迁移；默认 Guid v7，数值 id 用雪花、WorkerId 经 Redis 租约 `qian:snowflake:worker:{n}` 分配；`ISequenceService.NextAsync(ruleCode, scopeKey)` 规则 DSL `prefix + yyyyMMdd + seq(6)`，PG `UPDATE ... RETURNING` 原子取号。
+`MigrateAsync` 前取 `pg_advisory_lock(hash(schema))`，K8s 迁移 Job 先行（`--migrate-only`），多副本启动时只校验不迁移；默认 Guid v7，数值 id 用雪花、WorkerId 经 Redis 租约 `kun:snowflake:worker:{n}` 分配；`ISequenceService.NextAsync(ruleCode, scopeKey)` 规则 DSL `prefix + yyyyMMdd + seq(6)`，PG `UPDATE ... RETURNING` 原子取号。
 
 ## 验收
 
@@ -30,5 +30,5 @@ updated: 2026-10-14
 
 - 2026-10-06 planner：创建任务
 - 2026-10-14 claude：开始
-- 2026-10-14 claude：实现 IDataMigrator（schema 级 pg_advisory_lock + EF 迁移，--migrate-only 入口，在线副本启动只校验）、qian.data 系统上下文首个迁移（plugin_qian_data 的序号表，强制 RLS）、ISequenceService（单条 upsert 原子取号，规则修订与日期周期重置）、ISnowflakeIdGenerator（Redis 租约 qian:snowflake:worker:{n} + 高水位）。验收证据：MigrationCoordinationTests 两副本同时迁移只有一个执行 DDL、另一个等锁后校验通过且迁移前启动被拒；SequenceServiceTests 100 并发取号 1..100 无重复无跳号、改规则从 1 开始、租户 RLS 隔离；SnowflakeIdTests 三副本 WorkerId 互异、正常停止与崩溃后编号回收复用且新 ID 大于旧 ID
-- 2026-10-14 claude：完成：随 idadawn/qian#75 合并完成（合并前提是 PR 全部检查通过）
+- 2026-10-14 claude：实现 IDataMigrator（schema 级 pg_advisory_lock + EF 迁移，--migrate-only 入口，在线副本启动只校验）、kun.data 系统上下文首个迁移（plugin_kun_data 的序号表，强制 RLS）、ISequenceService（单条 upsert 原子取号，规则修订与日期周期重置）、ISnowflakeIdGenerator（Redis 租约 kun:snowflake:worker:{n} + 高水位）。验收证据：MigrationCoordinationTests 两副本同时迁移只有一个执行 DDL、另一个等锁后校验通过且迁移前启动被拒；SequenceServiceTests 100 并发取号 1..100 无重复无跳号、改规则从 1 开始、租户 RLS 隔离；SnowflakeIdTests 三副本 WorkerId 互异、正常停止与崩溃后编号回收复用且新 ID 大于旧 ID
+- 2026-10-14 claude：完成：随 idadawn/kun#75 合并完成（合并前提是 PR 全部检查通过）

@@ -7,7 +7,7 @@ namespace Kun.Authorization.Rbac.Tests;
 
 public sealed class DataScopeContractTests
 {
-    private const string Resource = "qian.sample.crm:customer";
+    private const string Resource = "kun.sample.crm:customer";
     [Fact]
     public void 规则Schema与样例可离线校验_元数据直接复用过滤AST矩阵和十五个系统变量()
     {
@@ -32,10 +32,10 @@ public sealed class DataScopeContractTests
     }
 
     [Theory]
-    [InlineData("{\"resource\":\"qian.sample.crm:customer\",\"allData\":false}")]
-    [InlineData("{\"resource\":\"qian.sample.crm:customer\",\"allData\":true,\"filter\":{\"logic\":\"and\",\"groups\":[]}}")]
-    [InlineData("{\"resource\":\"qian.sample.crm:customer\\n\",\"allData\":true}")]
-    [InlineData("{\"resource\":\"qian.sample.crm:customer\",\"allData\":true,\"tenantId\":\"a\"}")]
+    [InlineData("{\"resource\":\"kun.sample.crm:customer\",\"allData\":false}")]
+    [InlineData("{\"resource\":\"kun.sample.crm:customer\",\"allData\":true,\"filter\":{\"logic\":\"and\",\"groups\":[]}}")]
+    [InlineData("{\"resource\":\"kun.sample.crm:customer\\n\",\"allData\":true}")]
+    [InlineData("{\"resource\":\"kun.sample.crm:customer\",\"allData\":true,\"tenantId\":\"a\"}")]
     [InlineData("{\"resource\":\"customer\",\"allData\":true}")]
     public void 不完整或矛盾的规则和注入字段拒绝(string json)
     {
@@ -66,7 +66,7 @@ public sealed class DataScopeContractTests
     {
         var all = DataScopeComposition.ForResource(Resource, [new("owner", [new(Resource, true)]), new("sales", [Rule("team", "sales")])]);
         Assert.True(all.AllData); Assert.Empty(all.Roles);
-        foreach (var roles in new RoleDataScope[][] { [], [new("empty", [])], [new("other", [new("qian.sample.crm:invoice", true)])] })
+        foreach (var roles in new RoleDataScope[][] { [], [new("empty", [])], [new("other", [new("kun.sample.crm:invoice", true)])] })
         {
             var denied = DataScopeComposition.ForResource(Resource, roles);
             Assert.False(denied.AllData); Assert.Empty(denied.Roles); Assert.False(Evaluate(denied, Row("sales", "open", "me")));

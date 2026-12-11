@@ -14,11 +14,11 @@ namespace Kun.Testing;
 
 internal static class PlatformHttp
 {
-    internal const string Issuer = "https://gateway.qian.test/s2s";
+    internal const string Issuer = "https://gateway.kun.test/s2s";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // 网关签给本宿主的 S2S 同形令牌（RS256、网关 issuer、单一受众、60 秒）；edit 在签名前改载荷，用来构造不合格的令牌。
-    internal static string PlatformS2s(SecurityKey key, string? tenant, string subject, string kind = "user", string audience = "qian-platform",
+    internal static string PlatformS2s(SecurityKey key, string? tenant, string subject, string kind = "user", string audience = "jiangxin-platform",
         string issuer = Issuer, string algorithm = SecurityAlgorithms.RsaSha256, Action<Dictionary<string, object?>>? edit = null, IReadOnlyDictionary<string, object?>? claims = null)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); var id = Guid.CreateVersion7().ToString();

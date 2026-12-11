@@ -9,7 +9,7 @@ namespace Kun.Identity.Server.Tests;
 
 // 目录查询的 Agent 契约（S1-IDP-010 验收 4）：contracts/identity/v1/directory.openapi.json 与 IdentityDirectoryEndpoints 的 GET 端点逐一对应，
 // 每个查询带意图式 description 与请求 / 响应示例，示例符合契约 Schema，契约 Schema 与目录记录的序列化逐字段一致；
-// 前端框架业务组件包的契约（@cavailab/qian-biz 的 contracts/biz.openapi.json，钉住的副本在本项目 Contracts/ 下）的目录部分与它逐字段一致。
+// 前端框架业务组件包的契约（@cavailab/kun-biz 的 contracts/biz.openapi.json，钉住的副本在本项目 Contracts/ 下）的目录部分与它逐字段一致。
 // 真实响应的符合性在 DirectoryQueryTests 里验。
 public sealed partial class DirectoryAgentContractTests
 {
@@ -52,7 +52,7 @@ public sealed partial class DirectoryAgentContractTests
             // 意图式描述：说清这个查询回答什么问题、什么时候用。
             var description = operation["description"]?.GetValue<string>() ?? "";
             Assert.True(description.Length >= 40 && description.Contains("时用", StringComparison.Ordinal), path + " 的 description 没有说明何时使用：" + description);
-            Assert.Equal("read", operation["x-qian-side-effect"]?.GetValue<string>());
+            Assert.Equal("read", operation["x-kun-side-effect"]?.GetValue<string>());
             // 参数：路径参数与路由一致且必填；每个参数都有描述与示例，示例符合参数 Schema；租户只取自会话，不得出现租户参数。
             var parameters = contract.Parameters(operation).ToArray();
             Assert.Equal(RouteParameter().Matches(path).Select(match => match.Groups[1].Value).Order(StringComparer.Ordinal),

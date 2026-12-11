@@ -19,8 +19,8 @@ namespace Kun.Gateway;
 /// <summary>网关宿主装配；Identity.Client 的 Provider 由宿主独立组合，组件库不直接依赖其他 Provider。</summary>
 public static class GatewayHosting
 {
-    internal const string ExternalScheme = "qian.gateway.external";
-    private const string Scheme = "qian.gateway";
+    internal const string ExternalScheme = "kun.gateway.external";
+    private const string Scheme = "kun.gateway";
 
     /// <summary>从声明式 JSON 读取严格配置；拒绝重复字段、未知字段与无效静态路由。</summary>
     public static GatewayConfiguration ReadConfiguration(JsonElement configuration) => GatewayConfigurationReader.Read(configuration);
@@ -34,7 +34,7 @@ public static class GatewayHosting
         var snapshot = GatewayConfigurationReader.Copy(configuration);
         var runtime = new GatewayRuntime(snapshot);
         services.AddSingleton(runtime);
-        services.AddHealthChecks().AddCheck<GatewayMountHealthCheck>("qian.gateway", tags: ["ready"]);
+        services.AddHealthChecks().AddCheck<GatewayMountHealthCheck>("kun.gateway", tags: ["ready"]);
         services.AddKunErrors();
         services.AddSingleton<IS2sPrincipalResolver, GatewayPrincipalResolver>();
         services.AddSingleton<IRateLimitPartitionResolver, IpRateLimitPartitionResolver>();

@@ -1,6 +1,6 @@
 namespace Kun.Lifecycle;
 
-// 配置声明的代码真相源；组件目录中的 Schema 由 qian-plugin sync 派生。
+// 配置声明的代码真相源；组件目录中的 Schema 由 kun-plugin sync 派生。
 internal static class ComponentConfiguration
 {
     internal const string Schema = """
@@ -34,12 +34,12 @@ internal static class ComponentConfiguration
                     },
                     "path": {
                       "type": "string",
-                      "default": "apps/qian-plugins",
+                      "default": "apps/kun-plugins",
                       "description": "仓库内放组件片段的目录；目录下的 kustomization.yaml 由执行器维护。"
                     },
                     "namespace": {
                       "type": "string",
-                      "default": "qian-plugins",
+                      "default": "kun-plugins",
                       "pattern": "^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$"
                     },
                     "workingDirectory": {
@@ -63,13 +63,13 @@ internal static class ComponentConfiguration
                         "token": {
                           "type": "string",
                           "pattern": "^secretRef://platform/[^\\s?#]+$",
-                          "x-qian-sensitive": true,
+                          "x-kun-sensitive": true,
                           "description": "只读令牌的引用：需要目标命名空间 deployments 的 get 与 services/proxy 的 get。"
                         },
                         "certificateAuthority": {
                           "type": "string",
                           "pattern": "^secretRef://platform/[^\\s?#]+$",
-                          "x-qian-sensitive": true,
+                          "x-kun-sensitive": true,
                           "description": "集群 CA（PEM）的引用；配置后只信任它签发的证书链。"
                         }
                       },

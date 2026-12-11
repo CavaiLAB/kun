@@ -10,10 +10,10 @@ namespace Kun.Authorization.Rbac.Abstractions;
 /// </summary>
 public static class AuthzEnforcement
 {
-    /// <summary>执行端口的服务键，由 qian.authz 提供。</summary>
+    /// <summary>执行端口的服务键，由 kun.authz 提供。</summary>
     public static readonly ServiceKey Key = new("AuthzEnforcement");
     /// <summary>决策审计记录的能力 ID；每条 decision_logs 都以它写入审计链。</summary>
-    public const string DecisionCapabilityId = "qian.authz/decision";
+    public const string DecisionCapabilityId = "kun.authz/decision";
     /// <summary>HTTP 端点入口。</summary>
     public const string HttpEntryPoint = "http";
     /// <summary>gRPC 拦截器入口。</summary>
@@ -37,7 +37,7 @@ public static class AuthzEnforcement
 
 /// <summary>
 /// 端点 / gRPC 方法元数据：该入口没有单一权限点，授权在处理器内按主体可见性完成（能力目录按可见能力过滤、me/permissions 之类的平台表面）。
-/// PEP 对带此标记的入口不再缺省拒绝，契约不写 x-qian-permission；标记必须给出理由，复核时逐个核对。
+/// PEP 对带此标记的入口不再缺省拒绝，契约不写 x-kun-permission；标记必须给出理由，复核时逐个核对。
 /// </summary>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class, AllowMultiple = false, Inherited = true)]
 public sealed class PermissionEnforcedInHandlerAttribute : Attribute

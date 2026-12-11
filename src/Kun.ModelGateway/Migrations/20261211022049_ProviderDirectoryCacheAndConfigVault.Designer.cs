@@ -20,7 +20,7 @@ namespace Kun.ModelGateway.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasDefaultSchema("plugin_qian_model_gateway")
+                .HasDefaultSchema("plugin_kun_model_gateway")
                 .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
@@ -90,7 +90,7 @@ namespace Kun.ModelGateway.Migrations
                     b.HasIndex("Status", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_status_occurred_at");
 
-                    b.ToTable("outbox_messages", "plugin_qian_model_gateway");
+                    b.ToTable("outbox_messages", "plugin_kun_model_gateway");
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.CatalogChange", b =>
@@ -125,7 +125,7 @@ namespace Kun.ModelGateway.Migrations
                     b.HasKey("Actor", "Key")
                         .HasName("pk_changes");
 
-                    b.ToTable("changes", "plugin_qian_model_gateway");
+                    b.ToTable("changes", "plugin_kun_model_gateway");
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.CatalogModel", b =>
@@ -186,7 +186,7 @@ namespace Kun.ModelGateway.Migrations
                     b.HasIndex("UpstreamId")
                         .HasDatabaseName("ix_models_upstream_id");
 
-                    b.ToTable("models", "plugin_qian_model_gateway");
+                    b.ToTable("models", "plugin_kun_model_gateway");
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.DshRuntimePolicyRow", b =>
@@ -212,7 +212,7 @@ namespace Kun.ModelGateway.Migrations
                     b.HasKey("ScopeKey")
                         .HasName("pk_dsh_runtime_policies");
 
-                    b.ToTable("dsh_runtime_policies", "plugin_qian_model_gateway");
+                    b.ToTable("dsh_runtime_policies", "plugin_kun_model_gateway");
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.GpuWorksUsageReceipt", b =>
@@ -263,9 +263,9 @@ namespace Kun.ModelGateway.Migrations
                     b.HasIndex("UpstreamId", "At")
                         .HasDatabaseName("ix_gpuworks_usage_upstream_id_at");
 
-                    b.ToTable("gpuworks_usage", "plugin_qian_model_gateway");
+                    b.ToTable("gpuworks_usage", "plugin_kun_model_gateway");
 
-                    b.HasAnnotation("Qian:CrossTenantManagement", true);
+                    b.HasAnnotation("Kun:CrossTenantManagement", true);
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.ModelLimit", b =>
@@ -310,9 +310,9 @@ namespace Kun.ModelGateway.Migrations
                     b.HasKey("TenantId", "Actor", "ModelGroup")
                         .HasName("pk_model_limits");
 
-                    b.ToTable("model_limits", "plugin_qian_model_gateway");
+                    b.ToTable("model_limits", "plugin_kun_model_gateway");
 
-                    b.HasAnnotation("Qian:CrossTenantManagement", true);
+                    b.HasAnnotation("Kun:CrossTenantManagement", true);
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.ModelMeterEvent", b =>
@@ -386,9 +386,9 @@ namespace Kun.ModelGateway.Migrations
                     b.HasIndex("TenantId", "Actor", "ModelGroup", "At")
                         .HasDatabaseName("ix_meter_events_tenant_id_actor_model_group_at");
 
-                    b.ToTable("meter_events", "plugin_qian_model_gateway");
+                    b.ToTable("meter_events", "plugin_kun_model_gateway");
 
-                    b.HasAnnotation("Qian:CrossTenantManagement", true);
+                    b.HasAnnotation("Kun:CrossTenantManagement", true);
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.ModelUsageDailyRow", b =>
@@ -461,9 +461,9 @@ namespace Kun.ModelGateway.Migrations
                     b.HasIndex("Subject", "Day")
                         .HasDatabaseName("ix_model_usage_daily_subject_day");
 
-                    b.ToTable("model_usage_daily", "plugin_qian_model_gateway");
+                    b.ToTable("model_usage_daily", "plugin_kun_model_gateway");
 
-                    b.HasAnnotation("Qian:CrossTenantManagement", true);
+                    b.HasAnnotation("Kun:CrossTenantManagement", true);
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.ModelUsageEventRow", b =>
@@ -548,9 +548,9 @@ namespace Kun.ModelGateway.Migrations
                     b.HasIndex("TenantId", "Subject", "OccurredAt")
                         .HasDatabaseName("ix_model_usage_events_tenant_id_subject_occurred_at");
 
-                    b.ToTable("model_usage_events", "plugin_qian_model_gateway");
+                    b.ToTable("model_usage_events", "plugin_kun_model_gateway");
 
-                    b.HasAnnotation("Qian:CrossTenantManagement", true);
+                    b.HasAnnotation("Kun:CrossTenantManagement", true);
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.ModelUsageReservation", b =>
@@ -605,9 +605,9 @@ namespace Kun.ModelGateway.Migrations
                     b.HasIndex("TenantId", "ExpiresAt")
                         .HasDatabaseName("ix_model_usage_reservations_tenant_id_expires_at");
 
-                    b.ToTable("model_usage_reservations", "plugin_qian_model_gateway");
+                    b.ToTable("model_usage_reservations", "plugin_kun_model_gateway");
 
-                    b.HasAnnotation("Qian:CrossTenantManagement", true);
+                    b.HasAnnotation("Kun:CrossTenantManagement", true);
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.ProviderDirectorySnapshotRow", b =>
@@ -640,7 +640,7 @@ namespace Kun.ModelGateway.Migrations
                     b.HasKey("SourceKey")
                         .HasName("pk_provider_directory_snapshots");
 
-                    b.ToTable("provider_directory_snapshots", "plugin_qian_model_gateway");
+                    b.ToTable("provider_directory_snapshots", "plugin_kun_model_gateway");
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.QuotaTierRow", b =>
@@ -705,7 +705,7 @@ namespace Kun.ModelGateway.Migrations
                     b.HasKey("Id")
                         .HasName("pk_quota_tiers");
 
-                    b.ToTable("quota_tiers", "plugin_qian_model_gateway");
+                    b.ToTable("quota_tiers", "plugin_kun_model_gateway");
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.TenantQuotaPolicyRow", b =>
@@ -735,7 +735,7 @@ namespace Kun.ModelGateway.Migrations
                     b.HasKey("ScopeKey")
                         .HasName("pk_tenant_quota_policies");
 
-                    b.ToTable("tenant_quota_policies", "plugin_qian_model_gateway");
+                    b.ToTable("tenant_quota_policies", "plugin_kun_model_gateway");
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.Upstream", b =>
@@ -834,7 +834,7 @@ namespace Kun.ModelGateway.Migrations
                     b.HasIndex("VaultItemId")
                         .HasDatabaseName("ix_upstreams_vault_item_id");
 
-                    b.ToTable("upstreams", "plugin_qian_model_gateway");
+                    b.ToTable("upstreams", "plugin_kun_model_gateway");
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.UserQuotaRow", b =>
@@ -901,9 +901,9 @@ namespace Kun.ModelGateway.Migrations
                     b.HasKey("TenantId", "Subject")
                         .HasName("pk_user_quotas");
 
-                    b.ToTable("user_quotas", "plugin_qian_model_gateway");
+                    b.ToTable("user_quotas", "plugin_kun_model_gateway");
 
-                    b.HasAnnotation("Qian:CrossTenantManagement", true);
+                    b.HasAnnotation("Kun:CrossTenantManagement", true);
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.VaultItemRow", b =>
@@ -989,7 +989,7 @@ namespace Kun.ModelGateway.Migrations
                     b.HasIndex("Category", "Environment")
                         .HasDatabaseName("ix_vault_items_category_environment");
 
-                    b.ToTable("vault_items", "plugin_qian_model_gateway");
+                    b.ToTable("vault_items", "plugin_kun_model_gateway");
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.VaultVersionRow", b =>
@@ -1031,7 +1031,7 @@ namespace Kun.ModelGateway.Migrations
                     b.HasKey("ItemId", "Version")
                         .HasName("pk_vault_versions");
 
-                    b.ToTable("vault_versions", "plugin_qian_model_gateway");
+                    b.ToTable("vault_versions", "plugin_kun_model_gateway");
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.CatalogModel", b =>

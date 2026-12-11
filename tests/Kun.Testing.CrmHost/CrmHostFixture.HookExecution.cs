@@ -16,7 +16,7 @@ namespace Kun.Testing.CrmHost;
 public abstract partial class CrmHostFixture
 {
     private protected static readonly string[] HookProvides = ["Crm"];
-    private protected static readonly string[] HookTargets = ["qian.sample.crm/seedCustomer", "qian.sample.crm/listCustomers"];
+    private protected static readonly string[] HookTargets = ["kun.sample.crm/seedCustomer", "kun.sample.crm/listCustomers"];
 }
 
 public abstract partial class CrmHostFixture
@@ -28,10 +28,10 @@ public abstract partial class CrmHostFixture
         var elapsed = Stopwatch.StartNew();
         while (true)
         {
-            var group = source.Inject<SurfaceDocument>(SurfaceKeys.Hooks, "qian.sample.crm/hooks").Data.GetProperty("hooks").GetProperty("tenant/provisioned")[0];
+            var group = source.Inject<SurfaceDocument>(SurfaceKeys.Hooks, "kun.sample.crm/hooks").Data.GetProperty("hooks").GetProperty("tenant/provisioned")[0];
             if (applied(group)) return;
             if (elapsed.Elapsed > TimeSpan.FromSeconds(5))
-                Assert.Fail($"hooks 更新五秒内未生效；最后读取：{group.GetRawText()}；监视状态：{source.Inject<ISurfaceReloadDiagnosticSource>(SurfaceRuntimeDiagnostics.Key, "qian.sample.crm").Read().GetRawText()}");
+                Assert.Fail($"hooks 更新五秒内未生效；最后读取：{group.GetRawText()}；监视状态：{source.Inject<ISurfaceReloadDiagnosticSource>(SurfaceRuntimeDiagnostics.Key, "kun.sample.crm").Read().GetRawText()}");
             await Task.Delay(20, Ct);
         }
     }
@@ -54,8 +54,8 @@ public abstract partial class CrmHostFixture
     {
         var runtime = app.Services.GetRequiredService<CrmCommandRuntime>().Loader;
         var entry = runtime.DumpConfig().Single(item => item.Id == "crm");
-        var directory = Directory.CreateTempSubdirectory("qian-live-hooks-");
-        ((IApplicationBuilder)app).Properties["qian.tests.hooks"] = directory.FullName;
+        var directory = Directory.CreateTempSubdirectory("kun-live-hooks-");
+        ((IApplicationBuilder)app).Properties["kun.tests.hooks"] = directory.FullName;
         app.Lifetime.ApplicationStopped.Register(() => directory.Delete(true));
         var snapshot = HookSnapshot("seedCustomer", directory.FullName);
         var bridge = new HookBridgePlugin(new CrmPlugin(), snapshot);
@@ -67,16 +67,16 @@ public abstract partial class CrmHostFixture
     }
     private protected static SurfaceValidationResult HookSnapshot(string handler, string? existingDirectory = null)
     {
-        var directory = existingDirectory is null ? Directory.CreateTempSubdirectory("qian-hook-proof-") : new DirectoryInfo(existingDirectory);
+        var directory = existingDirectory is null ? Directory.CreateTempSubdirectory("kun-hook-proof-") : new DirectoryInfo(existingDirectory);
         try
         {
-            Directory.CreateDirectory(Path.Combine(directory.FullName, ".qian-plugin")); Directory.CreateDirectory(Path.Combine(directory.FullName, "hooks"));
+            Directory.CreateDirectory(Path.Combine(directory.FullName, ".kun-plugin")); Directory.CreateDirectory(Path.Combine(directory.FullName, "hooks"));
             var manifest = new
             {
-                id = "qian.sample.crm",
+                id = "kun.sample.crm",
                 version = "1.0.0",
                 description = "真实事件到实际客户命令的桥接验收组件。",
-                author = new { name = "Qian" },
+                author = new { name = "Kun" },
                 license = "Apache-2.0",
                 @interface = new { displayName = "客户", category = "testing" },
                 inject = new CrmPlugin().Inject.Select(key => key.Name),
@@ -85,9 +85,9 @@ public abstract partial class CrmHostFixture
                 policy = new { tier = "official", sandbox = "none", authentication = "ON_INSTALL" },
                 scopes = CatalogScopes
             };
-            File.WriteAllText(Path.Combine(directory.FullName, ".qian-plugin/plugin.json"), JsonSerializer.Serialize(manifest));
-            File.WriteAllText(Path.Combine(directory.FullName, "hooks/hooks.json"), JsonSerializer.Serialize(new { hooks = new Dictionary<string, object> { ["tenant/provisioned"] = new[] { new { hooks = new[] { new { type = "plugin", plugin = "qian.sample.crm", handler } } } } } }));
-            var validation = new SurfaceValidator().ValidateComponent(directory.FullName, new SurfaceValidationOptions { Profile = "minimal", ExecutionPlane = "server", Capabilities = handler == "seedCustomer" ? HookTargets : ["qian.sample.crm/missing"] });
+            File.WriteAllText(Path.Combine(directory.FullName, ".kun-plugin/plugin.json"), JsonSerializer.Serialize(manifest));
+            File.WriteAllText(Path.Combine(directory.FullName, "hooks/hooks.json"), JsonSerializer.Serialize(new { hooks = new Dictionary<string, object> { ["tenant/provisioned"] = new[] { new { hooks = new[] { new { type = "plugin", plugin = "kun.sample.crm", handler } } } } } }));
+            var validation = new SurfaceValidator().ValidateComponent(directory.FullName, new SurfaceValidationOptions { Profile = "minimal", ExecutionPlane = "server", Capabilities = handler == "seedCustomer" ? HookTargets : ["kun.sample.crm/missing"] });
             Assert.True(validation.IsValid, JsonSerializer.Serialize(validation.Diagnostics)); return validation;
         }
         finally { if (existingDirectory is null) directory.Delete(true); }

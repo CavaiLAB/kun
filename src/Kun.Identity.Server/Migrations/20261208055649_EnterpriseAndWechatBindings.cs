@@ -13,7 +13,7 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.CreateTable(
                 name: "enterprise_profile_config",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     id = table.Column<int>(type: "integer", nullable: false),
@@ -27,7 +27,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateTable(
                 name: "wechat_bindings",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -44,41 +44,41 @@ namespace Kun.Identity.Server.Migrations
                     table.ForeignKey(
                         name: "FK_wechat_bindings_person_identifiers_phone_identifier_id",
                         column: x => x.phone_identifier_id,
-                        principalSchema: "plugin_qian_identity",
+                        principalSchema: "plugin_kun_identity",
                         principalTable: "person_identifiers",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_wechat_bindings_persons_person_id",
                         column: x => x.person_id,
-                        principalSchema: "plugin_qian_identity",
+                        principalSchema: "plugin_kun_identity",
                         principalTable: "persons",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.InsertData(
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "enterprise_profile_config",
                 columns: new[] { "id", "document", "revision" },
                 values: new object[] { 1, "{}", 0L });
 
             migrationBuilder.CreateIndex(
                 name: "ix_wechat_bindings_app_id_open_id_hash",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "wechat_bindings",
                 columns: new[] { "app_id", "open_id_hash" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_wechat_bindings_person_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "wechat_bindings",
                 column: "person_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_wechat_bindings_phone_identifier_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "wechat_bindings",
                 column: "phone_identifier_id");
         }
@@ -88,11 +88,11 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.DropTable(
                 name: "enterprise_profile_config",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropTable(
                 name: "wechat_bindings",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
         }
     }
 }

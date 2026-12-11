@@ -74,7 +74,7 @@ internal sealed class NavigationService(IRegistryService registry, IPermissionCh
         Check(user, actor); await session.SaveChangesAsync(linked.Token).ConfigureAwait(false);
         // 字段只包含布尔、整数与 ASCII 资源 URN；固定字典序 JSON 即本输入的规范化形式，不记录原始偏好值。
         var input = "{\"hidden\":" + (preference.Hidden ? "true" : "false") + ",\"order\":" + (preference.Order?.ToString(CultureInfo.InvariantCulture) ?? "null") + ",\"resourceRef\":" + JsonSerializer.Serialize(resourceRef) + "}";
-        var record = new AuditRecord(Guid.CreateVersion7(), actor.TenantId, actor.Kind, actor.Id, null, "qian.capabilities/navigation.preference", "navigation-v1",
+        var record = new AuditRecord(Guid.CreateVersion7(), actor.TenantId, actor.Kind, actor.Id, null, "kun.capabilities/navigation.preference", "navigation-v1",
             Hash(input), "api", resourceRef, "success", Activity.Current?.TraceId.ToHexString() ?? ActivityTraceId.CreateRandom().ToHexString(), DateTimeOffset.UtcNow, JsonSerializer.SerializeToElement(new { }));
         await audit.AppendEnlistedAsync(record, transaction.GetDbTransaction(), linked.Token).ConfigureAwait(false);
         Check(user, actor);

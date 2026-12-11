@@ -17,14 +17,14 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace Kun.Dev.TenantOps;
 
-// 运营手测宿主上的真实 qian.identity（S1-TEN-010）：管理员维护的账号查找、新建、管理员成员与重置密码都经它，
+// 运营手测宿主上的真实 kun.identity（S1-TEN-010）：管理员维护的账号查找、新建、管理员成员与重置密码都经它，
 // 开通编排第 05 步也由它建管理员成员。照集成测试 CustomerCommandTests.Identity 的装配，只开账号 HTTP 接口与目录接口（统一登录流水线），
 // 不托管认证页族、不挂上游连接器、不签发外壳令牌——那些在外壳联调环境（tools/Kun.Dev.Shell 的 DevIdentity）。
 internal sealed class DevTenantIdentity(Uri issuer) : IDisposable
 {
     /// <summary>登录接口要求的已登记客户端；手测与 E2E 只用账号会话，不走授权码。</summary>
-    internal const string ClientId = "qian-tenant-ops";
-    private const string Resource = "https://api.qian.local";
+    internal const string ClientId = "kun-tenant-ops";
+    private const string Resource = "https://api.kun.local";
     private readonly X509Certificate2 _certificate = Certificate();
     private readonly string _secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 
@@ -34,7 +34,7 @@ internal sealed class DevTenantIdentity(Uri issuer) : IDisposable
     {
         builder.Services.AddKunData<IdentityDbContext>((_, options) => options.UseNpgsql(database.App).UseKunSchema(IdentityDbContext.Schema));
         builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
-        builder.Services.AddAuthentication().AddCookie("qian.identity.signin");
+        builder.Services.AddAuthentication().AddCookie("kun.identity.signin");
         builder.Services.AddHttpClient();
         var client = new OpenIddictApplicationDescriptor { ClientId = ClientId, ClientSecret = _secret, ClientType = ClientTypes.Confidential, ConsentType = ConsentTypes.Implicit, DisplayName = "租户运营手测（本机）" };
         client.RedirectUris.Add(new Uri(issuer, "callback"));
@@ -61,7 +61,7 @@ internal sealed class DevTenantIdentity(Uri issuer) : IDisposable
     // 内置账号模型连同成员开户与用户计数端口一并提供：开户第 05 步经 MembershipKey 建管理员成员，配额用量经 UserCounterKey 读真实人数。
     internal async Task MountAsync(PluginLoader loader, CancellationToken ct)
     {
-        await loader.MountAsync([new PluginDefinition(new PluginEntry("identity", "qian.identity.server", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { issuer = issuer.AbsoluteUri })),
+        await loader.MountAsync([new PluginDefinition(new PluginEntry("identity", "kun.identity.server", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { issuer = issuer.AbsoluteUri })),
             new IdentityServerPlugin(), [IdentityDefinition.Key, IdentityDefinition.AccountsKey, IdentityDefinition.SignInKey, IdentityDefinition.FactorsKey, TenantProvisioning.MembershipKey, TenantSettings.UserCounterKey])], ct).ConfigureAwait(false);
         DevPlatform.EnsureReady(loader, "identity");
     }
@@ -71,7 +71,7 @@ internal sealed class DevTenantIdentity(Uri issuer) : IDisposable
     private static X509Certificate2 Certificate()
     {
         using var key = RSA.Create(2048);
-        return new CertificateRequest("CN=Qian dev tenant ops identity", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+        return new CertificateRequest("CN=Kun dev tenant ops identity", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
             .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(7));
     }
 
@@ -79,7 +79,7 @@ internal sealed class DevTenantIdentity(Uri issuer) : IDisposable
     private sealed class DevelopmentEnvironment : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = Environments.Development;
-        public string ApplicationName { get; set; } = "qian.dev.tenant-ops";
+        public string ApplicationName { get; set; } = "kun.dev.tenant-ops";
         public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }

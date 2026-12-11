@@ -18,11 +18,11 @@ public sealed class SkillOnlyTests
         var workspace = root.FullName;
         using var fixture = JsonDocument.Parse(File.ReadAllText(Path.Combine(workspace, "tck/runtime/skill-only.json")));
         var spec = fixture.RootElement;
-        var directory = Directory.CreateTempSubdirectory("qian-skill-only-net-");
+        var directory = Directory.CreateTempSubdirectory("kun-skill-only-net-");
         try
         {
             // 复制交付的 profile 与组合包，不能用自造空 profile 绕过真实装配。
-            Copy("profiles/minimal"); Copy("plugins/qian.bundle.minimal");
+            Copy("profiles/minimal"); Copy("plugins/kun.bundle.minimal");
             var component = Path.Combine(directory.FullName, spec.GetProperty("directory").GetString()!);
             foreach (var file in spec.GetProperty("files").EnumerateObject())
             {
@@ -48,7 +48,7 @@ public sealed class SkillOnlyTests
             Assert.Empty(other.List(SurfaceKeys.Skills)); Assert.Empty(other.List(SurfaceKeys.Tools));
             var dumped = Assert.Single(runtime.DumpConfig()); Assert.Equal(entry.Id, dumped.Id); Assert.Equal(scope, dumped.Scope);
             await runtime.UnmountAsync(entry.Id, scope, TestContext.Current.CancellationToken); Assert.Empty(runtime.DumpConfig());
-            if (Environment.GetEnvironmentVariable("QIAN_SKILL_ONLY_REPORT") is { Length: > 0 } report)
+            if (Environment.GetEnvironmentVariable("KUN_SKILL_ONLY_REPORT") is { Length: > 0 } report)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(report))!);
                 File.WriteAllText(report, JsonSerializer.Serialize(new

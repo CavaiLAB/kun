@@ -7,7 +7,7 @@ import os from 'node:os';
 
 export function assemblyScenarios(PluginLoader,loadProfile,root){
  for(const item of JSON.parse(readFileSync(path.join(root,'tck/runtime/assembly.json'),'utf8')))test(item.id,async()=>{
-  const directory=mkdtempSync(path.join(os.tmpdir(),'qian-runtime-assembly-'));
+  const directory=mkdtempSync(path.join(os.tmpdir(),'kun-runtime-assembly-'));
   const runtime=new PluginLoader(),applied=[];
   try{
    cpSync(path.join(root,'tck/profiles/base'),directory,{recursive:true});

@@ -16,9 +16,9 @@ namespace Kun.Authorization.Rbac;
 internal sealed class PostgresTenantRoleStore(IDataService data, ITenantContext tenant, IdentityRevisionPropagation? identities = null)
 {
     private static readonly string[] Builtins = ["tenant.owner", "tenant.admin", "tenant.developer", "tenant.user"];
-    // S1 持有成员管理权限的内置角色：租户最后一个有效绑定不可被移除或降级（防自锁）。S1-AZ-005 交付管理权限点后把「持有 qian.authz 管理权限点的角色」并入判据。
+    // S1 持有成员管理权限的内置角色：租户最后一个有效绑定不可被移除或降级（防自锁）。S1-AZ-005 交付管理权限点后把「持有 kun.authz 管理权限点的角色」并入判据。
     internal static readonly string[] AdministrativeRoles = ["tenant.owner", "tenant.admin"];
-    private const string Producer = "qian.authz";
+    private const string Producer = "kun.authz";
 
     internal Task EnsureBuiltinsAsync(string actor, CancellationToken ct) => Write(actor, (db, owner, changes) => EnsureBuiltinsCore(db, owner, changes, ct), ct);
 
@@ -214,7 +214,7 @@ internal sealed class PostgresTenantRoleStore(IDataService data, ITenantContext 
             var revision = await session.Context.Revisions.SingleOrDefaultAsync(row => row.TenantId == owner, ct).ConfigureAwait(false);
             if (revision is null) session.Context.Revisions.Add(revision = new TenantAuthzRevisionRow { TenantId = owner });
             revision.Revision++; revision.UpdatedBy = actor;
-            // 授权变更事件与变更同事务写入 Outbox（ADR-008）：不在命令管道内时以 qian.authz 为生产方、代操作者署名打开信封作用域。
+            // 授权变更事件与变更同事务写入 Outbox（ADR-008）：不在命令管道内时以 kun.authz 为生产方、代操作者署名打开信封作用域。
             using var origin = EventEnvelopeScope.Current is null ? EventEnvelopeScope.Begin(new EventOrigin(Producer, EventActor.Service(Producer, actor))) : null;
             changes.Raise(revision);
             await session.SaveChangesAsync(ct).ConfigureAwait(false);

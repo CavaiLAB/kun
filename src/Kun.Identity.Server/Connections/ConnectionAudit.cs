@@ -17,14 +17,14 @@ namespace Kun.Identity.Server;
 internal sealed class ConnectionAudit(IdentityAccountContext context)
 {
     internal const string ContractVersion = "connections-v1";
-    internal const string ServiceActor = "qian.identity.server";
+    internal const string ServiceActor = "kun.identity.server";
 
-    internal const string ConnectCapability = "qian.identity.server/connection.connect";
-    internal const string DisconnectCapability = "qian.identity.server/connection.disconnect";
-    internal const string RevokeCapability = "qian.identity.server/connection.revoke";
-    internal const string RefreshCapability = "qian.identity.server/connection.refresh";
-    internal const string EnableCapability = "qian.identity.server/connection.enable";
-    internal const string DisableCapability = "qian.identity.server/connection.disable";
+    internal const string ConnectCapability = "kun.identity.server/connection.connect";
+    internal const string DisconnectCapability = "kun.identity.server/connection.disconnect";
+    internal const string RevokeCapability = "kun.identity.server/connection.revoke";
+    internal const string RefreshCapability = "kun.identity.server/connection.refresh";
+    internal const string EnableCapability = "kun.identity.server/connection.enable";
+    internal const string DisableCapability = "kun.identity.server/connection.disable";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {

@@ -17,7 +17,7 @@ namespace Kun.Audit.EntityFrameworkCore.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasDefaultSchema("plugin_qian_audit")
+                .HasDefaultSchema("plugin_kun_audit")
                 .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
@@ -47,9 +47,9 @@ namespace Kun.Audit.EntityFrameworkCore.Migrations
                     b.HasKey("ChainKey")
                         .HasName("pk_audit_chain_state");
 
-                    b.ToTable("audit_chain_state", "plugin_qian_audit");
+                    b.ToTable("audit_chain_state", "plugin_kun_audit");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Audit.AuditEntryRow", b =>
@@ -172,9 +172,9 @@ namespace Kun.Audit.EntityFrameworkCore.Migrations
                     b.HasIndex("TenantId", "OnBehalfOf", "Sequence")
                         .HasDatabaseName("ix_audit_entries_tenant_id_on_behalf_of_seq");
 
-                    b.ToTable("audit_entries", "plugin_qian_audit");
+                    b.ToTable("audit_entries", "plugin_kun_audit");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.EventBus.Outbox.OutboxMessage", b =>
@@ -241,7 +241,7 @@ namespace Kun.Audit.EntityFrameworkCore.Migrations
                     b.HasIndex("Status", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_status_occurred_at");
 
-                    b.ToTable("outbox_messages", "plugin_qian_audit");
+                    b.ToTable("outbox_messages", "plugin_kun_audit");
                 });
 #pragma warning restore 612, 618
         }

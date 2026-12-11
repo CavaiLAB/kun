@@ -21,7 +21,7 @@ selfcheck：CI 自检（仓库根 .github/workflows/ci.yml 的镜像自检作业
   4. 运行期证据：镜像配置的用户不是 root；以只读根文件系统启动后自报有效 UID / GID 非 0、根挂载只读、
      写探针被拒、/tmp 可写；对照运行（不加只读）写探针必须可写，证明写失败来自只读根而不是权限。
 签名用本次运行临时签发的 CA 与证书；cosign 的外网访问被不可达代理阻断，不写公共透明日志。结果写到
-<out>/evidence.json，逐条命令及输出写到 <out>/commands.log。自检镜像带 io.qian.image-role=selfcheck，
+<out>/evidence.json，逐条命令及输出写到 <out>/commands.log。自检镜像带 io.kun.image-role=selfcheck，
 只存在于本次运行的临时 registry，不是任何 profile 的产品镜像。
 """
 from __future__ import annotations
@@ -51,8 +51,8 @@ SEVERITIES = ("negligible", "low", "medium", "high", "critical")
 SIGNER_IDENTITY = "https://github.com/CavaiLAB/kun/.github/workflows/ci.yml@refs/heads/main"
 SIGNER_ISSUER = "https://token.actions.githubusercontent.com"
 SELFCHECK_IMAGES = {
-    "jit": ("tools/Kun.Image.SelfCheck/Kun.Image.SelfCheck.csproj", "Kun.Image.SelfCheck", "qian-selfcheck-jit"),
-    "aot": ("tools/Kun.Image.SelfCheck.Aot/Kun.Image.SelfCheck.Aot.csproj", "Kun.Image.SelfCheck.Aot", "qian-selfcheck-aot"),
+    "jit": ("tools/Kun.Image.SelfCheck/Kun.Image.SelfCheck.csproj", "Kun.Image.SelfCheck", "kun-selfcheck-jit"),
+    "aot": ("tools/Kun.Image.SelfCheck.Aot/Kun.Image.SelfCheck.Aot.csproj", "Kun.Image.SelfCheck.Aot", "kun-selfcheck-aot"),
 }
 TAMPER_PROFILE = "standalone"
 TAMPER_PATCH = "- id: config\n  note: 镜像内篡改（漂移门禁反例）\n"
@@ -218,7 +218,7 @@ def ci_context(environ=os.environ):
 
 def build_evidence():
     """源码 SHA 与 profile / 组件目录的 git 树修订；工作区改过这两个目录时如实标出；CI 里另记运行信息。
-    Kun 与本目录在同一仓库、从同一提交编译，kunVersion 记源码 SHA（镜像标签 io.qian.kun-version 的值）。"""
+    Kun 与本目录在同一仓库、从同一提交编译，kunVersion 记源码 SHA（镜像标签 io.kun.kun-version 的值）。"""
     def git(*args):
         return run(["git", *args]).stdout.strip()
     source = git("rev-parse", "HEAD")
@@ -251,7 +251,7 @@ def web_digest(directory):
 
 
 def docker_build(kind, project, assembly, tag, evidence, role, log=None, web=None):
-    with tempfile.TemporaryDirectory(prefix="qian-web-") as empty:
+    with tempfile.TemporaryDirectory(prefix="kun-web-") as empty:
         context = Path(web).resolve() if web else Path(empty)
         if not context.is_dir():
             raise StepFailed(f"前端产物目录不存在：{context}")
@@ -294,11 +294,11 @@ def temporary_registry(log):
 def make_pki(directory, log):
     """临时 CA 与签名证书：SAN 为发布者身份，Fulcio 的 OIDC issuer 扩展（1.3.6.1.4.1.57264.1.8）写 issuer。"""
     (directory / "ca.cnf").write_text(
-        "[req]\ndistinguished_name = dn\nprompt = no\nx509_extensions = v3_ca\n[dn]\nCN = qian-image-selfcheck-ca\n"
+        "[req]\ndistinguished_name = dn\nprompt = no\nx509_extensions = v3_ca\n[dn]\nCN = kun-image-selfcheck-ca\n"
         "[v3_ca]\nbasicConstraints = critical, CA:TRUE\nkeyUsage = critical, keyCertSign, cRLSign\nsubjectKeyIdentifier = hash\n",
         encoding="utf-8")
     (directory / "leaf.cnf").write_text(
-        "[req]\ndistinguished_name = dn\nprompt = no\n[dn]\nO = qian-image-selfcheck\n[v3_leaf]\n"
+        "[req]\ndistinguished_name = dn\nprompt = no\n[dn]\nO = kun-image-selfcheck\n[v3_leaf]\n"
         "basicConstraints = critical, CA:FALSE\nkeyUsage = critical, digitalSignature\nextendedKeyUsage = codeSigning\n"
         f"subjectAltName = URI:{SIGNER_IDENTITY}\nauthorityKeyIdentifier = keyid\n"
         f"1.3.6.1.4.1.57264.1.8 = ASN1:UTF8String:{SIGNER_ISSUER}\n", encoding="utf-8")
@@ -376,7 +376,7 @@ def dump_source(tool, profile, log):
 
 def dump_image(ref, profile, log):
     result = run(["docker", "run", "--rm", "--read-only", "--tmpfs", "/tmp:rw,size=16m", ref,
-                  "dump-config", "--root", "/app/qian", "--profile", profile], log=log)
+                  "dump-config", "--root", "/app/kun", "--profile", profile], log=log)
     return json.loads(result.stdout)
 
 
@@ -388,9 +388,9 @@ def self_report(ref, read_only, log):
 def build_tampered(base_ref, tag, log):
     """在自检镜像上改动一份 patch（不改源码树），作为漂移与签名反例。"""
     with tempfile.TemporaryDirectory() as context:
-        Path(context, "qian.patch.yml").write_text(TAMPER_PATCH, encoding="utf-8")
+        Path(context, "kun.patch.yml").write_text(TAMPER_PATCH, encoding="utf-8")
         Path(context, "Dockerfile").write_text(
-            f"FROM {base_ref}\nCOPY qian.patch.yml /app/qian/profiles/{TAMPER_PROFILE}/qian.patch.yml\n", encoding="utf-8")
+            f"FROM {base_ref}\nCOPY kun.patch.yml /app/kun/profiles/{TAMPER_PROFILE}/kun.patch.yml\n", encoding="utf-8")
         run(["docker", "build", "-t", tag, context], env={"DOCKER_BUILDKIT": "1"}, log=log)
     return push_digest(tag, log)
 
@@ -502,7 +502,7 @@ def cmd_selfcheck(args):
                 gate(f"profile {profile} 源码树与镜像内的合成结果一致", not differences, f"{len(differences)} 处不同")
 
             print("== 反例：篡改 patch 的镜像", flush=True)
-            tampered_ref, tampered_digest = build_tampered(jit_ref, f"{registry}/qian-selfcheck-tampered:{sha}", log)
+            tampered_ref, tampered_digest = build_tampered(jit_ref, f"{registry}/kun-selfcheck-tampered:{sha}", log)
             evidence["tampered"] = {"digest": tampered_digest, "profile": TAMPER_PROFILE, "patch": TAMPER_PATCH}
             negative("缺签名", cosign.verify(tampered_ref))
             tampered_diff = diff_json(normalize_dump(dump_source(tool, TAMPER_PROFILE, log)),
@@ -538,7 +538,7 @@ def main():
     build.add_argument("--role", choices=("product", "selfcheck"), default="product")
     build.add_argument("--web", help="前端构建产物目录，送入镜像的 /app/web（S1-DEP-011）")
     check = sub.add_parser("selfcheck", help="CI 自检：构建自检镜像并跑全部供应链门禁与反例")
-    check.add_argument("--tools", type=Path, default=Path(os.environ.get("QIAN_IMAGE_TOOLS", "")), help="syft / grype / cosign 所在目录")
+    check.add_argument("--tools", type=Path, default=Path(os.environ.get("KUN_IMAGE_TOOLS", "")), help="syft / grype / cosign 所在目录")
     check.add_argument("--out", type=Path, default=ROOT / "TestResults" / "images")
     check.add_argument("--fail-on", choices=SEVERITIES, default="high")
     args = parser.parse_args()

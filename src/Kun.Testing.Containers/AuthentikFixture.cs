@@ -111,7 +111,7 @@ public sealed class AuthentikFixture : ContainerFixture<IContainer>
         var key = (await GetAsync("api/v3/crypto/certificatekeypairs/?has_key=true", cancellationToken).ConfigureAwait(false)).GetProperty("results")[0].GetProperty("pk").GetString();
         var mappings = await ScopeMappingsAsync(cancellationToken).ConfigureAwait(false);
         var suffix = NewSecret()[..8];
-        var (slug, clientId, secret) = ("qian-" + suffix, "qian-" + suffix, NewSecret() + NewSecret());
+        var (slug, clientId, secret) = ("kun-" + suffix, "kun-" + suffix, NewSecret() + NewSecret());
         var provider = await PostAsync("api/v3/providers/oauth2/", new
         {
             name = slug,
@@ -126,7 +126,7 @@ public sealed class AuthentikFixture : ContainerFixture<IContainer>
             property_mappings = RequiredScopes.Select(scope => mappings[scope]).ToArray(),
             sub_mode = "hashed_user_id"
         }, cancellationToken).ConfigureAwait(false);
-        await PostAsync("api/v3/core/applications/", new { name = "Qian " + suffix, slug, provider = provider.GetProperty("pk").GetInt32() }, cancellationToken).ConfigureAwait(false);
+        await PostAsync("api/v3/core/applications/", new { name = "Kun " + suffix, slug, provider = provider.GetProperty("pk").GetInt32() }, cancellationToken).ConfigureAwait(false);
         return new OAuthClient(new Uri(BaseUri, $"application/o/{slug}/").AbsoluteUri, clientId, secret);
     }
 

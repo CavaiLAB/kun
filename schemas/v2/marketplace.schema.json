@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/schemas/marketplace/v2",
+  "$id": "https://kun.dev/schemas/marketplace/v2",
   "title": "目录市场 v2",
   "type": "object",
   "required": [
@@ -12,7 +12,7 @@
   "additionalProperties": false,
   "properties": {
     "$schema": {
-      "const": "https://qian.dev/schemas/marketplace/v2"
+      "const": "https://kun.dev/schemas/marketplace/v2"
     },
     "name": {
       "type": "string",

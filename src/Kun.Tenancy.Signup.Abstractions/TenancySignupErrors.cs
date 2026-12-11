@@ -2,7 +2,7 @@ using Kun.Errors;
 
 namespace Kun.Tenancy.Signup;
 
-/// <summary>开通申请的稳定错误码，归属 qian.tenancy.signup；协议级拒绝复用冻结内置码（RATE_LIMITED、INPUT_INVALID 等）。</summary>
+/// <summary>开通申请的稳定错误码，归属 kun.tenancy.signup；协议级拒绝复用冻结内置码（RATE_LIMITED、INPUT_INVALID 等）。</summary>
 /// <remarks>发验证码的响应不区分号码是否已注册；核验通过后才告诉申请人「将以既有账号申请」。</remarks>
 public static class TenancySignupErrors
 {
@@ -11,7 +11,7 @@ public static class TenancySignupErrors
     /// <summary>
     /// RATE_LIMITED 的 <see cref="ErrorException"/> 在 <see cref="Exception.Data"/> 里以此键携带建议等待的整秒数（int），宿主据此写 Retry-After 头。
     /// </summary>
-    public const string RetryAfterDataKey = "qian.signup.retryAfter";
+    public const string RetryAfterDataKey = "kun.signup.retryAfter";
 
     /// <summary>没有可用的发件端口（通知组件未就绪），自助开通暂不可用。</summary>
     public static readonly ErrorCode Unavailable = ErrorCode.Protocol("SIGNUP_UNAVAILABLE", 503, Owner,

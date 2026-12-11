@@ -12,11 +12,11 @@ namespace Kun.Registry.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.EnsureSchema(
-                name: "plugin_qian_registry");
+                name: "plugin_kun_registry");
 
             migrationBuilder.CreateTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_registry",
+                schema: "plugin_kun_registry",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -39,7 +39,7 @@ namespace Kun.Registry.Migrations
 
             migrationBuilder.CreateTable(
                 name: "plugin_artifacts",
-                schema: "plugin_qian_registry",
+                schema: "plugin_kun_registry",
                 columns: table => new
                 {
                     digest = table.Column<string>(type: "character varying(71)", maxLength: 71, nullable: false),
@@ -62,7 +62,7 @@ namespace Kun.Registry.Migrations
 
             migrationBuilder.CreateTable(
                 name: "scope_patches",
-                schema: "plugin_qian_registry",
+                schema: "plugin_kun_registry",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -87,19 +87,19 @@ namespace Kun.Registry.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_outbox_messages_status_occurred_at",
-                schema: "plugin_qian_registry",
+                schema: "plugin_kun_registry",
                 table: "outbox_messages",
                 columns: new[] { "status", "occurred_at" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_plugin_artifacts_plugin_id_version",
-                schema: "plugin_qian_registry",
+                schema: "plugin_kun_registry",
                 table: "plugin_artifacts",
                 columns: new[] { "plugin_id", "version" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_scope_patches_tenant_id",
-                schema: "plugin_qian_registry",
+                schema: "plugin_kun_registry",
                 table: "scope_patches",
                 column: "tenant_id");
         }
@@ -109,15 +109,15 @@ namespace Kun.Registry.Migrations
         {
             migrationBuilder.DropTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_registry");
+                schema: "plugin_kun_registry");
 
             migrationBuilder.DropTable(
                 name: "plugin_artifacts",
-                schema: "plugin_qian_registry");
+                schema: "plugin_kun_registry");
 
             migrationBuilder.DropTable(
                 name: "scope_patches",
-                schema: "plugin_qian_registry");
+                schema: "plugin_kun_registry");
         }
     }
 }

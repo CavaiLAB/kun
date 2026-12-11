@@ -19,7 +19,7 @@ namespace Kun.Identity.Client;
 
 /// <summary>
 /// 浏览器登录事务（服务端换码，BFF）：login 生成 PKCE + state + nonce 并跳转发行方；回调先消费一次性事务（state 校验与重放拒绝，
-/// PKCE 材料随事务 Cookie 用后即删），再比对 RFC 9207 的 iss、读 error，然后带原始 verifier 与 nonce 换码，建立 <c>qian.sid</c> 会话。
+/// PKCE 材料随事务 Cookie 用后即删），再比对 RFC 9207 的 iss、读 error，然后带原始 verifier 与 nonce 换码，建立 <c>kun.sid</c> 会话。
 /// 外壳直接换码的令牌端点属于 D5 的待定方案，这里不提供。外壳只拿会话快照（GET session）与强制刷新（POST session/refresh），浏览器零令牌（S1-YUE-002）。
 /// </summary>
 internal static partial class IdentityClientEndpoints

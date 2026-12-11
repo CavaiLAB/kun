@@ -29,7 +29,7 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
 
         // 1. 正常断开：先吊销 refresh_token 再 access_token，删除密钥与记录，回 revoked，记 connection.disconnect 审计。
         await harness.BeginAndApproveCallbackAsync(aliceBrowser, "example-mcp");
-        var grantId1 = Guid.Parse(await harness.Host.Text("SELECT id::text FROM plugin_qian_identity.connection_grants"));
+        var grantId1 = Guid.Parse(await harness.Host.Text("SELECT id::text FROM plugin_kun_identity.connection_grants"));
         var (discStatus, discBody, r1) = await aliceBrowser.Json(HttpMethod.Post, "api/identity/connections/example-mcp:disconnect");
         r1.Dispose();
         Assert.Equal(HttpStatusCode.OK, discStatus);
@@ -40,7 +40,7 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
         Assert.Equal("refresh_token", revokes[0].TokenTypeHint);
         Assert.Equal("access_token", revokes[1].TokenTypeHint);
         Assert.Equal(0, harness.Secrets.TenantReferenceCount);
-        Assert.Equal("0", await harness.Host.Text("SELECT COUNT(*) FROM plugin_qian_identity.connection_grants"));
+        Assert.Equal("0", await harness.Host.Text("SELECT COUNT(*) FROM plugin_kun_identity.connection_grants"));
         var discAudit = Assert.Single(await harness.ConnectionAuditsAsync(), r => r.CapabilityId == ConnectionAudit.DisconnectCapability);
         Assert.Equal(harness.Alice.Member.Id.ToString("D"), discAudit.OnBehalfOf);
         Assert.Equal(grantId1, discAudit.Payload.GetProperty("grantId").GetGuid());
@@ -54,20 +54,20 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
         Assert.Equal(HttpStatusCode.OK, failRevStatus);
         Assert.Equal("failed", failRevBody.GetProperty("upstream_revocation").GetString());
         Assert.Equal(0, harness.Secrets.TenantReferenceCount);
-        Assert.Equal("0", await harness.Host.Text("SELECT COUNT(*) FROM plugin_qian_identity.connection_grants"));
+        Assert.Equal("0", await harness.Host.Text("SELECT COUNT(*) FROM plugin_kun_identity.connection_grants"));
         harness.Upstream.FailRevocation = false;
 
         // 3. 密钥库删除失败：回 503 UNAVAILABLE，记录停在 disconnecting（成员列表显示 not_connected，管理员列表显示 disconnecting，connected_members=0），
         //    此时未写断开审计；密钥库恢复后，后台处理器完成删除并写恰好一条断开审计。
         await harness.BeginAndApproveCallbackAsync(aliceBrowser, "example-mcp");
-        var grantId3 = Guid.Parse(await harness.Host.Text("SELECT id::text FROM plugin_qian_identity.connection_grants"));
+        var grantId3 = Guid.Parse(await harness.Host.Text("SELECT id::text FROM plugin_kun_identity.connection_grants"));
         var auditCountBefore = (await harness.ConnectionAuditsAsync()).Count(r => r.CapabilityId == ConnectionAudit.DisconnectCapability);
         harness.Secrets.FailDeletes = true;
         var (unavailStatus, unavailBody, r3) = await aliceBrowser.Json(HttpMethod.Post, "api/identity/connections/example-mcp:disconnect");
         r3.Dispose();
         Assert.Equal(HttpStatusCode.ServiceUnavailable, unavailStatus);
         Assert.Equal("UNAVAILABLE", unavailBody.GetProperty("code").GetString());
-        Assert.Equal("disconnecting", await harness.Host.Text("SELECT status FROM plugin_qian_identity.connection_grants WHERE id = @id", ("id", grantId3)));
+        Assert.Equal("disconnecting", await harness.Host.Text("SELECT status FROM plugin_kun_identity.connection_grants WHERE id = @id", ("id", grantId3)));
         Assert.Equal(auditCountBefore, (await harness.ConnectionAuditsAsync()).Count(r => r.CapabilityId == ConnectionAudit.DisconnectCapability));
 
         // 成员列表显示 not_connected（契约 §5.3）。
@@ -89,7 +89,7 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
         harness.Host.Clock.Advance(TimeSpan.FromSeconds(5));
         // 常驻处理器可能已经领到同一条；以存储、授权和唯一审计的最终状态验收。
         await harness.Host.Service.Connections.ProcessPendingRevocationsAsync(10, Ct);
-        Assert.Equal("0", await harness.Host.Text("SELECT COUNT(*) FROM plugin_qian_identity.connection_grants"));
+        Assert.Equal("0", await harness.Host.Text("SELECT COUNT(*) FROM plugin_kun_identity.connection_grants"));
         Assert.Equal(0, harness.Secrets.TenantReferenceCount);
         Assert.Equal(auditCountBefore + 1, (await harness.ConnectionAuditsAsync()).Count(r => r.CapabilityId == ConnectionAudit.DisconnectCapability));
     }
@@ -101,7 +101,7 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
         await harness.EnableConnectorAsync(harness.Alice);
         var bobBrowser = await harness.SignedInBrowserAsync(harness.Bob.Phone, harness.Alpha.Id);
         await harness.BeginAndApproveCallbackAsync(bobBrowser, "example-mcp");
-        var grantId = Guid.Parse(await harness.Host.Text("SELECT id::text FROM plugin_qian_identity.connection_grants"));
+        var grantId = Guid.Parse(await harness.Host.Text("SELECT id::text FROM plugin_kun_identity.connection_grants"));
 
         // Beta 租户管理员拿着 Alpha 的 grantId 收回 -> 404 NOT_FOUND（RLS + 租户隔离）。
         var betaAdmin = harness.GatewayMemberClient(harness.BetaUser, ConnectionGatewayEndpoints.ManagePermission);
@@ -114,7 +114,7 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
         Assert.Equal(HttpStatusCode.OK, revokeResp.StatusCode);
         using var revokeDoc = JsonDocument.Parse(await revokeResp.Content.ReadAsStringAsync(Ct));
         Assert.Equal("unsupported", revokeDoc.RootElement.GetProperty("upstream_revocation").GetString());
-        Assert.Equal("0", await harness.Host.Text("SELECT COUNT(*) FROM plugin_qian_identity.connection_grants"));
+        Assert.Equal("0", await harness.Host.Text("SELECT COUNT(*) FROM plugin_kun_identity.connection_grants"));
 
         var audit = Assert.Single(await harness.ConnectionAuditsAsync(), r => r.CapabilityId == ConnectionAudit.RevokeCapability);
         Assert.Equal("user", audit.ActorType);
@@ -219,8 +219,8 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
         await harness.Host.Service.Connections.ProcessPendingRevocationsAsync(20, Ct);
 
         // 只剩爱丽丝重连后的那 1 条 active 记录；2 条被收回的旧记录均已删完并各记一条 tenant_disabled 审计（主体是 service）。
-        Assert.Equal("1", await harness.Host.Text("SELECT COUNT(*) FROM plugin_qian_identity.connection_grants"));
-        Assert.Equal("active", await harness.Host.Text("SELECT status FROM plugin_qian_identity.connection_grants"));
+        Assert.Equal("1", await harness.Host.Text("SELECT COUNT(*) FROM plugin_kun_identity.connection_grants"));
+        Assert.Equal("active", await harness.Host.Text("SELECT status FROM plugin_kun_identity.connection_grants"));
         var revokeAudits = (await harness.ConnectionAuditsAsync()).Where(r => r.CapabilityId == ConnectionAudit.RevokeCapability).ToArray();
         Assert.Equal(2, revokeAudits.Length);
         Assert.All(revokeAudits, audit =>
@@ -243,7 +243,7 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
         // 停用成员：不删除授权记录；经网关访问回 401 UNAUTHENTICATED；恢复并重新建立会话后照常可见。
         using (harness.Host.Tenant.BeginScope(harness.Alpha.Id))
             await harness.Host.Accounts.SetMembershipStatusAsync(harness.Bob.Member.Id, AccountStatuses.Disabled, "admin_disable", Ct);
-        Assert.Equal("active", await harness.Host.Text("SELECT status FROM plugin_qian_identity.connection_grants"));
+        Assert.Equal("active", await harness.Host.Text("SELECT status FROM plugin_kun_identity.connection_grants"));
         var bobGw = harness.GatewayMemberClient(harness.Bob);
         using (var disabledGwResp = await bobGw.GetAsync("/api/connections", Ct))
             Assert.Equal(HttpStatusCode.Unauthorized, disabledGwResp.StatusCode);
@@ -261,7 +261,7 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
             await harness.Host.Service.Directory.DeleteMemberAsync(harness.Bob.Member.Id, "directory_delete", Ct);
         await harness.Host.Service.Connections.ProcessPendingRevocationsAsync(10, Ct);
 
-        Assert.Equal("0", await harness.Host.Text("SELECT COUNT(*) FROM plugin_qian_identity.connection_grants"));
+        Assert.Equal("0", await harness.Host.Text("SELECT COUNT(*) FROM plugin_kun_identity.connection_grants"));
         Assert.Equal(0, harness.Secrets.TenantReferenceCount);
         var audit = Assert.Single(await harness.ConnectionAuditsAsync(), r => r.CapabilityId == ConnectionAudit.RevokeCapability);
         Assert.Equal("service", audit.ActorType);
@@ -361,7 +361,7 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
             Assert.Equal(HttpStatusCode.BadRequest, badLimit.StatusCode);
 
         // 5. 登记变更检测：授权记录的 client_id / issuer / resource 与当前登记不同时，成员列表返回 reauth_required + registration_changed。
-        await harness.Host.Exec("UPDATE plugin_qian_identity.connection_grants SET client_id = 'old-client-id'");
+        await harness.Host.Exec("UPDATE plugin_kun_identity.connection_grants SET client_id = 'old-client-id'");
         var (_, changedListBody, rChanged) = await aliceBrowser.Json(HttpMethod.Get, "api/identity/connections");
         rChanged.Dispose();
         var changedItem = changedListBody.GetProperty("items")[0];
@@ -401,7 +401,7 @@ public sealed class ConnectionManagementTests(PostgresFixture postgres) : IClass
         raw.Dispose();
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal("failed", body.GetProperty("upstream_revocation").GetString());
-        Assert.Equal("0", await harness.Host.Text("SELECT COUNT(*) FROM plugin_qian_identity.connection_grants"));
+        Assert.Equal("0", await harness.Host.Text("SELECT COUNT(*) FROM plugin_kun_identity.connection_grants"));
         Assert.Equal(0, harness.Secrets.TenantReferenceCount);
         Assert.Equal(0, trap.Accepted);
         _ = harness.Host.Services.GetRequiredService<ConnectorMetadataService>();

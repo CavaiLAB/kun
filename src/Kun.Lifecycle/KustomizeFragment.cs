@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace Kun.Lifecycle;
 
 // runtime.form: service 修订的最小 Kustomize 片段：Deployment + Service + kustomization。资源、NetworkPolicy、迁移 Job 等完整片段由
-// qian pack 的部署任务（S1-DEP-004）生成；这里只产出让 Argo 收敛、让健康观测有据可依的部分。标量一律写成 JSON 字符串（合法 YAML）。
+// kun pack 的部署任务（S1-DEP-004）生成；这里只产出让 Argo 收敛、让健康观测有据可依的部分。标量一律写成 JSON 字符串（合法 YAML）。
 internal static class KustomizeFragment
 {
     internal const string ContainerPort = "http";
@@ -31,11 +31,11 @@ internal static class KustomizeFragment
     // 同一请求总是生成逐字节相同的文件，重复提交不产生新的提交。
     internal static IReadOnlyDictionary<string, string> Render(DeploymentRequest request, string workload, string? ns)
     {
-        var labels = new[] { ("app.kubernetes.io/name", workload), ("app.kubernetes.io/part-of", "qian"), ("app.kubernetes.io/managed-by", "qian.lifecycle") };
+        var labels = new[] { ("app.kubernetes.io/name", workload), ("app.kubernetes.io/part-of", "kun"), ("app.kubernetes.io/managed-by", "kun.lifecycle") };
         var annotations = new[]
         {
-            ("qian.dev/plugin", request.PluginId), ("qian.dev/version", request.Version),
-            ("qian.dev/revision", request.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("qian.dev/artifact-digest", request.ArtifactDigest)
+            ("kun.dev/plugin", request.PluginId), ("kun.dev/version", request.Version),
+            ("kun.dev/revision", request.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("kun.dev/artifact-digest", request.ArtifactDigest)
         };
         var deployment = new StringBuilder()
             .Append("apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: ").Append(Q(workload)).Append('\n')

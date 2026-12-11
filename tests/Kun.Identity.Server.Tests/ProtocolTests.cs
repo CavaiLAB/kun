@@ -58,19 +58,19 @@ public sealed partial class ProtocolTests(PostgresFixture postgres) : IClassFixt
     {
         await using var host = await Start();
         using var machine = host.Kun("machine");
-        var tokens = await machine.ClientCredentialsAsync("qian.api", Ct);
+        var tokens = await machine.ClientCredentialsAsync("kun.api", Ct);
         var access = new JsonWebToken(tokens.AccessToken);
         Assert.Equal("machine", access.Subject); Assert.Equal("service", access.GetClaim("principal_kind").Value);
         using var payload = JsonDocument.Parse(Base64UrlEncoder.DecodeBytes(access.EncodedPayload));
         Assert.Equal(JsonValueKind.Null, payload.RootElement.GetProperty("tenant_id").ValueKind);
-        Assert.Equal(["https://api.qian.test"], access.Audiences); Assert.False(access.TryGetClaim("membership_id", out _));
+        Assert.Equal(["https://api.kun.test"], access.Audiences); Assert.False(access.TryGetClaim("membership_id", out _));
         using var before = await host.ProtocolPost("connect/introspection", "machine", new() { ["token"] = tokens.AccessToken });
         Assert.True(JsonDocument.Parse(await before.Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("active").GetBoolean());
         using var revoked = await host.ProtocolPost("connect/revocation", "machine", new() { ["token"] = tokens.AccessToken });
         Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
         using var after = await host.ProtocolPost("connect/introspection", "machine", new() { ["token"] = tokens.AccessToken });
         Assert.False(JsonDocument.Parse(await after.Content.ReadAsStringAsync(Ct)).RootElement.GetProperty("active").GetBoolean());
-        using var forbidden = await host.Grant("machine", new() { ["grant_type"] = "client_credentials", ["scope"] = "qian.api", ["resource"] = "https://untrusted.test" });
+        using var forbidden = await host.Grant("machine", new() { ["grant_type"] = "client_credentials", ["scope"] = "kun.api", ["resource"] = "https://untrusted.test" });
         Assert.Equal(HttpStatusCode.BadRequest, forbidden.StatusCode);
         await host.Loader.UnmountAsync("identity", ScopeKey.Global, Ct);
         using var gone = await host.Browser.GetAsync(".well-known/openid-configuration", Ct); Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
@@ -188,7 +188,7 @@ public sealed partial class ProtocolTests(PostgresFixture postgres) : IClassFixt
             ValidateIssuer = true,
             ValidIssuer = oldHost.Issuer,
             ValidateAudience = true,
-            ValidAudience = "https://api.qian.test",
+            ValidAudience = "https://api.kun.test",
             ValidateLifetime = true,
             RequireExpirationTime = true,
             RequireSignedTokens = true,

@@ -43,15 +43,15 @@ internal sealed class GatewayTestHost(WebApplication app, PluginLoader loader, G
         bool routingAfterGateway = false)
     {
         var address = new Uri($"https://localhost:{reservation.Port}/");
-        var directory = Directory.CreateTempSubdirectory("qian-gateway-").FullName;
+        var directory = Directory.CreateTempSubdirectory("jiangxin-gateway-").FullName;
         const string reference = "secretRef://platform/identity/client-secret";
-        Directory.CreateDirectory(Path.Combine(directory, "qian", "identity"));
+        Directory.CreateDirectory(Path.Combine(directory, "kun", "identity"));
         var privatePath = Path.Combine(directory, "private.pem");
         await WritePrivate(privatePath, signing.ExportRSAPrivateKeyPem());
-        await WritePrivate(Path.Combine(directory, "qian", "identity", "client-secret"), clientSecret);
+        await WritePrivate(Path.Combine(directory, "kun", "identity", "client-secret"), clientSecret);
         var configuration = new GatewayConfiguration(identityIssuer, identityAudience, issuer,
             privatePath, Path.Combine(directory, "public.pem"), trustedNetworks ?? [], routes, clusters)
-        { RateLimits = rateLimits ?? new GatewayRateLimits { KeyPrefix = "qian:gateway-tests:" + Guid.NewGuid().ToString("N") } };
+        { RateLimits = rateLimits ?? new GatewayRateLimits { KeyPrefix = "kun:gateway-tests:" + Guid.NewGuid().ToString("N") } };
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         builder.WebHost.ConfigureKestrel(server =>
         {
@@ -67,8 +67,8 @@ internal sealed class GatewayTestHost(WebApplication app, PluginLoader loader, G
         builder.Services.AddKunSecrets(new SecretResolverOptions
         {
             MountRoot = directory,
-            Bindings = [new(reference, new KubernetesSecretLocation("qian", "identity", "client-secret"))],
-            Policies = [new("qian.identity.client", [new("identity/*", "platform")], [new("identity/*", "platform")])]
+            Bindings = [new(reference, new KubernetesSecretLocation("kun", "identity", "client-secret"))],
+            Policies = [new("kun.identity.client", [new("identity/*", "platform")], [new("identity/*", "platform")])]
         });
         builder.Services.AddKunConfiguration(new ConfigurationRoot([]));
         builder.Services.AddKunIdentityClient(new IdentityClientOptions
@@ -78,11 +78,11 @@ internal sealed class GatewayTestHost(WebApplication app, PluginLoader loader, G
             Resource = identityAudience,
             // scopes：外壳经 bridge.invoke 调应用能力时客户端另外申请的应用 scope（能力声明的 requiredScopes）。
             RedirectUri = new Uri(address, "auth/callback"),
-            Scopes = ["openid", "offline_access", "qian.api", .. scopes ?? []],
+            Scopes = ["openid", "offline_access", "kun.api", .. scopes ?? []],
             RequireHttpsMetadata = false,
             AllowedReturnPaths = ["/app"],
             DefaultReturnPath = "/app",
-            SessionKeyPrefix = "qian:gateway-tests:" + Guid.NewGuid().ToString("N") + ":"
+            SessionKeyPrefix = "kun:gateway-tests:" + Guid.NewGuid().ToString("N") + ":"
         });
         builder.Services.AddKunGatewayShell();
         builder.Services.AddKunGateway(configuration, IdentityClientDefaults.SessionScheme);
@@ -97,10 +97,10 @@ internal sealed class GatewayTestHost(WebApplication app, PluginLoader loader, G
         try
         {
             await loader.MountAsync([
-                Definition("config", "qian.config", new ConfigurationPlugin(), JsonSerializer.SerializeToElement(new { }), ConfigDefinition.Key),
-                Definition("identity", "qian.identity.client", new IdentityClientComponent(),
+                Definition("config", "kun.config", new ConfigurationPlugin(), JsonSerializer.SerializeToElement(new { }), ConfigDefinition.Key),
+                Definition("identity", "kun.identity.client", new IdentityClientComponent(),
                     JsonSerializer.SerializeToElement(new { issuer = identityIssuer, clientId, clientSecret = reference }), IdentityDefinition.Key),
-                Definition("gateway", "qian.gateway", new GatewayComponent(),
+                Definition("gateway", "kun.gateway", new GatewayComponent(),
                     JsonSerializer.SerializeToElement(configuration, JsonSerializerOptions.Web), GatewayDefinition.Key)
             ], Ct);
             Assert.True(loader.GetState("gateway", ScopeKey.Global) == PluginState.Ready, loader.GetFailure("gateway", ScopeKey.Global)?.ToString());

@@ -28,7 +28,7 @@ public sealed class DataBoundaryAnalyzer : DiagnosticAnalyzer
         {
             var efContext = start.Compilation.GetTypeByMetadataName("Microsoft.EntityFrameworkCore.DbContext");
             if (efContext is null) return;
-            var qianContext = start.Compilation.GetTypeByMetadataName("Kun.EntityFrameworkCore.KunStrictDbContext");
+            var kunContext = start.Compilation.GetTypeByMetadataName("Kun.EntityFrameworkCore.KunStrictDbContext");
             var isTest = start.Options.AnalyzerConfigOptionsProvider.GlobalOptions
                 .TryGetValue("build_property.IsTestProject", out var testValue) &&
                 string.Equals(testValue, "true", StringComparison.OrdinalIgnoreCase);
@@ -39,7 +39,7 @@ public sealed class DataBoundaryAnalyzer : DiagnosticAnalyzer
                     var bases = new List<INamedTypeSymbol>();
                     for (var current = type; current is not null; current = current.BaseType) bases.Add(current);
                     if (!bases.Any(item => SymbolEqualityComparer.Default.Equals(item, efContext)) ||
-                        bases.Any(item => SymbolEqualityComparer.Default.Equals(item, qianContext))) return;
+                        bases.Any(item => SymbolEqualityComparer.Default.Equals(item, kunContext))) return;
                     foreach (var location in type.Locations.Where(location => location.IsInSource))
                         symbol.ReportDiagnostic(Diagnostic.Create(ContextRule, location, type.Name));
                 }, SymbolKind.NamedType);

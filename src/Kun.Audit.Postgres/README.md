@@ -1,6 +1,6 @@
 # 原生 PostgreSQL 审计
 
-`Kun.Audit.Postgres` 是 `qian.audit.native` 的 Provider，依赖 `Kun.Audit.Abstractions`、`Kun.Data.Native.Abstractions` 与 SDK，继续提供原 `IAuditService` / `Audit` 及 `CommandAudit`。唯一声明入口是 `NativeAuditComponent`，`NativeAuditPlugin` 保留程序化组合入口；没有 EF Provider 引用。目录表面为 `.qian-plugin/plugin.json`、代码派生的 `schemas/config.schema.json` 与本主文档链接。它属于 Audit seam 的原生存储与强制审计策略角色，供 DEC-030 的 gateway 原生组合安装；最终 profile 接线由 S1-GW-001 验收。正式 feed 的 `qian add` 安装门尚未完成，清单保留 `x-skeleton`。
+`Kun.Audit.Postgres` 是 `kun.audit.native` 的 Provider，依赖 `Kun.Audit.Abstractions`、`Kun.Data.Native.Abstractions` 与 SDK，继续提供原 `IAuditService` / `Audit` 及 `CommandAudit`。唯一声明入口是 `NativeAuditComponent`，`NativeAuditPlugin` 保留程序化组合入口；没有 EF Provider 引用。目录表面为 `.kun-plugin/plugin.json`、代码派生的 `schemas/config.schema.json` 与本主文档链接。它属于 Audit seam 的原生存储与强制审计策略角色，供 DEC-030 的 gateway 原生组合安装；最终 profile 接线由 S1-GW-001 验收。正式 feed 的 `kun add` 安装门尚未完成，清单保留 `x-skeleton`。
 
 ## 独立宿主
 
@@ -36,9 +36,9 @@ global 挂载必须没有 ambient tenant，并显式提供独立平台绑定，�
 
 由部署工具预先创建专用角色，再用独立迁移连接调用 `NativeAuditStorage.MigrateAsync(connection, roles)`；它拥有 SERIALIZABLE 迁移事务及 advisory 锁。也可导出 `CreateMigrationSql(roles)`，由部署工具放进同等受控事务执行。在线组件只校验，不创建表、不改授权、不运行迁移。两种 LOGIN 都必须 NOINHERIT、非 superuser/BYPASSRLS、无建库建角复制权限、无任何角色成员关系；函数 owner 必须是独立 NOLOGIN/NOINHERIT，非表/schema owner、没有 schema CREATE。所有口令由部署环境提供，没有内置默认值。
 
-沿用 `plugin_qian_audit.audit_entries` 和 `audit_chain_state` 的字段与 v1 哈希协议。新租户和平台 LOGIN 只有 SELECT 与 `native_tip` / `native_append` 的 EXECUTE；不能直接 INSERT/UPDATE/DELETE/TRUNCATE，也不能任意回拨链头。受限 SECURITY DEFINER 函数使用固定 `search_path=pg_catalog`、PUBLIC 无 EXECUTE，在真实专用 session login、可信租户 GUC、SERIALIZABLE 下原子追加记录并推进链头。函数 owner 只有记录 INSERT 和链头两个 tip 列的 UPDATE。平台登录只见 null 平台行，设置租户 GUC 后也不能读租户行；SET ROLE 或成员资格均不能冒充。
+沿用 `plugin_kun_audit.audit_entries` 和 `audit_chain_state` 的字段与 v1 哈希协议。新租户和平台 LOGIN 只有 SELECT 与 `native_tip` / `native_append` 的 EXECUTE；不能直接 INSERT/UPDATE/DELETE/TRUNCATE，也不能任意回拨链头。受限 SECURITY DEFINER 函数使用固定 `search_path=pg_catalog`、PUBLIC 无 EXECUTE，在真实专用 session login、可信租户 GUC、SERIALIZABLE 下原子追加记录并推进链头。函数 owner 只有记录 INSERT 和链头两个 tip 列的 UPDATE。平台登录只见 null 平台行，设置租户 GUC 后也不能读租户行；SET ROLE 或成员资格均不能冒充。
 
-迁移在原 `qian_tenant_guard` 上保留旧角色分支，并为三个新身份拼接受限分支；额外 restrictive `qian_audit_native_guard` 与其 AND 生效。固定源码模板提供 `ExpectedGuard` 的 PostgreSQL 16 规范表达式，不能从当前数据库反读后当作期望值。在线逐字校验两表 FORCE RLS、权限、策略、函数体、owner、函数属性和 ACL；启动还校验字段与唯一索引。原 guard 的迁移标记保存原表达式及已安装表达式，重复迁移幂等，漂移或改换角色要求显式迁移。不会改动既有 EF 角色授权。
+迁移在原 `kun_tenant_guard` 上保留旧角色分支，并为三个新身份拼接受限分支；额外 restrictive `kun_audit_native_guard` 与其 AND 生效。固定源码模板提供 `ExpectedGuard` 的 PostgreSQL 16 规范表达式，不能从当前数据库反读后当作期望值。在线逐字校验两表 FORCE RLS、权限、策略、函数体、owner、函数属性和 ACL；启动还校验字段与唯一索引。原 guard 的迁移标记保存原表达式及已安装表达式，重复迁移幂等，漂移或改换角色要求显式迁移。不会改动既有 EF 角色授权。
 
 因此，只追加保证针对新 Native 角色；已有 EF 租户角色的 UPDATE/DELETE、旧平台链头权限仍保持原行为。S1-AUD-007 的其它治理范围没有被本任务关闭，管理员权限也不属于防篡改边界。验链能定位历史变更，不能宣称数据库管理员无法改写整条链。
 

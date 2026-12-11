@@ -1,5 +1,5 @@
 {
-  "$schema": "https://qian.dev/schemas/marketplace/v2",
+  "$schema": "https://kun.dev/schemas/marketplace/v2",
   "name": "tenant-private",
   "version": "2026.10.11",
   "interface": {

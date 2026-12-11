@@ -1,0 +1,83 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.config.flags",
+  "version": "1.1.1",
+  "description": "可选平台特性开关管理组件；只编辑固定 Apollo namespace 草稿，需 Portal 人工发布。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "特性开关草稿",
+    "category": "platform"
+  },
+  "inject": [
+    "Audit",
+    "AuthzEnforcement",
+    "Config",
+    "NativeData"
+  ],
+  "provides": [
+    "FeatureFlagDrafts"
+  ],
+  "policy": {
+    "tier": "system",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false,
+    "profiles": [
+      "platform"
+    ],
+    "permissions": {
+      "secrets": [
+        {
+          "name": "apollo/flags/*",
+          "scope": "platform"
+        }
+      ]
+    }
+  },
+  "scopes": [
+    "global"
+  ],
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.Configuration.Platform.FeatureFlagManagementPlugin, Kun.Configuration.Platform",
+    "nuget": [
+      {
+        "id": "Kun.Configuration.Platform",
+        "version": "2026.11.24",
+        "digest": "sha256:d8a576f64030c63aa8273f54f81ca7e5acc697f446a49be4be5d89a6d22e3ff9"
+      }
+    ],
+    "configSchema": "./schemas/config.schema.json"
+  },
+  "x-skeleton": true,
+  "engines": {
+    "kun": ">=2026.10.23"
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [
+      "tools/flags.set.json"
+    ],
+    "metadata": {
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "kun.config.flags",
+        "source": "Kun.Configuration.Platform.FeatureFlagManagementPlugin, Kun.Configuration.Platform",
+        "sha256": "833e1157f8e5c4ba6368761539c585b49a61441abf8d223e409a601b34cd54ad",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
+}

@@ -6,7 +6,7 @@ using Kun.Runtime;
 
 namespace ReleaseProbe;
 
-[KunPlugin("qian.release-probe")]
+[KunPlugin("kun.release-probe")]
 public sealed class ProbePlugin : IKunPlugin
 {
     public static readonly ServiceKey Probe = new("ReleaseProbe");
@@ -18,7 +18,7 @@ public sealed class ProbePlugin : IKunPlugin
     }
 }
 
-[Capability("probe.read", typeof(ProbeResponse), typeof(ProbeJson), Description = "读取发布核对组件的一条记录，不修改任何数据。", RequiredScopes = ["qian.release-probe:read"])]
+[Capability("probe.read", typeof(ProbeResponse), typeof(ProbeJson), Description = "读取发布核对组件的一条记录，不修改任何数据。", RequiredScopes = ["kun.release-probe:read"])]
 public sealed partial record ProbeRequest(Guid Id);
 public sealed record ProbeResponse(Guid Id);
 

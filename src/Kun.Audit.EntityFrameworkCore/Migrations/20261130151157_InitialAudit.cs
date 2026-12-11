@@ -12,11 +12,11 @@ namespace Kun.Audit.EntityFrameworkCore.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.EnsureSchema(
-                name: "plugin_qian_audit");
+                name: "plugin_kun_audit");
 
             migrationBuilder.CreateTable(
                 name: "audit_chain_state",
-                schema: "plugin_qian_audit",
+                schema: "plugin_kun_audit",
                 columns: table => new
                 {
                     chain_key = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
@@ -31,7 +31,7 @@ namespace Kun.Audit.EntityFrameworkCore.Migrations
 
             migrationBuilder.CreateTable(
                 name: "audit_entries",
-                schema: "plugin_qian_audit",
+                schema: "plugin_kun_audit",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -60,7 +60,7 @@ namespace Kun.Audit.EntityFrameworkCore.Migrations
 
             migrationBuilder.CreateTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_audit",
+                schema: "plugin_kun_audit",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -83,7 +83,7 @@ namespace Kun.Audit.EntityFrameworkCore.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_audit_entries_chain_key_prev_hash",
-                schema: "plugin_qian_audit",
+                schema: "plugin_kun_audit",
                 table: "audit_entries",
                 columns: new[] { "chain_key", "prev_hash" },
                 unique: true)
@@ -91,27 +91,27 @@ namespace Kun.Audit.EntityFrameworkCore.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_audit_entries_chain_key_seq",
-                schema: "plugin_qian_audit",
+                schema: "plugin_kun_audit",
                 table: "audit_entries",
                 columns: new[] { "chain_key", "seq" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_audit_entries_content_hash",
-                schema: "plugin_qian_audit",
+                schema: "plugin_kun_audit",
                 table: "audit_entries",
                 column: "content_hash",
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_audit_entries_tenant_id_on_behalf_of_seq",
-                schema: "plugin_qian_audit",
+                schema: "plugin_kun_audit",
                 table: "audit_entries",
                 columns: new[] { "tenant_id", "on_behalf_of", "seq" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_outbox_messages_status_occurred_at",
-                schema: "plugin_qian_audit",
+                schema: "plugin_kun_audit",
                 table: "outbox_messages",
                 columns: new[] { "status", "occurred_at" });
         }
@@ -121,15 +121,15 @@ namespace Kun.Audit.EntityFrameworkCore.Migrations
         {
             migrationBuilder.DropTable(
                 name: "audit_chain_state",
-                schema: "plugin_qian_audit");
+                schema: "plugin_kun_audit");
 
             migrationBuilder.DropTable(
                 name: "audit_entries",
-                schema: "plugin_qian_audit");
+                schema: "plugin_kun_audit");
 
             migrationBuilder.DropTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_audit");
+                schema: "plugin_kun_audit");
         }
     }
 }

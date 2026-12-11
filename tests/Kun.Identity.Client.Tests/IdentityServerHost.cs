@@ -33,15 +33,15 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace Kun.Identity.Client.Tests;
 
 /// <summary>
-/// 真实的 qian-identity：内置账号模型（PostgreSQL 受限应用角色 + 强制 RLS）、OpenIddict 协议面（强制 PKCE S256、openid 必带 nonce、
+/// 真实的 kun-identity：内置账号模型（PostgreSQL 受限应用角色 + 强制 RLS）、OpenIddict 协议面（强制 PKCE S256、openid 必带 nonce、
 /// 授权响应带 iss）与账号 HTTP 接口。登记一个机密 RP 客户端，回调指向测试里的 Client 宿主；租户目录是可控替身，其余都是生产代码。
 /// 该客户端登记了两个资源，RP 只要 <see cref="Resource"/>：多资源客户端不带 resource 会被拒，访问令牌的受众因此能证明 RP 带了 resource。
 /// </summary>
 internal sealed class IdentityServerHost : IAsyncDisposable
 {
-    internal const string Resource = "https://api.qian.test";
-    internal const string OtherResource = "https://files.qian.test";
-    internal const string ClientId = "qian-web";
+    internal const string Resource = "https://api.kun.test";
+    internal const string OtherResource = "https://files.kun.test";
+    internal const string ClientId = "kun-web";
     internal const string Password = "Correct-Horse-9";
     internal const string Phone = "13900000001";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -75,7 +75,7 @@ internal sealed class IdentityServerHost : IAsyncDisposable
     {
         var issuer = $"http://127.0.0.1:{port}/";
         using var rsa = RSA.Create(2048);
-        var certificate = new CertificateRequest("CN=Qian identity client tests", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+        var certificate = new CertificateRequest("CN=Kun identity client tests", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
             .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
         var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
@@ -86,13 +86,13 @@ internal sealed class IdentityServerHost : IAsyncDisposable
         builder.Services.AddKunEvents();
         builder.Services.AddKunData<IdentityDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(IdentityDbContext.Schema));
         builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
-        builder.Services.AddAuthentication("qian.identity.signin").AddCookie("qian.identity.signin");
+        builder.Services.AddAuthentication("kun.identity.signin").AddCookie("kun.identity.signin");
         builder.Services.AddHttpClient();
         if (uninitialized) builder.Services.AddSingleton<IIdentityFirstRun>(new TestFirstRun());
         var web = new OpenIddictApplicationDescriptor { ClientId = ClientId, ClientSecret = secret, ClientType = ClientTypes.Confidential, ConsentType = ConsentTypes.Implicit };
         web.RedirectUris.Add(callback);
         web.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.Endpoints.EndSession, Permissions.Endpoints.Revocation,
-            Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "qian.api"]);
+            Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "kun.api"]);
         builder.Services.AddKunIdentityServer(new IdentityServerOptions
         {
             Issuer = new Uri(issuer),
@@ -103,7 +103,7 @@ internal sealed class IdentityServerHost : IAsyncDisposable
         }, builder.Environment);
         // 身份服务登记的投递客户端之后再覆盖主处理器（后登记者生效）：只信测试 RP 的自签名证书，其余与生产一致。
         if (backchannel is not null)
-            builder.Services.AddHttpClient("Qian.Identity.Backchannel").ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+            builder.Services.AddHttpClient("Kun.Identity.Backchannel").ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
                 AllowAutoRedirect = false,
                 UseCookies = false,
@@ -114,16 +114,16 @@ internal sealed class IdentityServerHost : IAsyncDisposable
         {
             var sql = scope.ServiceProvider.GetRequiredService<IdentityDbContext>().GetService<IMigrator>().GenerateScript();
             await using var db = new NpgsqlConnection(postgres.ConnectionString); await db.OpenAsync(Ct);
-            await using var command = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_qian_identity CASCADE;" + sql +
-                "GRANT USAGE ON SCHEMA plugin_qian_identity TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_identity TO qian_app;", db);
+            await using var command = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_kun_identity CASCADE;" + sql +
+                "GRANT USAGE ON SCHEMA plugin_kun_identity TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_identity TO kun_app;", db);
             await command.ExecuteNonQueryAsync(Ct);
         }
         var tenancy = new FakeTenancy();
         var loader = new PluginLoader(app.Services);
         await loader.MountAsync([
-            new(new PluginEntry("data", "qian.data", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new DataPlugin(), [DataDefinition.Key]),
-            new(new PluginEntry("tenancy", "qian.tenancy", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), tenancy, [TenancyDefinition.Key]),
-            new(new PluginEntry("identity", "qian.identity.server", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { issuer })), new IdentityServerPlugin(),
+            new(new PluginEntry("data", "kun.data", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new DataPlugin(), [DataDefinition.Key]),
+            new(new PluginEntry("tenancy", "kun.tenancy", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), tenancy, [TenancyDefinition.Key]),
+            new(new PluginEntry("identity", "kun.identity.server", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { issuer })), new IdentityServerPlugin(),
                 [IdentityDefinition.Key, IdentityDefinition.AccountsKey, IdentityDefinition.SignInKey, IdentityDefinition.FactorsKey])], Ct);
         Assert.True(loader.GetState("identity", ScopeKey.Global) == PluginState.Ready, loader.GetFailure("identity", ScopeKey.Global)?.ToString());
         // 启动失败（含端口被占）先释放这次建的宿主，LoopbackPort 才能换端口重来。
@@ -144,7 +144,7 @@ internal sealed class IdentityServerHost : IAsyncDisposable
         return host;
     }
 
-    /// <summary>在发行方的账号接口完成密码登录（先取防伪令牌），浏览器因此持有 qian-identity 的登录 Cookie。</summary>
+    /// <summary>在发行方的账号接口完成密码登录（先取防伪令牌），浏览器因此持有 kun-identity 的登录 Cookie。</summary>
     internal async Task SignInAsync(HttpClient browser)
     {
         using var csrf = await browser.GetAsync(new Uri(new Uri(Issuer), "api/identity/csrf"), Ct);

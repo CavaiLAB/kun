@@ -16,7 +16,7 @@ public sealed class IdentityServerOptions
     [JsonIgnore]
     public IReadOnlyList<X509Certificate2> EncryptionCertificates { get; init; } = [];
     /// <summary>账号流水线建立的可信服务端 Cookie scheme；不接受来自请求体的主体。</summary>
-    public string SignInScheme { get; init; } = "qian.identity.signin";
+    public string SignInScheme { get; init; } = "kun.identity.signin";
     /// <summary>经宿主确认的官方客户端；数据库持久化管理由 OpenIddict 承担。</summary>
     [JsonIgnore]
     public IReadOnlyList<IdentityClientRegistration> Clients { get; init; } = [];

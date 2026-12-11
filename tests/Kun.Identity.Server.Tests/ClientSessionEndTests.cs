@@ -28,7 +28,7 @@ public sealed partial class ClientSessionEndTests(PostgresFixture postgres) : IC
         var descriptor = new OpenIddictApplicationDescriptor { ClientId = Console, ClientSecret = secret, ClientType = ClientTypes.Confidential, ConsentType = ConsentTypes.Implicit };
         descriptor.RedirectUris.Add(new Uri(ConsoleRedirect));
         descriptor.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.Endpoints.EndSession, Permissions.Endpoints.Revocation,
-            Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "qian.api"]);
+            Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "kun.api"]);
         return (new IdentityClientRegistration { Application = descriptor, Resources = [AccountsHost.Resource] }, secret);
     }
 
@@ -43,7 +43,7 @@ public sealed partial class ClientSessionEndTests(PostgresFixture postgres) : IC
             ["client_id"] = Console,
             ["redirect_uri"] = ConsoleRedirect,
             ["response_type"] = "code",
-            ["scope"] = "openid offline_access qian.api",
+            ["scope"] = "openid offline_access kun.api",
             ["nonce"] = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(24)),
             ["code_challenge_method"] = "S256",
             ["code_challenge"] = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)))
@@ -93,7 +93,7 @@ public sealed partial class ClientSessionEndTests(PostgresFixture postgres) : IC
     private static Dictionary<string, string> Target(string subject, string sessionId) => new() { ["sub"] = subject, ["sid"] = sessionId };
 
     private static Task<string> Deliveries(AccountsHost.Running host, string sessionId) =>
-        host.Text("SELECT coalesce(string_agg(client_id, ',' ORDER BY client_id), '') FROM plugin_qian_identity.logout_deliveries WHERE session_id = @s", ("s", sessionId));
+        host.Text("SELECT coalesce(string_agg(client_id, ',' ORDER BY client_id), '') FROM plugin_kun_identity.logout_deliveries WHERE session_id = @s", ("s", sessionId));
 
     [Fact]
     public async Task 带密钥的客户端结束自己持有授权的账号会话_旧账号Cookie要重新登录_同会话其他客户端的refresh失效并收到后通道登出()
@@ -117,7 +117,7 @@ public sealed partial class ClientSessionEndTests(PostgresFixture postgres) : IC
         Assert.Equal((HttpStatusCode.NoContent, false), (ended.Status, ended.SetsCookie));
 
         // 账号会话即时失效：浏览器里旧的账号 Cookie 换不到授权码（被带去重新登录），两个客户端的 refresh 都被拒。
-        Assert.Equal("logout", await host.Text("SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = @s::uuid", ("s", Id(session))));
+        Assert.Equal("logout", await host.Text("SELECT revoke_reason FROM plugin_kun_identity.sessions WHERE id = @s::uuid", ("s", Id(session))));
         Assert.Null(await browser.Code());
         Assert.Equal(HttpStatusCode.BadRequest, await Refresh(browser, "web", web.RefreshToken!));
         Assert.Equal(HttpStatusCode.BadRequest, await ConsoleRefresh(browser, secret, held.RefreshToken));
@@ -162,7 +162,7 @@ public sealed partial class ClientSessionEndTests(PostgresFixture postgres) : IC
         // 受害者与 console 自己的会话都还在。
         Assert.NotNull(await victimBrowser.Code());
         Assert.Equal(HttpStatusCode.OK, await Refresh(victimBrowser, "web", victimTokens.RefreshToken!));
-        Assert.Equal("2", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE id = ANY(@ids) AND revoked_at IS NULL", ("ids", new[] { victimSession, ownerSession })));
+        Assert.Equal("2", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE id = ANY(@ids) AND revoked_at IS NULL", ("ids", new[] { victimSession, ownerSession })));
         Assert.Equal("", await Deliveries(host, Id(victimSession)));
 
         // 反过来，web 结束自己持有授权的会话可以；凭据放在表单里（client_secret_post）同样认。
@@ -236,7 +236,7 @@ public sealed partial class ClientSessionEndTests(PostgresFixture postgres) : IC
         }
 
         // 以上没有一个结束了会话。
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE id = @s::uuid AND revoked_at IS NULL", ("s", Id(session))));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE id = @s::uuid AND revoked_at IS NULL", ("s", Id(session))));
         Assert.NotNull(await browser.Code());
         Assert.Equal(HttpStatusCode.OK, await ConsoleRefresh(browser, secret, held.RefreshToken));
         // 被拒的请求不把客户端密钥或会话标识写进日志。
@@ -273,7 +273,7 @@ public sealed partial class ClientSessionEndTests(PostgresFixture postgres) : IC
         Assert.Equal(HttpStatusCode.BadRequest, await ConsoleRefresh(browser, secret, held.RefreshToken));
 
         // 旁路收尾走完：投递只登记了一条（给登记了后通道地址的 web），web 只收到一枚 logout_token，登出事件只有一条。
-        await Eventually(async () => await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE id = @s::uuid AND revocation_processed_at IS NOT NULL", ("s", Id(session))) == "1", Settle, "吊销旁路处理完成");
+        await Eventually(async () => await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE id = @s::uuid AND revocation_processed_at IS NOT NULL", ("s", Id(session))) == "1", Settle, "吊销旁路处理完成");
         await Eventually(() => Task.FromResult(!host.LogoutTokens.IsEmpty), Settle, "web 收到后通道登出令牌");
         Assert.Equal(HttpStatusCode.NoContent, (await End(host, Basic(Console, secret), Target(held.Subject, held.SessionId))).Status);
         await host.Service.Sessions.ProcessRevocationsAsync(100, Ct);
@@ -335,7 +335,7 @@ public sealed partial class ClientSessionEndTests(PostgresFixture postgres) : IC
         var (person, phone) = await CreatePerson(host);
         await Join(host, tenant, person.Id);
 
-        // 模拟网关侧已通过服务端瞬时换码持有有效会话（sub + sid），但用户真实浏览器尚未在发行方域持有 qian.identity.signin Cookie
+        // 模拟网关侧已通过服务端瞬时换码持有有效会话（sub + sid），但用户真实浏览器尚未在发行方域持有 kun.identity.signin Cookie
         var gatewayJar = host.NewBrowser();
         var (session, _) = await SignIn(host, gatewayJar, phone, tenant.Id);
 

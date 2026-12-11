@@ -2,11 +2,11 @@ using Kun.Runtime;
 
 namespace Kun.Tenancy.Signup;
 
-/// <summary>租户自助开通 seam（S1-TEN-019）的服务键；组件为 <c>qian.tenancy.signup</c>，装进 identity profile。</summary>
+/// <summary>租户自助开通 seam（S1-TEN-019）的服务键；组件为 <c>kun.tenancy.signup</c>，装进 identity profile。</summary>
 public static class TenancySignupDefinition
 {
     /// <summary>组件 ID。</summary>
-    public const string ComponentId = "qian.tenancy.signup";
+    public const string ComponentId = "kun.tenancy.signup";
     /// <summary>申请、审核与开通对接服务（<see cref="ITenantSignup"/>）的服务键。</summary>
     public static readonly ServiceKey Key = new("TenancySignup");
     /// <summary>

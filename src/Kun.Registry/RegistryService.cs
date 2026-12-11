@@ -319,7 +319,7 @@ internal sealed partial class RegistryService : IRegistryService
     private static IDisposable Origin()
     {
         var outer = EventEnvelopeScope.Current;
-        return EventEnvelopeScope.Begin(new EventOrigin("qian.registry", outer?.Actor ?? EventActor.Service("qian.registry"))
+        return EventEnvelopeScope.Begin(new EventOrigin("kun.registry", outer?.Actor ?? EventActor.Service("kun.registry"))
         { CorrelationId = outer?.CorrelationId, CausationId = outer?.CausationId, TraceParent = outer?.TraceParent });
     }
 

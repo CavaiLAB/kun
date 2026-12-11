@@ -12,10 +12,10 @@ namespace Kun.Testing.Containers;
 public sealed class PostgresFixture : ContainerFixture<PostgreSqlContainer>
 {
     /// <summary>测试库名。</summary>
-    public const string DatabaseName = "qian_test";
+    public const string DatabaseName = "kun_test";
 
     /// <summary>应用角色名：只有 DML 权限，不能建表，受 RLS 约束。</summary>
-    public const string AppRoleName = "qian_app";
+    public const string AppRoleName = "kun_app";
 
     private readonly string _appPassword = NewSecret();
 
@@ -29,7 +29,7 @@ public sealed class PostgresFixture : ContainerFixture<PostgreSqlContainer>
     protected override PostgreSqlContainer CreateContainer() =>
         new PostgreSqlBuilder(ContainerImages.Postgres)
             .WithDatabase(DatabaseName)
-            .WithUsername("qian")
+            .WithUsername("kun")
             .WithPassword(NewSecret())
             .Build();
 

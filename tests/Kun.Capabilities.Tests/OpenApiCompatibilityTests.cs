@@ -6,8 +6,8 @@ namespace Kun.Capabilities.Tests;
 public sealed class OpenApiCompatibilityTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private static OasDiffOpenApiProbe Probe() => new(Environment.GetEnvironmentVariable("QIAN_OASDIFF_PATH")
-        ?? throw new InvalidOperationException("先运行 scripts/prepare_contract_tools.py，并设置 QIAN_OASDIFF_PATH；不允许跳过真实兼容性检查。"));
+    private static OasDiffOpenApiProbe Probe() => new(Environment.GetEnvironmentVariable("KUN_OASDIFF_PATH")
+        ?? throw new InvalidOperationException("先运行 scripts/prepare_contract_tools.py，并设置 KUN_OASDIFF_PATH；不允许跳过真实兼容性检查。"));
     [Fact]
     public async Task 真实检查器允许兼容扩展并拒绝请求类型变化与端点删除()
     {

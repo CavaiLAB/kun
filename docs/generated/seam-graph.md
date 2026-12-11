@@ -1,6 +1,6 @@
 # seam 图
 
-由 `qian docs generate` 派生；profile：` platform `。请修改输入后重新生成。
+由 `kun docs generate` 派生；profile：` platform `。请修改输入后重新生成。
 
 由清单 inject/optionalInject/provides 派生；同 scope 优先，其次 global。optionalInject 的消费方标注「（可选）」并以虚线连接：Provider 缺席时仍装载，在树里时先于消费方装载。骨架的空键集合不代表未来没有依赖。
 

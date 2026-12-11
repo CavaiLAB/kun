@@ -36,7 +36,7 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
 {
     private const string A = "7a1c0e52-3b6d-4f1e-9c2a-00000000000a";
     private const string B = "7a1c0e52-3b6d-4f1e-9c2a-00000000000b";
-    private const string Read = "qian.sample.crm:customer:read";
+    private const string Read = "kun.sample.crm:customer:read";
     private static readonly ServiceKey[] AuthzKeys = [AuthzDefinition.Key, AuthzDefinition.PermissionsKey, AuthzDefinition.ResourceTypesKey, AuthzDefinition.SuperadminBypassKey, AuthzDefinition.SuperadminCheckKey];
     private static readonly AuthorizationSubject Root = new("root", null, "user");
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -44,7 +44,7 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
     [Fact]
     public async Task 平台超管经显式旁路访问租户资源_放行并记入该租户审计链bypass为superadmin_不在租户成员列表_普通Check仍拒绝()
     {
-        var role = Login("qian_authz_platform_"); var platform = await CreateLogin(role);
+        var role = Login("kun_authz_platform_"); var platform = await CreateLogin(role);
         var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant, platform); await Prepare(host, role); await host.StartAsync(Ct);
         var data = host.Services.GetRequiredService<IDataService>(); var catalog = Catalog();
         await new PostgresPermissionCatalogStore(data).PutAsync(catalog, Ct);
@@ -68,7 +68,7 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
             var allowed = await bypass.AuthorizeAsync(new SuperadminAccess(Root, Read, A, "customer/42", "api"), Ct);
             Assert.True(allowed.Allow); Assert.Equal("superadmin_bypass", allowed.Reason); Assert.Equal(["role:platform.superadmin", "bypass:superadmin"], allowed.MatchedPolicies);
             var record = Assert.Single(await ctx.Audit().ReadAsync(0, 10, cancellationToken: Ct)).Record;
-            Assert.Equal((A, "user", "root", "api", "customer/42", "allowed", "qian.authz/superadmin.bypass"),
+            Assert.Equal((A, "user", "root", "api", "customer/42", "allowed", "kun.authz/superadmin.bypass"),
                 (record.TenantId, record.ActorType, record.ActorId, record.Channel, record.Resource, record.Result, record.CapabilityId));
             Assert.Equal("superadmin", record.Payload.GetProperty("bypass").GetString()); Assert.Equal(Read, record.Payload.GetProperty("permission").GetString());
             // 超管对租户不可见（ADR-006 D6.11）：Authz 的租户成员视图只有本租户的角色绑定；超管在租户内也没有任何角色。
@@ -82,7 +82,7 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
             Assert.Equal("not_superadmin", (await bypass.AuthorizeAsync(new SuperadminAccess(new AuthorizationSubject("intruder", null, "user"), Read, A, null, "api"), Ct)).Reason);
             Assert.Equal("tenant_context_mismatch", (await bypass.AuthorizeAsync(new SuperadminAccess(Root, Read, B, null, "api"), Ct)).Reason);
             Assert.Equal("tenant_context_mismatch", (await bypass.AuthorizeAsync(new SuperadminAccess(Root, Read, null, null, "api"), Ct)).Reason);
-            Assert.Equal("permission_not_registered", (await bypass.AuthorizeAsync(new SuperadminAccess(Root, "qian.sample.crm:customer:delete", A, null, "api"), Ct)).Reason);
+            Assert.Equal("permission_not_registered", (await bypass.AuthorizeAsync(new SuperadminAccess(Root, "kun.sample.crm:customer:delete", A, null, "api"), Ct)).Reason);
             Assert.Equal("invalid_subject", (await bypass.AuthorizeAsync(new SuperadminAccess(new AuthorizationSubject("root", A, "user"), Read, A, null, "api"), Ct)).Reason);
             Assert.Equal("invalid_subject", (await bypass.AuthorizeAsync(new SuperadminAccess(new AuthorizationSubject("root", null, "service"), Read, A, null, "api"), Ct)).Reason);
             Assert.Equal("invalid_channel", (await bypass.AuthorizeAsync(new SuperadminAccess(Root, Read, A, null, "web"), Ct)).Reason);
@@ -97,17 +97,17 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
         await platformRoles.AssignSuperadminAsync("root", "platform-operator", Ct);
         await runtime.UnmountAsync("audit", ScopeKey.Global, Ct);
         using (tenant.BeginScope(Guid.ParseExact(A, "D"))) Assert.Equal("audit_unavailable", (await bypass.AuthorizeAsync(new SuperadminAccess(Root, Read, A, null, "api"), Ct)).Reason);
-        Assert.Equal(1L, await AdminScalar($"SELECT count(*) FROM plugin_qian_audit.audit_entries WHERE tenant_id = '{A}'"));
+        Assert.Equal(1L, await AdminScalar($"SELECT count(*) FROM plugin_kun_audit.audit_entries WHERE tenant_id = '{A}'"));
     }
 
     [Fact]
     public async Task 平台资源经旁路记入平台审计链_须无租户上下文_租户凭据看不到也写不进平台角色行_平台登录读不到租户行与授权表()
     {
-        var role = Login("qian_authz_platform_"); var platform = await CreateLogin(role);
-        var auditRole = Login("qian_audit_platform_"); var auditPlatform = await CreateLogin(auditRole);
+        var role = Login("kun_authz_platform_"); var platform = await CreateLogin(role);
+        var auditRole = Login("kun_audit_platform_"); var auditPlatform = await CreateLogin(auditRole);
         var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant, platform, auditPlatform); await Prepare(host, role, auditRole); await host.StartAsync(Ct);
         var data = host.Services.GetRequiredService<IDataService>();
-        var tenancy = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("qian.tenancy", "1.0.0",
+        var tenancy = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("kun.tenancy", "1.0.0",
             JsonSerializer.Deserialize<JsonElement>("""[{"resource":"tenant","actions":["create"],"risk":{"create":"critical"}}]"""), JsonSerializer.Deserialize<JsonElement>("[]"));
         await new PostgresPermissionCatalogStore(data).PutAsync(tenancy, Ct);
         var active = host.Services.GetRequiredService<IPermissionRegistry>().Register(tenancy.Version, tenancy.Permissions);
@@ -121,7 +121,7 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
             var roles = new PostgresTenantRoleStore(data, tenant); await roles.EnsureBuiltinsAsync("operator", Ct); await roles.AssignAsync("tenant.owner", "user", "owner-a", "operator", Ct);
         }
         await new PostgresPlatformRoleStore(data, tenant, role).AssignSuperadminAsync("root", "platform-operator", Ct);
-        var access = new SuperadminAccess(Root, "qian.tenancy:tenant:create", null, "tenancy/tenants", "api");
+        var access = new SuperadminAccess(Root, "kun.tenancy:tenant:create", null, "tenancy/tenants", "api");
         var allowed = await bypass.AuthorizeAsync(access, Ct); Assert.True(allowed.Allow); Assert.Equal("superadmin_bypass", allowed.Reason);
         var record = Assert.Single(await ctx.Audit().ReadPlatformAsync(ctx, 0, 10, cancellationToken: Ct)).Record;
         Assert.Null(record.TenantId); Assert.Equal(("root", "tenancy/tenants"), (record.ActorId, record.Resource));
@@ -134,17 +134,17 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
 
         // 数据库层：普通应用角色看不到也写不进平台行；平台登录看不到租户行，也没有授权表的任何权限。
         await using var app = new NpgsqlConnection(postgres.AppConnectionString); await app.OpenAsync(Ct);
-        Assert.Equal(0L, await Scalar(app, "SELECT count(*) FROM plugin_qian_authz.role_assignments"));
+        Assert.Equal(0L, await Scalar(app, "SELECT count(*) FROM plugin_kun_authz.role_assignments"));
         await Scalar(app, $"SELECT set_config('app.current_tenant_id', '{A}', false)");
-        Assert.Equal(1L, await Scalar(app, "SELECT count(*) FROM plugin_qian_authz.role_assignments"));
+        Assert.Equal(1L, await Scalar(app, "SELECT count(*) FROM plugin_kun_authz.role_assignments"));
         var forged = await Assert.ThrowsAsync<PostgresException>(() => Scalar(app,
-            "INSERT INTO plugin_qian_authz.roles(id, tenant_id, code, builtin) VALUES (gen_random_uuid(), NULL, 'platform.superadmin', true) RETURNING 1"));
+            "INSERT INTO plugin_kun_authz.roles(id, tenant_id, code, builtin) VALUES (gen_random_uuid(), NULL, 'platform.superadmin', true) RETURNING 1"));
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, forged.SqlState);
         await using var login = new NpgsqlConnection(platform); await login.OpenAsync(Ct);
-        Assert.Equal(1L, await Scalar(login, "SELECT count(*) FROM plugin_qian_authz.role_assignments"));
-        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => Scalar(login, "SELECT count(*) FROM plugin_qian_authz.grants"))).SqlState);
+        Assert.Equal(1L, await Scalar(login, "SELECT count(*) FROM plugin_kun_authz.role_assignments"));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => Scalar(login, "SELECT count(*) FROM plugin_kun_authz.grants"))).SqlState);
         await Scalar(login, $"SELECT set_config('app.current_tenant_id', '{A}', false)");
-        Assert.Equal(0L, await Scalar(login, "SELECT count(*) FROM plugin_qian_authz.role_assignments"));
+        Assert.Equal(0L, await Scalar(login, "SELECT count(*) FROM plugin_kun_authz.role_assignments"));
     }
 
     [Theory]
@@ -191,7 +191,7 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
         Assert.False(await twoRoles.RevokeAsync("tenant.user", "user", "alice", "operator", Ct));
         Assert.False((await two.CheckAsync(alice, Ct)).Allow); Assert.Equal(hits + 1, twoCache.Hits);
         Assert.Equal(3, oneCache.Writes.Concat(twoCache.Writes).Distinct(StringComparer.Ordinal).Count());
-        Assert.All(oneCache.Writes.Concat(twoCache.Writes), key => Assert.StartsWith("qian.authz/rbac/v1:[\"" + A + "\",\"user\",\"alice\",", key, StringComparison.Ordinal));
+        Assert.All(oneCache.Writes.Concat(twoCache.Writes), key => Assert.StartsWith("kun.authz/rbac/v1:[\"" + A + "\",\"user\",\"alice\",", key, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -204,7 +204,7 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
         await using var runtime = new PluginLoader(host.Services); var consumer = new Consumer();
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "Kun.slnx"))) root = root.Parent;
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(root!.FullName, "plugins/qian.authz/.qian-plugin/plugin.json")));
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(root!.FullName, "plugins/kun.authz/.kun-plugin/plugin.json")));
         var code = ((IComponentCodeMetadataFactory)Activator.CreateInstance(typeof(AuthzComponent).Assembly.GetCustomAttribute<KunCodeMetadataAttribute>()!.FactoryType)!).Create();
         var entryType = Type.GetType(manifest.RootElement.GetProperty("runtime").GetProperty("entry").GetString()!, throwOnError: true)!;
         var component = (IKunPlugin)Activator.CreateInstance(entryType)!;
@@ -222,9 +222,9 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
             var roles = new PostgresTenantRoleStore(data, tenant);
             await roles.EnsureBuiltinsAsync("operator", Ct); await roles.AssignAsync("tenant.owner", "user", "owner-a", "operator", Ct);
             await roles.InstallDefaultsAsync(catalog.PluginId, catalog.Version, null, "operator", Ct);
-            var owner = new PermissionRequest(new AuthorizationSubject("owner-a", A, "user"), "qian.sample.crm:customer:write");
+            var owner = new PermissionRequest(new AuthorizationSubject("owner-a", A, "user"), "kun.sample.crm:customer:write");
             Assert.True((await ctx.Authz().CheckAsync(owner, Ct)).Allow);
-            Assert.Equal(["read", "write"], await ctx.Authz().ListAllowedActionsAsync(owner.Subject, "qian.sample.crm:customer", cancellationToken: Ct));
+            Assert.Equal(["read", "write"], await ctx.Authz().ListAllowedActionsAsync(owner.Subject, "kun.sample.crm:customer", cancellationToken: Ct));
             Assert.Equal("platform_role_not_configured", (await ctx.Inject<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey)
                 .AuthorizeAsync(new SuperadminAccess(Root, Read, A, null, "api"), Ct)).Reason);
             var expression = await ctx.Authz().DataPermissions.GetExpressionAsync<string>(owner, Ct);
@@ -240,12 +240,12 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
             ("unknown", ScopeKey.Global, new { cache = "redis" }), ("tenant", new ScopeKey("tenant", A), new { })
         })
         {
-            await runtime.MountAsync([new PluginDefinition(new PluginEntry(id, "qian.authz", "1.0.0", scope, 0, JsonSerializer.SerializeToElement(config)), new AuthzPlugin(), AuthzKeys)], Ct);
+            await runtime.MountAsync([new PluginDefinition(new PluginEntry(id, "kun.authz", "1.0.0", scope, 0, JsonSerializer.SerializeToElement(config)), new AuthzPlugin(), AuthzKeys)], Ct);
             Assert.Equal(PluginState.Failed, runtime.GetState(id, scope));
             Assert.Equal("INPUT_INVALID", Assert.IsType<ErrorException>(runtime.GetFailure(id, scope)).Error.Code.Code);
             await runtime.UnmountAsync(id, scope, Ct);
         }
-        await runtime.MountAsync([Define("shared-login", new AuthzPlugin(), AuthzKeys, new { platformRole = "qian_app" })], Ct);
+        await runtime.MountAsync([Define("shared-login", new AuthzPlugin(), AuthzKeys, new { platformRole = "kun_app" })], Ct);
         Assert.Equal(PluginState.Failed, runtime.GetState("shared-login", ScopeKey.Global));
         Assert.IsType<KunDataMisconfiguredException>(runtime.GetFailure("shared-login", ScopeKey.Global));
     }
@@ -255,9 +255,9 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
     {
         // 消费方只依赖 Kun.Authorization.Rbac.Abstractions：完整解释必须经组件端口拿到，不能靠 Provider 的 RbacPermissionChecker。
         var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
-        var data = host.Services.GetRequiredService<IDataService>(); var catalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("qian.sample.crm", "1.0.0",
+        var data = host.Services.GetRequiredService<IDataService>(); var catalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("kun.sample.crm", "1.0.0",
             JsonSerializer.Deserialize<JsonElement>("""[{"resource":"customer","actions":["read","write","export","review"],"stepUp":["export"],"risk":{"export":"high"}}]"""),
-            JsonSerializer.Deserialize<JsonElement>("""[{"role":"tenant.owner","grant":["qian.sample.crm:customer:read","qian.sample.crm:customer:write","qian.sample.crm:customer:export"]},{"role":"tenant.user","grant":["qian.sample.crm:customer:read"]}]"""));
+            JsonSerializer.Deserialize<JsonElement>("""[{"role":"tenant.owner","grant":["kun.sample.crm:customer:read","kun.sample.crm:customer:write","kun.sample.crm:customer:export"]},{"role":"tenant.user","grant":["kun.sample.crm:customer:read"]}]"""));
         await new PostgresPermissionCatalogStore(data).PutAsync(catalog, Ct);
         var registry = host.Services.GetRequiredService<IPermissionRegistry>(); using var lease = registry.Register(catalog.Version, catalog.Permissions);
         await using var runtime = new PluginLoader(host.Services); var consumer = new Consumer();
@@ -265,7 +265,7 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
             Define("consumer", consumer, [])], Ct);
         Assert.Equal(PluginState.Ready, runtime.GetState("authz", ScopeKey.Global));
         var authz = consumer.Context!.Authz();
-        const string Write = "qian.sample.crm:customer:write", Export = "qian.sample.crm:customer:export";
+        const string Write = "kun.sample.crm:customer:write", Export = "kun.sample.crm:customer:export";
         AuthorizationSubject owner = new("owner-a", A, "user"), reader = new("reader-a", A, "user");
         using (tenant.BeginScope(Guid.ParseExact(A, "D")))
         {
@@ -281,7 +281,7 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
                 Assert.Equal(ids.Select(id => "grant:" + id.ToString("D")).Order(StringComparer.Ordinal), allowed.MatchedGrants);
             }
             Assert.Single(allowed.MatchedGrants); Assert.Empty(allowed.Missing);
-            const string Review = "qian.sample.crm:customer:review";
+            const string Review = "kun.sample.crm:customer:review";
             var noGrant = await authz.ExplainDetailedAsync(new PermissionRequest(owner, Review), Ct);
             Assert.False(noGrant.Decision.Allow); Assert.Equal("no_matching_grant", noGrant.Decision.Reason);
             Assert.Equal(["tenant.owner", "tenant.user"], noGrant.MatchedRoles); Assert.Empty(noGrant.MatchedGrants); Assert.Equal([Review], noGrant.Missing);
@@ -331,10 +331,10 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
     private async Task Prepare(IHost host, string? authzRole = null, string? auditRole = null)
     {
         using var scope = host.Services.CreateScope();
-        var sql = "DROP SCHEMA IF EXISTS plugin_qian_authz CASCADE;\nDROP SCHEMA IF EXISTS plugin_qian_audit CASCADE;\n" +
+        var sql = "DROP SCHEMA IF EXISTS plugin_kun_authz CASCADE;\nDROP SCHEMA IF EXISTS plugin_kun_audit CASCADE;\n" +
             CreateScript(scope.ServiceProvider.GetRequiredService<AuthzDbContext>()) + "\n" + CreateScript(scope.ServiceProvider.GetRequiredService<AuditDbContext>()) +
-            "\nGRANT USAGE ON SCHEMA plugin_qian_authz TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_authz TO qian_app;" +
-            "\nGRANT USAGE ON SCHEMA plugin_qian_audit TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_audit TO qian_app;";
+            "\nGRANT USAGE ON SCHEMA plugin_kun_authz TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_authz TO kun_app;" +
+            "\nGRANT USAGE ON SCHEMA plugin_kun_audit TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_audit TO kun_app;";
         await AdminScalar(sql + "\nSELECT 1");
         if (authzRole is not null) await AdminScalar("BEGIN;" + AuthzPlatformAccess.CreateMigrationSql(authzRole) + "COMMIT; SELECT 1");
         if (auditRole is not null) await AdminScalar("BEGIN;" + AuditPlatformAccess.CreateMigrationSql(auditRole) + "COMMIT; SELECT 1");
@@ -390,13 +390,13 @@ public sealed partial class SuperadminBypassTests(PostgresFixture postgres, Redi
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "Kun.slnx"))) root = root.Parent;
         var directory = Path.Combine(root!.FullName, "samples/Kun.Sample.Crm/metadata");
-        return new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("qian.sample.crm", "1.0.0",
+        return new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("kun.sample.crm", "1.0.0",
             JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(directory, "permissions.json"))),
             JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(directory, "roles.json"))));
     }
 
     private static PluginDefinition Define(string id, IKunPlugin plugin, IReadOnlyList<ServiceKey> provides, object? config = null) => new(
-        new PluginEntry(id, "qian." + id, "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(config ?? new { })), plugin, provides);
+        new PluginEntry(id, "kun." + id, "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(config ?? new { })), plugin, provides);
 
     private sealed class Consumer : IKunPlugin
     {

@@ -10,8 +10,8 @@ namespace Kun.Testing.Containers;
 public sealed class RealApolloPortalFixture : RealApolloFixture
 {
     /// <summary>隔离容器内固定的应用标识。</summary>
-    public string AppId { get; } = "qian-flags-acceptance";
-    /// <summary>仅有 qian.common.flags/UAT 修改权限的随机 Token。</summary>
+    public string AppId { get; } = "kun-flags-acceptance";
+    /// <summary>仅有 kun.common.flags/UAT 修改权限的随机 Token。</summary>
     public string EditToken { get; } = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
     /// <summary>真实但无任何权限的随机 Token。</summary>
     public string UnauthorizedToken { get; } = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
@@ -33,7 +33,7 @@ public sealed class RealApolloPortalFixture : RealApolloFixture
                 INSERT INTO Consumer (Id,AppId,Name,OwnerName) VALUES (1,'flags-editor','flags editor','apollo'),(2,'flags-publisher','flags publisher','apollo'),(3,'no-access','no access','apollo');
                 INSERT INTO ConsumerToken (ConsumerId,Token) VALUES (1,'{{EditToken}}'),(2,'{{_publishToken}}'),(3,'{{UnauthorizedToken}}');
                 INSERT INTO Role (Id,RoleName) VALUES (1,'flags-editor'),(2,'flags-publisher');
-                INSERT INTO Permission (Id,PermissionType,TargetId) VALUES (1,'ModifyNamespace','{{AppId}}+qian.common.flags+UAT'),(2,'ReleaseNamespace','{{AppId}}+qian.common.flags+UAT');
+                INSERT INTO Permission (Id,PermissionType,TargetId) VALUES (1,'ModifyNamespace','{{AppId}}+kun.common.flags+UAT'),(2,'ReleaseNamespace','{{AppId}}+kun.common.flags+UAT');
                 INSERT INTO RolePermission (RoleId,PermissionId) VALUES (1,1),(2,2);
                 INSERT INTO ConsumerRole (ConsumerId,RoleId) VALUES (1,1),(2,2);
                 """;
@@ -48,9 +48,9 @@ public sealed class RealApolloPortalFixture : RealApolloFixture
     {
         await CreateAppAsync(AppId, cancellationToken).ConfigureAwait(false);
         await PublishAsync(AppId, "Fixture", "ready", cancellationToken).ConfigureAwait(false);
-        await CreateNamespaceAsync(AppId, "qian.common.flags", true, cancellationToken).ConfigureAwait(false);
-        await PublishNamespaceAsync(AppId, "qian.common.flags", "flag.preview", "{\"default\":false}", cancellationToken).ConfigureAwait(false);
-        await WaitForPublishedAsync(AppId, "qian.common.flags", "flag.preview", "{\"default\":false}", cancellationToken).ConfigureAwait(false);
+        await CreateNamespaceAsync(AppId, "kun.common.flags", true, cancellationToken).ConfigureAwait(false);
+        await PublishNamespaceAsync(AppId, "kun.common.flags", "flag.preview", "{\"default\":false}", cancellationToken).ConfigureAwait(false);
+        await WaitForPublishedAsync(AppId, "kun.common.flags", "flag.preview", "{\"default\":false}", cancellationToken).ConfigureAwait(false);
     }
     /// <summary>人工发布边界的独立操作员：真实 Portal Release API，与被测组件的编辑 Token 分离。</summary>
     public async Task PublishManuallyAsync(CancellationToken cancellationToken = default)
@@ -62,9 +62,9 @@ public sealed class RealApolloPortalFixture : RealApolloFixture
     public async Task<HttpStatusCode> TryPublishAsync(string token, CancellationToken cancellationToken = default)
     {
         using var client = new HttpClient { BaseAddress = PortalUri };
-        using var request = new HttpRequestMessage(HttpMethod.Post, "openapi/v1/envs/UAT/apps/" + AppId + "/clusters/default/namespaces/qian.common.flags/releases");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "openapi/v1/envs/UAT/apps/" + AppId + "/clusters/default/namespaces/kun.common.flags/releases");
         request.Headers.TryAddWithoutValidation("Authorization", token);
-        request.Content = JsonContent.Create(new { releaseTitle = "Qian manual acceptance", releaseComment = "independent publisher", releasedBy = "apollo" });
+        request.Content = JsonContent.Create(new { releaseTitle = "Kun manual acceptance", releaseComment = "independent publisher", releasedBy = "apollo" });
         using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
         return response.StatusCode;
     }
@@ -72,7 +72,7 @@ public sealed class RealApolloPortalFixture : RealApolloFixture
     public async Task<string?> ReadDraftAsync(string key, CancellationToken cancellationToken = default)
     {
         using var client = new HttpClient { BaseAddress = PortalUri };
-        using var request = new HttpRequestMessage(HttpMethod.Get, "openapi/v1/envs/UAT/apps/" + AppId + "/clusters/default/namespaces/qian.common.flags/items/" + Uri.EscapeDataString(key));
+        using var request = new HttpRequestMessage(HttpMethod.Get, "openapi/v1/envs/UAT/apps/" + AppId + "/clusters/default/namespaces/kun.common.flags/items/" + Uri.EscapeDataString(key));
         request.Headers.TryAddWithoutValidation("Authorization", EditToken);
         using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();

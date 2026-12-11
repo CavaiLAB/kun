@@ -101,7 +101,7 @@ public sealed partial class PlatformHostTests
         Action<PlatformHostComposition>? extend = null)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        string app = "qian_plat_app_" + suffix, writer = "qian_plat_fn_" + suffix, authz = "qian_plat_az_" + suffix, audit = "qian_plat_au_" + suffix, migrator = "qian_plat_mig_" + suffix;
+        string app = "kun_plat_app_" + suffix, writer = "kun_plat_fn_" + suffix, authz = "kun_plat_az_" + suffix, audit = "kun_plat_au_" + suffix, migrator = "kun_plat_mig_" + suffix;
         var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         const string Restricted = "NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION";
         await Admin($"""
@@ -119,7 +119,7 @@ public sealed partial class PlatformHostTests
             ["PlatformAudit"] = Login(audit),
             ["Migrations"] = Login(migrator)
         };
-        var directory = Directory.CreateTempSubdirectory("qian-platform-host-");
+        var directory = Directory.CreateTempSubdirectory("jiangxin-platform-host-");
         try
         {
             var settings = new Dictionary<string, string?>(StringComparer.Ordinal)
@@ -146,12 +146,12 @@ public sealed partial class PlatformHostTests
             var components = Path.Combine(directory.FullName, "components");
             CrmComponent(Path.Combine(components, "crm"));
             var modules = Path.Combine(directory.FullName, "modules.yml");
-            await File.WriteAllTextAsync(modules, """[{"id":"crm","plugin":"qian.sample.crm","config":{}}]""", Ct);
+            await File.WriteAllTextAsync(modules, """[{"id":"crm","plugin":"kun.sample.crm","config":{}}]""", Ct);
             var host = PlatformHost.Build(["--patch", environment], composition =>
             {
                 composition
                     .AddComponentDirectory(components).AddPatch(modules)
-                    .AddComponent(new PlatformComponent("qian.sample.crm", "Kun.Sample.Crm.CrmPlugin, Kun.Sample.Crm", _ => new CrmPlugin(),
+                    .AddComponent(new PlatformComponent("kun.sample.crm", "Kun.Sample.Crm.CrmPlugin, Kun.Sample.Crm", _ => new CrmPlugin(),
                         services => services.AddAppData<CrmDbContext>(CrmDbContext.Schema)))
                     .AddEvents(registrar => registrar.RegisterCrmEvents())
                     .AddMediator(mediator => mediator
@@ -159,7 +159,7 @@ public sealed partial class PlatformHostTests
                         .AddKunCapability<ListCustomersQuery, CustomerPage, ListCustomersHandler, CrmDbContext>(Crm)
                         .AddKunCapability<GetCustomerQuery, CustomerItem, GetCustomerHandler, CrmDbContext>(Crm)
                         .AddKunCapability<PurgeCustomersCommand, CustomerPurgeResult, PurgeCustomersHandler, CrmDbContext>(Crm))
-                    .AddLifecycleHooks((id, _) => id == "qian.sample.crm" ? new CrmPlugin() : null);
+                    .AddLifecycleHooks((id, _) => id == "kun.sample.crm" ? new CrmPlugin() : null);
                 extend?.Invoke(composition);
             }, builder =>
             {
@@ -169,14 +169,14 @@ public sealed partial class PlatformHostTests
             });
             try
             {
-                await Admin("DROP SCHEMA IF EXISTS plugin_qian_registry CASCADE; DROP SCHEMA IF EXISTS plugin_qian_capabilities CASCADE; DROP SCHEMA IF EXISTS plugin_qian_lifecycle CASCADE;");
+                await Admin("DROP SCHEMA IF EXISTS plugin_kun_registry CASCADE; DROP SCHEMA IF EXISTS plugin_kun_capabilities CASCADE; DROP SCHEMA IF EXISTS plugin_kun_lifecycle CASCADE;");
                 // 业务夹具已迁移三个共享 schema。此宿主的独立迁移登录只需读取它们的历史。
                 foreach (var schema in new[] { TenancyDbContext.Schema, AuthzDbContext.Schema, AuditDbContext.Schema })
                     await Admin($"GRANT USAGE ON SCHEMA {schema} TO {migrator}; GRANT SELECT ON {schema}.\"__EFMigrationsHistory\" TO {migrator};");
                 var reports = await host.Services.GetRequiredService<IDataMigrator>().MigrateAsync(Ct);
                 foreach (var context in new[] { typeof(RegistryDbContext), typeof(CapabilitiesDbContext), typeof(LifecycleDbContext) })
                     Assert.NotEmpty(Assert.Single(reports, report => report.ContextType == context).Applied);
-                const string Schemas = "plugin_qian_tenancy, plugin_qian_authz, plugin_qian_audit, plugin_qian_registry, plugin_qian_capabilities, plugin_qian_lifecycle, plugin_qian_sample_crm";
+                const string Schemas = "plugin_kun_tenancy, plugin_kun_authz, plugin_kun_audit, plugin_kun_registry, plugin_kun_capabilities, plugin_kun_lifecycle, plugin_kun_sample_crm";
                 await Admin($"GRANT USAGE ON SCHEMA {Schemas} TO \"{app}\"; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {Schemas} TO \"{app}\";");
                 await Admin("BEGIN;" + AuditTransactionAccess.CreateMigrationSql(writer, app) + AuthzPlatformAccess.CreateMigrationSql(authz) +
                     AuditPlatformAccess.CreateMigrationSql(audit, writer, app) + "COMMIT;");
@@ -204,18 +204,18 @@ public sealed partial class PlatformHostTests
     private static readonly string[] CrmComponentFiles = ["metadata/permissions.json", "metadata/roles.json", "schemas/config.schema.json"];
 
     // 参考应用的 module 组件文件夹：清单、metadata、工具与配置 Schema 取自 samples/Kun.Sample.Crm（代码派生的那份），
-    // UI 清单取自远程模块 samples/qian-sample-crm-ui（与外壳联调环境托管的同一份），清单加上 surfaces.ui。
+    // 参考应用的 UI 清单用于验证平台宿主的表面目录。
     private static void CrmComponent(string folder)
     {
         var source = Path.GetFullPath("samples/Kun.Sample.Crm", RepositoryRoot());
         var files = CrmComponentFiles
             .Concat(Directory.EnumerateFiles(Path.Combine(source, "tools"), "*.json").Select(file => "tools/" + Path.GetFileName(file)));
         foreach (var relative in files) Copy(Path.Combine(source, relative), relative);
-        Copy(Path.Combine(RepositoryRoot(), "samples", "qian-sample-crm-ui", "ui", "manifest.json"), "ui/manifest.json");
-        var manifest = JsonNode.Parse(File.ReadAllText(Path.Combine(source, ".qian-plugin", "plugin.json")))!;
+        Copy(Path.Combine(RepositoryRoot(), "samples", "Kun.Sample.Crm", "ui", "manifest.json"), "ui/manifest.json");
+        var manifest = JsonNode.Parse(File.ReadAllText(Path.Combine(source, ".kun-plugin", "plugin.json")))!;
         manifest["surfaces"]!["ui"] = "./ui/manifest.json";
-        Directory.CreateDirectory(Path.Combine(folder, ".qian-plugin"));
-        File.WriteAllText(Path.Combine(folder, ".qian-plugin", "plugin.json"), manifest.ToJsonString());
+        Directory.CreateDirectory(Path.Combine(folder, ".kun-plugin"));
+        File.WriteAllText(Path.Combine(folder, ".kun-plugin", "plugin.json"), manifest.ToJsonString());
 
         void Copy(string from, string relative)
         {

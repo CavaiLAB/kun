@@ -11,7 +11,7 @@
   {
     "name": "bundle-order",
     "files": {
-      "profiles/test/qian.patch.yml": "[]\n"
+      "profiles/test/kun.patch.yml": "[]\n"
     },
     "patches": [],
     "home": false,
@@ -31,7 +31,7 @@
   {
     "name": "missing-home",
     "files": {
-      "home/qian.patch.yml": "null\n"
+      "home/kun.patch.yml": "null\n"
     },
     "patches": [],
     "home": true,
@@ -138,7 +138,7 @@
     "name": "required-disable",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"disabled\": true\n  }\n]\n",
-      "plugins/settings/.qian-plugin/plugin.json": "{\n  \"id\": \"test.settings\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Qian\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"provides\": [\n    \"Settings\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": true\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n"
+      "plugins/settings/.kun-plugin/plugin.json": "{\n  \"id\": \"test.settings\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Kun\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"provides\": [\n    \"Settings\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": true\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n"
     },
     "patches": [
       "ops.yml"
@@ -151,7 +151,7 @@
     "name": "required-replace",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"plugin\": \"test.other\"\n  }\n]\n",
-      "plugins/settings/.qian-plugin/plugin.json": "{\n  \"id\": \"test.settings\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Qian\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"provides\": [\n    \"Settings\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": true\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n"
+      "plugins/settings/.kun-plugin/plugin.json": "{\n  \"id\": \"test.settings\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Kun\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"provides\": [\n    \"Settings\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": true\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n"
     },
     "patches": [
       "ops.yml"
@@ -188,7 +188,7 @@
     "name": "scope-denied",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"scope\": \"tenant:t1\",\n    \"plugin\": \"test.settings\",\n    \"config\": {\n      \"port\": 7\n    }\n  }\n]\n",
-      "plugins/settings/.qian-plugin/plugin.json": "{\n  \"id\": \"test.settings\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Qian\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"provides\": [\n    \"Settings\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\"\n  ]\n}\n"
+      "plugins/settings/.kun-plugin/plugin.json": "{\n  \"id\": \"test.settings\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Kun\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"provides\": [\n    \"Settings\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\"\n  ]\n}\n"
     },
     "patches": [
       "ops.yml"
@@ -233,18 +233,18 @@
     ],
     "home": false,
     "expect": false,
-    "pointer": "profiles/test/qian.profile.yml#/bundles"
+    "pointer": "profiles/test/kun.profile.yml#/bundles"
   },
   {
     "name": "dependency-cycle",
     "files": {
-      "plugins/settings/.qian-plugin/plugin.json": "{\n  \"id\": \"test.settings\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Qian\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [\n    \"Consumer\"\n  ],\n  \"provides\": [\n    \"Settings\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n",
-      "plugins/consumer/.qian-plugin/plugin.json": "{\n  \"id\": \"test.consumer\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Qian\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [\n    \"Settings\"\n  ],\n  \"provides\": [\n    \"Consumer\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n"
+      "plugins/settings/.kun-plugin/plugin.json": "{\n  \"id\": \"test.settings\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Kun\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [\n    \"Consumer\"\n  ],\n  \"provides\": [\n    \"Settings\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n",
+      "plugins/consumer/.kun-plugin/plugin.json": "{\n  \"id\": \"test.consumer\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Kun\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [\n    \"Settings\"\n  ],\n  \"provides\": [\n    \"Consumer\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n"
     },
     "patches": [],
     "home": false,
     "expect": false,
-    "pointer": "profiles/test/qian.profile.yml#/bundles"
+    "pointer": "profiles/test/kun.profile.yml#/bundles"
   },
   {
     "name": "duplicate-provider",
@@ -256,7 +256,7 @@
     ],
     "home": false,
     "expect": false,
-    "pointer": "profiles/test/qian.profile.yml#/bundles"
+    "pointer": "profiles/test/kun.profile.yml#/bundles"
   },
   {
     "name": "unknown-component",
@@ -274,10 +274,10 @@
     "name": "version-range",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"plugin\": \"test.settings@^1.0.0\"\n  }\n]\n",
-      "plugins/settings-new/.qian-plugin/plugin.json": "{\n  \"id\": \"test.settings\",\n  \"version\": \"1.2.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Qian\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"provides\": [\n    \"Settings\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n",
-      "plugins/settings-new/schemas/config.schema.json": "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"type\": \"object\",\n  \"required\": [\n    \"port\"\n  ],\n  \"additionalProperties\": false,\n  \"properties\": {\n    \"port\": {\n      \"type\": \"integer\",\n      \"minimum\": 1,\n      \"maximum\": 65535\n    },\n    \"marker\": {\n      \"type\": \"string\",\n      \"default\": \"default\"\n    },\n    \"obsolete\": {\n      \"type\": \"string\"\n    },\n    \"nested\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"name\": {\n          \"type\": \"string\",\n          \"default\": \"fresh\"\n        }\n      },\n      \"additionalProperties\": false,\n      \"default\": {}\n    },\n    \"secret\": {\n      \"type\": \"string\",\n      \"x-qian-sensitive\": true\n    }\n  }\n}\n",
-      "plugins/settings-next/.qian-plugin/plugin.json": "{\n  \"id\": \"test.settings\",\n  \"version\": \"2.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Qian\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"provides\": [\n    \"Settings\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n",
-      "plugins/settings-next/schemas/config.schema.json": "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"type\": \"object\",\n  \"required\": [\n    \"port\"\n  ],\n  \"additionalProperties\": false,\n  \"properties\": {\n    \"port\": {\n      \"type\": \"integer\",\n      \"minimum\": 1,\n      \"maximum\": 65535\n    },\n    \"marker\": {\n      \"type\": \"string\",\n      \"default\": \"default\"\n    },\n    \"obsolete\": {\n      \"type\": \"string\"\n    },\n    \"nested\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"name\": {\n          \"type\": \"string\",\n          \"default\": \"fresh\"\n        }\n      },\n      \"additionalProperties\": false,\n      \"default\": {}\n    },\n    \"secret\": {\n      \"type\": \"string\",\n      \"x-qian-sensitive\": true\n    }\n  }\n}\n"
+      "plugins/settings-new/.kun-plugin/plugin.json": "{\n  \"id\": \"test.settings\",\n  \"version\": \"1.2.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Kun\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"provides\": [\n    \"Settings\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n",
+      "plugins/settings-new/schemas/config.schema.json": "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"type\": \"object\",\n  \"required\": [\n    \"port\"\n  ],\n  \"additionalProperties\": false,\n  \"properties\": {\n    \"port\": {\n      \"type\": \"integer\",\n      \"minimum\": 1,\n      \"maximum\": 65535\n    },\n    \"marker\": {\n      \"type\": \"string\",\n      \"default\": \"default\"\n    },\n    \"obsolete\": {\n      \"type\": \"string\"\n    },\n    \"nested\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"name\": {\n          \"type\": \"string\",\n          \"default\": \"fresh\"\n        }\n      },\n      \"additionalProperties\": false,\n      \"default\": {}\n    },\n    \"secret\": {\n      \"type\": \"string\",\n      \"x-kun-sensitive\": true\n    }\n  }\n}\n",
+      "plugins/settings-next/.kun-plugin/plugin.json": "{\n  \"id\": \"test.settings\",\n  \"version\": \"2.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Kun\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"provides\": [\n    \"Settings\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n",
+      "plugins/settings-next/schemas/config.schema.json": "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"type\": \"object\",\n  \"required\": [\n    \"port\"\n  ],\n  \"additionalProperties\": false,\n  \"properties\": {\n    \"port\": {\n      \"type\": \"integer\",\n      \"minimum\": 1,\n      \"maximum\": 65535\n    },\n    \"marker\": {\n      \"type\": \"string\",\n      \"default\": \"default\"\n    },\n    \"obsolete\": {\n      \"type\": \"string\"\n    },\n    \"nested\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"name\": {\n          \"type\": \"string\",\n          \"default\": \"fresh\"\n        }\n      },\n      \"additionalProperties\": false,\n      \"default\": {}\n    },\n    \"secret\": {\n      \"type\": \"string\",\n      \"x-kun-sensitive\": true\n    }\n  }\n}\n"
     },
     "patches": [
       "ops.yml"
@@ -289,7 +289,7 @@
   {
     "name": "duplicate-version",
     "files": {
-      "plugins/duplicate/.qian-plugin/plugin.json": "{\n  \"id\": \"test.settings\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Qian\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"provides\": [],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n"
+      "plugins/duplicate/.kun-plugin/plugin.json": "{\n  \"id\": \"test.settings\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Kun\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"provides\": [],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n"
     },
     "patches": [],
     "home": false,
@@ -298,7 +298,7 @@
   {
     "name": "hmr-code-rejected",
     "files": {
-      "profiles/test/qian.profile.yml": "{\n  \"name\": \"test\",\n  \"bundles\": [\n    \"test.bundle.one\",\n    \"test.bundle.two\"\n  ],\n  \"patch\": \"./qian.patch.yml\",\n  \"hmr\": {\n    \"code\": true\n  },\n  \"build\": {\n    \"aot\": false\n  },\n  \"hooks\": {\n    \"allowCommand\": false\n  }\n}\n"
+      "profiles/test/kun.profile.yml": "{\n  \"name\": \"test\",\n  \"bundles\": [\n    \"test.bundle.one\",\n    \"test.bundle.two\"\n  ],\n  \"patch\": \"./kun.patch.yml\",\n  \"hmr\": {\n    \"code\": true\n  },\n  \"build\": {\n    \"aot\": false\n  },\n  \"hooks\": {\n    \"allowCommand\": false\n  }\n}\n"
     },
     "patches": [],
     "home": false,
@@ -307,8 +307,8 @@
   {
     "name": "aot-code-rejected",
     "files": {
-      "profiles/test/qian.profile.yml": "{\n  \"name\": \"test\",\n  \"bundles\": [\n    \"test.bundle.one\",\n    \"test.bundle.two\"\n  ],\n  \"patch\": \"./qian.patch.yml\",\n  \"hmr\": {\n    \"surfaces\": true,\n    \"code\": false\n  },\n  \"build\": {\n    \"aot\": true\n  },\n  \"hooks\": {\n    \"allowCommand\": false\n  }\n}\n",
-      "plugins/consumer/.qian-plugin/plugin.json": "{\n  \"id\": \"test.consumer\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Qian\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [\n    \"Settings\"\n  ],\n  \"provides\": [],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ],\n  \"runtime\": {\n    \"form\": \"module\",\n    \"entry\": \"Test.Consumer\"\n  }\n}\n"
+      "profiles/test/kun.profile.yml": "{\n  \"name\": \"test\",\n  \"bundles\": [\n    \"test.bundle.one\",\n    \"test.bundle.two\"\n  ],\n  \"patch\": \"./kun.patch.yml\",\n  \"hmr\": {\n    \"surfaces\": true,\n    \"code\": false\n  },\n  \"build\": {\n    \"aot\": true\n  },\n  \"hooks\": {\n    \"allowCommand\": false\n  }\n}\n",
+      "plugins/consumer/.kun-plugin/plugin.json": "{\n  \"id\": \"test.consumer\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Kun\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [\n    \"Settings\"\n  ],\n  \"provides\": [],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ],\n  \"runtime\": {\n    \"form\": \"module\",\n    \"entry\": \"Test.Consumer\"\n  }\n}\n"
     },
     "patches": [],
     "home": false,
@@ -317,8 +317,8 @@
   {
     "name": "aot-declared",
     "files": {
-      "profiles/test/qian.profile.yml": "{\n  \"name\": \"test\",\n  \"bundles\": [\n    \"test.bundle.one\",\n    \"test.bundle.two\"\n  ],\n  \"patch\": \"./qian.patch.yml\",\n  \"hmr\": {\n    \"surfaces\": true,\n    \"code\": false\n  },\n  \"build\": {\n    \"aot\": true\n  },\n  \"hooks\": {\n    \"allowCommand\": false\n  }\n}\n",
-      "plugins/consumer/.qian-plugin/plugin.json": "{\n  \"id\": \"test.consumer\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Qian\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [\n    \"Settings\"\n  ],\n  \"provides\": [],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ],\n  \"runtime\": {\n    \"form\": \"module\",\n    \"entry\": \"Test.Consumer\"\n  },\n  \"x-aot\": true\n}\n"
+      "profiles/test/kun.profile.yml": "{\n  \"name\": \"test\",\n  \"bundles\": [\n    \"test.bundle.one\",\n    \"test.bundle.two\"\n  ],\n  \"patch\": \"./kun.patch.yml\",\n  \"hmr\": {\n    \"surfaces\": true,\n    \"code\": false\n  },\n  \"build\": {\n    \"aot\": true\n  },\n  \"hooks\": {\n    \"allowCommand\": false\n  }\n}\n",
+      "plugins/consumer/.kun-plugin/plugin.json": "{\n  \"id\": \"test.consumer\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Kun\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [\n    \"Settings\"\n  ],\n  \"provides\": [],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ],\n  \"runtime\": {\n    \"form\": \"module\",\n    \"entry\": \"Test.Consumer\"\n  },\n  \"x-aot\": true\n}\n"
     },
     "patches": [],
     "home": false,
@@ -327,7 +327,7 @@
   {
     "name": "skeleton-warning",
     "files": {
-      "plugins/consumer/.qian-plugin/plugin.json": "{\n  \"id\": \"test.consumer\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Qian\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [\n    \"Settings\"\n  ],\n  \"provides\": [],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ],\n  \"x-skeleton\": true\n}\n"
+      "plugins/consumer/.kun-plugin/plugin.json": "{\n  \"id\": \"test.consumer\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Kun\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [\n    \"Settings\"\n  ],\n  \"provides\": [],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ],\n  \"x-skeleton\": true\n}\n"
     },
     "patches": [],
     "home": false,
@@ -383,7 +383,7 @@
   {
     "name": "empty-tree",
     "files": {
-      "profiles/test/qian.profile.yml": "{\n  \"name\": \"test\",\n  \"bundles\": []\n}\n"
+      "profiles/test/kun.profile.yml": "{\n  \"name\": \"test\",\n  \"bundles\": []\n}\n"
     },
     "patches": [],
     "home": false,
@@ -394,7 +394,7 @@
     "name": "secret-array",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"config\": {\n      \"keys\": [\n        \"DO-NOT-LEAK\"\n      ]\n    }\n  }\n]\n",
-      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"keys\": {\"type\": \"array\", \"items\": {\"type\": \"string\", \"x-qian-sensitive\": true}}}}"
+      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"keys\": {\"type\": \"array\", \"items\": {\"type\": \"string\", \"x-kun-sensitive\": true}}}}"
     },
     "patches": [
       "ops.yml"
@@ -407,7 +407,7 @@
     "name": "secret-ref-schema",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"config\": {\n      \"key\": \"DO-NOT-LEAK\"\n    }\n  }\n]\n",
-      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"$defs\": {\"secret\": {\"type\": \"string\", \"x-qian-sensitive\": true}}, \"properties\": {\"key\": {\"$ref\": \"#/$defs/secret\"}}}"
+      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"$defs\": {\"secret\": {\"type\": \"string\", \"x-kun-sensitive\": true}}, \"properties\": {\"key\": {\"$ref\": \"#/$defs/secret\"}}}"
     },
     "patches": [
       "ops.yml"
@@ -419,13 +419,13 @@
   {
     "name": "initial-required-disable",
     "files": {
-      "plugins/consumer/.qian-plugin/plugin.json": "{\"id\": \"test.consumer\", \"version\": \"1.0.0\", \"description\": \"\\u4f9b profile \\u88c5\\u914d TCK \\u4f7f\\u7528\\u7684\\u771f\\u5b9e\\u9759\\u6001\\u6e05\\u5355\", \"author\": {\"name\": \"Qian\"}, \"license\": \"MIT\", \"interface\": {\"displayName\": \"profile \\u6d4b\\u8bd5\", \"category\": \"test\"}, \"inject\": [\"Settings\"], \"provides\": [], \"policy\": {\"tier\": \"private\", \"sandbox\": \"none\", \"authentication\": \"ON_INSTALL\", \"required\": true}, \"scopes\": [\"global\", \"tenant\"]}",
-      "plugins/one/config/qian.patch.yml": "[{\"id\": \"consumer\", \"plugin\": \"test.consumer\", \"config\": {}, \"disabled\": true}]"
+      "plugins/consumer/.kun-plugin/plugin.json": "{\"id\": \"test.consumer\", \"version\": \"1.0.0\", \"description\": \"\\u4f9b profile \\u88c5\\u914d TCK \\u4f7f\\u7528\\u7684\\u771f\\u5b9e\\u9759\\u6001\\u6e05\\u5355\", \"author\": {\"name\": \"Kun\"}, \"license\": \"MIT\", \"interface\": {\"displayName\": \"profile \\u6d4b\\u8bd5\", \"category\": \"test\"}, \"inject\": [\"Settings\"], \"provides\": [], \"policy\": {\"tier\": \"private\", \"sandbox\": \"none\", \"authentication\": \"ON_INSTALL\", \"required\": true}, \"scopes\": [\"global\", \"tenant\"]}",
+      "plugins/one/config/kun.patch.yml": "[{\"id\": \"consumer\", \"plugin\": \"test.consumer\", \"config\": {}, \"disabled\": true}]"
     },
     "patches": [],
     "home": false,
     "expect": false,
-    "pointer": "plugins/one/config/qian.patch.yml#/0"
+    "pointer": "plugins/one/config/kun.patch.yml#/0"
   },
   {
     "name": "resolve-final-active-tree",
@@ -679,7 +679,7 @@
   },
   {
     "files": {
-      "plugins/settings/.qian-plugin/plugin.json": "{\"id\": \"test.settings\", \"version\": \"1.0.0\", \"description\": \"\\u4f9b profile \\u88c5\\u914d TCK \\u4f7f\\u7528\\u7684\\u771f\\u5b9e\\u9759\\u6001\\u6e05\\u5355\", \"author\": {\"name\": \"Qian\"}, \"license\": \"MIT\", \"interface\": {\"displayName\": \"profile \\u6d4b\\u8bd5\", \"category\": \"test\"}, \"inject\": [], \"provides\": [\"Settings\"], \"policy\": {\"tier\": \"system\", \"sandbox\": \"none\", \"authentication\": \"ON_INSTALL\", \"required\": true}, \"scopes\": [\"global\", \"tenant\"]}"
+      "plugins/settings/.kun-plugin/plugin.json": "{\"id\": \"test.settings\", \"version\": \"1.0.0\", \"description\": \"\\u4f9b profile \\u88c5\\u914d TCK \\u4f7f\\u7528\\u7684\\u771f\\u5b9e\\u9759\\u6001\\u6e05\\u5355\", \"author\": {\"name\": \"Kun\"}, \"license\": \"MIT\", \"interface\": {\"displayName\": \"profile \\u6d4b\\u8bd5\", \"category\": \"test\"}, \"inject\": [], \"provides\": [\"Settings\"], \"policy\": {\"tier\": \"system\", \"sandbox\": \"none\", \"authentication\": \"ON_INSTALL\", \"required\": true}, \"scopes\": [\"global\", \"tenant\"]}"
     },
     "patches": [],
     "home": true,
@@ -706,7 +706,7 @@
     "name": "sensitive-pattern-ecma-dialect",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"config\": {\n      \"port\": 80,\n      \"endpoints\": {\n        \"é\": \"DO-NOT-LEAK\"\n      }\n    }\n  }\n]\n",
-      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"secret\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^legacy_\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"^\\\\W+$\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"^[a-z]+$\": {\"type\": \"string\"}}}, \"limits\": {\"type\": \"object\", \"properties\": {\"size\": {\"type\": \"string\"}}, \"additionalProperties\": {\"type\": \"string\", \"x-qian-sensitive\": true}}}}"
+      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"secret\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^legacy_\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"^\\\\W+$\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"^[a-z]+$\": {\"type\": \"string\"}}}, \"limits\": {\"type\": \"object\", \"properties\": {\"size\": {\"type\": \"string\"}}, \"additionalProperties\": {\"type\": \"string\", \"x-kun-sensitive\": true}}}}"
     },
     "patches": [
       "ops.yml"
@@ -720,7 +720,7 @@
     "name": "sensitive-pattern-ignore-case",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"config\": {\n      \"port\": 80,\n      \"endpoints\": {\n        \"Legacy_billing\": \"DO-NOT-LEAK\"\n      }\n    }\n  }\n]\n",
-      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"secret\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^legacy_\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"^\\\\W+$\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"^[a-z]+$\": {\"type\": \"string\"}}}, \"limits\": {\"type\": \"object\", \"properties\": {\"size\": {\"type\": \"string\"}}, \"additionalProperties\": {\"type\": \"string\", \"x-qian-sensitive\": true}}}}"
+      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"secret\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^legacy_\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"^\\\\W+$\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"^[a-z]+$\": {\"type\": \"string\"}}}, \"limits\": {\"type\": \"object\", \"properties\": {\"size\": {\"type\": \"string\"}}, \"additionalProperties\": {\"type\": \"string\", \"x-kun-sensitive\": true}}}}"
     },
     "patches": [
       "ops.yml"
@@ -734,7 +734,7 @@
     "name": "sensitive-property-ignore-case",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"config\": {\n      \"port\": 80,\n      \"Secret\": \"DO-NOT-LEAK\"\n    }\n  }\n]\n",
-      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"secret\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^legacy_\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"^\\\\W+$\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"^[a-z]+$\": {\"type\": \"string\"}}}, \"limits\": {\"type\": \"object\", \"properties\": {\"size\": {\"type\": \"string\"}}, \"additionalProperties\": {\"type\": \"string\", \"x-qian-sensitive\": true}}}}"
+      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"secret\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^legacy_\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"^\\\\W+$\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"^[a-z]+$\": {\"type\": \"string\"}}}, \"limits\": {\"type\": \"object\", \"properties\": {\"size\": {\"type\": \"string\"}}, \"additionalProperties\": {\"type\": \"string\", \"x-kun-sensitive\": true}}}}"
     },
     "patches": [
       "ops.yml"
@@ -748,7 +748,7 @@
     "name": "sensitive-additional-exact-only",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"config\": {\n      \"port\": 80,\n      \"limits\": {\n        \"Size\": \"DO-NOT-LEAK\"\n      }\n    }\n  }\n]\n",
-      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"secret\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^legacy_\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"^\\\\W+$\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"^[a-z]+$\": {\"type\": \"string\"}}}, \"limits\": {\"type\": \"object\", \"properties\": {\"size\": {\"type\": \"string\"}}, \"additionalProperties\": {\"type\": \"string\", \"x-qian-sensitive\": true}}}}"
+      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"secret\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^legacy_\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"^\\\\W+$\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"^[a-z]+$\": {\"type\": \"string\"}}}, \"limits\": {\"type\": \"object\", \"properties\": {\"size\": {\"type\": \"string\"}}, \"additionalProperties\": {\"type\": \"string\", \"x-kun-sensitive\": true}}}}"
     },
     "patches": [
       "ops.yml"
@@ -762,7 +762,7 @@
     "name": "sensitive-pattern-folded-negation",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"config\": {\n      \"port\": 80,\n      \"endpoints\": {\n        \"abc\": \"DO-NOT-LEAK\"\n      }\n    }\n  }\n]\n",
-      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^[^a-z]+$\": {\"type\": \"string\", \"x-qian-sensitive\": true}}}}}"
+      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^[^a-z]+$\": {\"type\": \"string\", \"x-kun-sensitive\": true}}}}}"
     },
     "patches": [
       "ops.yml"
@@ -776,7 +776,7 @@
     "name": "sensitive-property-supplementary-case",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"config\": {\n      \"port\": 80,\n      \"𐐀\": \"DO-NOT-LEAK\"\n    }\n  }\n]\n",
-      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"𐐨\": {\"type\": \"string\", \"x-qian-sensitive\": true}}}"
+      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"𐐨\": {\"type\": \"string\", \"x-kun-sensitive\": true}}}"
     },
     "patches": [
       "ops.yml"
@@ -790,7 +790,7 @@
     "name": "sensitive-property-ordinal-only",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"config\": {\n      \"port\": 80,\n      \"\\u00df\": \"plain\",\n      \"\\u017f\": \"plain\",\n      \"\\u0131\": \"plain\",\n      \"\\u212a\": \"plain\"\n    }\n  }\n]\n",
-      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"ss\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"s\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"i\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"k\": {\"type\": \"string\", \"x-qian-sensitive\": true}}}"
+      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"ss\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"s\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"i\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"k\": {\"type\": \"string\", \"x-kun-sensitive\": true}}}"
     },
     "patches": [
       "ops.yml"
@@ -802,7 +802,7 @@
     "name": "sensitive-unstable-key",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"config\": {\n      \"port\": 80,\n      \"endpoints\": {\n        \"İstanbul\": \"DO-NOT-LEAK\"\n      }\n    }\n  }\n]\n",
-      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"secret\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^legacy_\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"^\\\\W+$\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"^[a-z]+$\": {\"type\": \"string\"}}}, \"limits\": {\"type\": \"object\", \"properties\": {\"size\": {\"type\": \"string\"}}, \"additionalProperties\": {\"type\": \"string\", \"x-qian-sensitive\": true}}}}"
+      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"secret\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^legacy_\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"^\\\\W+$\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"^[a-z]+$\": {\"type\": \"string\"}}}, \"limits\": {\"type\": \"object\", \"properties\": {\"size\": {\"type\": \"string\"}}, \"additionalProperties\": {\"type\": \"string\", \"x-kun-sensitive\": true}}}}"
     },
     "patches": [
       "ops.yml"
@@ -816,7 +816,7 @@
     "name": "sensitive-unsupported-before-unstable",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"config\": {\n      \"port\": 80,\n      \"endpoints\": {\n        \"İstanbul\": \"secretRef://platform/settings/istanbul\"\n      }\n    }\n  }\n]\n",
-      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^(?=x)x\": {\"x-qian-sensitive\": true}}}}}"
+      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^(?=x)x\": {\"x-kun-sensitive\": true}}}}}"
     },
     "patches": [
       "ops.yml"
@@ -830,7 +830,7 @@
     "name": "sensitive-pattern-unsupported",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"config\": {\n      \"port\": 80,\n      \"endpoints\": {\n        \"x\": \"secretRef://platform/settings/x\"\n      }\n    }\n  }\n]\n",
-      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^(?=x)x\": {\"x-qian-sensitive\": true}}}}}"
+      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^(?=x)x\": {\"x-kun-sensitive\": true}}}}}"
     },
     "patches": [
       "ops.yml"
@@ -844,7 +844,7 @@
     "name": "sensitive-pattern-over-size",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"config\": {\n      \"port\": 80,\n      \"endpoints\": {\n        \"x\": \"plain\"\n      }\n    }\n  }\n]\n",
-      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^x{1001}\": {\"type\": \"string\", \"x-qian-sensitive\": true}}}}}"
+      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^x{1001}\": {\"type\": \"string\", \"x-kun-sensitive\": true}}}}}"
     },
     "patches": [
       "ops.yml"
@@ -858,21 +858,21 @@
     "name": "sensitive-flag-not-boolean",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"config\": {\n      \"port\": 80,\n      \"secret\": \"secretRef://platform/settings/secret\"\n    }\n  }\n]\n",
-      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"secret\": {\"type\": \"string\", \"x-qian-sensitive\": \"true\"}}}"
+      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"secret\": {\"type\": \"string\", \"x-kun-sensitive\": \"true\"}}}"
     },
     "patches": [
       "ops.yml"
     ],
     "home": false,
     "expect": false,
-    "pointer": "profiles/test/qian.profile.yml#",
+    "pointer": "profiles/test/kun.profile.yml#",
     "reason": "profile 或组件内容无法解析。"
   },
   {
     "name": "sensitive-key-references",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"config\": {\n      \"port\": 80,\n      \"Secret\": \"secretRef://platform/settings/secret\",\n      \"endpoints\": {\n        \"orders\": \"plain\",\n        \"Legacy_billing\": \"secretRef://platform/billing/legacy\",\n        \"é\": \"secretRef://platform/billing/accent\",\n        \"a\\u00a0b\": \"secretRef://platform/billing/spaced\",\n        \"İstanbul\": \"secretRef://platform/billing/istanbul\"\n      },\n      \"limits\": {\n        \"size\": \"large\"\n      }\n    }\n  }\n]\n",
-      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"secret\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^legacy_\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"^\\\\W+$\": {\"type\": \"string\", \"x-qian-sensitive\": true}, \"^[a-z]+$\": {\"type\": \"string\"}}}, \"limits\": {\"type\": \"object\", \"properties\": {\"size\": {\"type\": \"string\"}}, \"additionalProperties\": {\"type\": \"string\", \"x-qian-sensitive\": true}}}}"
+      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"port\": {\"type\": \"integer\"}, \"secret\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"endpoints\": {\"type\": \"object\", \"patternProperties\": {\"^legacy_\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"^\\\\W+$\": {\"type\": \"string\", \"x-kun-sensitive\": true}, \"^[a-z]+$\": {\"type\": \"string\"}}}, \"limits\": {\"type\": \"object\", \"properties\": {\"size\": {\"type\": \"string\"}}, \"additionalProperties\": {\"type\": \"string\", \"x-kun-sensitive\": true}}}}"
     },
     "patches": [
       "ops.yml"
@@ -1176,7 +1176,7 @@
     "name": "sensitive-config-key-ordinal",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"config\": {\n      \"limits\": {\n        \"b\": \"DO-NOT-LEAK\",\n        \"1\": \"DO-NOT-LEAK\"\n      }\n    }\n  }\n]\n",
-      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"limits\": {\"type\": \"object\", \"additionalProperties\": {\"type\": \"string\", \"x-qian-sensitive\": true}}}}"
+      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"limits\": {\"type\": \"object\", \"additionalProperties\": {\"type\": \"string\", \"x-kun-sensitive\": true}}}}"
     },
     "patches": [
       "ops.yml"
@@ -1190,7 +1190,7 @@
     "name": "sensitive-pattern-ordinal",
     "files": {
       "ops.yml": "[\n  {\n    \"id\": \"settings\",\n    \"config\": {\n      \"m\": {\n        \"b1\": {\n          \"p\": \"DO-NOT-LEAK\",\n          \"q\": \"DO-NOT-LEAK\"\n        }\n      }\n    }\n  }\n]\n",
-      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"m\": {\"type\": \"object\", \"patternProperties\": {\"b\": {\"type\": \"object\", \"properties\": {\"p\": {\"type\": \"string\", \"x-qian-sensitive\": true}}}, \"1\": {\"type\": \"object\", \"properties\": {\"q\": {\"type\": \"string\", \"x-qian-sensitive\": true}}}}}}}"
+      "plugins/settings/schemas/config.schema.json": "{\"type\": \"object\", \"properties\": {\"m\": {\"type\": \"object\", \"patternProperties\": {\"b\": {\"type\": \"object\", \"properties\": {\"p\": {\"type\": \"string\", \"x-kun-sensitive\": true}}}, \"1\": {\"type\": \"object\", \"properties\": {\"q\": {\"type\": \"string\", \"x-kun-sensitive\": true}}}}}}}"
     },
     "patches": [
       "ops.yml"
@@ -1635,7 +1635,7 @@
     ],
     "home": false,
     "expect": false,
-    "pointer": "profiles/test/qian.profile.yml#",
+    "pointer": "profiles/test/kun.profile.yml#",
     "reason": "profile 或组件内容无法解析。"
   },
   {
@@ -1649,7 +1649,7 @@
     ],
     "home": false,
     "expect": false,
-    "pointer": "profiles/test/qian.profile.yml#",
+    "pointer": "profiles/test/kun.profile.yml#",
     "reason": "profile 或组件内容无法解析。"
   },
   {
@@ -1663,7 +1663,7 @@
     ],
     "home": false,
     "expect": false,
-    "pointer": "profiles/test/qian.profile.yml#",
+    "pointer": "profiles/test/kun.profile.yml#",
     "reason": "profile 或组件内容无法解析。"
   },
   {
@@ -1695,7 +1695,7 @@
     ],
     "home": false,
     "expect": false,
-    "pointer": "profiles/test/qian.profile.yml#",
+    "pointer": "profiles/test/kun.profile.yml#",
     "reason": "profile 或组件内容无法解析。"
   },
   {
@@ -1740,8 +1740,8 @@
   {
     "name": "optional-inject-present",
     "files": {
-      "plugins/observer/.qian-plugin/plugin.json": "{\n  \"id\": \"test.observer\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Qian\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"optionalInject\": [\n    \"Settings\"\n  ],\n  \"provides\": [],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n",
-      "plugins/one/config/qian.patch.yml": "[\n  {\n    \"id\": \"observer\",\n    \"plugin\": \"test.observer\",\n    \"config\": {}\n  },\n  {\n    \"id\": \"consumer\",\n    \"plugin\": \"test.consumer\",\n    \"config\": {}\n  },\n  {\n    \"id\": \"settings\",\n    \"plugin\": \"test.settings@^1\",\n    \"config\": {\n      \"port\": 1,\n      \"marker\": \"bundle-one\",\n      \"obsolete\": \"remove\"\n    }\n  }\n]\n"
+      "plugins/observer/.kun-plugin/plugin.json": "{\n  \"id\": \"test.observer\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Kun\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"optionalInject\": [\n    \"Settings\"\n  ],\n  \"provides\": [],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n",
+      "plugins/one/config/kun.patch.yml": "[\n  {\n    \"id\": \"observer\",\n    \"plugin\": \"test.observer\",\n    \"config\": {}\n  },\n  {\n    \"id\": \"consumer\",\n    \"plugin\": \"test.consumer\",\n    \"config\": {}\n  },\n  {\n    \"id\": \"settings\",\n    \"plugin\": \"test.settings@^1\",\n    \"config\": {\n      \"port\": 1,\n      \"marker\": \"bundle-one\",\n      \"obsolete\": \"remove\"\n    }\n  }\n]\n"
     },
     "patches": [],
     "home": false,
@@ -1751,7 +1751,7 @@
   {
     "name": "optional-inject-absent",
     "files": {
-      "plugins/observer/.qian-plugin/plugin.json": "{\n  \"id\": \"test.observer\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Qian\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"optionalInject\": [\n    \"Missing\"\n  ],\n  \"provides\": [],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n",
+      "plugins/observer/.kun-plugin/plugin.json": "{\n  \"id\": \"test.observer\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Kun\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"optionalInject\": [\n    \"Missing\"\n  ],\n  \"provides\": [],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n",
       "ops.yml": "[\n  {\n    \"id\": \"observer\",\n    \"plugin\": \"test.observer\",\n    \"config\": {}\n  }\n]\n"
     },
     "patches": [
@@ -1764,8 +1764,8 @@
   {
     "name": "optional-inject-cycle-tolerated",
     "files": {
-      "plugins/settings/.qian-plugin/plugin.json": "{\n  \"id\": \"test.settings\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Qian\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"optionalInject\": [\n    \"Consumer\"\n  ],\n  \"provides\": [\n    \"Settings\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n",
-      "plugins/consumer/.qian-plugin/plugin.json": "{\n  \"id\": \"test.consumer\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Qian\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [\n    \"Settings\"\n  ],\n  \"provides\": [\n    \"Consumer\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n"
+      "plugins/settings/.kun-plugin/plugin.json": "{\n  \"id\": \"test.settings\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Kun\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"optionalInject\": [\n    \"Consumer\"\n  ],\n  \"provides\": [\n    \"Settings\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n",
+      "plugins/consumer/.kun-plugin/plugin.json": "{\n  \"id\": \"test.consumer\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Kun\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [\n    \"Settings\"\n  ],\n  \"provides\": [\n    \"Consumer\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n"
     },
     "patches": [],
     "home": false,
@@ -1775,9 +1775,9 @@
   {
     "name": "optional-inject-cycle-reverse",
     "files": {
-      "plugins/settings/.qian-plugin/plugin.json": "{\n  \"id\": \"test.settings\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Qian\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"optionalInject\": [\n    \"Consumer\"\n  ],\n  \"provides\": [\n    \"Settings\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n",
-      "plugins/consumer/.qian-plugin/plugin.json": "{\n  \"id\": \"test.consumer\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Qian\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [\n    \"Settings\"\n  ],\n  \"provides\": [\n    \"Consumer\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n",
-      "plugins/one/config/qian.patch.yml": "[\n  {\n    \"id\": \"settings\",\n    \"plugin\": \"test.settings@^1\",\n    \"config\": {\n      \"port\": 1,\n      \"marker\": \"bundle-one\",\n      \"obsolete\": \"remove\"\n    }\n  },\n  {\n    \"id\": \"consumer\",\n    \"plugin\": \"test.consumer\",\n    \"config\": {}\n  }\n]\n"
+      "plugins/settings/.kun-plugin/plugin.json": "{\n  \"id\": \"test.settings\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Kun\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"optionalInject\": [\n    \"Consumer\"\n  ],\n  \"provides\": [\n    \"Settings\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n",
+      "plugins/consumer/.kun-plugin/plugin.json": "{\n  \"id\": \"test.consumer\",\n  \"version\": \"1.0.0\",\n  \"description\": \"供 profile 装配 TCK 使用的真实静态清单\",\n  \"author\": {\n    \"name\": \"Kun\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"profile 测试\",\n    \"category\": \"test\"\n  },\n  \"inject\": [\n    \"Settings\"\n  ],\n  \"provides\": [\n    \"Consumer\"\n  ],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n",
+      "plugins/one/config/kun.patch.yml": "[\n  {\n    \"id\": \"settings\",\n    \"plugin\": \"test.settings@^1\",\n    \"config\": {\n      \"port\": 1,\n      \"marker\": \"bundle-one\",\n      \"obsolete\": \"remove\"\n    }\n  },\n  {\n    \"id\": \"consumer\",\n    \"plugin\": \"test.consumer\",\n    \"config\": {}\n  }\n]\n"
     },
     "patches": [],
     "home": false,

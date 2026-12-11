@@ -12,11 +12,11 @@ namespace Kun.Lifecycle.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.EnsureSchema(
-                name: "plugin_qian_lifecycle");
+                name: "plugin_kun_lifecycle");
 
             migrationBuilder.CreateTable(
                 name: "lifecycle_runs",
-                schema: "plugin_qian_lifecycle",
+                schema: "plugin_kun_lifecycle",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -39,7 +39,7 @@ namespace Kun.Lifecycle.Migrations
 
             migrationBuilder.CreateTable(
                 name: "mount_failures",
-                schema: "plugin_qian_lifecycle",
+                schema: "plugin_kun_lifecycle",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -57,7 +57,7 @@ namespace Kun.Lifecycle.Migrations
 
             migrationBuilder.CreateTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_lifecycle",
+                schema: "plugin_kun_lifecycle",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -80,7 +80,7 @@ namespace Kun.Lifecycle.Migrations
 
             migrationBuilder.CreateTable(
                 name: "plugin_revisions",
-                schema: "plugin_qian_lifecycle",
+                schema: "plugin_kun_lifecycle",
                 columns: table => new
                 {
                     plugin_id = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
@@ -110,7 +110,7 @@ namespace Kun.Lifecycle.Migrations
 
             migrationBuilder.CreateTable(
                 name: "tenant_plugin_installs",
-                schema: "plugin_qian_lifecycle",
+                schema: "plugin_kun_lifecycle",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -129,39 +129,39 @@ namespace Kun.Lifecycle.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_lifecycle_runs_tenant_id",
-                schema: "plugin_qian_lifecycle",
+                schema: "plugin_kun_lifecycle",
                 table: "lifecycle_runs",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_mount_failures_tenant_id",
-                schema: "plugin_qian_lifecycle",
+                schema: "plugin_kun_lifecycle",
                 table: "mount_failures",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_outbox_messages_status_occurred_at",
-                schema: "plugin_qian_lifecycle",
+                schema: "plugin_kun_lifecycle",
                 table: "outbox_messages",
                 columns: new[] { "status", "occurred_at" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_plugin_revisions_plugin_id_artifact_digest",
-                schema: "plugin_qian_lifecycle",
+                schema: "plugin_kun_lifecycle",
                 table: "plugin_revisions",
                 columns: new[] { "plugin_id", "artifact_digest" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_plugin_revisions_plugin_id_version",
-                schema: "plugin_qian_lifecycle",
+                schema: "plugin_kun_lifecycle",
                 table: "plugin_revisions",
                 columns: new[] { "plugin_id", "version" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ux_plugin_revisions_active",
-                schema: "plugin_qian_lifecycle",
+                schema: "plugin_kun_lifecycle",
                 table: "plugin_revisions",
                 column: "plugin_id",
                 unique: true,
@@ -169,7 +169,7 @@ namespace Kun.Lifecycle.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_tenant_plugin_installs_tenant_id",
-                schema: "plugin_qian_lifecycle",
+                schema: "plugin_kun_lifecycle",
                 table: "tenant_plugin_installs",
                 column: "tenant_id");
         }
@@ -179,23 +179,23 @@ namespace Kun.Lifecycle.Migrations
         {
             migrationBuilder.DropTable(
                 name: "lifecycle_runs",
-                schema: "plugin_qian_lifecycle");
+                schema: "plugin_kun_lifecycle");
 
             migrationBuilder.DropTable(
                 name: "mount_failures",
-                schema: "plugin_qian_lifecycle");
+                schema: "plugin_kun_lifecycle");
 
             migrationBuilder.DropTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_lifecycle");
+                schema: "plugin_kun_lifecycle");
 
             migrationBuilder.DropTable(
                 name: "plugin_revisions",
-                schema: "plugin_qian_lifecycle");
+                schema: "plugin_kun_lifecycle");
 
             migrationBuilder.DropTable(
                 name: "tenant_plugin_installs",
-                schema: "plugin_qian_lifecycle");
+                schema: "plugin_kun_lifecycle");
         }
     }
 }

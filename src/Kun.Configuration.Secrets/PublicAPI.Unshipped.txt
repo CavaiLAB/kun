@@ -50,7 +50,7 @@ Kun.Configuration.Secrets.WrappedSecretKey.Value.get -> System.ReadOnlyMemory<by
 Kun.Configuration.Secrets.WrappedSecretKey.WrappedSecretKey(string! keyId, System.ReadOnlySpan<byte> value) -> void
 const Kun.Configuration.Secrets.EncryptedSecretStore.MaximumValueBytes = 65536 -> int
 const Kun.Configuration.Secrets.SecretStoreStorage.GuardPolicy = "secrets_guard" -> string!
-const Kun.Configuration.Secrets.SecretStoreStorage.Schema = "plugin_qian_config_secrets" -> string!
+const Kun.Configuration.Secrets.SecretStoreStorage.Schema = "plugin_kun_config_secrets" -> string!
 const Kun.Configuration.Secrets.SecretStoreStorage.Table = "secret_versions" -> string!
 override Kun.Configuration.Secrets.FileSecretMasterKey.ToString() -> string!
 override Kun.Configuration.Secrets.SecretRewrapResult.Equals(object? obj) -> bool

@@ -27,7 +27,7 @@ public sealed partial class IdentityAuthzTests
             ValidateIssuer = true,
             ValidIssuer = identity.Issuer,
             ValidateAudience = true,
-            ValidAudience = "https://api.qian.test",
+            ValidAudience = "https://api.kun.test",
             ValidateIssuerSigningKey = true,
             IssuerSigningKeys = jwks.GetSigningKeys(),
             ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
@@ -39,7 +39,7 @@ public sealed partial class IdentityAuthzTests
         Assert.True(validation.IsValid, validation.Exception?.Message);
         var external = new ClaimsPrincipal(validation.ClaimsIdentity);
         Assert.Equal(Writer, external.FindFirst("sub")!.Value); Assert.Equal("service", external.FindFirst("principal_kind")!.Value);
-        var directory = Directory.CreateTempSubdirectory("qian-idp-s2s-");
+        var directory = Directory.CreateTempSubdirectory("kun-idp-s2s-");
         try
         {
             var privateKey = Path.Combine(directory.FullName, "private.pem"); var publicKey = Path.Combine(directory.FullName, "public.pem");
@@ -52,7 +52,7 @@ public sealed partial class IdentityAuthzTests
             {
                 ExternalJwksUri = discovery.RootElement.GetProperty("jwks_uri").GetString()!,
                 IdentityIssuer = identity.Issuer,
-                IdentityAudience = "https://api.qian.test",
+                IdentityAudience = "https://api.kun.test",
                 Issuer = Issuer,
                 InternalAudience = Audience,
                 SigningKeyPath = privateKey,
@@ -68,7 +68,7 @@ public sealed partial class IdentityAuthzTests
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", s2s);
             using var response = await business.Send(request);
             Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Ct));
-            Assert.Equal("1", await Text($"SELECT count(*)::text FROM plugin_qian_sample_crm.customers WHERE tenant_id='{A}' AND name='真实身份服务客户'"));
+            Assert.Equal("1", await Text($"SELECT count(*)::text FROM plugin_kun_sample_crm.customers WHERE tenant_id='{A}' AND name='真实身份服务客户'"));
         }
         finally { directory.Delete(recursive: true); }
     }

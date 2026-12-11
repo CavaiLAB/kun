@@ -2,11 +2,11 @@ using Kun.Errors;
 
 namespace Kun.Identity.Abstractions;
 
-/// <summary>身份领域的稳定错误码，归属 qian.identity；协议级拒绝复用冻结内置码。</summary>
+/// <summary>身份领域的稳定错误码，归属 kun.identity；协议级拒绝复用冻结内置码。</summary>
 /// <remarks>登录失败的文案不区分「账号不存在」与「密码错误」，避免被用来枚举账号。</remarks>
 public static class IdentityErrors
 {
-    private const string Owner = "qian.identity";
+    private const string Owner = "kun.identity";
 
     /// <summary>账号或密码不正确（含账号不存在、凭据未设置），不泄露具体原因。</summary>
     public static readonly ErrorCode InvalidCredentials = Protocol("INVALID_CREDENTIALS", 401,

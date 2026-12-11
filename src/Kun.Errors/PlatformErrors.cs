@@ -1,13 +1,13 @@
 namespace Kun.Errors;
 
 /// <summary>
-/// 平台内置错误码（归属 <c>qian.runtime</c>），冻结在 contracts/v0/error-codes.json。
+/// 平台内置错误码（归属 <c>kun.runtime</c>），冻结在 contracts/v0/error-codes.json。
 /// 协议错误覆盖宿主框架会产生的全部状态码；业务错误只有两个通用兜底，具体业务错误码由各组件在 Definition 包登记。
 /// </summary>
 public static class PlatformErrors
 {
     /// <summary>内置错误码的归属组件。</summary>
-    public const string Owner = "qian.runtime";
+    public const string Owner = "kun.runtime";
 
     /// <summary>400：启动配置引用了没有 Provider 的服务键。</summary>
     public static readonly ErrorCode DependencyMissing = Protocol("DEPENDENCY_MISSING", 400,

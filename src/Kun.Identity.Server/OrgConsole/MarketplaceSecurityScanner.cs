@@ -173,7 +173,7 @@ internal static class MarketplaceSecurityScanner
         var egressDomains = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         var manifestFile = normalizedFiles.FirstOrDefault(f =>
-            f.Path is ".qian-plugin/plugin.json" or ".claude-plugin/plugin.json" or "plugin.json");
+            f.Path is ".kun-plugin/plugin.json" or ".claude-plugin/plugin.json" or "plugin.json");
 
         if (manifestFile.Path is not null)
         {

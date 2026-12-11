@@ -25,9 +25,9 @@ namespace Kun.Identity.Server;
 public static class ConnectionGatewayEndpoints
 {
     /// <summary>查看本租户连接器启用状态与成员连接列表的权限点。</summary>
-    public const string ReadPermission = "qian.identity.server:connection:read";
+    public const string ReadPermission = "kun.identity.server:connection:read";
     /// <summary>开关本租户连接器与收回成员连接的权限点。</summary>
-    public const string ManagePermission = "qian.identity.server:connection:manage";
+    public const string ManagePermission = "kun.identity.server:connection:manage";
 
     private const int MaxBodyBytes = 16 * 1024;
     private static readonly PermissionEnforcedInHandlerAttribute SelfListInHandler =

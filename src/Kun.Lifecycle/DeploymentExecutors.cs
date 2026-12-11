@@ -17,7 +17,7 @@ namespace Kun.Lifecycle;
 internal sealed class GitOpsDeploymentExecutor(GitOpsSettings settings, IPluginContext context) : IDeploymentExecutor, IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly string _workingDirectory = settings.WorkingDirectory ?? Path.Combine(Path.GetTempPath(), "qian-lifecycle-gitops",
+    private readonly string _workingDirectory = settings.WorkingDirectory ?? Path.Combine(Path.GetTempPath(), "kun-lifecycle-gitops",
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(settings.Repository + "\n" + settings.Branch)))[..16]);
     private HttpClient? _client;
 
@@ -44,8 +44,8 @@ internal sealed class GitOpsDeploymentExecutor(GitOpsSettings settings, IPluginC
                 await Git(cancellationToken, "add", "-A", "--", settings.Path).ConfigureAwait(false);
                 if ((await Run(cancellationToken, "diff", "--cached", "--quiet").ConfigureAwait(false)).Code != 0)
                 {
-                    await Git(cancellationToken, "-c", "user.name=qian.lifecycle", "-c", "user.email=lifecycle@qian.invalid", "commit", "-q", "-m",
-                        $"qian.lifecycle: deploy {request.PluginId}@{request.Version} (revision {request.Revision.ToString(CultureInfo.InvariantCulture)})").ConfigureAwait(false);
+                    await Git(cancellationToken, "-c", "user.name=kun.lifecycle", "-c", "user.email=lifecycle@kun.invalid", "commit", "-q", "-m",
+                        $"kun.lifecycle: deploy {request.PluginId}@{request.Version} (revision {request.Revision.ToString(CultureInfo.InvariantCulture)})").ConfigureAwait(false);
                     var push = await Run(cancellationToken, "push", "-q", "origin", "HEAD:refs/heads/" + settings.Branch).ConfigureAwait(false);
                     if (push.Code != 0)
                     {
@@ -106,7 +106,7 @@ internal sealed class GitOpsDeploymentExecutor(GitOpsSettings settings, IPluginC
         var replicas = deployment.TryGetProperty("spec", out var spec) && spec.TryGetProperty("replicas", out _) ? Number(deployment, "spec", "replicas") : 1;
         var available = Number(deployment, "status", "availableReplicas");
         var annotated = deployment.TryGetProperty("metadata", out var metadata) && metadata.TryGetProperty("annotations", out var annotations) &&
-            annotations.ValueKind == JsonValueKind.Object && annotations.TryGetProperty("qian.dev/version", out var value) && value.ValueKind == JsonValueKind.String && value.GetString() == version;
+            annotations.ValueKind == JsonValueKind.Object && annotations.TryGetProperty("kun.dev/version", out var value) && value.ValueKind == JsonValueKind.String && value.GetString() == version;
         var ready = replicas >= 1 && annotated && Number(deployment, "status", "observedGeneration") >= Number(deployment, "metadata", "generation") &&
             Number(deployment, "status", "updatedReplicas") >= replicas && available >= replicas;
         return (ready, $"deployment {available.ToString(CultureInfo.InvariantCulture)}/{replicas.ToString(CultureInfo.InvariantCulture)} available");

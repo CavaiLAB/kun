@@ -82,8 +82,8 @@ internal sealed class KunStrictModelCustomizer(ModelCustomizerDependencies depen
     public override void Customize(ModelBuilder modelBuilder, DbContext context)
     {
         base.Customize(modelBuilder, context);
-        if (context is not KunStrictDbContext qian)
+        if (context is not KunStrictDbContext kun)
             throw new KunDataMisconfiguredException("Kun 模型约定只能用于 KunStrictDbContext。");
-        qian.CompleteDataModel(modelBuilder);
+        kun.CompleteDataModel(modelBuilder);
     }
 }

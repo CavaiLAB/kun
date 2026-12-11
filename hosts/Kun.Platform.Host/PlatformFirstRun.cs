@@ -42,7 +42,7 @@ internal sealed class PlatformFirstRun(IServiceProvider services, PlatformRuntim
             var producer = runtime.Global("authz");
             using var payload = JsonDocument.Parse(JsonSerializer.Serialize(new { subject, role = "platform.superadmin", passwordChangeRequired = mustChange }));
             var trace = Activity.Current?.TraceId.ToHexString() ?? ActivityTraceId.CreateRandom().ToHexString();
-            await producer.Audit().AppendPlatformAsync(producer, new AuditRecord(Guid.CreateVersion7(), null, "service", Actor, null, "qian.authz:platform-role:bootstrap", "1.0.0",
+            await producer.Audit().AppendPlatformAsync(producer, new AuditRecord(Guid.CreateVersion7(), null, "service", Actor, null, "kun.authz:platform-role:bootstrap", "1.0.0",
                 Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(subject))), channel, "platform:superadmin/" + subject, "allowed", trace, DateTimeOffset.UtcNow,
                 payload.RootElement), token).ConfigureAwait(false);
             return subject;

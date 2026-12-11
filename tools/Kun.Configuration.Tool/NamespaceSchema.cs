@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Kun.Configuration.Tool;
 
 // 组件 config.schema 的键结构。支持 properties / required / additionalProperties / items / type / enum / const / default /
-// x-qian-sensitive 与文档内 $ref；oneOf / anyOf / allOf 的分支属性并入（只有 allOf 与 $ref 的 required 计入），
+// x-kun-sensitive 与文档内 $ref；oneOf / anyOf / allOf 的分支属性并入（只有 allOf 与 $ref 的 required 计入），
 // patternProperties、if/then/else、dependentSchemas 让该层视为开放，不判多键。
 internal sealed class SchemaNode
 {
@@ -57,7 +57,7 @@ internal sealed class SchemaNode
         }
         if (node._types.Count == 0) node.Infer(schema);
         if (node._types.Contains("array")) node.IsArray = true;
-        if (schema.TryGetProperty("x-qian-sensitive", out var sensitive) && sensitive.ValueKind == JsonValueKind.True) node.Sensitive = true;
+        if (schema.TryGetProperty("x-kun-sensitive", out var sensitive) && sensitive.ValueKind == JsonValueKind.True) node.Sensitive = true;
         // 骨架只写 Schema 给定的取值：default 优先，其次 const。
         if (schema.TryGetProperty("default", out var value) || schema.TryGetProperty("const", out value)) node.Default = value.Clone();
         foreach (var keyword in s_branches)
@@ -115,7 +115,7 @@ internal sealed record SkeletonKey(string Path, string Pointer, bool Required, b
 
 internal sealed record KeyFinding(string Kind, string Profile, string Namespace, string Key, string Pointer);
 
-// 一个 namespace 的期望键集与线上键比对。namespace qian.plugin.<组件 id> 的键写成「qian.plugin.<组件 id>:<属性路径>」：
+// 一个 namespace 的期望键集与线上键比对。namespace kun.plugin.<组件 id> 的键写成「kun.plugin.<组件 id>:<属性路径>」：
 // Kun 的 Apollo 客户端不转换键名、各 namespace 合并进同一个 IConfiguration，带上 namespace 名才不会与其它组件或 application 撞键，
 // 组件以 ReadSection(namespace 名) 读取。输出只有键名与 Schema 指针，不含线上值。
 internal sealed class NamespaceSkeleton

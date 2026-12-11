@@ -13,14 +13,14 @@ namespace Kun.Identity.Server.Migrations
             // 登录票据与连接器流程记下认证所依据的 Person 身份修订。加列之前签发的票据与已认证的绑定流程没有这个值，兑换与确认绑定一律要求重新登录。
             migrationBuilder.AddColumn<long>(
                 name: "person_revision",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "login_tickets",
                 type: "bigint",
                 nullable: true);
 
             migrationBuilder.AddColumn<long>(
                 name: "person_revision",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connector_flows",
                 type: "bigint",
                 nullable: true);
@@ -31,12 +31,12 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.DropColumn(
                 name: "person_revision",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "login_tickets");
 
             migrationBuilder.DropColumn(
                 name: "person_revision",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connector_flows");
         }
     }

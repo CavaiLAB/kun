@@ -1,0 +1,56 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.registry",
+  "version": "1.2.1",
+  "description": "提供 kun.registry 的实际代码入口与配置契约；安装状态按组件验收门管理。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "registry",
+    "category": "platform"
+  },
+  "inject": [
+    "Data"
+  ],
+  "provides": [
+    "Registry"
+  ],
+  "policy": {
+    "tier": "system",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": true
+  },
+  "scopes": [
+    "global"
+  ],
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.Registry.RegistryComponent, Kun.Registry",
+    "configSchema": "./schemas/config.schema.json"
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [],
+    "metadata": {
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "kun.registry",
+        "source": "Kun.Registry.RegistryComponent, Kun.Registry",
+        "sha256": "b6d2cd16ca154b7cb1f166c7df05b03e646bc0536e314be8b0e897d90f66507c",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
+}

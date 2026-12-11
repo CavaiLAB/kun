@@ -18,16 +18,16 @@ using Microsoft.Extensions.Logging;
 
 namespace Kun.Identity.Client.Standalone.Tests;
 
-// 验收 3：独立宿主只装 Kun.Identity.Client，对接 Qian 之外的 OIDC 发行方（Dex）完成授权码 + PKCE 登录。不部署 Qian 平台、不装 Config：
-// 公开客户端没有密钥，进程内会话存储。外部发行方没有 Qian 的规范身份声明，所以 Principal 为空、只给出会话主体（授权 PEP 会一律拒绝）。
+// 验收 3：独立宿主只装 Kun.Identity.Client，对接 Kun 之外的 OIDC 发行方（Dex）完成授权码 + PKCE 登录。不部署 Kun 平台、不装 Config：
+// 公开客户端没有密钥，进程内会话存储。外部发行方没有 Kun 的规范身份声明，所以 Principal 为空、只给出会话主体（授权 PEP 会一律拒绝）。
 public sealed partial class StandaloneLoginTests(DexFixture dex) : IClassFixture<DexFixture>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     // 被测宿主的依赖闭包里只允许出现 Client 本身、它的 Abstractions、Runtime / SDK 及其依赖的 Kun 内核包；Kun.Testing.Containers 是夹具。
-    // Qian. 与 Kun. 开头的程序集都收：两个前缀下都有 Provider，只收一个前缀，另一边的包进了闭包也看不见。
+    // Kun. 与 Kun. 开头的程序集都收：两个前缀下都有 Provider，只收一个前缀，另一边的包进了闭包也看不见。
     // Client 只用插件开发包的内核一半，数据、授权、事件与表面的契约随命令管道留在平台档的一半里，不再进闭包。
-    private static readonly string[] AllowedQianAssemblies =
+    private static readonly string[] AllowedKunAssemblies =
     [
         "Kun.Identity.Client", "Kun.Identity.Abstractions", "Kun.Configuration.Abstractions", "Kun.Testing.Containers",
         "Kun.Authorization", "Kun.Caching", "Kun.Core", "Kun.Errors", "Kun.Errors.AspNetCore", "Kun.EventBus.Abstractions",
@@ -63,7 +63,7 @@ public sealed partial class StandaloneLoginTests(DexFixture dex) : IClassFixture
             email = http.User.FindFirst(ClaimTypes.Email)?.Value
         })).RequireAuthorization();
         await using var loader = new PluginLoader(app.Services);
-        await loader.MountAsync([new(new PluginEntry("identity", "qian.identity.client", "1.0.0", ScopeKey.Global, 0,
+        await loader.MountAsync([new(new PluginEntry("identity", "kun.identity.client", "1.0.0", ScopeKey.Global, 0,
             JsonSerializer.SerializeToElement(new { issuer = dex.Issuer.ToString(), clientId = DexFixture.ClientId })), new IdentityClientComponent(), [IdentityDefinition.Key])], Ct);
         Assert.Equal(PluginState.Ready, loader.GetState("identity", ScopeKey.Global));
         await app.StartAsync(Ct);
@@ -118,7 +118,7 @@ public sealed partial class StandaloneLoginTests(DexFixture dex) : IClassFixture
     {
         using var deps = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Kun.Identity.Client.Standalone.Tests.deps.json")));
         var closure = deps.RootElement.GetProperty("libraries").EnumerateObject().Select(library => library.Name.Split('/')[0])
-            .Where(name => (name.StartsWith("Qian.", StringComparison.Ordinal) || name.StartsWith("Kun.", StringComparison.Ordinal))
+            .Where(name => (name.StartsWith("Kun.", StringComparison.Ordinal) || name.StartsWith("Kun.", StringComparison.Ordinal))
                 && name != "Kun.Identity.Client.Standalone.Tests").Distinct().Order().ToArray();
         Assert.Contains("Kun.Identity.Client", closure);
         Assert.Empty(UnexpectedDependencies(closure));
@@ -131,10 +131,10 @@ public sealed partial class StandaloneLoginTests(DexFixture dex) : IClassFixture
     [InlineData("Kun.Registry")]
     [InlineData("Kun.Authorization.Rbac")]
     public void SDK元数据接入仍硬拒绝任何其它Provider(string provider) =>
-        Assert.Equal(provider, Assert.Single(UnexpectedDependencies([.. AllowedQianAssemblies, provider])));
+        Assert.Equal(provider, Assert.Single(UnexpectedDependencies([.. AllowedKunAssemblies, provider])));
 
     private static string[] UnexpectedDependencies(IEnumerable<string> dependencies) =>
-        dependencies.Where(name => !AllowedQianAssemblies.Contains(name, StringComparer.Ordinal)).ToArray();
+        dependencies.Where(name => !AllowedKunAssemblies.Contains(name, StringComparer.Ordinal)).ToArray();
 
     // 在 Dex 的本地密码库登录：跟随 Dex 内部的跳转到登录表单，提交口令，再跟随到依赖方回调为止；返回回调地址（不由测试请求它）。
     private async Task<Uri> SignInAtDex(HttpClient browser, Uri start)

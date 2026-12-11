@@ -1,0 +1,59 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.gateway",
+  "version": "1.1.0",
+  "description": "网关组件：强制认证、Cookie 换短时 S2S、逐 cluster 受众、可信代理与签名密钥热轮换；已完成生产宿主 Linux NativeAOT 发布与真实依赖运行验收。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "gateway",
+    "category": "platform"
+  },
+  "inject": [
+    "Config",
+    "Identity"
+  ],
+  "provides": [
+    "Gateway"
+  ],
+  "policy": {
+    "tier": "system",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false
+  },
+  "scopes": [
+    "global"
+  ],
+  "x-skeleton": true,
+  "x-aot": true,
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.Gateway.Shell.GatewayComponent, Kun.Gateway.Shell",
+    "configSchema": "./schemas/config.schema.json"
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [],
+    "metadata": {
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "kun.gateway",
+        "source": "Kun.Gateway.Shell.GatewayComponent, Kun.Gateway.Shell",
+        "sha256": "87ec2cce2adc45f965e9fd51704925babc759be76b62356e41ae7f5188f9c9a7",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
+}

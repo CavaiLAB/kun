@@ -68,8 +68,8 @@ internal sealed class FlagManagementTestHost : IAsyncDisposable
         try
         {
             await result.Loader.MountAsync([
-                Define("config", "qian.config", new ConfigurationPlugin(), [ConfigDefinition.Key], "{}"),
-                Define("data", "qian.data.native", new NativeDataComponent(), [NativeDataDefinition.Key], "{\"connections\":[\"flags-receipts\"]}"),
+                Define("config", "kun.config", new ConfigurationPlugin(), [ConfigDefinition.Key], "{}"),
+                Define("data", "kun.data.native", new NativeDataComponent(), [NativeDataDefinition.Key], "{\"connections\":[\"flags-receipts\"]}"),
                 Define("authz", "test.authz", new Ports(result.Authz, result.Audit), [AuthzEnforcement.Key, AuditDefinition.Key], "{}")], ct);
             Assert.True(result.Loader.GetState("data", ScopeKey.Global) == PluginState.Ready, result.Loader.GetFailure("data", ScopeKey.Global)?.ToString());
             await result.MountFlags(ct);
@@ -79,7 +79,7 @@ internal sealed class FlagManagementTestHost : IAsyncDisposable
     }
     internal async ValueTask MountFlags(CancellationToken ct)
     {
-        await Loader.MountAsync([Define("flags", "qian.config.flags", new FeatureFlagManagementPlugin(), [FeatureFlagManagement.Key], "{\"bindingId\":\"primary\"}")], ct);
+        await Loader.MountAsync([Define("flags", "kun.config.flags", new FeatureFlagManagementPlugin(), [FeatureFlagManagement.Key], "{\"bindingId\":\"primary\"}")], ct);
         Assert.True(Loader.GetState("flags", ScopeKey.Global) == PluginState.Ready, Loader.GetFailure("flags", ScopeKey.Global)?.ToString());
     }
     private static PluginDefinition Define(string id, string plugin, IKunPlugin instance, IReadOnlyList<ServiceKey> keys, string config) =>
@@ -118,7 +118,7 @@ internal sealed class FlagManagementTestHost : IAsyncDisposable
     {
         internal string Token { get; set; } = token;
         internal int Reads { get; private set; }
-        public ISecretResolver ForPlugin(IPluginContext context) { Assert.Equal("qian.config.flags", context.Entry.Plugin); return this; }
+        public ISecretResolver ForPlugin(IPluginContext context) { Assert.Equal("kun.config.flags", context.Entry.Plugin); return this; }
         public ISecretResolver ForHost(string policyId, ITenantContext? tenantContext = null) => throw new NotSupportedException();
         public ValueTask<SecretValue> ResolveAsync(string reference, CancellationToken cancellationToken = default)
         { Assert.Equal(TokenReference, reference); Reads++; return ValueTask.FromResult(new SecretValue(Encoding.UTF8.GetBytes(Token))); }

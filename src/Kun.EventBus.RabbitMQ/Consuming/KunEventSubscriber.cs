@@ -26,8 +26,8 @@ internal sealed partial class KunEventSubscriber(IServiceProvider services, Even
     IOptions<KunEventsSubscriberOptions> settings, ILogger<KunEventSubscriber> logger, TimeProvider clock,
     OpenConsumerConnection openConnection) : BackgroundService
 {
-    internal const string AttemptsHeader = "x-qian-attempts";
-    private const string ReasonHeader = "x-qian-reason";
+    internal const string AttemptsHeader = "x-kun-attempts";
+    private const string ReasonHeader = "x-kun-reason";
     private static readonly ActivitySource Source = new(EventsMetrics.MeterName);
     private static readonly TimeSpan InitialBackoff = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromSeconds(30);
@@ -143,7 +143,7 @@ internal sealed partial class KunEventSubscriber(IServiceProvider services, Even
             // 会话由本服务整体重建（重新声明拓扑、重新订阅），不与客户端的自动恢复叠加。
             AutomaticRecoveryEnabled = false,
             TopologyRecoveryEnabled = false,
-            ClientProvidedName = "qian.events.subscriber",
+            ClientProvidedName = "kun.events.subscriber",
             RequestedConnectionTimeout = TimeSpan.FromSeconds(5),
         };
         var session = new Session();
@@ -360,7 +360,7 @@ internal sealed partial class KunEventSubscriber(IServiceProvider services, Even
         activity?.SetTag("messaging.system", "rabbitmq");
         activity?.SetTag("messaging.destination.name", queue.Name);
         activity?.SetTag("messaging.message.id", envelope.EventId.ToString("D"));
-        activity?.SetTag("qian.events.consumer", target.Consumer);
+        activity?.SetTag("kun.events.consumer", target.Consumer);
         return activity;
     }
 
@@ -374,7 +374,7 @@ internal sealed partial class KunEventSubscriber(IServiceProvider services, Even
         return null;
     }
 
-    // 计数头只认经重试队列回流（默认 exchange）的副本；直接发到 qian.events 的消息带的同名头一律忽略。
+    // 计数头只认经重试队列回流（默认 exchange）的副本；直接发到 kun.events 的消息带的同名头一律忽略。
     private static int ReadAttempts(BasicDeliverEventArgs delivery)
     {
         if (delivery.Exchange.Length != 0 || delivery.BasicProperties.Headers?.TryGetValue(AttemptsHeader, out var value) != true) return 0;
@@ -410,9 +410,9 @@ internal sealed partial class KunEventSubscriber(IServiceProvider services, Even
 
     private static TagList Tags(Target? target, string? type = null, string? reason = null, string? consumer = null)
     {
-        var tags = new TagList { { "qian.events.consumer", target?.Consumer ?? consumer } };
-        if ((target?.Route.Type ?? type) is { } eventType) tags.Add("qian.events.type", eventType);
-        if (reason is not null) tags.Add("qian.events.reason", reason);
+        var tags = new TagList { { "kun.events.consumer", target?.Consumer ?? consumer } };
+        if ((target?.Route.Type ?? type) is { } eventType) tags.Add("kun.events.type", eventType);
+        if (reason is not null) tags.Add("kun.events.reason", reason);
         return tags;
     }
 
@@ -476,11 +476,11 @@ internal sealed partial class KunEventSubscriber(IServiceProvider services, Even
             var headers = CopyHeaders();
             headers[AttemptsHeader] = attempt;
             headers[ReasonHeader] = reason;
-            headers["x-qian-consumer"] = consumer;
-            headers["x-qian-instance"] = owner._options.Instance;
-            if (target is not null) headers["x-qian-subscription"] = target.Subscription.Name;
-            headers["x-qian-subject"] = envelope?.Subject ?? delivery.RoutingKey;
-            if (error is not null) headers["x-qian-error"] = error.GetType().FullName;
+            headers["x-kun-consumer"] = consumer;
+            headers["x-kun-instance"] = owner._options.Instance;
+            if (target is not null) headers["x-kun-subscription"] = target.Subscription.Name;
+            headers["x-kun-subject"] = envelope?.Subject ?? delivery.RoutingKey;
+            if (error is not null) headers["x-kun-error"] = error.GetType().FullName;
             return headers;
         }
 

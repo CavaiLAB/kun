@@ -95,7 +95,7 @@ public sealed class PlatformHostComposition
     /// <summary>Lifecycle 的 module 钩子：按组件 ID 与精确版本返回实现，没有返回 null。</summary>
     public PlatformHostComposition AddLifecycleHooks(Func<string, string, IPluginLifecycleHooks?> hooks) { ArgumentNullException.ThrowIfNull(hooks); Open(); _hooks.Add(hooks); return this; }
     /// <summary>
-    /// 运营接口：<paramref name="map"/> 映射到运营端点组（在租户运营接口之后），组里的端点只收受众 <c>qian-operations</c> 的 S2S——受众按路由匹配到的端点选，
+    /// 运营接口：<paramref name="map"/> 映射到运营端点组（在租户运营接口之后），组里的端点只收受众 <c>jiangxin-operations</c> 的 S2S——受众按路由匹配到的端点选，
     /// 不按路径写法。<paramref name="prefix"/> 声明这组端点所在的路径范围，与网关路由表里指向运营簇的前缀对应：启动时核对组里的端点都在声明的前缀下、前缀下的端点都在组里，
     /// 没有匹配到端点的请求也按前缀选运营受众（得到 404 / 405 而不是 401）。S1-DEP-011 并入身份分支后，开通申请的运营接口（<c>/api/signup/applications</c>、<c>/api/signup/meta</c>）经这里挂上。
     /// </summary>
@@ -154,7 +154,7 @@ public sealed class PlatformHostComposition
         Register(_composed);
     }
 
-    // 组件代码派生的可调用能力：SDK 源生成器写进入口程序集的元数据（与 qian-plugin check 核对清单用的是同一来源），不实例化组件。
+    // 组件代码派生的可调用能力：SDK 源生成器写进入口程序集的元数据（与 kun-plugin check 核对清单用的是同一来源），不实例化组件。
     private static string[] CodeCapabilities(string entry, string componentId)
     {
         var type = Type.GetType(entry, throwOnError: false) ?? throw new InvalidOperationException("找不到组件入口类型：" + entry);

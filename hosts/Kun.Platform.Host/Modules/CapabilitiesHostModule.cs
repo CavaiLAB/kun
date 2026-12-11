@@ -8,7 +8,7 @@ namespace Kun.Platform.Host;
 
 internal sealed class CapabilitiesHostModule : IPlatformHostModule
 {
-    public PlatformComponent Component { get; } = new("qian.capabilities", "Kun.Capabilities.CapabilitiesComponent, Kun.Capabilities", _ => new CapabilitiesComponent(), services =>
+    public PlatformComponent Component { get; } = new("kun.capabilities", "Kun.Capabilities.CapabilitiesComponent, Kun.Capabilities", _ => new CapabilitiesComponent(), services =>
     {
         services.AddAppData<CapabilitiesDbContext>(CapabilitiesDbContext.Schema);
         services.Services.AddKunCapabilities();

@@ -27,7 +27,7 @@ public sealed partial class PatchPersistenceTests
     [Fact]
     public async Task 平台超管经Authz显式旁路读取租户scope视图_审计记入该租户链_未装配旁路或非超管与跨租户同为404()
     {
-        var role = "qian_authz_platform_" + Guid.NewGuid().ToString("N")[..8]; var platform = await CreatePlatformLogin(role);
+        var role = "kun_authz_platform_" + Guid.NewGuid().ToString("N")[..8]; var platform = await CreatePlatformLogin(role);
         var tenant = new AsyncLocalTenantContext();
         await using var running = await CreateRunningRegistry(tenant, services: services =>
         {
@@ -47,9 +47,9 @@ public sealed partial class PatchPersistenceTests
         using (tenant.BeginScope(Guid.ParseExact(HttpTenantA, "D")))
             await AssertCode(PlatformErrors.NotFound, async () => await running.Registry.GetScopeViewAsync(scopeA, root, Ct));
         await running.Runtime.MountAsync([
-            new PluginDefinition(new PluginEntry("audit", "qian.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { chain = new { store = "pg" } })),
+            new PluginDefinition(new PluginEntry("audit", "kun.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { chain = new { store = "pg" } })),
                 new AuditPlugin(), [AuditDefinition.Key]),
-            new PluginDefinition(new PluginEntry("authz", "qian.authz", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { platformRole = role })),
+            new PluginDefinition(new PluginEntry("authz", "kun.authz", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { platformRole = role })),
                 new AuthzPlugin(), [AuthzDefinition.Key, AuthzDefinition.PermissionsKey, AuthzDefinition.ResourceTypesKey, AuthzDefinition.SuperadminBypassKey])], Ct);
         Assert.Equal(PluginState.Ready, running.Runtime.GetState("authz", ScopeKey.Global));
         using (tenant.BeginScope(Guid.ParseExact(HttpTenantA, "D")))
@@ -57,7 +57,7 @@ public sealed partial class PatchPersistenceTests
             var view = await running.Registry.GetScopeViewAsync(scopeA, root, Ct);
             Assert.Contains(view, entry => entry.EntryId == "private");
             var record = Assert.Single(await running.Root.Audit().ReadAsync(0, 10, cancellationToken: Ct)).Record;
-            Assert.Equal((HttpTenantA, "user", "root", "api", "registry/scope:tenant:" + HttpTenantA, "qian.authz/superadmin.bypass"),
+            Assert.Equal((HttpTenantA, "user", "root", "api", "registry/scope:tenant:" + HttpTenantA, "kun.authz/superadmin.bypass"),
                 (record.TenantId, record.ActorType, record.ActorId, record.Channel, record.Resource, record.CapabilityId));
             Assert.Equal("superadmin", record.Payload.GetProperty("bypass").GetString());
             Assert.Equal(RegistryDefinition.ScopeReadPermission, record.Payload.GetProperty("permission").GetString());
@@ -72,7 +72,7 @@ public sealed partial class PatchPersistenceTests
     {
         using var scope = host.Services.CreateScope();
         var sql = "DROP SCHEMA IF EXISTS " + AuditDbContext.Schema + " CASCADE;\n" + scope.ServiceProvider.GetRequiredService<AuditDbContext>().GetService<IMigrator>().GenerateScript() +
-            $"\nGRANT USAGE ON SCHEMA {AuditDbContext.Schema} TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {AuditDbContext.Schema} TO qian_app;";
+            $"\nGRANT USAGE ON SCHEMA {AuditDbContext.Schema} TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {AuditDbContext.Schema} TO kun_app;";
         await AdminExec(sql);
     }
 
@@ -95,7 +95,7 @@ public sealed partial class PatchPersistenceTests
         private static readonly long Now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         public Principal? Principal { get; } = new()
         {
-            Issuer = "qian-identity-test",
+            Issuer = "kun-identity-test",
             Audience = ["registry-http"],
             Subject = subject,
             Kind = PrincipalKind.User,

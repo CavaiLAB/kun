@@ -21,7 +21,7 @@ public static class KunPgDialectExtensions
 }
 
 /// <summary>
-/// PostgreSQL 方言组件（qian.data.dialect.pg）：描述数据随包嵌入并在加载时按系统基准类型核对；连通探测用 Npgsql 的连接串构建器，
+/// PostgreSQL 方言组件（kun.data.dialect.pg）：描述数据随包嵌入并在加载时按系统基准类型核对；连通探测用 Npgsql 的连接串构建器，
 /// 不池化、不拼接字符串，错误只给出结构化原因。
 /// </summary>
 public sealed class PgDialect : IDataDialect
@@ -58,7 +58,7 @@ public sealed class PgDialect : IDataDialect
             Pooling = false,
             Timeout = seconds,
             CommandTimeout = seconds,
-            ApplicationName = "qian.data connection test"
+            ApplicationName = "kun.data connection test"
         };
         if (target.Schema is not null) builder.SearchPath = target.Schema;
         if (target.Encoding is not null) builder.ClientEncoding = target.Encoding;
@@ -116,7 +116,7 @@ public sealed class PgDialect : IDataDialect
 
     private static DbDialect Read()
     {
-        using var stream = typeof(PgDialect).Assembly.GetManifestResourceStream("qian.data.dialect.pg.json")
+        using var stream = typeof(PgDialect).Assembly.GetManifestResourceStream("kun.data.dialect.pg.json")
             ?? throw new InvalidOperationException("PostgreSQL 方言数据未打包。");
         return DataTypeContracts.ReadDialect(stream);
     }

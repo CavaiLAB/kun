@@ -5,7 +5,7 @@
 | 目录 | 页面 | 这里的文件 |
 |---|---|---|
 | `getting-started/` | 上手：[getting-started.md](../../samples/docs-scenarios/getting-started.md) | `Hello.Kun/Program.cs`（第 2 步） |
-| `write-a-component/` | 写一个组件：[write-a-component.md](../../samples/docs-scenarios/write-a-component.md) | `notes-demo/Acme.Notes/NotesPlugin.cs`（第 2 步）、`notes-demo/notes/.qian-plugin/plugin.json`（第 3 步，手写的那份）、`notes-demo/NotesHost/Program.cs`（第 5 步） |
+| `write-a-component/` | 写一个组件：[write-a-component.md](../../samples/docs-scenarios/write-a-component.md) | `notes-demo/Acme.Notes/NotesPlugin.cs`（第 2 步）、`notes-demo/notes/.kun-plugin/plugin.json`（第 3 步，手写的那份）、`notes-demo/NotesHost/Program.cs`（第 5 步） |
 | `authorization-dotnet/` | 在 .NET 里接权限：[authorization-dotnet.md](../../samples/docs-scenarios/authorization-dotnet.md) | `Notes.Authz/Program.cs`（第 2 步） |
 
 ## 放什么、为什么放在这里
@@ -68,7 +68,7 @@ python3 scripts/docs_examples.py bump --version <版本> --sdk <SDK 版本> --da
 
 | 页面里的小节 | 原因 |
 |---|---|
-| 写一个组件「无代码的组件」 | 命令行 `qian` 没有发布成包，要从仓库构建，装前端依赖要 GitHub Packages 的令牌；skill-only 模板由 `packages/qian-cli` 的测试覆盖（CI 的「声明式表面」） |
+| 写一个组件「无代码的组件」 | 命令行 `kun` 没有发布成包，要从仓库构建，装前端依赖要 GitHub Packages 的令牌；skill-only 模板由 `packages/kun-cli` 的测试覆盖（CI 的「声明式表面」） |
 | 在 .NET 里接权限「gRPC 方法」 | 页面上写明没有单独演示；客户参考应用的测试覆盖 gRPC 与 HTTP 对同一权限点判定一致 |
 
 另外几处页面上写了、示例没有专门核对的：上手里「下一步」的各篇；写一个组件里清单少了 `provides` 时报 `DEPENDENCY_MISSING`；接权限里权限点不是全名时映射端点就抛 `ArgumentException`、库模式拒绝 `agent` 主体与委托链。

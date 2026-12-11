@@ -61,7 +61,7 @@ internal sealed class SecretStoreTestHost : IAsyncDisposable
 {
     internal const string TenantA = "01900000-0000-7000-8000-000000000001";
     internal const string TenantB = "01900000-0000-7000-8000-000000000002";
-    internal const string Consumer = "qian.consumer";
+    internal const string Consumer = "kun.consumer";
     private static readonly string[] Connections = ["secrets_tenant", "secrets_platform", "audit_tenant", "audit_platform"];
     private readonly ServiceProvider _services;
     private readonly ConfigurationRoot _configuration;
@@ -85,8 +85,8 @@ internal sealed class SecretStoreTestHost : IAsyncDisposable
     internal ILogger Logger => _services.GetRequiredService<ILoggerFactory>().CreateLogger("Kun.Configuration.Secrets.IntegrationTests.Host");
     internal IAuditService Audit => Owner.Audit();
     internal INativeDataService Data => Owner.NativeData();
-    internal ISecretStore Platform => Store.ForHost("qian.host");
-    internal ISecretStore ForTenant() => Store.ForHost("qian.host", Tenant);
+    internal ISecretStore Platform => Store.ForHost("kun.host");
+    internal ISecretStore ForTenant() => Store.ForHost("kun.host", Tenant);
     internal ISecretResolver Resolver() => Resolvers.ForHost(Consumer, Tenant);
     internal IPluginContext TenantConsumer(string tenant) => Loader.GetContext("consumer-" + tenant[^1..], new ScopeKey("tenant", tenant));
     internal IDisposable In(string tenant) => Tenant.BeginScope(Guid.ParseExact(tenant, "D"));
@@ -147,14 +147,14 @@ internal sealed class SecretStoreTestHost : IAsyncDisposable
             (SecretResolverFactory)provider.GetRequiredService<ISecretResolverFactory>(), logs, mountRoot);
         try
         {
-            await loader.MountAsync([Define("data", "qian.data.native", new NativeDataComponent(), [NativeDataDefinition.Key], ScopeKey.Global, new { connections = Connections })], ct);
+            await loader.MountAsync([Define("data", "kun.data.native", new NativeDataComponent(), [NativeDataDefinition.Key], ScopeKey.Global, new { connections = Connections })], ct);
             Ready(loader, "data", ScopeKey.Global);
-            await loader.MountAsync([Define("audit", "qian.audit.native", new NativeAuditComponent(), [AuditDefinition.Key, CommandPolicies.AuditKey], ScopeKey.Global,
+            await loader.MountAsync([Define("audit", "kun.audit.native", new NativeAuditComponent(), [AuditDefinition.Key, CommandPolicies.AuditKey], ScopeKey.Global,
                 new { tenantBinding = "audit_tenant", platformBinding = "audit_platform", tenantRole = roles.TenantLogin, platformRole = roles.PlatformLogin, functionOwner = roles.FunctionOwner })], ct);
             Ready(loader, "audit", ScopeKey.Global);
             await loader.MountAsync([
-                Define("owner", "qian.secrets.host", new Empty([]), [], ScopeKey.Global, new { }),
-                Define("config", "qian.config", new ConfigurationPlugin(), [ConfigDefinition.Key], ScopeKey.Global, new { }),
+                Define("owner", "kun.secrets.host", new Empty([]), [], ScopeKey.Global, new { }),
+                Define("config", "kun.config", new ConfigurationPlugin(), [ConfigDefinition.Key], ScopeKey.Global, new { }),
                 Define("consumer-1", Consumer, new Empty([ConfigDefinition.Key]), [], new ScopeKey("tenant", TenantA), new { }),
                 Define("consumer-2", Consumer, new Empty([ConfigDefinition.Key]), [], new ScopeKey("tenant", TenantB), new { })], ct);
             foreach (var (id, scope) in new[] { ("owner", ScopeKey.Global), ("config", ScopeKey.Global), ("consumer-1", new ScopeKey("tenant", TenantA)), ("consumer-2", new ScopeKey("tenant", TenantB)) })

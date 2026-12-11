@@ -13,7 +13,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Kun.Data;
 
-/// <summary>数据 Provider 的宿主安全装配；组件安装入口由 qian.data 的后续任务交付。</summary>
+/// <summary>数据 Provider 的宿主安全装配；组件安装入口由 kun.data 的后续任务交付。</summary>
 public static class KunDataExtensions
 {
     /// <summary>装配租户隔离并在 Host.StartAsync 时验证上下文。</summary>

@@ -14,9 +14,9 @@ public sealed class AuditProtocolCompatibilityTests
         var records = new[]
         {
             CanonicalizerTests.Record(id: Guid.Parse("01900000-0000-7000-8000-000000000003"), payload: "{\"alpha\":1000,\"beta\":[true,null,\"x\"]}"),
-            new AuditRecord(Guid.NewGuid(), null, "service", "平台<>&", null, "qian.config/publish", "v1", new string('a', 64), "hook", null,
+            new AuditRecord(Guid.NewGuid(), null, "service", "平台<>&", null, "kun.config/publish", "v1", new string('a', 64), "hook", null,
                 "failure", new string('b', 32), new DateTimeOffset(2026, 10, 23, 12, 1, 2, TimeSpan.FromHours(5.5)), JsonElement.Parse("{\"中文\":{\"number\":9007199254740993,\"value\":-0.00}}")),
-            new AuditRecord(Guid.NewGuid(), CanonicalizerTests.Tenant, "agent", "agent-1", "委托人", "qian.crm/create", "crm-v2", new string('1', 64), "mcp", "资源",
+            new AuditRecord(Guid.NewGuid(), CanonicalizerTests.Tenant, "agent", "agent-1", "委托人", "kun.crm/create", "crm-v2", new string('1', 64), "mcp", "资源",
                 "denied", new string('2', 32), new DateTimeOffset(2026, 10, 23, 1, 2, 3, TimeSpan.FromHours(-4)).AddTicks(1200001), JsonElement.Parse("{\"x\":[1e-3, true, null, \"\\u503c\"]}"))
         };
         foreach (var record in records)

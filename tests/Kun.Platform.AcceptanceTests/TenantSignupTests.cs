@@ -219,7 +219,7 @@ public sealed partial class TenantSignupTests(PostgresFixture postgres) : CrmHos
         Assert.Equal("#/displayName", (await Rejected(await Submit(second, Body("beta01")), HttpStatusCode.BadRequest, "INPUT_INVALID")).Field());
         // 租户号与进行中的申请冲突、与已有租户冲突都被拒；可用性查询给出原因。
         Assert.Equal("#/code", (await Rejected(await Submit(second, ExistingBody("alpha01")), HttpStatusCode.Conflict, "SIGNUP_CODE_TAKEN")).Field());
-        await Admin($"INSERT INTO plugin_qian_tenancy.tenants(id, code, name, isolation, status, created_at) VALUES ('{Guid.CreateVersion7()}'::uuid, 'existco', '已有租户', 'row', 'active', now());");
+        await Admin($"INSERT INTO plugin_kun_tenancy.tenants(id, code, name, isolation, status, created_at) VALUES ('{Guid.CreateVersion7()}'::uuid, 'existco', '已有租户', 'row', 'active', now());");
         Assert.Equal("#/code", (await Rejected(await Submit(second, ExistingBody("existco")), HttpStatusCode.Conflict, "SIGNUP_CODE_TAKEN")).Field());
         Assert.Equal((false, "taken"), await Availability(second, "alpha01"));
         Assert.Equal((false, "taken"), await Availability(second, "existco"));
@@ -333,7 +333,7 @@ public sealed partial class TenantSignupTests(PostgresFixture postgres) : CrmHos
                 builder.Services.AddSingleton<IStartupFilter>(new SignupBranch());
             }, schema: SchemaSql);
             // 运营宿主重挂 Authz（带平台角色与本组件的权限目录，目录随 Authz 装载持久化）与 Audit；本组件在其后挂载，旁路端口按请求解析。
-            var permissions = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/qian.tenancy.signup/metadata/permissions.json")));
+            var permissions = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/kun.tenancy.signup/metadata/permissions.json")));
             var catalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata(TenancySignupDefinition.ComponentId, "1.0.0", permissions, JsonSerializer.SerializeToElement(Array.Empty<object>()));
             var host = business;
             management = await ManagementHost(business, platform, catalogs: [catalog],
@@ -353,7 +353,7 @@ public sealed partial class TenantSignupTests(PostgresFixture postgres) : CrmHos
     // 生产同一套迁移的建表脚本；每次宿主从空 schema 开始，授权给与身份服务相同的应用登录。
     private static string SchemaSql(IServiceProvider services) =>
         $"DROP SCHEMA IF EXISTS {Schema} CASCADE;" + services.GetRequiredService<TenancySignupDbContext>().GetService<IMigrator>().GenerateScript() +
-        $"GRANT USAGE ON SCHEMA {Schema} TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {Schema} TO qian_app;";
+        $"GRANT USAGE ON SCHEMA {Schema} TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {Schema} TO kun_app;";
 
     private static PluginLoader Loader(RunningApp business) => business.App.Services.GetRequiredService<CrmCommandRuntime>().Loader;
 
@@ -368,7 +368,7 @@ public sealed partial class TenantSignupTests(PostgresFixture postgres) : CrmHos
     private static PluginDefinition SignupDefinition(object? config) => new(new PluginEntry("signup", TenancySignupDefinition.ComponentId, "1.0.0", ScopeKey.Global, 1,
         JsonSerializer.SerializeToElement(config ?? new { })), new TenancySignupPlugin(), [TenancySignupDefinition.Key]);
 
-    private static PluginDefinition MessengerDefinition(Outbox outbox) => new(new PluginEntry("signup.messenger", "qian.tests.signup-messenger", "1.0.0", ScopeKey.Global, 0,
+    private static PluginDefinition MessengerDefinition(Outbox outbox) => new(new PluginEntry("signup.messenger", "kun.tests.signup-messenger", "1.0.0", ScopeKey.Global, 0,
         JsonSerializer.SerializeToElement(new { })), new MessengerPlugin(outbox), [TenancySignupDefinition.MessengerKey]);
 
     private sealed record Ops(LifecyclePlatform Platform, RunningApp Business, WebApplication Management, HttpClient Client, Outbox Outbox) : IAsyncDisposable

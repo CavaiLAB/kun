@@ -110,14 +110,14 @@ public sealed class FeatureFlagsTests
         using var meter = new MeterListener();
         long rejected = 0;
         meter.InstrumentPublished = (instrument, listener) =>
-        { if (instrument.Meter.Name == "Kun.Configuration.Platform" && instrument.Name == "qian.config.reload.failed") listener.EnableMeasurementEvents(instrument); };
+        { if (instrument.Meter.Name == "Kun.Configuration.Platform" && instrument.Name == "kun.config.reload.failed") listener.EnableMeasurementEvents(instrument); };
         meter.SetMeasurementEventCallback<long>((_, value, tags, _) =>
         { foreach (var tag in tags) if (tag.Key == "options.type" && Equals(tag.Value, typeof(IFeatureFlags).FullName)) Interlocked.Add(ref rejected, value); });
         meter.Start();
         await using var runtime = new PluginLoader(services);
         var observer = new Observer();
         await runtime.MountAsync([
-            new(new PluginEntry("config", "qian.config", "1.0.0", ScopeKey.Global, 0, JsonElement.Parse("{}")), new ConfigurationPlugin(), [ConfigDefinition.Key]),
+            new(new PluginEntry("config", "kun.config", "1.0.0", ScopeKey.Global, 0, JsonElement.Parse("{}")), new ConfigurationPlugin(), [ConfigDefinition.Key]),
             new(new PluginEntry("observer", "test.flags-observer", "1.0.0", ScopeKey.Global, 0, JsonElement.Parse("{}")), observer, [])], ct);
         var flags = runtime.GetContext("config", ScopeKey.Global).Config().Flags;
         Assert.True(flags.IsEnabled("preview", TenantA));
@@ -125,7 +125,7 @@ public sealed class FeatureFlagsTests
         root["flag.other"] = "literal-that-must-not-appear"; root.Reload();
         var notice = await observer.Notices.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(5), ct);
         Assert.Equal("CONFIG_RELOAD_REJECTED", notice.Code);
-        Assert.Equal("qian.common.flags", notice.Section);
+        Assert.Equal("kun.common.flags", notice.Section);
         Assert.True(flags.IsEnabled("preview", TenantA));
         Assert.False(flags.IsEnabled("other", TenantA));
         Assert.Equal(1, Interlocked.Read(ref rejected));

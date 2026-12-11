@@ -8,6 +8,8 @@ amended_by: ADR-024
 superseded_by: ADR-024（部分）
 ---
 
+> 2026-12-11 修订说明：现行框架与匠心产品命名见 [ADR-026](./ADR-026-kun-jiangxin-naming.md)。以下保留决策原文。
+
 # ADR-015 模型服务网关
 
 > 修订（2026-12-10，[S1-DEC-056](../../pm/tasks/S1-DEC-056.md)）将推理服务的首选改为 GPUWorks，GPUStack 作为备选。下文与 D15.2、D15.3 相关的 GPUStack 选型按此执行。Kun 对接固定的 GPUWorks v26.12 发布线，推理和管理分别使用专用凭据。

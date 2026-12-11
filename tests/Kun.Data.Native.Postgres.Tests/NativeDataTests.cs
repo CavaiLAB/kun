@@ -130,7 +130,7 @@ public sealed class NativeDataTests(PostgresFixture postgres) : IClassFixture<Po
         var tenantContext = host.Loader.GetContext("tenant-consumer", new ScopeKey("tenant", A));
         Assert.Equal(ScopeKey.Global, tenantContext.Scoped(ScopeKey.Global).Scope);
         await Assert.ThrowsAsync<ErrorException>(() => host.Data.OpenPlatformAsync("platform", tenantContext.Scoped(ScopeKey.Global), Ct).AsTask());
-        await host.Loader.MountAsync([new(new PluginEntry("invalid-owner", "qian.data.native", "1.0.0", new ScopeKey("tenant", A), 0,
+        await host.Loader.MountAsync([new(new PluginEntry("invalid-owner", "kun.data.native", "1.0.0", new ScopeKey("tenant", A), 0,
             JsonSerializer.SerializeToElement(new { connections = TenantBindings })), new NativeDataComponent(), [NativeDataDefinition.Key])], Ct);
         Assert.Equal(PluginState.Failed, host.Loader.GetState("invalid-owner", new ScopeKey("tenant", A)));
         await Assert.ThrowsAsync<ErrorException>(() => host.Data.OpenPlatformAsync("tenant", host.Global, Ct).AsTask());
@@ -552,7 +552,7 @@ public sealed class NativeDataTests(PostgresFixture postgres) : IClassFixture<Po
         internal string TenantConnection => tenantConnection;
         internal IPluginContext Global { get; set; } = null!;
         internal INativeDataService Data => loader.GetContext("native", ScopeKey.Global).NativeData();
-        internal Task MountNative() => loader.MountAsync([new(new PluginEntry("native", "qian.data.native", "1.0.0", ScopeKey.Global, 0,
+        internal Task MountNative() => loader.MountAsync([new(new PluginEntry("native", "kun.data.native", "1.0.0", ScopeKey.Global, 0,
             JsonSerializer.SerializeToElement(new { connections = Connections })), new NativeDataComponent(), [NativeDataDefinition.Key])], Ct).AsTask();
         public async ValueTask DisposeAsync() { await loader.DisposeAsync(); await services.DisposeAsync(); }
     }

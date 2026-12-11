@@ -20,8 +20,8 @@ namespace Kun.Authorization.Rbac.Tests;
 // 真实 PostgreSQL（受限应用角色）、真实 Audit 组件与审计链、真实 PluginLoader；判定仍只来自 Check / BatchCheck / ListAllowedActions / Explain。
 public sealed partial class SuperadminBypassTests
 {
-    private const string CustomerWrite = "qian.sample.crm:customer:write";
-    private const string CommandTarget = "qian.sample.crm/customer.create";
+    private const string CustomerWrite = "kun.sample.crm:customer:write";
+    private const string CommandTarget = "kun.sample.crm/customer.create";
 
     [Fact]
     public async Task 执行端口经唯一判定点判定_放行与拒绝都写决策审计并可解释_主体与租户边界fail_closed_采样只省放行_审计不可用即拒绝()
@@ -170,8 +170,8 @@ public sealed partial class SuperadminBypassTests
         var record = (await oneObserver.Context!.Audit().ReadAsync(0, 20, cancellationToken: Ct)).Select(entry => entry.Record).First(r => r.Result == "denied" && r.ActorId == "alice");
         Assert.Equal(("deny", "identity_revision_stale", AuthzEnforcement.CommandEntryPoint, CommandTarget, 1L, false), Decision(record.Payload));
         // 快照键第四段是令牌修订：同一主体不同修订各自一份快照，键里带租户授权修订。
-        var keys = oneCache.Writes.Concat(twoCache.Writes).Where(key => key.StartsWith("qian.authz/rbac/v1:", StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(["qian.authz/rbac/v1:[\"" + A + "\",\"user\",\"alice\",\"\",\"3\"]", "qian.authz/rbac/v1:[\"" + A + "\",\"user\",\"alice\",\"1\",\"3\"]", "qian.authz/rbac/v1:[\"" + A + "\",\"user\",\"alice\",\"2\",\"3\"]"], keys);
+        var keys = oneCache.Writes.Concat(twoCache.Writes).Where(key => key.StartsWith("kun.authz/rbac/v1:", StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(["kun.authz/rbac/v1:[\"" + A + "\",\"user\",\"alice\",\"\",\"3\"]", "kun.authz/rbac/v1:[\"" + A + "\",\"user\",\"alice\",\"1\",\"3\"]", "kun.authz/rbac/v1:[\"" + A + "\",\"user\",\"alice\",\"2\",\"3\"]"], keys);
         // 撤销角色：租户授权修订递增，新令牌 3 秒内在另一宿主拒绝（no_matching_grant），旧令牌仍按旧修订拒绝。
         await roles.AssignAsync("tenant.admin", "user", "admin-a", "operator", Ct);
         Assert.True(await roles.RevokeAsync("tenant.owner", "user", "alice", "operator", Ct));
@@ -195,7 +195,7 @@ public sealed partial class SuperadminBypassTests
             Assert.Equal(4L, await Revision(data, A));
         }
         var envelopes = (await Outbox(data, tenant, A)).Select(message => (message.Type, Envelope: KunEventEnvelope.Parse(message.Payload))).ToArray();
-        Assert.All(envelopes, item => Assert.Equal((item.Type, Guid.Parse(A), "qian.authz", EventActorKind.Service, "qian.authz", "operator"),
+        Assert.All(envelopes, item => Assert.Equal((item.Type, Guid.Parse(A), "kun.authz", EventActorKind.Service, "kun.authz", "operator"),
             (item.Envelope.Type, item.Envelope.TenantId, item.Envelope.Producer, item.Envelope.Actor.Kind, item.Envelope.Actor.Id, item.Envelope.Actor.OnBehalfOf)));
         var changes = envelopes.Select(item => (item.Type, item.Envelope.Payload.GetProperty("authzRevision").GetInt64(), item.Envelope.Payload.GetProperty("change").GetString(),
             item.Envelope.Payload.TryGetProperty("roleCode", out var role) ? role.GetString() : null, item.Envelope.Payload.TryGetProperty("subjectId", out var subject) ? subject.GetString() : null))
@@ -208,7 +208,7 @@ public sealed partial class SuperadminBypassTests
             (AuthzEventIds.RoleChanged, 2L, "grants_installed", "tenant.owner", null), (AuthzEventIds.RoleChanged, 2L, "grants_installed", "tenant.user", null),
         ], changes);
         var installed = envelopes.Where(item => item.Envelope.Payload.GetProperty("change").GetString() == "grants_installed").Select(item => item.Envelope.Payload);
-        Assert.All(installed, payload => Assert.Equal(("qian.sample.crm", "1.0.0"), (payload.GetProperty("pluginId").GetString(), payload.GetProperty("pluginVersion").GetString())));
+        Assert.All(installed, payload => Assert.Equal(("kun.sample.crm", "1.0.0"), (payload.GetProperty("pluginId").GetString(), payload.GetProperty("pluginVersion").GetString())));
 
         // 漏装 AddKunAuthzEvents 的宿主：事件进不了 Outbox，整笔写入（含修订递增）回滚。
         var bareTenant = new AsyncLocalTenantContext(); using var bare = Host(bareTenant, authzEvents: false); await bare.StartAsync(Ct);

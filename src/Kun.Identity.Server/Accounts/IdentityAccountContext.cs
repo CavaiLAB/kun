@@ -68,8 +68,8 @@ internal sealed class IdentityAccountContext
     }
 
     // 集成事件的来源：调用方（如租户运营接口）已打开的作用域优先，否则以本组件的服务主体发布。
-    internal static IDisposable OpenOrigin(Guid? personId = null) => EventEnvelopeScope.Begin(new EventOrigin("qian.identity",
-        EventEnvelopeScope.Current?.Actor ?? (personId is { } id ? EventActor.User(id.ToString("D")) : EventActor.Service("qian.identity"))));
+    internal static IDisposable OpenOrigin(Guid? personId = null) => EventEnvelopeScope.Begin(new EventOrigin("kun.identity",
+        EventEnvelopeScope.Current?.Actor ?? (personId is { } id ? EventActor.User(id.ToString("D")) : EventActor.Service("kun.identity"))));
 
     internal IDisposable TenantScope(Guid? tenantId) => Tenant.BeginScope(tenantId);
 

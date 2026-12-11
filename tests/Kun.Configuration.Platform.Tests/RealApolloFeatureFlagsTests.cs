@@ -16,7 +16,7 @@ public sealed class RealApolloFeatureFlagsTests(RealApolloPortalFixture apollo)
     public async Task 真实公共namespace跨应用灰度_挂载与消费侧权益结果不改变求值_坏规则拒绝并保留缓存()
     {
         var ct = TestContext.Current.CancellationToken;
-        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "qian-real-flags-" + Guid.NewGuid().ToString("N"))).FullName;
+        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "kun-real-flags-" + Guid.NewGuid().ToString("N"))).FullName;
         var ownerApp = "flags-owner-" + Guid.NewGuid().ToString("N");
         var consumerApp = "flags-reader-" + Guid.NewGuid().ToString("N");
         var tenantA = Guid.NewGuid(); var tenantB = Guid.NewGuid();
@@ -25,23 +25,23 @@ public sealed class RealApolloFeatureFlagsTests(RealApolloPortalFixture apollo)
         try
         {
             await apollo.CreateAppAsync(ownerApp, ct);
-            await apollo.CreateNamespaceAsync(ownerApp, "qian.common.flags", isPublic: true, cancellationToken: ct);
-            await apollo.PublishNamespaceAsync(ownerApp, "qian.common.flags", "flag.preview", initial, ct);
+            await apollo.CreateNamespaceAsync(ownerApp, "kun.common.flags", isPublic: true, cancellationToken: ct);
+            await apollo.PublishNamespaceAsync(ownerApp, "kun.common.flags", "flag.preview", initial, ct);
             await apollo.CreateAppAsync(consumerApp, ct);
             await apollo.PublishAsync(consumerApp, "Fixture", "ready", ct);
-            await apollo.AssociateNamespaceAsync(consumerApp, "qian.common.flags", ct);
-            await apollo.WaitForPublishedAsync(consumerApp, "qian.common.flags", "flag.preview", initial, ct);
+            await apollo.AssociateNamespaceAsync(consumerApp, "kun.common.flags", ct);
+            await apollo.WaitForPublishedAsync(consumerApp, "kun.common.flags", "flag.preview", initial, ct);
             var root = new ConfigurationBuilder().AddKunConfigurationSources(new KunConfigurationOptions
             {
                 BasePath = directory,
                 Logger = log,
                 Arguments = ["--Apollo:AppId=" + consumerApp, "--Apollo:Env=UAT", "--Apollo:ConfigServer:0=" + apollo.ConfigServiceUri,
-                    "--Apollo:Namespaces:0=qian.common.flags", "--Apollo:CacheDir=cache"]
+                    "--Apollo:Namespaces:0=kun.common.flags", "--Apollo:CacheDir=cache"]
             }).Build();
             using var rootOwner = (IDisposable)root;
             using var services = new ServiceCollection().AddKunConfiguration(root).BuildServiceProvider();
             await using var runtime = new PluginLoader(services);
-            await runtime.MountAsync([new(new PluginEntry("config", "qian.config.apollo", "1.0.0", ScopeKey.Global, 0,
+            await runtime.MountAsync([new(new PluginEntry("config", "kun.config.apollo", "1.0.0", ScopeKey.Global, 0,
                 JsonElement.Parse("{}")), new ApolloConfigurationPlugin(), [ConfigDefinition.Key])], ct);
             Assert.Equal(PluginState.Ready, runtime.GetState("config", ScopeKey.Global));
             var flags = runtime.GetContext("config", ScopeKey.Global).Config().Flags;
@@ -62,7 +62,7 @@ public sealed class RealApolloFeatureFlagsTests(RealApolloPortalFixture apollo)
             await runtime.UnmountAsync("feature-consumer", scope, ct);
             Assert.True(flags.IsEnabled("preview", tenantA));
             Assert.False(flags.IsEnabled("preview", tenantB));
-            await apollo.PublishNamespaceAsync(ownerApp, "qian.common.flags", "flag.preview", "{\"default\":false,\"percentage\":101}", ct);
+            await apollo.PublishNamespaceAsync(ownerApp, "kun.common.flags", "flag.preview", "{\"default\":false,\"percentage\":101}", ct);
             await log.Rejected.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
             Assert.Equal(initial, root["flag.preview"]);
             Assert.True(flags.IsEnabled("preview", tenantA));
@@ -72,7 +72,7 @@ public sealed class RealApolloFeatureFlagsTests(RealApolloPortalFixture apollo)
             var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             using var listen = ChangeToken.OnChange(root.GetReloadToken, () =>
             { if (root["flag.preview"] == "{\"default\":false,\"percentage\":100}") changed.TrySetResult(); });
-            await apollo.PublishNamespaceAsync(ownerApp, "qian.common.flags", "flag.preview", "{\"default\":false,\"percentage\":100}", ct);
+            await apollo.PublishNamespaceAsync(ownerApp, "kun.common.flags", "flag.preview", "{\"default\":false,\"percentage\":100}", ct);
             await changed.Task.WaitAsync(TimeSpan.FromSeconds(60), ct);
             Assert.True(flags.IsEnabled("preview", tenantA));
             var deadline = DateTimeOffset.UtcNow.AddSeconds(5);

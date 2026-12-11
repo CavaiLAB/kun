@@ -53,7 +53,7 @@ public sealed class FixtureTests
             }
             report[name] = normalized;
         }
-        if (Environment.GetEnvironmentVariable("QIAN_SURFACE_REPORT") is { } output)
+        if (Environment.GetEnvironmentVariable("KUN_SURFACE_REPORT") is { } output)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(output)!);
             File.WriteAllText(output, JsonSerializer.Serialize(report, ReportOptions));
@@ -129,7 +129,7 @@ public sealed class FixtureTests
         using var empty = JsonDocument.Parse("{}");
         var a = new ScopeKey("tenant", "a"); var b = new ScopeKey("tenant", "b");
         var surface = new PluginEntry("surfaces", result.Component!.Id, "1.0.0", a, 0, empty.RootElement.Clone());
-        var probe = new PluginEntry("probe", "qian.probe", "1.0.0", ScopeKey.Global, 0, empty.RootElement.Clone());
+        var probe = new PluginEntry("probe", "kun.probe", "1.0.0", ScopeKey.Global, 0, empty.RootElement.Clone());
         await runtime.MountAsync([new PluginDefinition(surface, plugin, plugin.Provides), new PluginDefinition(probe, new Probe(), [])], TestContext.Current.CancellationToken);
         Assert.True(runtime.GetState("surfaces", a) == PluginState.Ready, runtime.GetFailure("surfaces", a)?.ToString());
         var context = runtime.GetContext("probe", ScopeKey.Global);
@@ -147,7 +147,7 @@ public sealed class FixtureTests
     }
     private sealed class ComponentFixture : IDisposable
     {
-        private readonly string _temporary = Path.Combine(Path.GetTempPath(), "qian-surface-" + Guid.NewGuid().ToString("N"));
+        private readonly string _temporary = Path.Combine(Path.GetTempPath(), "kun-surface-" + Guid.NewGuid().ToString("N"));
         internal string Directory { get; }
         internal ComponentFixture(JsonElement entry)
         {

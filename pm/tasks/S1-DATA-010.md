@@ -1,7 +1,7 @@
 ---
 id: S1-DATA-010
 title: 迁移已部署数据库标识和加密配置
-status: doing
+status: review
 stage: S1
 area: DATA
 wave: 4
@@ -29,3 +29,4 @@ updated: 2026-12-11
 
 - 2026-12-11 cody：创建任务
 - 2026-12-11 cody：开始核对旧库、加密用途和已发布的迁移历史
+- 2026-12-11 cody：旧库接管已通过 PostgreSQL 回归，包含外键保持、权限改名、密文重保护、缺密钥回滚和重跑。实网快照与登录仍待验收。

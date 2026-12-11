@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace Kun.EventBus;
 
 /// <summary>
-/// RabbitMQ 拓扑命名（PRD 7.10）：topic exchange <c>qian.events</c>，路由键为信封 subject；
+/// RabbitMQ 拓扑命名（PRD 7.10）：topic exchange <c>kun.events</c>，路由键为信封 subject；
 /// 竞争消费用每服务一个 quorum 队列 <c>q.&lt;service&gt;.&lt;subscription&gt;</c>，广播用每实例一个自动删除队列 <c>q.&lt;service&gt;.&lt;instance&gt;</c>。
 /// 消费端另有每订阅一个死信队列 <c>q.&lt;service&gt;.&lt;subscription&gt;-dlq</c> 与按次数、间隔命名的重试队列 <c>&lt;主队列&gt;-retry-&lt;n&gt;-&lt;毫秒&gt;</c>；
 /// 这两种后缀保留给消费端，订阅名与实例名不能以它们结尾。
@@ -12,10 +12,10 @@ namespace Kun.EventBus;
 public static partial class KunEventTopology
 {
     /// <summary>集成事件 topic exchange。</summary>
-    public const string Exchange = "qian.events";
+    public const string Exchange = "kun.events";
 
     /// <summary>死信 exchange；消费端重试耗尽或确定性失败的消息投递到这里，路由键为订阅的死信队列名。</summary>
-    public const string DeadLetterExchange = "qian.dlx";
+    public const string DeadLetterExchange = "kun.dlx";
 
     /// <summary>事件的路由键，即信封 subject。</summary>
     public static string RoutingKey(string type) => IntegrationEventTypes.SubjectOf(type);

@@ -6,7 +6,7 @@ using Kun.Runtime;
 namespace Kun.Tenancy;
 
 /// <summary>清单分发的稳定入口；程序化适配模式由 TenancyPlugin 保留。</summary>
-[KunPlugin("qian.tenancy")]
+[KunPlugin("kun.tenancy")]
 [KunConfigSchema(ComponentConfiguration.Schema)]
 [DelegatePlugin(typeof(TenancyPlugin))]
 [CapabilitySource(typeof(TenantExpiryCapability), nameof(TenantExpiryCapability.Definition))]

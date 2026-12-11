@@ -12,11 +12,11 @@ namespace Kun.Files.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.EnsureSchema(
-                name: "plugin_qian_files");
+                name: "plugin_kun_files");
 
             migrationBuilder.CreateTable(
                 name: "file_objects",
-                schema: "plugin_qian_files",
+                schema: "plugin_kun_files",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -52,7 +52,7 @@ namespace Kun.Files.Migrations
 
             migrationBuilder.CreateTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_files",
+                schema: "plugin_kun_files",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -75,33 +75,33 @@ namespace Kun.Files.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_file_objects_tenant_id",
-                schema: "plugin_qian_files",
+                schema: "plugin_kun_files",
                 table: "file_objects",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_file_objects_tenant_id_purpose_status",
-                schema: "plugin_qian_files",
+                schema: "plugin_kun_files",
                 table: "file_objects",
                 columns: new[] { "tenant_id", "purpose", "status" });
 
             migrationBuilder.CreateIndex(
                 name: "ux_file_objects_storage_key",
-                schema: "plugin_qian_files",
+                schema: "plugin_kun_files",
                 table: "file_objects",
                 column: "storage_key",
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ux_file_objects_tenant_id_idempotency_key",
-                schema: "plugin_qian_files",
+                schema: "plugin_kun_files",
                 table: "file_objects",
                 columns: new[] { "tenant_id", "idempotency_key" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_outbox_messages_status_occurred_at",
-                schema: "plugin_qian_files",
+                schema: "plugin_kun_files",
                 table: "outbox_messages",
                 columns: new[] { "status", "occurred_at" });
         }
@@ -111,11 +111,11 @@ namespace Kun.Files.Migrations
         {
             migrationBuilder.DropTable(
                 name: "file_objects",
-                schema: "plugin_qian_files");
+                schema: "plugin_kun_files");
 
             migrationBuilder.DropTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_files");
+                schema: "plugin_kun_files");
         }
     }
 }

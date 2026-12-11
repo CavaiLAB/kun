@@ -97,8 +97,8 @@ public sealed class LoginMethodContractTests
         foreach (var route in new[] { "/api/integrations/login-methods", "/api/integrations/enterprise" })
         {
             var path = contract.Document["paths"]![route]!;
-            Assert.Equal(("qian.identity.server:integration:read", "read"), (path["get"]!["x-qian-permission"]!.GetValue<string>(), path["get"]!["x-qian-side-effect"]!.GetValue<string>()));
-            Assert.Equal(("qian.identity.server:integration:write", "write"), (path["put"]!["x-qian-permission"]!.GetValue<string>(), path["put"]!["x-qian-side-effect"]!.GetValue<string>()));
+            Assert.Equal(("kun.identity.server:integration:read", "read"), (path["get"]!["x-kun-permission"]!.GetValue<string>(), path["get"]!["x-kun-side-effect"]!.GetValue<string>()));
+            Assert.Equal(("kun.identity.server:integration:write", "write"), (path["put"]!["x-kun-permission"]!.GetValue<string>(), path["put"]!["x-kun-side-effect"]!.GetValue<string>()));
         }
         var schemas = contract.Document["components"]!["schemas"]!;
         Assert.Equal(LoginMethodIds.All, Strings(schemas["LoginMethodId"]!["enum"]));

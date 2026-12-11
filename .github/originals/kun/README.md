@@ -8,6 +8,6 @@
 |---|---|---|---|
 | `workflows/benchmarks.yml` | BenchmarkDotNet 基准：每周一次、手动，以及带 `benchmarks` 标签的 PR | 不接：只在自托管 runner 上跑，本仓库不接自托管 runner（S1-DEC-038 D21） | 在本机跑，命令见仓库根 `AGENTS.md` 的「构建与测试」 |
 | `workflows/oss-live-smoke.yml` | 对象存储实测：手动与每晚一次 | 不接：要自托管 runner 与 `OSS_SMOKE_*` 密钥（S1-DEC-038 D21） | 在本机设好四个 `OSS_SMOKE_*` 环境变量后跑，命令见仓库根 `AGENTS.md` 的「构建与测试」；CI 里没有这些变量，这组用例在测试分片 k 里跳过 |
-| `ISSUE_TEMPLATE/bug_report.md`、`ISSUE_TEMPLATE/feature_request.md`、`PULL_REQUEST_TEMPLATE.md` | 问题与 PR 模板 | 没启用：放进 `.github/` 会改变本仓库新建问题与 PR 时的表单 | 要不要启用、启用哪一份，由产品负责人定；原 Qian 没有这类模板 |
+| `ISSUE_TEMPLATE/bug_report.md`、`ISSUE_TEMPLATE/feature_request.md`、`PULL_REQUEST_TEMPLATE.md` | 问题与 PR 模板 | 没启用：放进 `.github/` 会改变本仓库新建问题与 PR 时的表单 | 要不要启用、启用哪一份，由产品负责人定；原 Kun 没有这类模板 |
 
 平台项目的构建、文档与部署检查由仓库根的 [CI 工作流](../../workflows/ci.yml) 及其调用的工作流执行。

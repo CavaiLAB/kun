@@ -34,7 +34,7 @@ public sealed partial class DataSessionTests(PostgresFixture postgres) : IClassF
             await using var runtime = new PluginLoader(host);
             using var config = JsonDocument.Parse(withRegistry ? "{\"rls\":{\"enforce\":false}}" : "{}");
             await runtime.MountAsync([new PluginDefinition(
-                new PluginEntry("data", "qian.data", "1.0.0", ScopeKey.Global, 0, config.RootElement),
+                new PluginEntry("data", "kun.data", "1.0.0", ScopeKey.Global, 0, config.RootElement),
                 new DataPlugin(), [DataDefinition.Key])], ct);
             Assert.Equal(PluginState.Failed, runtime.GetState("data", ScopeKey.Global));
             Assert.IsType<KunDataMisconfiguredException>(runtime.GetFailure("data", ScopeKey.Global));
@@ -184,7 +184,7 @@ public sealed partial class DataSessionTests(PostgresFixture postgres) : IClassF
     {
         var runtime = new PluginLoader(host.Services);
         await runtime.MountAsync([new PluginDefinition(
-            new PluginEntry("data", "qian.data", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
+            new PluginEntry("data", "kun.data", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
             new DataPlugin(), [DataDefinition.Key])], TestContext.Current.CancellationToken);
         Assert.Equal(PluginState.Ready, runtime.GetState("data", ScopeKey.Global));
         return runtime;
@@ -202,8 +202,8 @@ public sealed partial class DataSessionTests(PostgresFixture postgres) : IClassF
             await drop.ExecuteNonQueryAsync(ct);
         await using (var create = new NpgsqlCommand(sql, admin)) await create.ExecuteNonQueryAsync(ct);
         await using var grants = new NpgsqlCommand("""
-            GRANT USAGE ON SCHEMA plugin_sessions, plugin_ledger TO qian_app;
-            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_sessions, plugin_ledger TO qian_app;
+            GRANT USAGE ON SCHEMA plugin_sessions, plugin_ledger TO kun_app;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_sessions, plugin_ledger TO kun_app;
             """, admin);
         await grants.ExecuteNonQueryAsync(ct);
     }

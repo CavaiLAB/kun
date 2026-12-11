@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/contracts/v0/s2s-claims.schema.json",
+  "$id": "https://kun.dev/contracts/v0/s2s-claims.schema.json",
   "title": "S2SClaims",
-  "description": "服务间（S2S）JWT 的 payload：qian.gateway 换签后下行到各服务，与 iClaw s2s-jwt-claims 同形、各签各的（ADR-010 D10.4、ADR-016 D16.3/D16.5、PRD §13.3.1）。新能力授权 = 增加 scope 串，不新增 claim。JSON Schema 表达不了的规则（时间窗、session_id 取值）见 contracts/v0/README.md「S2S claim」。",
+  "description": "服务间（S2S）JWT 的 payload：kun.gateway 换签后下行到各服务，与 iClaw s2s-jwt-claims 同形、各签各的（ADR-010 D10.4、ADR-016 D16.3/D16.5、PRD §13.3.1）。新能力授权 = 增加 scope 串，不新增 claim。JSON Schema 表达不了的规则（时间窗、session_id 取值）见 contracts/v0/README.md「S2S claim」。",
   "x-status": "frozen",
   "type": "object",
   "additionalProperties": false,
@@ -15,7 +15,7 @@
       "maxLength": 255
     },
     "aud": {
-      "description": "受众：目标服务标识（qian-platform、qian-identity、<service 组件 id>），每跳一个；校验方检查其中含自己。",
+      "description": "受众：目标服务标识（jiangxin-platform、kun-identity、<service 组件 id>），每跳一个；校验方检查其中含自己。",
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,
@@ -45,7 +45,7 @@
       "minimum": 0
     },
     "project_id": {
-      "description": "可选：租户下的项目 id，Qian 只透传不解释（R24）。",
+      "description": "可选：租户下的项目 id，Kun 只透传不解释（R24）。",
       "$ref": "#/$defs/Uuid"
     },
     "plugin_id": {
@@ -97,7 +97,7 @@
   ],
   "$defs": {
     "Uuid": {
-      "description": "小写规范形式的 UUID（Qian 主键默认 v7）。",
+      "description": "小写规范形式的 UUID（Kun 主键默认 v7）。",
       "type": "string",
       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
     },

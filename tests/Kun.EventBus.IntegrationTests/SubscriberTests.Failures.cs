@@ -97,11 +97,11 @@ public sealed partial class SubscriberTests
         Assert.Single(probe.Calls);
         Assert.Equal((0, 0, 0), (metrics.Count("retried"), metrics.Count("dead_lettered"), metrics.Count("processed")));
         Assert.Contains("retry", Assert.Single(probe.Logs.Entries, entry => entry.EventId == 36).Message, StringComparison.Ordinal);
-        // broker 侧死信：消息体与 MessageId 不变，没有消费端的 x-qian-* 头，死信原因记在 broker 的 x-first-death-reason。
+        // broker 侧死信：消息体与 MessageId 不变，没有消费端的 x-kun-* 头，死信原因记在 broker 的 x-first-death-reason。
         var message = await GetAsync(deadLetter);
         Assert.Equal(envelope.ToJson(), Encoding.UTF8.GetString(message.Body.Span));
         Assert.Equal(envelope.EventId.ToString("D"), message.BasicProperties.MessageId);
-        Assert.Null(Header(message, "x-qian-reason"));
+        Assert.Null(Header(message, "x-kun-reason"));
         Assert.Equal(("rejected", queue), (Header(message, "x-first-death-reason"), Header(message, "x-first-death-queue")));
         await host.StopAsync(Ct);
     }

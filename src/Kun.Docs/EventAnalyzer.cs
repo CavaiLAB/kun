@@ -31,7 +31,7 @@ internal sealed class EventAnalyzer(string sourceRoot, Diagnostics diagnostics)
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Append(runtimeAssembly).Distinct(StringComparer.Ordinal).Select(file => MetadataReference.CreateFromFile(file));
         var globals = CSharpSyntaxTree.ParseText("global using System; global using System.Collections.Generic; global using System.Threading; global using System.Threading.Tasks;", new CSharpParseOptions(LanguageVersion.Preview));
-        _compilation = CSharpCompilation.Create("QianDocsInspection", trees.Append(globals), references,
+        _compilation = CSharpCompilation.Create("KunDocsInspection", trees.Append(globals), references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         foreach (var tree in trees)
         {

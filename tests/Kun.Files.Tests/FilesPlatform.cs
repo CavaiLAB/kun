@@ -39,7 +39,7 @@ using Npgsql;
 
 namespace Kun.Files.Tests;
 
-// 平台模式（S1-FILE-004）：Registry 是真实 Provider（pg 存储），按临时 platform profile 预装组件。qian.files 用仓库里已去骨架的组件文件夹，
+// 平台模式（S1-FILE-004）：Registry 是真实 Provider（pg 存储），按临时 platform profile 预装组件。kun.files 用仓库里已去骨架的组件文件夹，
 // 其余平台组件的清单由实际 Provider 派生（照 tools/Kun.Dev.TenantOps 的 DevPlatform）；贡献方组件只带 metadata/upload-policies.json。
 // TEN-004 的设置端点挂在独立运营宿主（照参考运营宿主 TenantOperationsHost）：平台用户令牌，超管旁路由 authz 的平台登录角色提供。
 internal sealed class FilesPlatform : IAsyncDisposable
@@ -47,7 +47,7 @@ internal sealed class FilesPlatform : IAsyncDisposable
     internal const string Operator = "root";
     private static readonly string[] CatalogScopes = ["global", "tenant"];
     private static readonly string[] GlobalScopes = ["global"];
-    // 完整目录：工具绑定只能引用目录里已有的能力，平台目录含 qian.files 的六个能力。
+    // 完整目录：工具绑定只能引用目录里已有的能力，平台目录含 kun.files 的六个能力。
     private static readonly SurfaceValidationOptions Surface = new()
     {
         Profile = "platform",
@@ -55,7 +55,7 @@ internal sealed class FilesPlatform : IAsyncDisposable
         CatalogComplete = true,
         Capabilities = [FilesCapabilities.PresignUpload, FilesCapabilities.CompleteUpload, FilesCapabilities.Get, FilesCapabilities.DownloadUrl, FilesCapabilities.Delete, FilesCapabilities.Quota]
     };
-    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("qian-files-platform-");
+    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("kun-files-platform-");
     private readonly IReadOnlyDictionary<string, object> _contributors;
     private readonly string _password = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
     private WebApplication? _operations;
@@ -79,12 +79,12 @@ internal sealed class FilesPlatform : IAsyncDisposable
     internal string LoginSql => string.Concat(new[] { AuthzRole, AuditRole }.Select(role =>
         $"CREATE ROLE \"{role}\" LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{_password}';\n"));
 
-    // 超管旁路按授权目录判定运营权限点：平台模式的 authz 另登记 qian.tenancy 与 qian.registry 的权限声明（与参考运营宿主相同）。
+    // 超管旁路按授权目录判定运营权限点：平台模式的 authz 另登记 kun.tenancy 与 kun.registry 的权限声明（与参考运营宿主相同）。
     internal static IEnumerable<PermissionCatalog> Catalogs()
     {
         var compiler = new PermissionCatalogCompiler(new SurfaceValidator());
-        yield return compiler.FromMetadata("qian.tenancy", "1.0.0", Metadata("qian.tenancy", "permissions.json"), JsonSerializer.SerializeToElement(Array.Empty<object>()));
-        yield return compiler.FromMetadata("qian.registry", "1.0.0", Metadata("qian.registry", "permissions.json"), Metadata("qian.registry", "roles.json"));
+        yield return compiler.FromMetadata("kun.tenancy", "1.0.0", Metadata("kun.tenancy", "permissions.json"), JsonSerializer.SerializeToElement(Array.Empty<object>()));
+        yield return compiler.FromMetadata("kun.registry", "1.0.0", Metadata("kun.registry", "permissions.json"), Metadata("kun.registry", "roles.json"));
         static JsonElement Metadata(string component, string file) =>
             JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(FilesMetadata.RepositoryRoot(), "plugins", component, "metadata", file)));
     }
@@ -97,7 +97,7 @@ internal sealed class FilesPlatform : IAsyncDisposable
     }
 
     internal string AccessSql =>
-        $"GRANT USAGE ON SCHEMA {RegistryDbContext.Schema} TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {RegistryDbContext.Schema} TO qian_app;\n" +
+        $"GRANT USAGE ON SCHEMA {RegistryDbContext.Schema} TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {RegistryDbContext.Schema} TO kun_app;\n" +
         "BEGIN;" + AuthzPlatformAccess.CreateMigrationSql(AuthzRole) + AuditPlatformAccess.CreateMigrationSql(AuditRole) + "COMMIT;";
 
     // 写临时 platform profile 与各组件文件夹，按制品字节建立预装绑定，返回挂在最后的 Registry 定义。
@@ -105,7 +105,7 @@ internal sealed class FilesPlatform : IAsyncDisposable
     {
         var validator = new SurfaceValidator(); var installed = new List<RegistryComponentBinding>();
         var definitions = providers.ToDictionary(definition => definition.Entry.Id, StringComparer.Ordinal);
-        var registry = new PluginDefinition(new PluginEntry("registry", "qian.registry", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { store = "pg" })),
+        var registry = new PluginDefinition(new PluginEntry("registry", "kun.registry", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { store = "pg" })),
             new RegistryPlugin(new RegistryRuntimeOptions
             {
                 InstalledComponents = installed,
@@ -123,15 +123,15 @@ internal sealed class FilesPlatform : IAsyncDisposable
         definitions.Add(registry.Entry.Id, registry);
         foreach (var definition in definitions.Values)
         {
-            if (definition.Entry.Plugin == "qian.files")
-            { Copy(Path.Combine(FilesMetadata.RepositoryRoot(), "plugins", "qian.files"), Path.Combine(_directory.FullName, "plugins", definition.Entry.Id)); continue; }
-            Manifest(definition, definition.Entry.Plugin is "qian.tenancy" ? GlobalScopes : CatalogScopes, system: true);
+            if (definition.Entry.Plugin == "kun.files")
+            { Copy(Path.Combine(FilesMetadata.RepositoryRoot(), "plugins", "kun.files"), Path.Combine(_directory.FullName, "plugins", definition.Entry.Id)); continue; }
+            Manifest(definition, definition.Entry.Plugin is "kun.tenancy" ? GlobalScopes : CatalogScopes, system: true);
             var schema = Path.Combine(FilesMetadata.RepositoryRoot(), "plugins", definition.Entry.Plugin, "schemas", "config.schema.json");
             if (File.Exists(schema)) Write($"plugins/{definition.Entry.Id}/schemas/config.schema.json", File.ReadAllText(schema));
         }
-        Write("profiles/platform/qian.profile.yml", """{"name":"platform","bundles":[],"patch":"./qian.patch.yml","hmr":{"surfaces":true,"code":false},"build":{"aot":false},"hooks":{"allowCommand":false}}""");
-        Write("profiles/platform/qian.patch.yml", JsonSerializer.Serialize(definitions.Values.Select(item => new { id = item.Entry.Id, plugin = item.Entry.Plugin + "@" + item.Entry.Version, config = item.Entry.Config })));
-        // 贡献方组件只预装、不挂载：Registry 的预装快照里有它的 metadata，qian.files 据此汇总上传策略。
+        Write("profiles/platform/kun.profile.yml", """{"name":"platform","bundles":[],"patch":"./kun.patch.yml","hmr":{"surfaces":true,"code":false},"build":{"aot":false},"hooks":{"allowCommand":false}}""");
+        Write("profiles/platform/kun.patch.yml", JsonSerializer.Serialize(definitions.Values.Select(item => new { id = item.Entry.Id, plugin = item.Entry.Plugin + "@" + item.Entry.Version, config = item.Entry.Config })));
+        // 贡献方组件只预装、不挂载：Registry 的预装快照里有它的 metadata，kun.files 据此汇总上传策略。
         var bound = definitions.Values.ToList();
         foreach (var (id, policies) in _contributors)
         {
@@ -207,12 +207,12 @@ internal sealed class FilesPlatform : IAsyncDisposable
         try { _directory.Delete(true); } catch (IOException) { }
     }
 
-    private void Manifest(PluginDefinition definition, string[] scopes, bool system) => Write($"plugins/{definition.Entry.Id}/.qian-plugin/plugin.json", JsonSerializer.Serialize(new
+    private void Manifest(PluginDefinition definition, string[] scopes, bool system) => Write($"plugins/{definition.Entry.Id}/.kun-plugin/plugin.json", JsonSerializer.Serialize(new
     {
         id = definition.Entry.Plugin,
         version = definition.Entry.Version,
         description = "文件验收平台宿主装载的实际 Provider。",
-        author = new { name = "Qian" },
+        author = new { name = "Kun" },
         license = "Apache-2.0",
         @interface = new { displayName = definition.Entry.Id, category = "testing" },
         inject = definition.Plugin.Inject.Select(key => key.Name),

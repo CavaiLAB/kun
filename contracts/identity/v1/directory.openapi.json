@@ -3,7 +3,7 @@
   "info": {
     "title": "组织目录查询契约",
     "version": "1.0.0",
-    "description": "身份组件 Identity Server 的组织目录只读接口（PRD 7.4.3，S1-IDP-010），也是目录查询的 Agent 契约：每个查询带意图式 description（何时用、何时不用）与请求 / 响应示例。调用方须持本租户有效成员会话（身份服务的登录 Cookie，每次请求对照数据库实时校验），租户只取自会话，请求里的租户字段不被采纳；档案只对租户管理员开放。字段 snake_case，空值字段省略；所有响应 no-store；错误一律是 ErrorDetail。写入接口见 packages/Qian.Identity.Server/README.md「组织目录」，批量禁用另有标准写能力 tools/directory.member.disable.json。单测核对这里登记的路径与实际 GET 端点逐一对应、示例符合 Schema。"
+    "description": "身份组件 Identity Server 的组织目录只读接口（PRD 7.4.3，S1-IDP-010），也是目录查询的 Agent 契约：每个查询带意图式 description（何时用、何时不用）与请求 / 响应示例。调用方须持本租户有效成员会话（身份服务的登录 Cookie，每次请求对照数据库实时校验），租户只取自会话，请求里的租户字段不被采纳；档案只对租户管理员开放。字段 snake_case，空值字段省略；所有响应 no-store；错误一律是 ErrorDetail。写入接口见 packages/Kun.Identity.Server/README.md「组织目录」，批量禁用另有标准写能力 tools/directory.member.disable.json。单测核对这里登记的路径与实际 GET 端点逐一对应、示例符合 Schema。"
   },
   "tags": [
     {
@@ -20,7 +20,7 @@
         "tags": [
           "directory"
         ],
-        "x-qian-side-effect": "read",
+        "x-kun-side-effect": "read",
         "responses": {
           "200": {
             "description": "组织类型",
@@ -70,7 +70,7 @@
         "tags": [
           "directory"
         ],
-        "x-qian-side-effect": "read",
+        "x-kun-side-effect": "read",
         "responses": {
           "200": {
             "description": "组织列表",
@@ -136,7 +136,7 @@
         "tags": [
           "directory"
         ],
-        "x-qian-side-effect": "read",
+        "x-kun-side-effect": "read",
         "responses": {
           "200": {
             "description": "岗位列表",
@@ -215,7 +215,7 @@
         "tags": [
           "directory"
         ],
-        "x-qian-side-effect": "read",
+        "x-kun-side-effect": "read",
         "responses": {
           "200": {
             "description": "用户组列表",
@@ -257,7 +257,7 @@
         "tags": [
           "directory"
         ],
-        "x-qian-side-effect": "read",
+        "x-kun-side-effect": "read",
         "parameters": [
           {
             "name": "q",
@@ -405,7 +405,7 @@
         "tags": [
           "directory"
         ],
-        "x-qian-side-effect": "read",
+        "x-kun-side-effect": "read",
         "parameters": [
           {
             "name": "id",
@@ -504,7 +504,7 @@
         "tags": [
           "directory"
         ],
-        "x-qian-side-effect": "read",
+        "x-kun-side-effect": "read",
         "parameters": [
           {
             "name": "id",
@@ -580,7 +580,7 @@
         "tags": [
           "directory"
         ],
-        "x-qian-side-effect": "read",
+        "x-kun-side-effect": "read",
         "parameters": [
           {
             "name": "id",
@@ -644,7 +644,7 @@
         "tags": [
           "directory"
         ],
-        "x-qian-side-effect": "read",
+        "x-kun-side-effect": "read",
         "parameters": [
           {
             "name": "id",
@@ -703,7 +703,7 @@
         "tags": [
           "directory"
         ],
-        "x-qian-side-effect": "read",
+        "x-kun-side-effect": "read",
         "parameters": [
           {
             "name": "id",
@@ -849,7 +849,7 @@
         "tags": [
           "directory"
         ],
-        "x-qian-side-effect": "read",
+        "x-kun-side-effect": "read",
         "parameters": [
           {
             "name": "id",
@@ -919,7 +919,7 @@
         "tags": [
           "directory"
         ],
-        "x-qian-side-effect": "read",
+        "x-kun-side-effect": "read",
         "parameters": [
           {
             "name": "id",
@@ -1001,7 +1001,7 @@
         "tags": [
           "directory"
         ],
-        "x-qian-side-effect": "read",
+        "x-kun-side-effect": "read",
         "parameters": [
           {
             "name": "depth",
@@ -1101,7 +1101,7 @@
         "content": {
           "application/problem+json": {
             "schema": {
-              "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+              "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
             }
           }
         }
@@ -1111,7 +1111,7 @@
         "content": {
           "application/problem+json": {
             "schema": {
-              "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+              "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
             }
           }
         }
@@ -1121,7 +1121,7 @@
         "content": {
           "application/problem+json": {
             "schema": {
-              "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+              "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
             }
           }
         }
@@ -1131,7 +1131,7 @@
         "content": {
           "application/problem+json": {
             "schema": {
-              "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+              "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
             }
           }
         }

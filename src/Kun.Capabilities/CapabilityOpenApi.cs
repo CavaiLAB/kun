@@ -38,8 +38,8 @@ internal static class CapabilityOpenApi
             {
                 ["operationId"] = key,
                 ["description"] = entry.GetProperty("description").GetString(),
-                ["x-qian-capability"] = id,
-                ["x-qian-required-scopes"] = JsonNode.Parse(entry.GetProperty("requiredScopes").GetRawText()),
+                ["x-kun-capability"] = id,
+                ["x-kun-required-scopes"] = JsonNode.Parse(entry.GetProperty("requiredScopes").GetRawText()),
                 ["requestBody"] = new JsonObject { ["required"] = true, ["content"] = Content(key + "Input") },
                 ["responses"] = new JsonObject
                 {
@@ -67,7 +67,7 @@ internal static class CapabilityOpenApi
         var document = new JsonObject
         {
             ["openapi"] = "3.1.1",
-            ["info"] = new JsonObject { ["title"] = "Qian 能力接口", ["version"] = "1.0.0" },
+            ["info"] = new JsonObject { ["title"] = "Kun 能力接口", ["version"] = "1.0.0" },
             ["paths"] = paths,
             ["components"] = new JsonObject
             {

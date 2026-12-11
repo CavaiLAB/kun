@@ -1,0 +1,73 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.data",
+  "version": "1.2.1",
+  "description": "提供 kun.data 的实际代码入口与配置契约；安装状态按组件验收门管理。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "data",
+    "category": "platform"
+  },
+  "inject": [],
+  "provides": [
+    "Data"
+  ],
+  "policy": {
+    "tier": "system",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false,
+    "permissions": {
+      "secrets": [
+        {
+          "name": "data/*",
+          "scope": "tenant"
+        }
+      ]
+    }
+  },
+  "scopes": [
+    "global",
+    "tenant"
+  ],
+  "engines": {
+    "kun": ">=2026.10.14"
+  },
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.Data.DataPlugin, Kun.Data",
+    "nuget": [
+      {
+        "id": "Kun.Data",
+        "version": "2026.11.24",
+        "digest": "sha256:75022d576916a5612a4ef2427f03fa8f3ac0eda1b70f70fbf85363816edda59e"
+      }
+    ],
+    "configSchema": "./schemas/config.schema.json"
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [],
+    "metadata": {
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "kun.data",
+        "source": "Kun.Data.DataPlugin, Kun.Data",
+        "sha256": "8cb1c5ed0fede5767ac294fd99f94994dfabdfd3d57d01d8095d770c66fdc7a5",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
+}

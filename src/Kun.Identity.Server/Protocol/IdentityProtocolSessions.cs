@@ -42,7 +42,7 @@ internal static class IdentityProtocolSessions
         var tokens = services.GetRequiredService<IOpenIddictTokenManager>();
         var db = services.GetRequiredService<IdentityDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"qian.identity:logout:" + subject + ":" + sid}, 0))", ct).ConfigureAwait(false);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"kun.identity:logout:" + subject + ":" + sid}, 0))", ct).ConfigureAwait(false);
         var allClients = services.GetService<IdentityClientCatalog>()?.All ?? options.Clients;
         foreach (var client in allClients)
         {

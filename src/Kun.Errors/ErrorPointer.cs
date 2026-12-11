@@ -6,7 +6,7 @@ namespace Kun.Errors;
 
 /// <summary>
 /// 构造 <c>pointer</c>：RFC 6901 JSON Pointer 的 URI 片段形式，可带文档前缀。
-/// 请求输入写 <c>#/items/0/qty</c>；文件写 <c>.qian-plugin/plugin.json#/runtime/nuget/0</c>。
+/// 请求输入写 <c>#/items/0/qty</c>；文件写 <c>.kun-plugin/plugin.json#/runtime/nuget/0</c>。
 /// </summary>
 public static partial class ErrorPointer
 {

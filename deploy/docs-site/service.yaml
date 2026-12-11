@@ -1,14 +1,14 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: qian-docs-site
+  name: kun-docs-site
   annotations:
     # 在 MetalLB 的内网地址池里固定一个地址，内网直接用这个地址访问
     metallb.io/loadBalancerIPs: "192.168.1.211"
 spec:
   type: LoadBalancer
   selector:
-    app.kubernetes.io/name: qian-docs-site
+    app.kubernetes.io/name: kun-docs-site
   ports:
     - name: http
       port: 80

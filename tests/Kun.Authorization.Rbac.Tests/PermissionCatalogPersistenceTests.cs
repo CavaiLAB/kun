@@ -31,7 +31,7 @@ public sealed partial class PermissionCatalogPersistenceTests(PostgresFixture po
         var permissions = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(directory, "permissions.json")))!;
         var export = permissions.AsArray().Single(resource => resource!["actions"]!.AsArray().Any(action => action!.GetValue<string>() == "export"))!;
         export["risk"]!["export"] = risk;
-        return new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("qian.sample.crm", version,
+        return new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("kun.sample.crm", version,
             Json(permissions.ToJsonString()), Json(File.ReadAllText(Path.Combine(directory, "roles.json"))));
     }
 
@@ -41,7 +41,7 @@ public sealed partial class PermissionCatalogPersistenceTests(PostgresFixture po
         using var host = Host(); await Prepare(host); await host.StartAsync(Ct);
         var store = Store(host); var metadata = Catalog(); await store.PutAsync(metadata, Ct); await store.PutAsync(metadata, Ct);
         var roles = JsonSerializer.SerializeToElement(metadata.Roles.Select(role => new { role = role.Role, grant = role.Patterns }));
-        var attributed = new PermissionCatalogCompiler(new SurfaceValidator()).FromAttributes("qian.sample.crm", "1.0.0",
+        var attributed = new PermissionCatalogCompiler(new SurfaceValidator()).FromAttributes("kun.sample.crm", "1.0.0",
             typeof(CrmPermissions).GetCustomAttributes<PermissionAttribute>(), roles);
         await store.PutAsync(attributed, Ct); // 同版本真实属性登记必须与 metadata 行完全一致，不能产生冲突或重复行。
         await using var session = await host.Services.GetRequiredService<IDataService>().OpenAsync<AuthzDbContext>(Ct);
@@ -50,9 +50,9 @@ public sealed partial class PermissionCatalogPersistenceTests(PostgresFixture po
         var export = await session.Context.Permissions.SingleAsync(row => row.Action == "export", Ct);
         Assert.Equal("high", export.Risk); Assert.True(export.StepUp); Assert.Equal("web", Json(export.Terminals)[0].GetString());
         var owner = await session.Context.PolicyPacks.SingleAsync(row => row.Role == "tenant.owner", Ct); Assert.Equal(3, Json(owner.Grants).GetArrayLength());
-        var readBack = await store.GetAsync("qian.sample.crm", "1.0.0", Ct); Assert.NotNull(readBack); Assert.Equal(3, readBack.Permissions.Count);
+        var readBack = await store.GetAsync("kun.sample.crm", "1.0.0", Ct); Assert.NotNull(readBack); Assert.Equal(3, readBack.Permissions.Count);
         var conflict = await Assert.ThrowsAsync<ErrorException>(() => store.PutAsync(Catalog(risk: "critical"), Ct)); Assert.Equal("CONFLICT", conflict.Error.Code.Code);
-        Assert.Equal(PermissionRisk.High, (await store.GetAsync("qian.sample.crm", "1.0.0", Ct))!.Permissions.Single(permission => permission.Action == "export").Risk);
+        Assert.Equal(PermissionRisk.High, (await store.GetAsync("kun.sample.crm", "1.0.0", Ct))!.Permissions.Single(permission => permission.Action == "export").Risk);
         await store.PutAsync(Catalog("2.0.0", "critical"), Ct);
         Assert.Equal(2, await session.Context.Catalogs.CountAsync(Ct));
         await using var app = new NpgsqlConnection(postgres.AppConnectionString); await app.OpenAsync(Ct);
@@ -82,10 +82,10 @@ public sealed partial class PermissionCatalogPersistenceTests(PostgresFixture po
         using var host = Host(); await Prepare(host); await host.StartAsync(Ct);
         await using var admin = new NpgsqlConnection(postgres.ConnectionString); await admin.OpenAsync(Ct);
         await using (var trigger = new NpgsqlCommand("""
-            CREATE FUNCTION plugin_qian_authz.reject_pack() RETURNS trigger LANGUAGE plpgsql AS $$
+            CREATE FUNCTION plugin_kun_authz.reject_pack() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN RAISE EXCEPTION 'fixture reject policy pack'; END $$;
-            CREATE TRIGGER reject_pack BEFORE INSERT ON plugin_qian_authz.policy_packs
-            FOR EACH ROW EXECUTE FUNCTION plugin_qian_authz.reject_pack();
+            CREATE TRIGGER reject_pack BEFORE INSERT ON plugin_kun_authz.policy_packs
+            FOR EACH ROW EXECUTE FUNCTION plugin_kun_authz.reject_pack();
             """, admin)) await trigger.ExecuteNonQueryAsync(Ct);
         await Assert.ThrowsAsync<DbUpdateException>(() => Store(host).PutAsync(Catalog(), Ct));
         await using var session = await host.Services.GetRequiredService<IDataService>().OpenAsync<AuthzDbContext>(Ct);
@@ -112,7 +112,7 @@ public sealed partial class PermissionCatalogPersistenceTests(PostgresFixture po
         using var scope = host.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<AuthzDbContext>();
         var sql = db.GetService<IMigrator>().GenerateScript();
         await using var admin = new NpgsqlConnection(postgres.ConnectionString); await admin.OpenAsync(Ct);
-        await using var create = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_qian_authz CASCADE;\n" + sql + "\nGRANT USAGE ON SCHEMA plugin_qian_authz TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_authz TO qian_app;", admin);
+        await using var create = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_kun_authz CASCADE;\n" + sql + "\nGRANT USAGE ON SCHEMA plugin_kun_authz TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_authz TO kun_app;", admin);
         await create.ExecuteNonQueryAsync(Ct);
     }
 }

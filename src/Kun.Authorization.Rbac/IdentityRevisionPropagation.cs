@@ -76,11 +76,11 @@ internal sealed class IdentityRevisionPropagation(IPluginContext owner, IDataSer
     }
 }
 
-/// <summary>qian.authz 的计量。</summary>
+/// <summary>kun.authz 的计量。</summary>
 internal static class AuthzMetrics
 {
     public const string MeterName = "Kun.Authorization.Rbac";
     private static readonly Meter Meter = new(MeterName);
     // 授权变更后身份修订递增的结果：outcome 为 bumped / skipped / failed，reason 为跳过或失败的稳定原因（不含主体标识）。
-    public static readonly Counter<long> IdentityRevisions = Meter.CreateCounter<long>("qian.authz.identity_revision.propagations", description: "授权变更后身份修订递增的结果");
+    public static readonly Counter<long> IdentityRevisions = Meter.CreateCounter<long>("kun.authz.identity_revision.propagations", description: "授权变更后身份修订递增的结果");
 }

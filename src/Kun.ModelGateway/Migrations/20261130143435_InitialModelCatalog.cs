@@ -12,11 +12,11 @@ namespace Kun.ModelGateway.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.EnsureSchema(
-                name: "plugin_qian_model_gateway");
+                name: "plugin_kun_model_gateway");
 
             migrationBuilder.CreateTable(
                 name: "changes",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 columns: table => new
                 {
                     actor = table.Column<string>(type: "text", nullable: false),
@@ -33,7 +33,7 @@ namespace Kun.ModelGateway.Migrations
 
             migrationBuilder.CreateTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -56,7 +56,7 @@ namespace Kun.ModelGateway.Migrations
 
             migrationBuilder.CreateTable(
                 name: "upstreams",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 columns: table => new
                 {
                     id = table.Column<string>(type: "text", nullable: false),
@@ -77,7 +77,7 @@ namespace Kun.ModelGateway.Migrations
 
             migrationBuilder.CreateTable(
                 name: "models",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 columns: table => new
                 {
                     name = table.Column<string>(type: "text", nullable: false),
@@ -97,7 +97,7 @@ namespace Kun.ModelGateway.Migrations
                     table.ForeignKey(
                         name: "FK_models_upstreams_upstream_id",
                         column: x => x.upstream_id,
-                        principalSchema: "plugin_qian_model_gateway",
+                        principalSchema: "plugin_kun_model_gateway",
                         principalTable: "upstreams",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Restrict);
@@ -105,13 +105,13 @@ namespace Kun.ModelGateway.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_models_upstream_id",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 table: "models",
                 column: "upstream_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_outbox_messages_status_occurred_at",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 table: "outbox_messages",
                 columns: new[] { "status", "occurred_at" });
         }
@@ -121,19 +121,19 @@ namespace Kun.ModelGateway.Migrations
         {
             migrationBuilder.DropTable(
                 name: "changes",
-                schema: "plugin_qian_model_gateway");
+                schema: "plugin_kun_model_gateway");
 
             migrationBuilder.DropTable(
                 name: "models",
-                schema: "plugin_qian_model_gateway");
+                schema: "plugin_kun_model_gateway");
 
             migrationBuilder.DropTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_model_gateway");
+                schema: "plugin_kun_model_gateway");
 
             migrationBuilder.DropTable(
                 name: "upstreams",
-                schema: "plugin_qian_model_gateway");
+                schema: "plugin_kun_model_gateway");
         }
     }
 }

@@ -15,13 +15,13 @@ namespace Kun.Tenancy.Signup;
 
 /// <summary>
 /// 开通申请的两组 HTTP 端点（规格 §5）。申请人接口是公开接口，须挂在身份服务的公开入口上，与认证页族同源，不经业务的租户入口管线；
-/// 运营接口在宿主认证之后从 global 的 <c>qian.tenancy.signup</c> 上下文解析，按 R113 同序完成平台授权。两组端点都只登记契约归属
+/// 运营接口在宿主认证之后从 global 的 <c>kun.tenancy.signup</c> 上下文解析，按 R113 同序完成平台授权。两组端点都只登记契约归属
 /// （<see cref="PlatformHttpContract"/>），不进租户可见的聚合文档。
 /// </summary>
 public static partial class TenancySignupEndpoints
 {
     /// <summary>申请人会话 Cookie 的名称。</summary>
-    public const string CookieName = "qian.signup";
+    public const string CookieName = "kun.signup";
     /// <summary>申请人会话 Cookie 的路径，也是全部开通申请接口的前缀。</summary>
     public const string CookiePath = "/api/signup";
     private const string ApplicantPrefix = "/api/signup/";

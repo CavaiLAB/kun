@@ -109,8 +109,8 @@ class ReleaseDocumentsTests(unittest.TestCase):
 
     def test_first_merged_release_includes_each_documented_package_replacement(self):
         notes = release.release_notes(self.packages, VERSION, "## [Unreleased]\n\n<!-- package-migration-table -->")
-        guide = (release.ROOT / "docs/guides/package-migration.md").read_text()
-        rows = [line for line in guide.splitlines() if line.startswith("| `Qian.")]
+        guide = release.legacy_package_table()
+        rows = [line for line in guide.splitlines() if line.startswith(tuple("| `" + name + "." for name in release.LEGACY_NAMES))]
         self.assertEqual(54, len(rows))
         self.assertTrue(all(row in notes for row in rows))
         self.assertNotIn("<!-- package-migration-table -->", notes)
@@ -357,9 +357,9 @@ class VerifyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             full_set(root, packages)
-            write(root, "Kun.Core", deps=[("qIaN.Legacy", VERSION), ("Unrelated.Library", "1.0")])
+            write(root, "Kun.Core", deps=[(release.LEGACY_NAMES[0].swapcase() + ".Legacy", VERSION), ("Unrelated.Library", "1.0")])
             problems = self.verify(root, packages).problems
-            self.assertEqual(["Kun.Core 依赖已停止使用的包 qIaN.Legacy，请引用现行包"], problems)
+            self.assertEqual([f"Kun.Core 依赖已停止使用的包 {release.LEGACY_NAMES[0].swapcase()}.Legacy，请引用现行包"], problems)
 
     def test_kernel_must_not_depend_on_platform_even_with_a_recorded_exception(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -471,23 +471,24 @@ class VerifyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             full_set(root, packages)
-            write(root, "Kun.Lib", authors="Someone Else", copyright="", project_url="", description="Wraps the Qian runtime")
-            write(root, "Kun.Core", description="Reads the qian.sid cookie")  # 小写的运行期字面不算
+            write(root, "Kun.Lib", authors="Someone Else", copyright="", project_url="", description=f"Wraps the {release.LEGACY_NAMES[0]} runtime")
+            write(root, "Kun.Core", description="Reads the kun.sid cookie")  # 小写的运行期字面不算
             write(root, "Kun.Bare", description="")
             write(root, "Kun.Default", description="Package Description")
-            write(root, "Kun.Moved", authors="Someone Else", description="Qian platform: moved here")
+            write(root, "Kun.Moved", authors="Someone Else", description=f"{release.LEGACY_NAMES[0]} platform: moved here")
             strict = "\n".join(self.verify(root, packages).problems)
             self.assertIn("Kun.Lib（作者、版权、项目地址不对）", strict)
-            self.assertIn("Kun.Lib（描述里写着 Qian）", strict)
+            self.assertIn(f"Kun.Lib（描述里写着 {release.LEGACY_NAMES[0]}）", strict)
             self.assertIn("Kun.Bare（描述是空的）", strict)
             self.assertIn("Kun.Default（描述是空的）", strict)
             self.assertIn("Kun.Moved（作者不对）", strict)
-            self.assertIn("Kun.Moved（描述里写着 Qian）", strict)
+            self.assertIn(f"Kun.Moved（描述里写着 {release.LEGACY_NAMES[0]}）", strict)
             self.assertNotIn("Kun.Core", strict)
 
     def test_legacy_names_in_descriptions_are_matched_case_sensitively(self):
-        self.assertEqual("Qian", release.legacy_name("Qian platform: configuration"))
-        for description in ("Reads the qian.sid cookie", "Dialect annotation qian.data.dialect/v1", "Platform configuration"):
+        name = release.LEGACY_NAMES[0]
+        self.assertEqual(name, release.legacy_name(f"{name} platform: configuration"))
+        for description in (f"Reads the {name.lower()}.sid cookie", f"Dialect annotation {name.lower()}.data.dialect/v1", "Platform configuration"):
             with self.subTest(description=description):
                 self.assertIsNone(release.legacy_name(description))
 

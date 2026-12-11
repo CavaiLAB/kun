@@ -67,9 +67,9 @@ internal sealed class RelyingParty : IAsyncDisposable
     internal static async Task<RelyingParty> Start(IdentityServerHost identity, string redis, Uri address, X509Certificate2 tls, TimeProvider? clock = null,
         Action<IServiceCollection>? configure = null, object? config = null, bool canonical = true)
     {
-        var secrets = Directory.CreateTempSubdirectory("qian-identity-client-").FullName;
-        Directory.CreateDirectory(Path.Combine(secrets, "qian", "identity"));
-        await File.WriteAllTextAsync(Path.Combine(secrets, "qian", "identity", "client-secret"), identity.Secret, Ct);
+        var secrets = Directory.CreateTempSubdirectory("kun-identity-client-").FullName;
+        Directory.CreateDirectory(Path.Combine(secrets, "kun", "identity"));
+        await File.WriteAllTextAsync(Path.Combine(secrets, "kun", "identity", "client-secret"), identity.Secret, Ct);
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.ListenLocalhost(address.Port, listen => listen.UseHttps(tls)));
         var logs = new CapturedLogs(); builder.Logging.ClearProviders(); builder.Logging.SetMinimumLevel(LogLevel.Information); builder.Logging.AddProvider(logs);
@@ -81,21 +81,21 @@ internal sealed class RelyingParty : IAsyncDisposable
         builder.Services.AddKunSecrets(new SecretResolverOptions
         {
             MountRoot = secrets,
-            Bindings = [new(SecretReference, new KubernetesSecretLocation("qian", "identity", "client-secret"))],
-            Policies = [new("qian.identity.client", [new("identity/*", "platform")], [new("identity/*", "platform")])]
+            Bindings = [new(SecretReference, new KubernetesSecretLocation("kun", "identity", "client-secret"))],
+            Policies = [new("kun.identity.client", [new("identity/*", "platform")], [new("identity/*", "platform")])]
         });
         builder.Services.AddKunConfiguration(new ConfigurationRoot([]));
         builder.Services.AddKunIdentityClient(new IdentityClientOptions
         {
             Authority = new Uri(identity.Issuer),
             ClientId = IdentityServerHost.ClientId,
-            Scopes = ["openid", "offline_access", "qian.api"],
+            Scopes = ["openid", "offline_access", "kun.api"],
             Resource = canonical ? IdentityServerHost.Resource : null,
             RedirectUri = new Uri(address, "auth/callback"),
             RequireHttpsMetadata = false,
             RequireIssuerParameter = true,
             AllowedReturnPaths = ["/me", "/app"],
-            SessionKeyPrefix = "qian:identity-client-tests:" + Guid.NewGuid().ToString("N") + ":"
+            SessionKeyPrefix = "kun:identity-client-tests:" + Guid.NewGuid().ToString("N") + ":"
         });
         builder.Services.AddAuthorization();
         configure?.Invoke(builder.Services);
@@ -126,8 +126,8 @@ internal sealed class RelyingParty : IAsyncDisposable
         try
         {
             await loader.MountAsync([
-                new(new PluginEntry("config", "qian.config", "1.0.0", ScopeKey.Global, 0, System.Text.Json.JsonSerializer.SerializeToElement(new { })), new ConfigurationPlugin(), [ConfigDefinition.Key]),
-                new(new PluginEntry("identity", "qian.identity.client", "1.0.0", ScopeKey.Global, 0,
+                new(new PluginEntry("config", "kun.config", "1.0.0", ScopeKey.Global, 0, System.Text.Json.JsonSerializer.SerializeToElement(new { })), new ConfigurationPlugin(), [ConfigDefinition.Key]),
+                new(new PluginEntry("identity", "kun.identity.client", "1.0.0", ScopeKey.Global, 0,
                     System.Text.Json.JsonSerializer.SerializeToElement(config ?? new { issuer = identity.Issuer, clientId = IdentityServerHost.ClientId, clientSecret = SecretReference })),
                     new IdentityClientPlugin(), [IdentityDefinition.Key])], Ct);
             Release(address);

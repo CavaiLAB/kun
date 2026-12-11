@@ -44,10 +44,10 @@ internal sealed class TenantStateMachine(IPluginContext context, PostgresTenantD
         Check(actor);
         _ = await directory.GetByIdAsync(id, ct).ConfigureAwait(false) ?? throw new ErrorException(new Error(PlatformErrors.NotFound));
         using var tenant = _tenant.BeginScope(id);
-        using var origin = EventEnvelopeScope.Begin(new EventOrigin("qian.tenancy", EventEnvelopeScope.Current?.Actor ?? EventActor.Service(actor)));
+        using var origin = EventEnvelopeScope.Begin(new EventOrigin("kun.tenancy", EventEnvelopeScope.Current?.Actor ?? EventActor.Service(actor)));
         await using var session = await context.Data().OpenAsync<TenancyDbContext>(ct).ConfigureAwait(false);
         await using var transaction = await session.Context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-        var key = "qian.tenancy:state:" + id;
+        var key = "kun.tenancy:state:" + id;
         await session.Context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct).ConfigureAwait(false);
         var row = await session.Context.Tenants.SingleAsync(item => item.Id == id, ct).ConfigureAwait(false);
         var previous = Parse(row.Status);

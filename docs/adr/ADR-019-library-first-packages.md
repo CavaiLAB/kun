@@ -8,6 +8,8 @@ supersedes: none
 amended_by: ADR-020、ADR-023
 ---
 
+> 2026-12-11 修订说明：现行框架与匠心产品命名见 [ADR-026](./ADR-026-kun-jiangxin-naming.md)。以下保留决策原文。
+
 # ADR-019 库优先（Library-first）与 Qian 包族
 
 > 本文保留当时的决策。方括号中的能力描述用于标出整理时替换的引擎或下游名称。

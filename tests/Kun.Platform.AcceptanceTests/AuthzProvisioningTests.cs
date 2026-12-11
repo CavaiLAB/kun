@@ -11,8 +11,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kun.Platform.AcceptanceTests;
 
-// 参考应用 metadata 声明的权限与默认角色模板经完整 Authz Provider 持久化并登记；新租户由真实 qian.tenancy 生产方上下文派发 tenant/provisioned 后，
-// qian.authz 在该租户实例化内置角色与默认策略：Owner 拥有 customer 的读、写、导出，使用者只有 read；me/permissions 读出风险、step-up 与终端元数据。
+// 参考应用 metadata 声明的权限与默认角色模板经完整 Authz Provider 持久化并登记；新租户由真实 kun.tenancy 生产方上下文派发 tenant/provisioned 后，
+// kun.authz 在该租户实例化内置角色与默认策略：Owner 拥有 customer 的读、写、导出，使用者只有 read；me/permissions 读出风险、step-up 与终端元数据。
 // 真实开户编排（何时派发、谁写初始授权）不在这里；本测试以同一角色存储把两个服务主体绑定到角色，不提供开户 API。
 public sealed partial class IdentityAuthzTests
 {
@@ -25,10 +25,10 @@ public sealed partial class IdentityAuthzTests
         // 清单声明的三个动作登记为全名；宿主端点的判定器与 Provider 共用同一份活动登记表。
         var registry = runtime.GetContext("authz", ScopeKey.Global).Inject<IPermissionRegistry>(AuthzDefinition.PermissionsKey);
         Assert.Same(host.App.Services.GetRequiredService<IPermissionRegistry>(), registry);
-        Assert.Equal(CustomerPermissions, registry.List("qian.sample.crm", "1.0.0").Select(permission => permission.Code));
+        Assert.Equal(CustomerPermissions, registry.List("kun.sample.crm", "1.0.0").Select(permission => permission.Code));
 
-        await Admin($"INSERT INTO plugin_qian_tenancy.tenants(id, code, name, isolation, status, created_at) VALUES ('{Provisioned}'::uuid, 'c', 'provisioned tenant', 'row', 'active', now());");
-        // 不是 qian.tenancy 发出的、或主体与生产方 scope 不一致的通知一律拒绝，不留下任何角色。
+        await Admin($"INSERT INTO plugin_kun_tenancy.tenants(id, code, name, isolation, status, created_at) VALUES ('{Provisioned}'::uuid, 'c', 'provisioned tenant', 'row', 'active', now());");
+        // 不是 kun.tenancy 发出的、或主体与生产方 scope 不一致的通知一律拒绝，不留下任何角色。
         var tenancy = runtime.GetContext("tenancy", ScopeKey.Global).Scoped(new ScopeKey("tenant", Provisioned));
         await AssertInvalid(runtime.GetContext("data", ScopeKey.Global).Scoped(new ScopeKey("tenant", Provisioned)), Provisioned);
         await AssertInvalid(tenancy, A);
@@ -37,7 +37,7 @@ public sealed partial class IdentityAuthzTests
         Assert.Equal(JsonValueKind.Null, Assert.Single(await Provision(tenancy, Provisioned)).ValueKind);
         var provisioned = await State();
         Assert.Equal(BuiltinRoles, provisioned.Roles); Assert.Equal(DefaultGrants, provisioned.Grants);
-        Assert.Equal(["qian.sample.crm@1.0.0"], provisioned.Installs); Assert.Equal(1L, provisioned.Revision);
+        Assert.Equal(["kun.sample.crm@1.0.0"], provisioned.Installs); Assert.Equal(1L, provisioned.Revision);
         using (tenant.BeginScope(Guid.ParseExact(Provisioned, "D")))
         {
             var roles = new PostgresTenantRoleStore(data, tenant);
@@ -51,22 +51,22 @@ public sealed partial class IdentityAuthzTests
 
         var owner = await MePermissions(host, Provisioned, ProvisionedOwner);
         Assert.Equal(CustomerPermissions, owner.Select(item => item.GetProperty("permission").GetString()));
-        Assert.Equal(("qian.sample.crm:customer", "export", "high", true, false, "step_up_required"), View(owner[0]));
+        Assert.Equal(("kun.sample.crm:customer", "export", "high", true, false, "step_up_required"), View(owner[0]));
         Assert.Equal(["web"], owner[0].GetProperty("terminals").EnumerateArray().Select(item => item.GetString()));
-        Assert.Equal(("qian.sample.crm:customer", "read", "low", false, true, "role_grant"), View(owner[1]));
-        Assert.Equal(("qian.sample.crm:customer", "write", "low", false, true, "role_grant"), View(owner[2]));
+        Assert.Equal(("kun.sample.crm:customer", "read", "low", false, true, "role_grant"), View(owner[1]));
+        Assert.Equal(("kun.sample.crm:customer", "write", "low", false, true, "role_grant"), View(owner[2]));
         Assert.All(owner[1..], item => Assert.Empty(item.GetProperty("terminals").EnumerateArray()));
         var reader = Assert.Single(await MePermissions(host, Provisioned, ProvisionedReader));
-        Assert.Equal(("qian.sample.crm:customer", "read", "low", false, true, "role_grant"), View(reader));
+        Assert.Equal(("kun.sample.crm:customer", "read", "low", false, true, "role_grant"), View(reader));
         // 列表与同一上下文下的 Check 一致：导出需要 step-up，使用者没有写和导出的授权。
         using (tenant.BeginScope(Guid.ParseExact(Provisioned, "D")))
         {
             var authz = runtime.GetContext("authz", ScopeKey.Global).Authz();
             foreach (var (subject, permission, allow, reason) in new[]
             {
-                (ProvisionedOwner, "qian.sample.crm:customer:write", true, "role_grant"), (ProvisionedOwner, "qian.sample.crm:customer:export", false, "step_up_required"),
-                (ProvisionedReader, "qian.sample.crm:customer:read", true, "role_grant"), (ProvisionedReader, "qian.sample.crm:customer:write", false, "no_matching_grant"),
-                (ProvisionedReader, "qian.sample.crm:customer:export", false, "no_matching_grant")
+                (ProvisionedOwner, "kun.sample.crm:customer:write", true, "role_grant"), (ProvisionedOwner, "kun.sample.crm:customer:export", false, "step_up_required"),
+                (ProvisionedReader, "kun.sample.crm:customer:read", true, "role_grant"), (ProvisionedReader, "kun.sample.crm:customer:write", false, "no_matching_grant"),
+                (ProvisionedReader, "kun.sample.crm:customer:export", false, "no_matching_grant")
             })
             {
                 var decision = await authz.CheckAsync(new PermissionRequest(new AuthorizationSubject(subject, Provisioned, "service"), permission), Ct);
@@ -85,8 +85,8 @@ public sealed partial class IdentityAuthzTests
         await runtime.UnmountAsync("authz", ScopeKey.Global, Ct);
         using (var gone = await Me(host, Provisioned, ProvisionedOwner)) Assert.Equal((HttpStatusCode.NotFound, "NOT_FOUND"), (gone.StatusCode, await Code(gone)));
         Assert.Equal(Flatten(assigned), Flatten(await State()));
-        Assert.NotNull(await new PostgresPermissionCatalogStore(data).GetAsync("qian.sample.crm", "1.0.0", Ct));
-        Assert.Equal(CustomerPermissions, registry.List("qian.sample.crm", "1.0.0").Select(permission => permission.Code));
+        Assert.NotNull(await new PostgresPermissionCatalogStore(data).GetAsync("kun.sample.crm", "1.0.0", Ct));
+        Assert.Equal(CustomerPermissions, registry.List("kun.sample.crm", "1.0.0").Select(permission => permission.Code));
 
         async Task<(string[] Roles, string[] Grants, string[] Installs, long Revision)> State()
         {

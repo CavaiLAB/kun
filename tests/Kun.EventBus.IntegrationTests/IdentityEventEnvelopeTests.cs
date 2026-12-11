@@ -22,9 +22,9 @@ public sealed class IdentityEventEnvelopeTests
         var writer = scope.ServiceProvider.GetRequiredService<IOutboxWriter>();
         var person = Guid.CreateVersion7();
         using (tenant.BeginScope(Guid.ParseExact(Tenant, "D")))
-        using (EventEnvelopeScope.Begin(new EventOrigin("qian.identity.server", EventActor.User(person.ToString("D")))))
+        using (EventEnvelopeScope.Begin(new EventOrigin("kun.identity.server", EventActor.User(person.ToString("D")))))
             writer.Enqueue(new IdentityLoginEvent(person, 3, Guid.CreateVersion7(), "web", ["pwd"]));
-        using (EventEnvelopeScope.Begin(new EventOrigin("qian.identity.server", EventActor.Service("qian-identity"))))
+        using (EventEnvelopeScope.Begin(new EventOrigin("kun.identity.server", EventActor.Service("kun-identity"))))
             writer.Enqueue(new IdentityLockedEvent(person, 4, "policy"));
         var messages = scope.ServiceProvider.GetRequiredService<IntegrationEventBuffer>().GetPendingMessages().ToArray();
         Assert.Equal(2, messages.Length);

@@ -35,7 +35,7 @@ public sealed class RuntimeScenarioTests
         });
         Assert.True(baseline.IsValid);
         Assert.Empty(baseline.Snapshot!.Entries);
-        Assert.Equal("qian.bundle.minimal@1.0.1", Assert.Single(baseline.Snapshot.Layers, layer => layer.Kind == "bundle").Reference);
+        Assert.Equal("kun.bundle.minimal@1.0.1", Assert.Single(baseline.Snapshot.Layers, layer => layer.Kind == "bundle").Reference);
         using var services = new ServiceCollection().BuildServiceProvider();
         var logger = new ScenarioLogger();
         await using var loader = new PluginLoader(services, logger);
@@ -64,7 +64,7 @@ public sealed class RuntimeScenarioTests
                     {
                         var exception = await Assert.ThrowsAsync<ErrorException>(async () => await loader.MountAsync(definitions, TestContext.Current.CancellationToken));
                         Assert.Equal(error.GetProperty("code").GetString(), exception.Error.Code.Code);
-                        Assert.Equal("qian.runtime", exception.Error.Code.Owner);
+                        Assert.Equal("kun.runtime", exception.Error.Code.Owner);
                         foreach (var arg in error.GetProperty("args").EnumerateObject())
                             Assert.Equal(arg.Value.GetString(), exception.Error.Args[arg.Name]);
                         var detail = ErrorCatalog.CreateDefault().CreateDetail(exception.Error, new string('a', 32), CultureInfo.InvariantCulture);

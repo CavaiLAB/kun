@@ -13,9 +13,9 @@ public abstract partial class CrmHostFixture
         foreach (var platform in new[] { false, true })
         {
             var endpoint = app.MapGet(platform ? "/api/exclusion/platform" : "/api/exclusion/tenant", () => Results.Ok("probe"))
-                .WithMetadata(new PluginEndpointBinding("crm", "qian.sample.crm", CapabilityBindingRegistration.Key, "qian.sample.crm/customer.list"))
+                .WithMetadata(new PluginEndpointBinding("crm", "kun.sample.crm", CapabilityBindingRegistration.Key, "kun.sample.crm/customer.list"))
                 .RequireAuthorization().Produces<string>();
-            if (platform) endpoint.WithMetadata(new PlatformHttpContract("qian.sample.crm"));
+            if (platform) endpoint.WithMetadata(new PlatformHttpContract("kun.sample.crm"));
         }
     }
 }

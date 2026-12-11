@@ -186,6 +186,231 @@ namespace Kun.ModelGateway.Migrations
                     b.ToTable("models", "plugin_kun_model_gateway");
                 });
 
+            modelBuilder.Entity("Kun.ModelGateway.CreditLedgerEntryRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("CachedTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("cached_tokens");
+
+                    b.Property<Guid?>("CallEventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("call_event_id");
+
+                    b.Property<string>("Day")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("day");
+
+                    b.Property<decimal>("DeltaCredits")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("delta_credits");
+
+                    b.Property<long>("DeltaTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("delta_tokens");
+
+                    b.Property<string>("EntryKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("entry_kind");
+
+                    b.Property<string>("LogicalModel")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("logical_model");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("SessionId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("session_id");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("Subtitle")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)")
+                        .HasColumnName("subtitle");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id")
+                        .HasName("pk_credit_ledger_entries");
+
+                    b.HasIndex("TenantId", "SessionId")
+                        .HasDatabaseName("ix_credit_ledger_entries_tenant_id_session_id");
+
+                    b.HasIndex("TenantId", "Subject", "Day")
+                        .HasDatabaseName("ix_credit_ledger_entries_tenant_id_subject_day");
+
+                    b.HasIndex("TenantId", "Subject", "OccurredAt")
+                        .HasDatabaseName("ix_credit_ledger_entries_tenant_id_subject_occurred_at");
+
+                    b.ToTable("credit_ledger_entries", "plugin_kun_model_gateway");
+
+                    b.HasAnnotation("Kun:CrossTenantManagement", true);
+                });
+
+            modelBuilder.Entity("Kun.ModelGateway.DshMemberDailyActivityRow", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("Day")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("day");
+
+                    b.Property<int>("ActiveSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("active_seconds");
+
+                    b.Property<int>("CommandsRun")
+                        .HasColumnType("integer")
+                        .HasColumnName("commands_run");
+
+                    b.Property<int>("CommandsSucceeded")
+                        .HasColumnType("integer")
+                        .HasColumnName("commands_succeeded");
+
+                    b.Property<string>("DshVersion")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasDefaultValue("")
+                        .HasColumnName("dsh_version");
+
+                    b.Property<string>("EnabledPluginsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("enabled_plugins");
+
+                    b.Property<int>("FilesRead")
+                        .HasColumnType("integer")
+                        .HasColumnName("files_read");
+
+                    b.Property<int>("FilesWritten")
+                        .HasColumnType("integer")
+                        .HasColumnName("files_written");
+
+                    b.Property<DateTimeOffset>("FirstActiveAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_active_at");
+
+                    b.Property<DateTimeOffset>("LastActiveAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_active_at");
+
+                    b.Property<int>("LinesAdded")
+                        .HasColumnType("integer")
+                        .HasColumnName("lines_added");
+
+                    b.Property<int>("LinesRemoved")
+                        .HasColumnType("integer")
+                        .HasColumnName("lines_removed");
+
+                    b.Property<int>("McpCallsCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("mcp_calls_count");
+
+                    b.Property<int>("PluginCallsCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("plugin_calls_count");
+
+                    b.Property<string>("ProgramCountsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("program_counts");
+
+                    b.Property<string>("RuntimeHost")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("desktop")
+                        .HasColumnName("runtime_host");
+
+                    b.Property<int>("SandboxSessions")
+                        .HasColumnType("integer")
+                        .HasColumnName("sandbox_sessions");
+
+                    b.Property<int>("ScheduledJobsRun")
+                        .HasColumnType("integer")
+                        .HasColumnName("scheduled_jobs_run");
+
+                    b.Property<int>("SessionsCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("sessions_count");
+
+                    b.Property<int>("SkillLoadsCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("skill_loads_count");
+
+                    b.Property<int>("StepsCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("steps_count");
+
+                    b.Property<int>("SubagentsSpawned")
+                        .HasColumnType("integer")
+                        .HasColumnName("subagents_spawned");
+
+                    b.Property<int>("ToolCallsCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("tool_calls_count");
+
+                    b.Property<int>("TurnsCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("turns_count");
+
+                    b.Property<string>("WorkspacesJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("workspaces");
+
+                    b.HasKey("TenantId", "Subject", "Day")
+                        .HasName("pk_dsh_member_daily_activities");
+
+                    b.HasIndex("Subject", "Day")
+                        .HasDatabaseName("ix_dsh_member_daily_activities_subject_day");
+
+                    b.HasIndex("TenantId", "Day")
+                        .HasDatabaseName("ix_dsh_member_daily_activities_tenant_id_day");
+
+                    b.ToTable("dsh_member_daily_activities", "plugin_kun_model_gateway");
+
+                    b.HasAnnotation("Kun:CrossTenantManagement", true);
+                });
+
             modelBuilder.Entity("Kun.ModelGateway.DshRuntimePolicyRow", b =>
                 {
                     b.Property<string>("ScopeKey")
@@ -210,6 +435,271 @@ namespace Kun.ModelGateway.Migrations
                         .HasName("pk_dsh_runtime_policies");
 
                     b.ToTable("dsh_runtime_policies", "plugin_kun_model_gateway");
+                });
+
+            modelBuilder.Entity("Kun.ModelGateway.DshSessionSummaryRow", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("SessionId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("session_id");
+
+                    b.Property<long>("CachedTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("cached_tokens");
+
+                    b.Property<int>("CommandsFailed")
+                        .HasColumnType("integer")
+                        .HasColumnName("commands_failed");
+
+                    b.Property<int>("CommandsRun")
+                        .HasColumnType("integer")
+                        .HasColumnName("commands_run");
+
+                    b.Property<int>("Compactions")
+                        .HasColumnType("integer")
+                        .HasColumnName("compactions");
+
+                    b.Property<string>("CompositionJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("composition");
+
+                    b.Property<string>("Cwd")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("cwd");
+
+                    b.Property<long>("DecodeMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("decode_ms");
+
+                    b.Property<string>("DshVersion")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasDefaultValue("")
+                        .HasColumnName("dsh_version");
+
+                    b.Property<int>("FilesRead")
+                        .HasColumnType("integer")
+                        .HasColumnName("files_read");
+
+                    b.Property<int>("FilesWritten")
+                        .HasColumnType("integer")
+                        .HasColumnName("files_written");
+
+                    b.Property<DateTimeOffset>("LastActiveAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_active_at");
+
+                    b.Property<int>("LinesAdded")
+                        .HasColumnType("integer")
+                        .HasColumnName("lines_added");
+
+                    b.Property<int>("LinesRemoved")
+                        .HasColumnType("integer")
+                        .HasColumnName("lines_removed");
+
+                    b.Property<long>("LlmMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("llm_ms");
+
+                    b.Property<string>("ParentSessionId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("parent_session_id");
+
+                    b.Property<long>("ReasoningTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("reasoning_tokens");
+
+                    b.Property<string>("RunMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("default")
+                        .HasColumnName("run_mode");
+
+                    b.Property<string>("RuntimeHost")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("desktop")
+                        .HasColumnName("runtime_host");
+
+                    b.Property<int>("SkillLoads")
+                        .HasColumnType("integer")
+                        .HasColumnName("skill_loads");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<int>("Steps")
+                        .HasColumnType("integer")
+                        .HasColumnName("steps");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)")
+                        .HasColumnName("title");
+
+                    b.Property<int>("ToolCalls")
+                        .HasColumnType("integer")
+                        .HasColumnName("tool_calls");
+
+                    b.Property<long>("ToolMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("tool_ms");
+
+                    b.Property<decimal>("TotalCredits")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("total_credits");
+
+                    b.Property<long>("TotalTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("total_tokens");
+
+                    b.Property<string>("TrajectoryStepsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("trajectory_steps");
+
+                    b.Property<long>("TtftMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("ttft_ms");
+
+                    b.Property<int>("Turns")
+                        .HasColumnType("integer")
+                        .HasColumnName("turns");
+
+                    b.Property<string>("WorkspaceItemsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("workspace_items");
+
+                    b.HasKey("TenantId", "SessionId")
+                        .HasName("pk_dsh_session_summaries");
+
+                    b.HasIndex("TenantId", "ParentSessionId")
+                        .HasDatabaseName("ix_dsh_session_summaries_tenant_id_parent_session_id");
+
+                    b.HasIndex("TenantId", "Subject", "LastActiveAt")
+                        .HasDatabaseName("ix_dsh_session_summaries_tenant_id_subject_last_active_at");
+
+                    b.ToTable("dsh_session_summaries", "plugin_kun_model_gateway");
+
+                    b.HasAnnotation("Kun:CrossTenantManagement", true);
+                });
+
+            modelBuilder.Entity("Kun.ModelGateway.DshToolInvocationRow", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("SessionId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("session_id");
+
+                    b.Property<string>("CallId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("call_id");
+
+                    b.Property<string>("Day")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("day");
+
+                    b.Property<int>("DurationMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("error_code");
+
+                    b.Property<bool>("IsError")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_error");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<int>("SchemaTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("schema_tokens");
+
+                    b.Property<string>("SourceId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("source_id");
+
+                    b.Property<string>("SourceKind")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("source_kind");
+
+                    b.Property<int>("StepNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("step_number");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("SummaryText")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("summary_text");
+
+                    b.Property<string>("ToolName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("tool_name");
+
+                    b.Property<int>("TurnNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("turn_number");
+
+                    b.HasKey("TenantId", "SessionId", "CallId")
+                        .HasName("pk_dsh_tool_invocations");
+
+                    b.HasIndex("TenantId", "Subject", "Day")
+                        .HasDatabaseName("ix_dsh_tool_invocations_tenant_id_subject_day");
+
+                    b.HasIndex("TenantId", "Day", "SourceKind", "SourceId")
+                        .HasDatabaseName("ix_dsh_tool_invocations_tenant_id_day_source_kind_source_id");
+
+                    b.ToTable("dsh_tool_invocations", "plugin_kun_model_gateway");
+
+                    b.HasAnnotation("Kun:CrossTenantManagement", true);
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.GpuWorksUsageReceipt", b =>
@@ -470,6 +960,18 @@ namespace Kun.ModelGateway.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("AgentRole")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("main")
+                        .HasColumnName("agent_role");
+
+                    b.Property<long>("CacheWriteTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("cache_write_tokens");
+
                     b.Property<long>("CachedTokens")
                         .HasColumnType("bigint")
                         .HasColumnName("cached_tokens");
@@ -488,13 +990,44 @@ namespace Kun.ModelGateway.Migrations
                         .HasColumnType("text")
                         .HasColumnName("day");
 
+                    b.Property<int>("DecodeMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("decode_ms");
+
+                    b.Property<string>("DshVersion")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)")
+                        .HasDefaultValue("")
+                        .HasColumnName("dsh_version");
+
                     b.Property<long>("DurationMs")
                         .HasColumnType("bigint")
                         .HasColumnName("duration_ms");
 
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("error_code");
+
                     b.Property<bool>("FastMode")
                         .HasColumnType("boolean")
                         .HasColumnName("fast_mode");
+
+                    b.Property<string>("FinishReason")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("stop")
+                        .HasColumnName("finish_reason");
+
+                    b.Property<int>("HttpStatus")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(200)
+                        .HasColumnName("http_status");
 
                     b.Property<string>("LogicalModel")
                         .IsRequired()
@@ -505,6 +1038,11 @@ namespace Kun.ModelGateway.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("occurred_at");
 
+                    b.Property<string>("ParentSessionId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("parent_session_id");
+
                     b.Property<long>("PromptTokens")
                         .HasColumnType("bigint")
                         .HasColumnName("prompt_tokens");
@@ -513,6 +1051,55 @@ namespace Kun.ModelGateway.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("reasoning_effort");
+
+                    b.Property<long>("ReasoningTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("reasoning_tokens");
+
+                    b.Property<string>("RequestId")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasDefaultValue("")
+                        .HasColumnName("request_id");
+
+                    b.Property<int>("RetryCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("retry_count");
+
+                    b.Property<string>("RunMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("default")
+                        .HasColumnName("run_mode");
+
+                    b.Property<string>("RuntimeHost")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("desktop")
+                        .HasColumnName("runtime_host");
+
+                    b.Property<string>("ServedModel")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasDefaultValue("")
+                        .HasColumnName("served_model");
+
+                    b.Property<string>("SessionId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("session_id");
+
+                    b.Property<int>("StepNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("step_number");
 
                     b.Property<bool>("Streaming")
                         .HasColumnType("boolean")
@@ -527,9 +1114,21 @@ namespace Kun.ModelGateway.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
 
+                    b.Property<int>("ToolsCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("tools_count");
+
                     b.Property<long>("TotalTokens")
                         .HasColumnType("bigint")
                         .HasColumnName("total_tokens");
+
+                    b.Property<int>("TtftMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("ttft_ms");
+
+                    b.Property<int>("TurnNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("turn_number");
 
                     b.Property<string>("UpstreamId")
                         .IsRequired()
@@ -541,6 +1140,12 @@ namespace Kun.ModelGateway.Migrations
 
                     b.HasIndex("OccurredAt")
                         .HasDatabaseName("ix_model_usage_events_occurred_at");
+
+                    b.HasIndex("TenantId", "Day")
+                        .HasDatabaseName("ix_model_usage_events_tenant_id_day");
+
+                    b.HasIndex("TenantId", "SessionId", "OccurredAt")
+                        .HasDatabaseName("ix_model_usage_events_tenant_id_session_id_occurred_at");
 
                     b.HasIndex("TenantId", "Subject", "OccurredAt")
                         .HasDatabaseName("ix_model_usage_events_tenant_id_subject_occurred_at");

@@ -86,7 +86,27 @@ internal sealed record ChatMeteringRecord(
     long TotalTokens,
     decimal Credits,
     long DurationMs,
-    DateTimeOffset OccurredAt);
+    DateTimeOffset OccurredAt,
+    string RequestId = "",
+    string ServedModel = "",
+    string? SessionId = null,
+    string? SessionTitle = null,
+    string? ParentSessionId = null,
+    int TurnNumber = 0,
+    int StepNumber = 0,
+    string AgentRole = "main",
+    string RunMode = "default",
+    string RuntimeHost = "desktop",
+    string DshVersion = "",
+    int ToolsCount = 0,
+    long CacheWriteTokens = 0,
+    long ReasoningTokens = 0,
+    int TtftMs = 0,
+    int DecodeMs = 0,
+    int RetryCount = 0,
+    int HttpStatus = 200,
+    string FinishReason = "stop",
+    string? ErrorCode = null);
 
 internal static class ModelUsageAndQuotas
 {
@@ -415,26 +435,54 @@ internal static class ModelUsageAndQuotas
         await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
         var db = session.Context;
         var day = BusinessDay(record.OccurredAt);
+        var eventId = Guid.CreateVersion7();
+        var effectiveTtft = record.TtftMs > 0 ? record.TtftMs : (record.HttpStatus < 400 ? (int)Math.Min(int.MaxValue, Math.Max(1L, record.DurationMs)) : 0);
+        var effectiveDecode = record.DecodeMs > 0 ? record.DecodeMs : (record.Streaming && record.HttpStatus < 400 ? (int)Math.Max(0L, record.DurationMs - effectiveTtft) : 0);
 
         db.UsageEvents.Add(new ModelUsageEventRow
         {
-            Id = Guid.CreateVersion7(),
+            Id = eventId,
             TenantId = record.TenantId,
             Subject = record.Subject,
             OccurredAt = record.OccurredAt,
             Day = day,
+            RequestId = string.IsNullOrWhiteSpace(record.RequestId) ? eventId.ToString("N") : record.RequestId,
             LogicalModel = record.LogicalModel,
             UpstreamId = record.UpstreamId,
+            ServedModel = string.IsNullOrWhiteSpace(record.ServedModel) ? record.LogicalModel : record.ServedModel,
+            SessionId = record.SessionId,
+            ParentSessionId = record.ParentSessionId,
+            TurnNumber = Math.Max(0, record.TurnNumber),
+            StepNumber = Math.Max(0, record.StepNumber),
+            AgentRole = string.IsNullOrWhiteSpace(record.AgentRole) ? "main" : record.AgentRole,
+            RunMode = string.IsNullOrWhiteSpace(record.RunMode) ? "default" : record.RunMode,
+            RuntimeHost = string.IsNullOrWhiteSpace(record.RuntimeHost) ? "desktop" : record.RuntimeHost,
+            DshVersion = record.DshVersion ?? "",
+            ToolsCount = Math.Max(0, record.ToolsCount),
             Streaming = record.Streaming,
             ReasoningEffort = record.ReasoningEffort,
             FastMode = record.FastMode,
             PromptTokens = record.PromptTokens,
             CompletionTokens = record.CompletionTokens,
             CachedTokens = record.CachedTokens,
+            CacheWriteTokens = record.CacheWriteTokens,
+            ReasoningTokens = record.ReasoningTokens,
             TotalTokens = record.TotalTokens,
             Credits = record.Credits,
-            DurationMs = Math.Max(1L, record.DurationMs)
+            TtftMs = effectiveTtft,
+            DecodeMs = effectiveDecode,
+            DurationMs = Math.Max(1L, record.DurationMs),
+            RetryCount = Math.Max(0, record.RetryCount),
+            HttpStatus = record.HttpStatus <= 0 ? 200 : record.HttpStatus,
+            FinishReason = string.IsNullOrWhiteSpace(record.FinishReason) ? "stop" : record.FinishReason,
+            ErrorCode = record.ErrorCode
         });
+
+        if (record.HttpStatus >= 400 && record.TotalTokens <= 0 && record.Credits <= 0m)
+        {
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            return;
+        }
 
         var daily = await db.UsageDaily.FindAsync([record.TenantId, record.Subject, day], ct).ConfigureAwait(false);
         if (daily is null)
@@ -468,6 +516,109 @@ internal static class ModelUsageAndQuotas
         var efforts = ParseEffortBreakdown(daily.EffortBreakdownJson);
         efforts[record.ReasoningEffort] = efforts.GetValueOrDefault(record.ReasoningEffort) + 1;
         daily.EffortBreakdownJson = JsonSerializer.Serialize(efforts, JsonSerializerOptions.Web);
+
+        var fallbackTitle = !string.IsNullOrWhiteSpace(record.SessionTitle)
+            ? record.SessionTitle.Trim()
+            : (!string.IsNullOrWhiteSpace(record.SessionId)
+                ? "对话任务 #" + record.SessionId[..Math.Min(8, record.SessionId.Length)]
+                : record.LogicalModel + " 模型调用");
+
+        db.CreditLedgerEntries.Add(new CreditLedgerEntryRow
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = record.TenantId,
+            Subject = record.Subject,
+            Day = day,
+            EntryKind = "call_consume",
+            SessionId = record.SessionId,
+            CallEventId = eventId,
+            Title = fallbackTitle,
+            Subtitle = record.LogicalModel,
+            LogicalModel = record.LogicalModel,
+            DeltaCredits = -record.Credits,
+            DeltaTokens = -record.TotalTokens,
+            CachedTokens = record.CachedTokens,
+            OccurredAt = record.OccurredAt
+        });
+
+        var isNewSessionOnGateway = false;
+        if (!string.IsNullOrWhiteSpace(record.SessionId))
+        {
+            var sess = await db.DshSessionSummaries.FindAsync([record.TenantId, record.SessionId], ct).ConfigureAwait(false);
+            if (sess is null)
+            {
+                isNewSessionOnGateway = true;
+                sess = new DshSessionSummaryRow
+                {
+                    TenantId = record.TenantId,
+                    SessionId = record.SessionId,
+                    Subject = record.Subject,
+                    ParentSessionId = record.ParentSessionId,
+                    Title = fallbackTitle,
+                    RunMode = string.IsNullOrWhiteSpace(record.RunMode) ? "default" : record.RunMode,
+                    RuntimeHost = string.IsNullOrWhiteSpace(record.RuntimeHost) ? "desktop" : record.RuntimeHost,
+                    DshVersion = record.DshVersion ?? "",
+                    StartedAt = record.OccurredAt,
+                    LastActiveAt = record.OccurredAt
+                };
+                db.DshSessionSummaries.Add(sess);
+            }
+            else
+            {
+                if (!string.IsNullOrWhiteSpace(record.SessionTitle))
+                    sess.Title = record.SessionTitle.Trim();
+                if (!string.IsNullOrWhiteSpace(record.ParentSessionId) && string.IsNullOrWhiteSpace(sess.ParentSessionId))
+                    sess.ParentSessionId = record.ParentSessionId;
+                if (!string.IsNullOrWhiteSpace(record.DshVersion))
+                    sess.DshVersion = record.DshVersion;
+                if (!string.IsNullOrWhiteSpace(record.RuntimeHost))
+                    sess.RuntimeHost = record.RuntimeHost;
+                if (!string.IsNullOrWhiteSpace(record.RunMode) && record.RunMode != "default")
+                    sess.RunMode = record.RunMode;
+                if (record.OccurredAt > sess.LastActiveAt)
+                    sess.LastActiveAt = record.OccurredAt;
+            }
+            sess.Turns = Math.Max(sess.Turns, Math.Max(1, record.TurnNumber));
+            sess.Steps = Math.Max(sess.Steps + 1, record.StepNumber);
+            sess.LlmMs += Math.Max(1L, record.DurationMs);
+            sess.TtftMs += effectiveTtft;
+            sess.DecodeMs += effectiveDecode;
+            sess.TotalTokens += record.TotalTokens;
+            sess.CachedTokens += record.CachedTokens;
+            sess.ReasoningTokens += record.ReasoningTokens;
+            sess.TotalCredits += record.Credits;
+        }
+
+        var activity = await db.DshMemberDailyActivities.FindAsync([record.TenantId, record.Subject, day], ct).ConfigureAwait(false);
+        if (activity is null)
+        {
+            activity = new DshMemberDailyActivityRow
+            {
+                TenantId = record.TenantId,
+                Subject = record.Subject,
+                Day = day,
+                RuntimeHost = string.IsNullOrWhiteSpace(record.RuntimeHost) ? "desktop" : record.RuntimeHost,
+                DshVersion = record.DshVersion ?? "",
+                FirstActiveAt = record.OccurredAt,
+                LastActiveAt = record.OccurredAt
+            };
+            db.DshMemberDailyActivities.Add(activity);
+        }
+        else
+        {
+            if (record.OccurredAt > activity.LastActiveAt) activity.LastActiveAt = record.OccurredAt;
+            if (!string.IsNullOrWhiteSpace(record.DshVersion)) activity.DshVersion = record.DshVersion;
+            if (!string.IsNullOrWhiteSpace(record.RuntimeHost)) activity.RuntimeHost = record.RuntimeHost;
+        }
+        activity.StepsCount += 1;
+        if (record.StepNumber <= 1) activity.TurnsCount += 1;
+        if (isNewSessionOnGateway)
+        {
+            activity.SessionsCount += 1;
+            if (record.RuntimeHost == "jx-sandbox") activity.SandboxSessions += 1;
+            if (record.AgentRole == "subagent") activity.SubagentsSpawned += 1;
+        }
+        activity.ActiveSeconds = Math.Max(activity.ActiveSeconds, (int)Math.Min(86400, activity.ActiveSeconds + Math.Max(15, record.DurationMs / 1000 + 10)));
 
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
@@ -596,6 +747,9 @@ internal static class ModelUsageAndQuotas
         var row = await db.UserQuotas.FindAsync([input.TenantId, normalizedSubject], ct).ConfigureAwait(false);
         if (input.Revision != (row?.Revision ?? 0)) throw CatalogRules.Conflict("revision");
         var now = DateTimeOffset.UtcNow;
+        var prevTierId = row?.TierId;
+        var prevBonusCredits = row?.BonusCredits ?? 0m;
+        var prevBonusTokens = row?.BonusTokens ?? 0L;
         if (row is null)
         {
             row = new UserQuotaRow { TenantId = input.TenantId, Subject = normalizedSubject };
@@ -604,8 +758,9 @@ internal static class ModelUsageAndQuotas
         if (displayName is not null) row.DisplayName = displayName;
         if (handle is not null) row.Handle = handle;
         row.TierId = tierId;
+        var roundedBonusCredits = decimal.Round(input.BonusCredits, 4);
         row.BonusTokens = input.BonusTokens;
-        row.BonusCredits = decimal.Round(input.BonusCredits, 4);
+        row.BonusCredits = roundedBonusCredits;
         row.CustomTokenLimit = input.CustomTokenLimit is 0 ? null : input.CustomTokenLimit;
         row.CustomCreditLimit = input.CustomCreditLimit is 0m ? null : (input.CustomCreditLimit.HasValue ? decimal.Round(input.CustomCreditLimit.Value, 4) : null);
         row.Suspended = input.Suspended;
@@ -613,6 +768,67 @@ internal static class ModelUsageAndQuotas
         if (input.ResetCycle) row.CycleResetAt = now;
         row.UpdatedAt = now;
         row.Revision++;
+
+        var today = BusinessDay(now);
+        if (tierId is not null && !string.Equals(prevTierId, tierId, StringComparison.Ordinal))
+        {
+            var tierRow = await db.QuotaTiers.FindAsync([tierId], ct).ConfigureAwait(false)
+                ?? db.QuotaTiers.Local.FirstOrDefault(t => t.Id == tierId);
+            if (tierRow is not null && (tierRow.CreditLimit is > 0m || row.CustomCreditLimit is > 0m))
+            {
+                var grantCredits = row.CustomCreditLimit ?? tierRow.CreditLimit ?? 0m;
+                var grantTokens = row.CustomTokenLimit ?? tierRow.TokenLimit ?? 0L;
+                db.CreditLedgerEntries.Add(new CreditLedgerEntryRow
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = input.TenantId,
+                    Subject = normalizedSubject,
+                    Day = today,
+                    EntryKind = "tier_grant",
+                    Title = tierRow.Name,
+                    Subtitle = !string.IsNullOrWhiteSpace(note) ? note : "分配专属额度档位",
+                    DeltaCredits = grantCredits,
+                    DeltaTokens = grantTokens,
+                    OccurredAt = now
+                });
+            }
+        }
+        var deltaBonusCredits = roundedBonusCredits - prevBonusCredits;
+        var deltaBonusTokens = input.BonusTokens - prevBonusTokens;
+        if (deltaBonusCredits != 0m || deltaBonusTokens != 0L)
+        {
+            db.CreditLedgerEntries.Add(new CreditLedgerEntryRow
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = input.TenantId,
+                Subject = normalizedSubject,
+                Day = today,
+                EntryKind = "bonus_grant",
+                Title = !string.IsNullOrWhiteSpace(note)
+                    ? note
+                    : (deltaBonusCredits >= 0m ? "追加加油包额度" : "扣减加油包额度"),
+                Subtitle = "管理员额度调整",
+                DeltaCredits = deltaBonusCredits,
+                DeltaTokens = deltaBonusTokens,
+                OccurredAt = now
+            });
+        }
+        if (input.ResetCycle)
+        {
+            db.CreditLedgerEntries.Add(new CreditLedgerEntryRow
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = input.TenantId,
+                Subject = normalizedSubject,
+                Day = today,
+                EntryKind = "cycle_reset",
+                Title = !string.IsNullOrWhiteSpace(note) ? $"{note}（重置本周期已用额度）" : "重置本周期已用额度",
+                Subtitle = "周期额度清零重新起算",
+                DeltaCredits = 0m,
+                DeltaTokens = 0L,
+                OccurredAt = now
+            });
+        }
     }
 
     private static string ValidateSubject(string? value)

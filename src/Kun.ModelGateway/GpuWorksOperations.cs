@@ -1,16 +1,19 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Kun.Errors;
 
 namespace Kun.ModelGateway;
 
 internal sealed record GpuWorksDeployInput(string Name, string ServedName, long ModelId, long TemplateId,
-    string TemplateSource, string TemplateSpec, string Engine, string NodeId, int[] GpuIndexes, int Replicas);
+    string TemplateSource, string TemplateSpec, string Engine, string NodeId, int[] GpuIndexes, int Replicas, int? VramLimitMiB = null);
 internal sealed record GpuWorksScaleInput(int Replicas);
 internal sealed record GpuWorksRetireInput(string Operation);
 
 internal sealed partial class GpuWorksAdapter : IModelDeploymentAdapter
 {
+    private static readonly JsonSerializerOptions DeploymentPayloadJson = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+
     internal async Task<JsonElement> NodesAsync(CancellationToken ct)
     {
         var result = await ReadAsync("/api/v1/nodes", ct).ConfigureAwait(false);
@@ -170,6 +173,7 @@ internal sealed partial class GpuWorksAdapter : IModelDeploymentAdapter
             input.TemplateSource is not ("user" or "upstream") || input.Engine is not ("vllm" or "sglang" or "callable") ||
             input.GpuIndexes is not { Length: > 0 and <= 16 } || input.GpuIndexes.Any(index => index < 0) ||
             input.GpuIndexes.Distinct().Count() != input.GpuIndexes.Length) throw CatalogRules.Invalid("deployment");
+        if (input.VramLimitMiB is <= 0) throw CatalogRules.Invalid("vramLimitMiB");
         return JsonSerializer.SerializeToElement(new
         {
             name = CatalogRules.Label(input.Name),
@@ -182,8 +186,10 @@ internal sealed partial class GpuWorksAdapter : IModelDeploymentAdapter
             node_uuid = NodeIdentifier(input.NodeId),
             placement_mode = "manual",
             placement = new { gpus = input.GpuIndexes, tp = input.GpuIndexes.Length, pp = 1 },
-            replicas = input.Replicas
-        });
+            replicas = input.Replicas,
+            vram_limit_gib = input.VramLimitMiB / 1024m,
+            partition_backend = input.VramLimitMiB.HasValue ? "nvidia-dgpu" : null
+        }, DeploymentPayloadJson);
     }
 
     private static JsonElement[] Instances(JsonElement raw) =>

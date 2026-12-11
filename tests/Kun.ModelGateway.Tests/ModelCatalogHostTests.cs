@@ -450,7 +450,7 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
             Assert.Contains("fixture-node", await PlatformText(client, Prefix + "/" + path + "/overview", root), StringComparison.Ordinal);
             await PlatformText(client, Prefix + "/" + path + "/metrics?range=15m", root);
             var input = new GpuWorksDeployInput("托管测试", "managed-route", 6, 7, "upstream", "cuda", "vllm",
-                GpuWorksFixtureHandler.NodeId, [0], 1);
+                GpuWorksFixtureHandler.NodeId, [0], 1, VramLimitMiB: 512);
             await Send(path + "/deployments:evaluate", input, HttpStatusCode.OK);
             var deploymentKey = Guid.NewGuid();
             await Send(path + "/deployments", input, HttpStatusCode.OK, key: deploymentKey);

@@ -8,8 +8,6 @@
 
 ## [Unreleased]
 
-- 推理服务部署和显存预检支持指定每卡 NVIDIA dGPU 显存上限。[S1-MGW-026](pm/tasks/S1-MGW-026.md)。
-
 - `Kun.ModelGateway` 新增多档位个人额度管控、全员与单人 365 天用量统计及 DSH 运行时与默认插件策略治理接口：支持内置 5 个预置额度档位与自定义档位 CRUD、成员档位指派、附加加油包与周期重置，提供全员汇总大盘、单人全年热力图与连续天数统计（`/api/model-gateway/quotas*`、`/api/model-gateway/usage/*` 与 `/api/models/me/profile`），以及面向客户端、托管实例与 `Jx-Sandbox` 的 DSH 版本升级灰度策略和免用户配置默认插件 Cordis 补丁下发（`/api/model-gateway/dsh-runtime*` 与 `/api/models/dsh-runtime/effective`）。升级前先运行模型目录数据库迁移。[模型服务说明](src/Kun.ModelGateway/README.md)（[S1-MGW-030](pm/tasks/S1-MGW-030.md)）
 
 - 模型调用按输入、输出、缓存及峰谷倍率结算积分，支持租户开关、日周月额度、TPM 和调用方余额查询。升级前运行模型目录迁移。[S1-MGW-002](pm/tasks/S1-MGW-002.md)。
@@ -18,6 +16,8 @@
 - GPUWorks 上游支持在线登记管理地址、独立加密的管理令牌和多个推理密钥。内网模式支持 HTTP，管理端仅返回令牌掩码。升级前运行模型目录迁移。[S1-MGW-028](pm/tasks/S1-MGW-028.md)。
 
 - 推理服务的调度详情展示候选节点未满足的调度条件。见 [S1-MGW-027](pm/tasks/S1-MGW-027.md)。
+
+- 推理服务部署和显存预检支持指定每卡 NVIDIA dGPU 显存上限。[S1-MGW-026](pm/tasks/S1-MGW-026.md)。
 
 - 推理管理增加模型文件下载与节点目录登记、查看加速卡占用与部署调度、从 Kun 用量记录查 GPUWorks 请求阶段。见 [S1-MGW-027](pm/tasks/S1-MGW-027.md)。
 

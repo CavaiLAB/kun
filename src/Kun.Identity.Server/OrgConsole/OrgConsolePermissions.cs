@@ -1004,7 +1004,7 @@ internal sealed partial class OrgConsoleService
                 .Distinct(StringComparer.Ordinal)
                 .ToArray();
 
-            var allowed = isSpaceAdmin || consoleMenuIds.Length > 0 || (effective.AppCodes ?? []).Contains("mainSystem", StringComparer.OrdinalIgnoreCase);
+            var hasConsoleMenus = isSpaceAdmin || consoleMenuIds.Length > 0 || (effective.AppCodes ?? []).Contains("mainSystem", StringComparer.OrdinalIgnoreCase);
 
             var authorizedApps = doc.Applications
                 .Where(a => a.Enabled && !string.Equals(a.Code, "mainSystem", StringComparison.OrdinalIgnoreCase))
@@ -1014,21 +1014,56 @@ internal sealed partial class OrgConsoleService
                     if ((effective.AppCodes ?? []).Contains(a.Code, StringComparer.OrdinalIgnoreCase)) return true;
                     return doc.Menus.Any(m => m.Enabled && m.Type != 1 && string.Equals(m.AppCode, a.Code, StringComparison.OrdinalIgnoreCase) && effective.MenuIds.Contains(m.Id));
                 })
-                .OrderBy(a => a.SortOrder)
-                .Select(a => new
+                .OrderByDescending(a => a.Pinned)
+                .ThenBy(a => a.SortOrder)
+                .Select(a =>
                 {
-                    code = a.Code,
-                    name = a.Name,
-                    kind = a.Kind,
-                    icon = a.Icon,
-                    entryUrl = a.EntryUrl,
-                    description = a.Description
+                    var deliveryMode = EffectiveDeliveryMode(a);
+                    var openMode = EffectiveOpenMode(a);
+                    var appMenus = doc.Menus
+                        .Where(m => m.Enabled && string.Equals(m.AppCode, a.Code, StringComparison.OrdinalIgnoreCase) && !string.Equals(m.Category, "App", StringComparison.OrdinalIgnoreCase))
+                        .Where(m => isSpaceAdmin || a.AccessPolicy == "all_members_default" || effective.MenuIds.Contains(m.Id))
+                        .OrderBy(m => m.SortOrder)
+                        .ToArray();
+                    var menuViews = appMenus.Select(m => new
+                    {
+                        id = m.Id,
+                        parentId = m.ParentId,
+                        code = m.Code,
+                        name = m.Name,
+                        icon = m.Icon,
+                        type = m.Type,
+                        urlAddress = m.UrlAddress,
+                        sortOrder = m.SortOrder,
+                        hidden = m.Hidden
+                    }).ToArray();
+                    var buttonCodes = isSpaceAdmin || a.AccessPolicy == "all_members_default"
+                        ? appMenus.SelectMany(m => m.Buttons).Where(b => b.Enabled).Select(b => b.Code).Distinct(StringComparer.Ordinal).ToArray()
+                        : appMenus.SelectMany(m => m.Buttons).Where(b => b.Enabled && effective.ButtonIds.Contains(b.Id.ToString("D"))).Select(b => b.Code).Distinct(StringComparer.Ordinal).ToArray();
+                    return new
+                    {
+                        code = a.Code,
+                        name = a.Name,
+                        kind = a.Kind,
+                        icon = a.Icon,
+                        entryUrl = a.EntryUrl,
+                        description = a.Description,
+                        deliveryMode,
+                        openMode,
+                        remoteEntry = a.RemoteEntry,
+                        menus = menuViews,
+                        buttons = buttonCodes
+                    };
                 })
                 .ToArray();
+
+            var hasPluginApps = authorizedApps.Any(a => a.deliveryMode is "builtin_plugin" or "remote_plugin");
+            var allowed = hasConsoleMenus || hasPluginApps;
 
             return new
             {
                 allowed,
+                hasConsoleMenus,
                 isPlatform = false,
                 isAdministrator = isSpaceAdmin,
                 workspaceName = workspace.Name,
@@ -1036,6 +1071,85 @@ internal sealed partial class OrgConsoleService
                 authorizedApps
             };
         }, ct).ConfigureAwait(false);
+    }
+
+    internal Task<object> EvaluatePlatformConsoleAccessAsync(bool allow, string? requestedTenant, CancellationToken ct)
+    {
+        if (!allow)
+        {
+            return Task.FromResult<object>(new
+            {
+                allowed = false,
+                hasConsoleMenus = false,
+                isPlatform = true,
+                isAdministrator = false,
+                workspaceName = "平台管理",
+                consoleMenuIds = Array.Empty<string>(),
+                authorizedApps = Array.Empty<object>()
+            });
+        }
+
+        return ReadAsync<object>(null, async db =>
+        {
+            OrgRbacConfigRow? row = null;
+            if (!string.IsNullOrWhiteSpace(requestedTenant) && Guid.TryParse(requestedTenant.Trim(), out var parsedTid))
+            {
+                row = await db.Set<OrgRbacConfigRow>().FindAsync([parsedTid.ToString("D")], ct).ConfigureAwait(false);
+            }
+            row ??= await db.Set<OrgRbacConfigRow>().AsNoTracking().OrderBy(r => r.TenantId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            var doc = ParseRbac(row);
+
+            var authorizedApps = doc.Applications
+                .Where(a => a.Enabled && !string.Equals(a.Code, "mainSystem", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(a => a.Pinned)
+                .ThenBy(a => a.SortOrder)
+                .Select(a =>
+                {
+                    var deliveryMode = EffectiveDeliveryMode(a);
+                    var openMode = EffectiveOpenMode(a);
+                    var appMenus = doc.Menus
+                        .Where(m => m.Enabled && string.Equals(m.AppCode, a.Code, StringComparison.OrdinalIgnoreCase) && !string.Equals(m.Category, "App", StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(m => m.SortOrder)
+                        .ToArray();
+                    return new
+                    {
+                        code = a.Code,
+                        name = a.Name,
+                        kind = a.Kind,
+                        icon = a.Icon,
+                        entryUrl = a.EntryUrl,
+                        description = a.Description,
+                        deliveryMode,
+                        openMode,
+                        remoteEntry = a.RemoteEntry,
+                        menus = appMenus.Select(m => new
+                        {
+                            id = m.Id,
+                            parentId = m.ParentId,
+                            code = m.Code,
+                            name = m.Name,
+                            icon = m.Icon,
+                            type = m.Type,
+                            urlAddress = m.UrlAddress,
+                            sortOrder = m.SortOrder,
+                            hidden = m.Hidden
+                        }).ToArray(),
+                        buttons = appMenus.SelectMany(m => m.Buttons).Where(b => b.Enabled).Select(b => b.Code).Distinct(StringComparer.Ordinal).ToArray()
+                    };
+                })
+                .ToArray();
+
+            return new
+            {
+                allowed = true,
+                hasConsoleMenus = true,
+                isPlatform = true,
+                isAdministrator = true,
+                workspaceName = "平台管理",
+                consoleMenuIds = Array.Empty<string>(),
+                authorizedApps
+            };
+        }, ct);
     }
 
     internal async Task<bool> IsOidcClientAllowedForTenantAsync(Guid tenant, string? clientId, CancellationToken ct)

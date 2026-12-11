@@ -44,15 +44,57 @@ internal static class OrgConsoleEndpoints
             var decision = await source().Inject<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey)
                 .AuthorizeAsync(new SuperadminAccess(new AuthorizationSubject(principal.Subject, null, "user"),
                     "qian.identity.server:integration:read", null, http.Request.Path, "api"), ct).ConfigureAwait(false);
-            return Results.Json(new
+            var requestedTenant = http.Request.Query["tenantId"].FirstOrDefault();
+            return Results.Json(await Service(http).EvaluatePlatformConsoleAccessAsync(decision.Allow, requestedTenant, ct).ConfigureAwait(false), OrgConsoleService.Json);
+        });
+
+        selfRoutes.MapGet("/apps/{appCode}/me/permissions", async (HttpContext http, string appCode, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            var current = http.RequestServices.GetRequiredService<ICurrentUser>();
+            if (http.User.Identity?.IsAuthenticated != true || !current.IsAuthenticated || current.Principal is not { } principal ||
+                current.UserId != principal.Subject || http.User.FindFirst("sub")?.Value != principal.Subject ||
+                !Guid.TryParse(principal.Subject, out var personId))
+                throw IdentityAccountContext.Error(PlatformErrors.Unauthenticated);
+            if (principal.Kind != PrincipalKind.User || principal.Actor is not null)
+                throw Denied();
+
+            Guid? tenantId = null;
+            Guid? membershipId = Guid.TryParse(principal.MembershipId, out var mid) ? mid : null;
+            var scope = http.RequestServices.GetRequiredService<ITenantContext>().TenantId;
+            if (principal.TenantId is { } raw)
             {
-                allowed = decision.Allow,
-                isPlatform = true,
-                isAdministrator = decision.Allow,
-                workspaceName = "平台管理",
-                consoleMenuIds = Array.Empty<string>(),
-                authorizedApps = Array.Empty<object>()
-            }, OrgConsoleService.Json);
+                if (!Guid.TryParseExact(raw, "D", out var tid) || tid == Guid.Empty || scope != tid)
+                    throw Denied();
+                tenantId = tid;
+            }
+            else
+            {
+                if (scope is not null || http.User.FindAll("tenant_id").Any(c => c.Value.Length != 0))
+                    throw Denied();
+                var decision = await source().Inject<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey)
+                    .AuthorizeAsync(new SuperadminAccess(new AuthorizationSubject(principal.Subject, null, "user"),
+                        "qian.identity.server:integration:read", null, http.Request.Path, "api"), ct).ConfigureAwait(false);
+                if (!decision.Allow) throw Denied();
+            }
+
+            var (snapshot, errorKind) = await Service(http).GetAppPermissionsSnapshotAsync(
+                appCode,
+                personId,
+                tenantId,
+                membershipId,
+                null,
+                principal.IdentityRevision ?? 0,
+                ct).ConfigureAwait(false);
+
+            return errorKind switch
+            {
+                null when snapshot is not null => Results.Json(snapshot, OrgConsoleService.Json),
+                "not_found" => Kun.Errors.AspNetCore.KunResults.Error(new Error(PlatformErrors.NotFound)),
+                "app_not_enabled" => Kun.Errors.AspNetCore.KunResults.Error(new Error(IdentityAppPermissionEndpoints.AppNotEnabled)),
+                "app_access_denied" => Kun.Errors.AspNetCore.KunResults.Error(new Error(IdentityAppPermissionEndpoints.AppAccessDenied)),
+                _ => Kun.Errors.AspNetCore.KunResults.Error(new Error(PlatformErrors.Unauthenticated))
+            };
         });
 
         var routes = endpoints.MapGroup("/api/integrations").RequireAuthorization();

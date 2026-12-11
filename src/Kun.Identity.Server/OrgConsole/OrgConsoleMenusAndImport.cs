@@ -149,6 +149,7 @@ internal sealed partial class OrgConsoleService
         EnsureBuiltinConsoleMenus(doc);
         EnsureDshClientMenus(doc);
         EnsureOtaMarketMenus(doc);
+        EnsureClusterObservabilityMenus(doc);
     }
 
     private static void EnsureBuiltinConsoleMenus(OrgRbacDocument doc)
@@ -253,6 +254,61 @@ internal sealed partial class OrgConsoleService
         }
     }
 
+    internal static void EnsureClusterObservabilityMenus(OrgRbacDocument doc)
+    {
+        var specs = new (string Id, string Name, string Code, string Icon, int Order, string Desc, (string Code, string Name)[] Buttons)[]
+        {
+            ("obs-overview", "运行总览", "obs.overview", "bi:speedometer2", 1, "部署形态识别、集群与单机健康态势及可观测组件拓扑", []),
+            ("obs-nodes", "节点与服务器", "obs.nodes", "bi:hdd-network-fill", 2, "K3s 节点与单机服务器硬件负载、Pod 分布、事件及调度控制", [
+                ("node.cordon", "节点封锁与恢复调度")
+            ]),
+            ("obs-metrics", "指标监控", "obs.metrics", "bi:graph-up-arrow", 3, "Prometheus 核心指标、抓取目标状态与 Grafana 大盘联动", [
+                ("metrics.query", "查询实时监控指标")
+            ]),
+            ("obs-logs", "日志中心", "obs.logs", "bi:journal-code", 4, "ELK 结构化日志检索、进程内 OTel 日志与链路关联排查", [
+                ("logs.query", "检索结构化服务日志")
+            ]),
+            ("obs-traces", "全链路追踪", "obs.traces", "bi:diagram-3-fill", 5, "OpenTelemetry 分布式追踪瀑布图、慢调用与异常 Span 诊断", [
+                ("traces.query", "查询全链路追踪 Span")
+            ]),
+            ("obs-settings", "监控配置", "obs.settings", "bi:sliders2", 6, "多版本监控栈部署预置状态、连接覆盖与组件连通性探测", [
+                ("stack.probe", "探测监控组件连通性"),
+                ("stack.manage", "调整监控组件连接配置")
+            ])
+        };
+
+        foreach (var spec in specs)
+        {
+            var existing = doc.Menus.FirstOrDefault(m =>
+                m.Id == spec.Id ||
+                (string.Equals(m.AppCode, "k3s_observability", StringComparison.OrdinalIgnoreCase) &&
+                 string.Equals(m.Code, spec.Code, StringComparison.OrdinalIgnoreCase)));
+
+            if (existing is null)
+            {
+                var buttons = spec.Buttons
+                    .Select((b, idx) => new OrgMenuButton(Guid.CreateVersion7(), b.Name, b.Code, idx + 1, true, true, ""))
+                    .ToList();
+                doc.Menus.Add(new(
+                    spec.Id, null, "app", "k3s_observability", "节点与可观测中心", "Web",
+                    spec.Name, spec.Code, spec.Icon, "#0EA5E9", 2,
+                    spec.Code.Replace('.', '/'), "views/" + spec.Code.Replace('.', '/'), "_self", null,
+                    spec.Order, true, false, true, spec.Desc, buttons, [], [], []));
+            }
+            else
+            {
+                for (var i = 0; i < spec.Buttons.Length; i++)
+                {
+                    var (bCode, bName) = spec.Buttons[i];
+                    if (existing.Buttons.All(b => !string.Equals(b.Code, bCode, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        existing.Buttons.Add(new(Guid.CreateVersion7(), bName, bCode, i + 1, true, true, ""));
+                    }
+                }
+            }
+        }
+    }
+
     private static void EnsureStandardApplications(OrgRbacDocument doc)
     {
         void UpsertBuiltin(OrgApplication seed)
@@ -309,6 +365,11 @@ internal sealed partial class OrgConsoleService
             "ota-market", "/admin/?app=ota_market&section=ota-overview", "role_granted", false, true, true, 3,
             "官方应用版本分发、渠道灰度、离线包与终端设备远程运维中心（一键安装后可直接作为系统菜单或新页面专属工作区使用）。",
             ["设备运维", "制造业"], false, "builtin_plugin", "embed_menu", null));
+        UpsertBuiltin(new(
+            "k3s_observability", "节点与可观测中心", "official", "bi:hdd-network-fill",
+            "k3s-observability", "/admin/?app=k3s_observability&section=obs-overview", "role_granted", true, true, true, 4,
+            "K3s 集群节点与单机服务器运行状态监控、Cordon 调度管控及 ELK、Prometheus、Grafana、OTel 全链路与 Aspire 多版本可观测中心。",
+            ["设备运维", "综合协同"], false, "builtin_plugin", "embed_menu", null));
 
         var order = 10;
         foreach (var grp in doc.Menus.Where(m => m.SystemScope == "app").GroupBy(m => m.AppCode, StringComparer.OrdinalIgnoreCase))
@@ -341,6 +402,7 @@ internal sealed partial class OrgConsoleService
         app.DeliveryMode is "builtin_plugin" or "remote_plugin" or "external_sso"
             ? app.DeliveryMode
             : (string.Equals(app.Code, "ota_market", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(app.Code, "k3s_observability", StringComparison.OrdinalIgnoreCase) ||
                string.Equals(app.Code, "mainSystem", StringComparison.OrdinalIgnoreCase)
                 ? "builtin_plugin"
                 : "external_sso");
@@ -533,6 +595,8 @@ internal sealed partial class OrgConsoleService
 
             if (string.Equals(saved.Code, "ota_market", StringComparison.OrdinalIgnoreCase))
                 EnsureOtaMarketMenus(doc);
+            if (string.Equals(saved.Code, "k3s_observability", StringComparison.OrdinalIgnoreCase))
+                EnsureClusterObservabilityMenus(doc);
 
             for (var i = 0; i < doc.Menus.Count; i++)
             {

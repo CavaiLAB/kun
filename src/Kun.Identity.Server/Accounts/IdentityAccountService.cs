@@ -39,6 +39,7 @@ internal sealed class IdentityAccountService : IIdentityService, IDisposable
     internal LoginMethodService LoginMethods { get; }
     internal EnterpriseProfileService Enterprise { get; }
     internal SystemSettingsService SystemSettings => Context.SystemSettings;
+    internal ClusterObservabilityService ClusterObservability => Context.ClusterObservability;
     internal ConnectionService Connections { get; }
 
     /// <summary>租户的名称（确认页显示当前所进的工作空间用）；目录里查不到时为 null。</summary>

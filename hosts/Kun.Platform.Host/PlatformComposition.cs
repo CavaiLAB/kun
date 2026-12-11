@@ -17,6 +17,7 @@ using Kun.Lifecycle;
 using Kun.Mediator;
 using Kun.Mediator.DependencyInjection;
 using Kun.MultiTenancy.DependencyInjection;
+using Kun.Observability.Extensions;
 using Kun.Plugin.Sdk;
 using Kun.Plugin.Sdk.AspNetCore;
 using Kun.Profiles;
@@ -167,6 +168,7 @@ public sealed class PlatformHostComposition
     private void Register(PlatformComposition composed)
     {
         var services = Services; var settings = Settings;
+        services.AddKunHostObservability(key => Builder.Configuration[key], "kun-platform", isNativeAot: false);
         services.AddSingleton(settings);
         services.AddKunMultiTenancy();
         services.AddHttpContextAccessor();

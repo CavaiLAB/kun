@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><IsPackable>true</IsPackable><Description>可嵌入的 OpenIddict 身份协议服务，含 Person / Membership 账号模型与统一登录流水线。</Description></PropertyGroup>
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>可嵌入的 OpenIddict 身份协议服务，含 Person / Membership 账号模型与统一登录流水线。</Description>
+    <!-- NU5104: 传递引用 Kun.Observability 的 OpenTelemetry.Instrumentation.EntityFrameworkCore 1.15.1-beta.1（上游仅发布 beta）。 -->
+    <NoWarn>$(NoWarn);NU5104</NoWarn>
+  </PropertyGroup>
   <PropertyGroup Label="档位"><KunTier>platform</KunTier><KunRole>provider</KunRole></PropertyGroup>
   <ItemGroup>
     <Compile Include="../Common/ConnectionBrowserBinding.cs" Link="Common/ConnectionBrowserBinding.cs" />
@@ -15,6 +20,7 @@
     <PackageReference Include="OpenIddict.EntityFrameworkCore" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <ProjectReference Include="../Kun.Mediator/Kun.Mediator.csproj" />
+    <ProjectReference Include="../Kun.Observability/Kun.Observability.csproj" />
     <!-- 会话中心的 Redis 索引（可选：宿主登记 IConnectionMultiplexer 才启用）。 -->
     <PackageReference Include="StackExchange.Redis" />
     <PackageReference Include="MailKit" />

@@ -7,6 +7,8 @@
 | `Enrichment.KunBaggageKeys` | Public constants (`tenant.id`, `user.id`, `outbox.message_id`) — canonical baggage keys the framework mirrors onto Kun-sourced span tags when the enricher is enabled. |
 | `Enrichment.KunBaggageActivityProcessor` | Internal `BaseProcessor<Activity>` that runs at `OnEnd` for Kun-owned sources and mirrors whitelisted baggage entries onto span tags. Opt-in via `KunObservabilityOptions.EnrichActivitiesFromBaggage`. See [Kun ADR-013](../../docs/adr/kun/ADR-013-Kun.Observability-enricher.md). |
 | `Enrichment.KunBaggageLogRecordProcessor` | Internal `BaseProcessor<LogRecord>` that runs at `OnEnd`, reads `Activity.Current?.Baggage`, and mirrors whitelisted keys onto `LogRecord.Attributes` *if not already set by the log statement*. Opt-in via `KunObservabilityOptions.EnrichLogsFromBaggage`. See [Kun ADR-013 §F1 resolution](../../docs/adr/kun/ADR-013-Kun.Observability-enricher.md). |
+| `Abstractions.IKunTelemetryBuffer` | AOT-compatible bounded in-memory ring buffer retaining recent completed `Activity` spans and structured `LogRecord` entries when `KunObservabilityOptions.CaptureInMemoryBuffer` is enabled. |
+| `Extensions.KunObservabilityServiceCollectionExtensions.AddKunHostObservability` | Edition-aware host helper (`k3s`, `standalone-aspire`, `standalone`) driven by `Observability:*` configuration and `OTEL_EXPORTER_OTLP_ENDPOINT` / Aspire environment variables. |
 
 ## Default Toggles
 

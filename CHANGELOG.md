@@ -9,6 +9,7 @@
 ## [Unreleased]
 
 - 工作空间内置管理员可以读取并分配本租户的成员积分额度，租户总额度、周期和 TPM 由平台管理。[S1-MGW-002](pm/tasks/S1-MGW-002.md)。
+- 平台宿主支持配置单租户的机密服务客户端，应用可以用自己的身份调用模型服务和查询积分额度。[S1-MGW-002](pm/tasks/S1-MGW-002.md)。
 
 - `Kun.ModelGateway` 新增多档位个人额度管控、全员与单人 365 天用量统计及 DSH 运行时与默认插件策略治理接口：支持内置 5 个预置额度档位与自定义档位 CRUD、成员档位指派、附加加油包与周期重置，提供全员汇总大盘、单人全年热力图与连续天数统计（`/api/model-gateway/quotas*`、`/api/model-gateway/usage/*` 与 `/api/models/me/profile`），以及面向客户端、托管实例与 `Jx-Sandbox` 的 DSH 版本升级灰度策略和免用户配置默认插件 Cordis 补丁下发（`/api/model-gateway/dsh-runtime*` 与 `/api/models/dsh-runtime/effective`）。升级前先运行模型目录数据库迁移。[模型服务说明](src/Kun.ModelGateway/README.md)（[S1-MGW-030](pm/tasks/S1-MGW-030.md)）
 

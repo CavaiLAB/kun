@@ -16,6 +16,33 @@ public sealed class PlatformIdentityClientTests
     private static readonly string[] Granted = [Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.Endpoints.EndSession, Permissions.Endpoints.Revocation,
         Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "qian.api"];
 
+    [Fact]
+    public void 服务客户端只接受客户端凭据并绑定单一租户()
+    {
+        var directory = Directory.CreateTempSubdirectory("kun-identity-service-");
+        try
+        {
+            var secretFile = Path.Combine(directory.FullName, "service-secret");
+            File.WriteAllText(secretFile, "fixture-secret\n");
+            var tenant = Guid.NewGuid();
+            var settings = new Dictionary<string, string?>
+            {
+                ["ClientId"] = "fixture-service", ["TenantId"] = tenant.ToString("D"), ["SecretFile"] = secretFile, ["Resource"] = Resource
+            };
+            var registration = PlatformIdentity.ServiceClient(Section(settings));
+            Assert.Equal(tenant, registration.TenantId);
+            Assert.Equal([Resource], registration.Resources);
+            Assert.Equal(ClientTypes.Confidential, registration.Application.ClientType);
+            Assert.Equal("fixture-secret", registration.Application.ClientSecret);
+            Assert.Empty(registration.Application.RedirectUris);
+            Assert.Equal([Permissions.Endpoints.Token, Permissions.GrantTypes.ClientCredentials, Permissions.Prefixes.Scope + "qian.api"],
+                registration.Application.Permissions.Order(StringComparer.Ordinal));
+            settings["TenantId"] = Guid.Empty.ToString("D");
+            Assert.Throws<InvalidOperationException>(() => PlatformIdentity.ServiceClient(Section(settings)));
+        }
+        finally { directory.Delete(true); }
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

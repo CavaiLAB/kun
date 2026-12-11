@@ -136,6 +136,72 @@ public static partial class ModelCatalogEndpoints
         group.MapGet("/usage/users/{subject}", (HttpContext h, string subject, CancellationToken ct) =>
             ModelUsageAndQuotas.UserUsageProfileAsync(Catalog().Data, OptionalTenantQuery(h), subject, OptionalNullableIntQuery(h, "year"), ct)).WithMetadata(new Operation("model:read"));
 
+        group.MapGet("/reports/overview", (HttpContext h, CancellationToken ct) =>
+            DataReportsAndAnalytics.ReadDataReportsOverviewAsync(
+                Catalog().Data,
+                new DataReportQuery(
+                    TenantId: OptionalTenantQuery(h),
+                    Days: OptionalIntQuery(h, "days", 30),
+                    FromDay: OptionalStringQuery(h, "from"),
+                    ToDay: OptionalStringQuery(h, "to"),
+                    DshVersion: OptionalStringQuery(h, "dshVersion"),
+                    RuntimeHost: OptionalStringQuery(h, "runtimeHost"),
+                    TierId: OptionalStringQuery(h, "tierId"),
+                    Subjects: OptionalCsvQuery(h, "subjects")),
+                ct)).WithMetadata(new Operation("model:read"));
+
+        group.MapGet("/analytics/ai-usage", (HttpContext h, CancellationToken ct) =>
+            DataReportsAndAnalytics.ReadAiUsageAnalyticsAsync(
+                Catalog().Data,
+                new AiUsageQuery(
+                    TenantId: OptionalTenantQuery(h),
+                    Subject: OptionalStringQuery(h, "subject"),
+                    Days: OptionalIntQuery(h, "days", 30),
+                    FromDay: OptionalStringQuery(h, "from"),
+                    ToDay: OptionalStringQuery(h, "to"),
+                    LogicalModel: OptionalStringQuery(h, "model"),
+                    DshVersion: OptionalStringQuery(h, "dshVersion"),
+                    RuntimeHost: OptionalStringQuery(h, "runtimeHost")),
+                ct)).WithMetadata(new Operation("model:read"));
+
+        group.MapGet("/analytics/users/{subject}/credits-ledger", (HttpContext h, string subject, CancellationToken ct) =>
+            DataReportsAndAnalytics.ReadCreditsLedgerAsync(
+                Catalog().Data,
+                OptionalTenantQuery(h),
+                subject,
+                OptionalIntQuery(h, "days", 90),
+                OptionalStringQuery(h, "kind"),
+                OptionalStringQuery(h, "q"),
+                ct)).WithMetadata(new Operation("model:read"));
+
+        group.MapGet("/analytics/calls", (HttpContext h, CancellationToken ct) =>
+            DataReportsAndAnalytics.ReadCallLogsAsync(
+                Catalog().Data,
+                new CallLogQuery(
+                    TenantId: OptionalTenantQuery(h),
+                    Subject: OptionalStringQuery(h, "subject"),
+                    SessionId: OptionalStringQuery(h, "sessionId"),
+                    LogicalModel: OptionalStringQuery(h, "model"),
+                    UpstreamId: OptionalStringQuery(h, "upstreamId"),
+                    ReasoningEffort: OptionalStringQuery(h, "effort"),
+                    AgentRole: OptionalStringQuery(h, "agentRole"),
+                    RuntimeHost: OptionalStringQuery(h, "runtimeHost"),
+                    Status: OptionalStringQuery(h, "status"),
+                    MinTtftMs: OptionalNullableIntQuery(h, "minTtftMs"),
+                    Days: OptionalIntQuery(h, "days", 30),
+                    Search: OptionalStringQuery(h, "q"),
+                    Offset: OptionalIntQuery(h, "offset", 0),
+                    Limit: OptionalIntQuery(h, "limit", 50)),
+                ct)).WithMetadata(new Operation("model:read"));
+
+        group.MapGet("/analytics/sessions/{sessionId}/trajectory", (HttpContext h, string sessionId, CancellationToken ct) =>
+            DataReportsAndAnalytics.ReadSessionTrajectoryAsync(
+                Catalog().Data,
+                OptionalTenantQuery(h),
+                callerSubject: null,
+                sessionId,
+                ct)).WithMetadata(new Operation("model:read"));
+
         group.MapGet("/dsh-runtime", (HttpContext h, CancellationToken ct) =>
             DshRuntimeGovernance.ReadPolicyAsync(Catalog().Data, OptionalTenantQuery(h), ct)).WithMetadata(new Operation("model:read"));
         group.MapGet("/dsh-runtime/patch", async (HttpContext h, CancellationToken ct) =>
@@ -209,6 +275,24 @@ public static partial class ModelCatalogEndpoints
         group.MapGet("/available", (HttpContext http, CancellationToken ct) => source().ModelCatalog().VisibleAsync(WorkspaceTenant(http), ct));
         group.MapGet("/me/profile", (HttpContext http, CancellationToken ct) =>
             ModelUsageAndQuotas.UserUsageProfileAsync(Catalog().Data, WorkspaceTenant(http), User(http).Subject, OptionalNullableIntQuery(http, "year"), ct));
+        group.MapGet("/me/credits-ledger", (HttpContext http, CancellationToken ct) =>
+            DataReportsAndAnalytics.ReadCreditsLedgerAsync(
+                Catalog().Data,
+                WorkspaceTenant(http),
+                User(http).Subject,
+                OptionalIntQuery(http, "days", 90),
+                OptionalStringQuery(http, "kind"),
+                OptionalStringQuery(http, "q"),
+                ct));
+        group.MapGet("/me/sessions/{sessionId}/trajectory", (HttpContext http, string sessionId, CancellationToken ct) =>
+            DataReportsAndAnalytics.ReadSessionTrajectoryAsync(
+                Catalog().Data,
+                WorkspaceTenant(http),
+                User(http).Subject,
+                sessionId,
+                ct));
+        group.MapPost("/telemetry/batches", (HttpContext http, TelemetryBatchInput input, CancellationToken ct) =>
+            DataReportsAndAnalytics.IngestTelemetryBatchAsync(Catalog().Data, WorkspaceTenant(http), User(http).Subject, input, ct));
         group.MapGet("/dsh-runtime/effective", (HttpContext http, CancellationToken ct) =>
             DshRuntimeGovernance.ResolveEffectiveForMemberAsync(Catalog().Data, WorkspaceTenant(http), User(http).Subject, ct));
         group.MapGet("/v1/models", async (HttpContext http, CancellationToken ct) =>
@@ -278,6 +362,26 @@ public static partial class ModelCatalogEndpoints
         var raw = (string?)http.Request.Query[name];
         if (string.IsNullOrWhiteSpace(raw)) return null;
         return int.TryParse(raw, out var v) ? v : throw CatalogRules.Invalid(name);
+    }
+
+    private static string? OptionalStringQuery(HttpContext http, string name)
+    {
+        var raw = (string?)http.Request.Query[name];
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var s = raw.Trim();
+        if (s.Length > 200 || s.Any(char.IsControl)) throw CatalogRules.Invalid(name);
+        return s;
+    }
+
+    private static string[]? OptionalCsvQuery(HttpContext http, string name)
+    {
+        var raw = (string?)http.Request.Query[name];
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var items = raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(s => s.Length is > 0 and <= 128 && s.All(c => !char.IsControl(c)))
+            .Take(2000)
+            .ToArray();
+        return items.Length == 0 ? null : items;
     }
 
     private static Guid WorkspaceTenant(HttpContext http)

@@ -46,7 +46,8 @@ internal sealed record DshRuntimeDocument(
     string[] CanarySubjects,
     DshReleaseEntry[] Releases,
     DshSandboxPolicy Sandbox,
-    DshPluginPolicyItem[] Plugins);
+    DshPluginPolicyItem[] Plugins,
+    string TelemetryPrivacyLevel = "L1");
 
 internal sealed record DshRuntimePolicyInput(
     Guid? TenantId,
@@ -58,7 +59,8 @@ internal sealed record DshRuntimePolicyInput(
     DshReleaseEntry[] Releases,
     DshSandboxPolicy Sandbox,
     DshPluginPolicyItem[] Plugins,
-    int Revision);
+    int Revision,
+    string? TelemetryPrivacyLevel = null);
 
 internal static partial class DshRuntimeGovernance
 {
@@ -68,6 +70,7 @@ internal static partial class DshRuntimeGovernance
     private static readonly string[] AllowedReleaseStatuses = ["active", "canary", "deprecated"];
     private static readonly string[] AllowedSandboxModes = ["embedded_workstation", "standalone_container", "hybrid"];
     private static readonly string[] AllowedPluginCategories = ["core", "profile", "insights", "app", "connector"];
+    internal static readonly string[] AllowedPrivacyLevels = ["L1", "L2", "L3", "disabled"];
 
     internal static DshRuntimeDocument DefaultDocument() => new(
         DefaultVersion: CurrentPinnedVersion,
@@ -95,7 +98,8 @@ internal static partial class DshRuntimeGovernance
             IdlePauseMinutes: 30,
             MaxInstances: 200,
             DisableUserPluginInstall: true),
-        Plugins: StarterPlugins());
+        Plugins: StarterPlugins(),
+        TelemetryPrivacyLevel: "L1");
 
     internal static DshPluginPolicyItem[] StarterPlugins() =>
     [
@@ -148,6 +152,18 @@ internal static partial class DshRuntimeGovernance
             Locked: true,
             DefaultConfig: ParseConfig("""{"defaultPlacement":"tab","showOverviewPanel":false,"showFleetTab":true,"defaultRangeDays":30}""")),
         new(
+            Id: "jx-telemetry-reporter",
+            PackageName: "@jx/telemetry-reporter",
+            DisplayName: "会话遥测与用量归因上报",
+            Category: "insights",
+            Summary: "基于 DSH 官方 sessionTelemetry 与脱敏瀑布流，零公网外联向企业平台网关上报会话、8 类上下文构成及插件/MCP/技能归因指标",
+            EntryPath: "../node_modules/@jx/telemetry-reporter/lib/index.js",
+            PreseededInDistribution: true,
+            Mandatory: false,
+            DefaultEnabled: true,
+            Locked: true,
+            DefaultConfig: ParseConfig("""{"privacyLevel":"L1","batchIntervalSeconds":15}""")),
+        new(
             Id: "jx-enterprise-workbench",
             PackageName: "@jx/enterprise-workbench",
             DisplayName: "设备台账工作台（样板）",
@@ -171,9 +187,16 @@ internal static partial class DshRuntimeGovernance
         if (doc is null || doc.Releases is not { Length: > 0 } || doc.Plugins is not { Length: > 0 })
             return DefaultDocument();
         // 自动补齐后续版本新增的内置标准插件，保留管理员已有配置
+        var privacy = AllowedPrivacyLevels.Contains(doc.TelemetryPrivacyLevel, StringComparer.Ordinal)
+            ? doc.TelemetryPrivacyLevel
+            : "L1";
         var existingIds = doc.Plugins.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
         var missing = StarterPlugins().Where(p => !existingIds.Contains(p.Id)).ToArray();
-        return missing.Length == 0 ? doc : doc with { Plugins = [.. doc.Plugins, .. missing] };
+        return doc with
+        {
+            TelemetryPrivacyLevel = privacy,
+            Plugins = missing.Length == 0 ? doc.Plugins : [.. doc.Plugins, .. missing]
+        };
     }
 
     internal static async Task<object> ReadPolicyAsync(IDataService data, Guid? tenantId, CancellationToken ct)
@@ -247,17 +270,18 @@ internal static partial class DshRuntimeGovernance
             release.DesktopDownloadUrl,
             release.DesktopSha256,
             doc.Sandbox,
-            EnabledPluginIds = doc.Plugins.Where(p => p.Mandatory || p.DefaultEnabled).Select(p => p.Id).ToArray(),
-            DisabledPluginIds = doc.Plugins.Where(p => !p.Mandatory && !p.DefaultEnabled).Select(p => p.Id).ToArray(),
+            doc.TelemetryPrivacyLevel,
+            EnabledPluginIds = doc.Plugins.Where(p => IsPluginEffectiveEnabled(doc, p)).Select(p => p.Id).ToArray(),
+            DisabledPluginIds = doc.Plugins.Where(p => !IsPluginEffectiveEnabled(doc, p)).Select(p => p.Id).ToArray(),
             Plugins = doc.Plugins.Select(p => new
             {
                 p.Id,
                 p.PackageName,
                 p.DisplayName,
                 p.Category,
-                Enabled = p.Mandatory || p.DefaultEnabled,
+                Enabled = IsPluginEffectiveEnabled(doc, p),
                 p.Locked,
-                p.DefaultConfig
+                DefaultConfig = ResolvePluginEffectiveConfig(doc, p)
             }).ToArray(),
             PatchYaml = RenderCordisPatchYaml(doc, release.Version)
         };
@@ -362,6 +386,12 @@ internal static partial class DshRuntimeGovernance
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
+        var privacyLevel = string.IsNullOrWhiteSpace(input.TelemetryPrivacyLevel)
+            ? "L1"
+            : input.TelemetryPrivacyLevel.Trim();
+        if (!AllowedPrivacyLevels.Contains(privacyLevel, StringComparer.Ordinal))
+            throw CatalogRules.Invalid("telemetryPrivacyLevel");
+
         return new DshRuntimeDocument(
             defaultVer,
             minVer,
@@ -370,7 +400,8 @@ internal static partial class DshRuntimeGovernance
             canarySubjects,
             [.. releases],
             sbx,
-            [.. plugins]);
+            [.. plugins],
+            privacyLevel);
     }
 
     internal static string RenderCordisPatchYaml(DshRuntimeDocument doc, string targetVersion)
@@ -392,7 +423,8 @@ internal static partial class DshRuntimeGovernance
         var inserts = new List<DshPluginPolicyItem>();
         foreach (var plugin in doc.Plugins)
         {
-            var enabled = plugin.Mandatory || plugin.DefaultEnabled;
+            var enabled = IsPluginEffectiveEnabled(doc, plugin);
+            var effectiveConfig = ResolvePluginEffectiveConfig(doc, plugin);
             if (plugin.PreseededInDistribution)
             {
                 if (!enabled)
@@ -400,16 +432,16 @@ internal static partial class DshRuntimeGovernance
                     sb.AppendLine("- id: " + plugin.Id);
                     sb.AppendLine("  disabled: true");
                 }
-                else if (plugin.DefaultConfig is { Count: > 0 })
+                else if (effectiveConfig is { Count: > 0 })
                 {
                     sb.AppendLine("- id: " + plugin.Id);
                     sb.AppendLine("  disabled: false");
-                    AppendYamlConfig(sb, "  ", plugin.DefaultConfig);
+                    AppendYamlConfig(sb, "  ", effectiveConfig);
                 }
             }
             else if (enabled)
             {
-                inserts.Add(plugin);
+                inserts.Add(plugin with { DefaultConfig = effectiveConfig });
             }
         }
 
@@ -426,6 +458,37 @@ internal static partial class DshRuntimeGovernance
         }
 
         return sb.ToString();
+    }
+
+    internal static async Task<string> ResolveTelemetryPrivacyLevelAsync(IDataService data, Guid tenant, CancellationToken ct)
+    {
+        await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
+        var db = session.Context;
+        var scopeKey = tenant.ToString("D");
+        var rows = await db.DshRuntimePolicies.AsNoTracking()
+            .Where(x => x.ScopeKey == scopeKey || x.ScopeKey == "platform")
+            .ToListAsync(ct).ConfigureAwait(false);
+        var exact = rows.FirstOrDefault(x => x.ScopeKey == scopeKey);
+        var platform = rows.FirstOrDefault(x => x.ScopeKey == "platform");
+        var doc = DeserializeOrDefault(exact?.DocumentJson ?? platform?.DocumentJson);
+        return doc.TelemetryPrivacyLevel;
+    }
+
+    private static bool IsPluginEffectiveEnabled(DshRuntimeDocument doc, DshPluginPolicyItem plugin)
+    {
+        if (plugin.Id == "jx-telemetry-reporter" && doc.TelemetryPrivacyLevel == "disabled")
+            return false;
+        return plugin.Mandatory || plugin.DefaultEnabled;
+    }
+
+    private static Dictionary<string, JsonElement>? ResolvePluginEffectiveConfig(DshRuntimeDocument doc, DshPluginPolicyItem plugin)
+    {
+        if (plugin.Id != "jx-telemetry-reporter") return plugin.DefaultConfig;
+        var clone = plugin.DefaultConfig is not null
+            ? new Dictionary<string, JsonElement>(plugin.DefaultConfig, StringComparer.Ordinal)
+            : new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        clone["privacyLevel"] = JsonSerializer.SerializeToElement(doc.TelemetryPrivacyLevel);
+        return clone;
     }
 
     private static void AppendYamlConfig(StringBuilder sb, string indent, Dictionary<string, JsonElement> config)

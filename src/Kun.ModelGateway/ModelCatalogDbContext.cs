@@ -21,6 +21,10 @@ public sealed partial class ModelCatalogDbContext(DbContextOptions<ModelCatalogD
     internal DbSet<UserQuotaRow> UserQuotas => Set<UserQuotaRow>();
     internal DbSet<ModelUsageDailyRow> UsageDaily => Set<ModelUsageDailyRow>();
     internal DbSet<ModelUsageEventRow> UsageEvents => Set<ModelUsageEventRow>();
+    internal DbSet<CreditLedgerEntryRow> CreditLedgerEntries => Set<CreditLedgerEntryRow>();
+    internal DbSet<DshSessionSummaryRow> DshSessionSummaries => Set<DshSessionSummaryRow>();
+    internal DbSet<DshToolInvocationRow> DshToolInvocations => Set<DshToolInvocationRow>();
+    internal DbSet<DshMemberDailyActivityRow> DshMemberDailyActivities => Set<DshMemberDailyActivityRow>();
     internal DbSet<DshRuntimePolicyRow> DshRuntimePolicies => Set<DshRuntimePolicyRow>();
     internal DbSet<ProviderDirectorySnapshotRow> ProviderDirectorySnapshots => Set<ProviderDirectorySnapshotRow>();
     internal DbSet<VaultItemRow> VaultItems => Set<VaultItemRow>();
@@ -83,8 +87,82 @@ public sealed partial class ModelCatalogDbContext(DbContextOptions<ModelCatalogD
         ev.ToTable("model_usage_events").HasKey(x => x.Id);
         ev.HasAnnotation("Kun:CrossTenantManagement", true);
         ev.Property(x => x.Credits).HasPrecision(18, 6);
+        ev.Property(x => x.RequestId).HasMaxLength(128).HasDefaultValue("");
+        ev.Property(x => x.ServedModel).HasMaxLength(128).HasDefaultValue("");
+        ev.Property(x => x.SessionId).HasMaxLength(128);
+        ev.Property(x => x.ParentSessionId).HasMaxLength(128);
+        ev.Property(x => x.AgentRole).HasMaxLength(32).HasDefaultValue("main");
+        ev.Property(x => x.RunMode).HasMaxLength(32).HasDefaultValue("default");
+        ev.Property(x => x.RuntimeHost).HasMaxLength(32).HasDefaultValue("desktop");
+        ev.Property(x => x.DshVersion).HasMaxLength(48).HasDefaultValue("");
+        ev.Property(x => x.HttpStatus).HasDefaultValue(200);
+        ev.Property(x => x.FinishReason).HasMaxLength(32).HasDefaultValue("stop");
+        ev.Property(x => x.ErrorCode).HasMaxLength(64);
         ev.HasIndex(x => x.OccurredAt);
+        ev.HasIndex(x => new { x.TenantId, x.Day });
         ev.HasIndex(x => new { x.TenantId, x.Subject, x.OccurredAt });
+        ev.HasIndex(x => new { x.TenantId, x.SessionId, x.OccurredAt });
+
+        var ledger = modelBuilder.Entity<CreditLedgerEntryRow>();
+        ledger.ToTable("credit_ledger_entries").HasKey(x => x.Id);
+        ledger.HasAnnotation("Kun:CrossTenantManagement", true);
+        ledger.Property(x => x.Subject).HasMaxLength(128);
+        ledger.Property(x => x.Day).HasMaxLength(16);
+        ledger.Property(x => x.EntryKind).HasMaxLength(32);
+        ledger.Property(x => x.SessionId).HasMaxLength(128);
+        ledger.Property(x => x.Title).HasMaxLength(240);
+        ledger.Property(x => x.Subtitle).HasMaxLength(240);
+        ledger.Property(x => x.LogicalModel).HasMaxLength(128);
+        ledger.Property(x => x.DeltaCredits).HasPrecision(18, 6);
+        ledger.HasIndex(x => new { x.TenantId, x.Subject, x.Day });
+        ledger.HasIndex(x => new { x.TenantId, x.Subject, x.OccurredAt });
+        ledger.HasIndex(x => new { x.TenantId, x.SessionId });
+
+        var sessionSummary = modelBuilder.Entity<DshSessionSummaryRow>();
+        sessionSummary.ToTable("dsh_session_summaries").HasKey(x => new { x.TenantId, x.SessionId });
+        sessionSummary.HasAnnotation("Kun:CrossTenantManagement", true);
+        sessionSummary.Property(x => x.SessionId).HasMaxLength(128);
+        sessionSummary.Property(x => x.Subject).HasMaxLength(128);
+        sessionSummary.Property(x => x.ParentSessionId).HasMaxLength(128);
+        sessionSummary.Property(x => x.Title).HasMaxLength(240);
+        sessionSummary.Property(x => x.Cwd).HasMaxLength(300);
+        sessionSummary.Property(x => x.RunMode).HasMaxLength(32).HasDefaultValue("default");
+        sessionSummary.Property(x => x.RuntimeHost).HasMaxLength(32).HasDefaultValue("desktop");
+        sessionSummary.Property(x => x.DshVersion).HasMaxLength(48).HasDefaultValue("");
+        sessionSummary.Property(x => x.TotalCredits).HasPrecision(18, 6);
+        sessionSummary.Property(x => x.CompositionJson).HasColumnName("composition").HasColumnType("jsonb");
+        sessionSummary.Property(x => x.TrajectoryStepsJson).HasColumnName("trajectory_steps").HasColumnType("jsonb");
+        sessionSummary.Property(x => x.WorkspaceItemsJson).HasColumnName("workspace_items").HasColumnType("jsonb");
+        sessionSummary.HasIndex(x => new { x.TenantId, x.Subject, x.LastActiveAt });
+        sessionSummary.HasIndex(x => new { x.TenantId, x.ParentSessionId });
+
+        var toolCall = modelBuilder.Entity<DshToolInvocationRow>();
+        toolCall.ToTable("dsh_tool_invocations").HasKey(x => new { x.TenantId, x.SessionId, x.CallId });
+        toolCall.HasAnnotation("Kun:CrossTenantManagement", true);
+        toolCall.Property(x => x.SessionId).HasMaxLength(128);
+        toolCall.Property(x => x.CallId).HasMaxLength(128);
+        toolCall.Property(x => x.Subject).HasMaxLength(128);
+        toolCall.Property(x => x.Day).HasMaxLength(16);
+        toolCall.Property(x => x.ToolName).HasMaxLength(128);
+        toolCall.Property(x => x.SourceKind).HasMaxLength(24);
+        toolCall.Property(x => x.SourceId).HasMaxLength(128);
+        toolCall.Property(x => x.ErrorCode).HasMaxLength(64);
+        toolCall.Property(x => x.SummaryText).HasMaxLength(500);
+        toolCall.HasIndex(x => new { x.TenantId, x.Day, x.SourceKind, x.SourceId });
+        toolCall.HasIndex(x => new { x.TenantId, x.Subject, x.Day });
+
+        var memberDaily = modelBuilder.Entity<DshMemberDailyActivityRow>();
+        memberDaily.ToTable("dsh_member_daily_activities").HasKey(x => new { x.TenantId, x.Subject, x.Day });
+        memberDaily.HasAnnotation("Kun:CrossTenantManagement", true);
+        memberDaily.Property(x => x.Subject).HasMaxLength(128);
+        memberDaily.Property(x => x.Day).HasMaxLength(16);
+        memberDaily.Property(x => x.RuntimeHost).HasMaxLength(32).HasDefaultValue("desktop");
+        memberDaily.Property(x => x.DshVersion).HasMaxLength(48).HasDefaultValue("");
+        memberDaily.Property(x => x.EnabledPluginsJson).HasColumnName("enabled_plugins").HasColumnType("jsonb");
+        memberDaily.Property(x => x.WorkspacesJson).HasColumnName("workspaces").HasColumnType("jsonb");
+        memberDaily.Property(x => x.ProgramCountsJson).HasColumnName("program_counts").HasColumnType("jsonb");
+        memberDaily.HasIndex(x => new { x.TenantId, x.Day });
+        memberDaily.HasIndex(x => new { x.Subject, x.Day });
 
         var dshPolicy = modelBuilder.Entity<DshRuntimePolicyRow>();
         dshPolicy.ToTable("dsh_runtime_policies").HasKey(x => x.ScopeKey);
@@ -180,17 +258,142 @@ internal sealed class ModelUsageEventRow
     public string Subject { get; set; } = "";
     public DateTimeOffset OccurredAt { get; set; }
     public string Day { get; set; } = "";
+    public string RequestId { get; set; } = "";
     public string LogicalModel { get; set; } = "";
     public string UpstreamId { get; set; } = "";
+    public string ServedModel { get; set; } = "";
+    public string? SessionId { get; set; }
+    public string? ParentSessionId { get; set; }
+    public int TurnNumber { get; set; }
+    public int StepNumber { get; set; }
+    public string AgentRole { get; set; } = "main";
+    public string RunMode { get; set; } = "default";
+    public string RuntimeHost { get; set; } = "desktop";
+    public string DshVersion { get; set; } = "";
+    public int ToolsCount { get; set; }
     public bool Streaming { get; set; }
     public string ReasoningEffort { get; set; } = "none";
     public bool FastMode { get; set; }
     public long PromptTokens { get; set; }
     public long CompletionTokens { get; set; }
     public long CachedTokens { get; set; }
+    public long CacheWriteTokens { get; set; }
+    public long ReasoningTokens { get; set; }
     public long TotalTokens { get; set; }
     public decimal Credits { get; set; }
+    public int TtftMs { get; set; }
+    public int DecodeMs { get; set; }
     public long DurationMs { get; set; }
+    public int RetryCount { get; set; }
+    public int HttpStatus { get; set; } = 200;
+    public string FinishReason { get; set; } = "stop";
+    public string? ErrorCode { get; set; }
+}
+
+internal sealed class CreditLedgerEntryRow
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public string Subject { get; set; } = "";
+    public string Day { get; set; } = "";
+    public string EntryKind { get; set; } = "call_consume";
+    public string? SessionId { get; set; }
+    public Guid? CallEventId { get; set; }
+    public string Title { get; set; } = "";
+    public string? Subtitle { get; set; }
+    public string? LogicalModel { get; set; }
+    public decimal DeltaCredits { get; set; }
+    public long DeltaTokens { get; set; }
+    public long CachedTokens { get; set; }
+    public DateTimeOffset OccurredAt { get; set; }
+}
+
+internal sealed class DshSessionSummaryRow
+{
+    public Guid TenantId { get; set; }
+    public string SessionId { get; set; } = "";
+    public string Subject { get; set; } = "";
+    public string? ParentSessionId { get; set; }
+    public string Title { get; set; } = "";
+    public string? Cwd { get; set; }
+    public string RunMode { get; set; } = "default";
+    public string RuntimeHost { get; set; } = "desktop";
+    public string DshVersion { get; set; } = "";
+    public int Turns { get; set; }
+    public int Steps { get; set; }
+    public int ToolCalls { get; set; }
+    public int SkillLoads { get; set; }
+    public int Compactions { get; set; }
+    public int FilesRead { get; set; }
+    public int FilesWritten { get; set; }
+    public int LinesAdded { get; set; }
+    public int LinesRemoved { get; set; }
+    public int CommandsRun { get; set; }
+    public int CommandsFailed { get; set; }
+    public long LlmMs { get; set; }
+    public long ToolMs { get; set; }
+    public long TtftMs { get; set; }
+    public long DecodeMs { get; set; }
+    public long TotalTokens { get; set; }
+    public long CachedTokens { get; set; }
+    public long ReasoningTokens { get; set; }
+    public decimal TotalCredits { get; set; }
+    public string CompositionJson { get; set; } = "{}";
+    public string TrajectoryStepsJson { get; set; } = "[]";
+    public string WorkspaceItemsJson { get; set; } = "{}";
+    public DateTimeOffset StartedAt { get; set; }
+    public DateTimeOffset LastActiveAt { get; set; }
+}
+
+internal sealed class DshToolInvocationRow
+{
+    public Guid TenantId { get; set; }
+    public string SessionId { get; set; } = "";
+    public string CallId { get; set; } = "";
+    public string Subject { get; set; } = "";
+    public string Day { get; set; } = "";
+    public int TurnNumber { get; set; }
+    public int StepNumber { get; set; }
+    public string ToolName { get; set; } = "";
+    public string SourceKind { get; set; } = "builtin";
+    public string SourceId { get; set; } = "";
+    public int SchemaTokens { get; set; }
+    public int DurationMs { get; set; }
+    public bool IsError { get; set; }
+    public string? ErrorCode { get; set; }
+    public string? SummaryText { get; set; }
+    public DateTimeOffset OccurredAt { get; set; }
+}
+
+internal sealed class DshMemberDailyActivityRow
+{
+    public Guid TenantId { get; set; }
+    public string Subject { get; set; } = "";
+    public string Day { get; set; } = "";
+    public int ActiveSeconds { get; set; }
+    public int SessionsCount { get; set; }
+    public int TurnsCount { get; set; }
+    public int StepsCount { get; set; }
+    public int ToolCallsCount { get; set; }
+    public int PluginCallsCount { get; set; }
+    public int McpCallsCount { get; set; }
+    public int SkillLoadsCount { get; set; }
+    public int SubagentsSpawned { get; set; }
+    public int FilesRead { get; set; }
+    public int FilesWritten { get; set; }
+    public int LinesAdded { get; set; }
+    public int LinesRemoved { get; set; }
+    public int CommandsRun { get; set; }
+    public int CommandsSucceeded { get; set; }
+    public int ScheduledJobsRun { get; set; }
+    public int SandboxSessions { get; set; }
+    public string RuntimeHost { get; set; } = "desktop";
+    public string DshVersion { get; set; } = "";
+    public string EnabledPluginsJson { get; set; } = "[]";
+    public string WorkspacesJson { get; set; } = "[]";
+    public string ProgramCountsJson { get; set; } = "{}";
+    public DateTimeOffset FirstActiveAt { get; set; }
+    public DateTimeOffset LastActiveAt { get; set; }
 }
 
 internal sealed class DshRuntimePolicyRow

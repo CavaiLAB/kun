@@ -35,7 +35,9 @@ internal static partial class WorkspaceChat
         string logical;
         bool streaming;
         string? rawEffort;
+        int toolsCount = 0;
         long fallbackPromptTokens;
+        var correlation = ExtractCorrelation(http.Request.Headers);
         try
         {
             input = await ReadObjectAsync(http.Request.Body, RequestLimit, ct).ConfigureAwait(false);
@@ -48,9 +50,13 @@ internal static partial class WorkspaceChat
             {
                 if (input.Any(x => !RequestFields.Contains(x.Key)) || input["messages"] is not JsonArray { Count: > 0 } messages ||
                     messages.Any(x => !TextMessage(x))) throw CatalogRules.Invalid("messages");
-                if (input["tools"] is { } tools && (tools is not JsonArray definitions ||
-                    definitions.Any(x => x is not JsonObject tool || (string?)tool["type"] != "function" || tool["function"] is not JsonObject)))
-                    throw CatalogRules.Invalid("tools");
+                if (input["tools"] is { } tools)
+                {
+                    if (tools is not JsonArray definitions ||
+                        definitions.Any(x => x is not JsonObject tool || (string?)tool["type"] != "function" || tool["function"] is not JsonObject))
+                        throw CatalogRules.Invalid("tools");
+                    toolsCount = definitions.Count;
+                }
             }
             logical = CatalogRules.Id((string?)input["model"]);
             streaming = (bool?)input["stream"] ?? false;
@@ -64,7 +70,16 @@ internal static partial class WorkspaceChat
         var (model, route, target) = await catalog.ResolveWorkspaceTargetAsync(tenant, logical, embedding ? "embedding" : "chat", ct).ConfigureAwait(false);
         if (!embedding && !actor.StartsWith("service/", StringComparison.Ordinal))
         {
-            await ModelUsageAndQuotas.EnforceBeforeChatAsync(catalog.Data, tenant, actor, rawEffort, ct).ConfigureAwait(false);
+            try
+            {
+                await ModelUsageAndQuotas.EnforceBeforeChatAsync(catalog.Data, tenant, actor, rawEffort, ct).ConfigureAwait(false);
+            }
+            catch (ErrorException quotaErr) when (quotaErr.Error.Pointer is "#/quota/tokens" or "#/quota/credits")
+            {
+                await RecordRejectedCallAsync(catalog.Data, tenant, actor, logical, route, streaming, rawEffort, toolsCount, correlation,
+                    429, "rate_limited", quotaErr.Error.Pointer ?? "quota_exceeded", ct).ConfigureAwait(false);
+                throw;
+            }
         }
         var estimatedInput = ModelCreditCalculation.EstimateTokens(
             embedding ? input["input"]?.ToJsonString() : input["messages"]?.ToJsonString());
@@ -78,6 +93,11 @@ internal static partial class WorkspaceChat
         catch (ErrorException error) when (error.Error.Pointer is "#/quota/insufficient_quota" or "#/quota/rate_limit_exceeded")
         {
             var exhausted = error.Error.Pointer == "#/quota/insufficient_quota";
+            if (!embedding && !actor.StartsWith("service/", StringComparison.Ordinal))
+            {
+                await RecordRejectedCallAsync(catalog.Data, tenant, actor, logical, route, streaming, rawEffort, toolsCount, correlation,
+                    429, "rate_limited", exhausted ? "insufficient_quota" : "rate_limit_exceeded", ct).ConfigureAwait(false);
+            }
             http.Response.StatusCode = StatusCodes.Status429TooManyRequests;
             await http.Response.WriteAsJsonAsync(new
             {
@@ -122,27 +142,30 @@ internal static partial class WorkspaceChat
                 call).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.TooManyRequests) throw Failure(PlatformErrors.RateLimited);
             if (!response.IsSuccessStatusCode) throw Failure(PlatformErrors.BadGateway);
+            var upstreamReqId = RequestId(response);
             receipt = gpuWorks ? new()
             {
                 Id = meter.Id,
                 At = meter.At,
                 UpstreamId = route.UpstreamId,
                 ServedName = route.RemoteName,
-                RequestId = RequestId(response),
+                RequestId = upstreamReqId,
                 TenantId = tenant,
                 Actor = actor
             } : null;
+            sample.UpstreamRequestId = upstreamReqId;
             await using var body = await response.Content.ReadAsStreamAsync(call).ConfigureAwait(false);
             if (streaming)
             {
                 if (response.Content.Headers.ContentType?.MediaType != "text/event-stream") throw new JsonException();
                 http.Response.ContentType = "text/event-stream";
                 http.Response.Headers["X-Accel-Buffering"] = "no";
-                await StreamReplyAsync(body, http.Response, logical, includeUsage, sample, () => FinishAsync(call, charge: true), call).ConfigureAwait(false);
+                await StreamReplyAsync(body, http.Response, logical, includeUsage, sample, started, () => FinishAsync(call, charge: true), call).ConfigureAwait(false);
             }
             else
             {
                 var reply = await ReadObjectAsync(body, ResponseLimit, call).ConfigureAwait(false);
+                sample.MarkFirstToken(started.ElapsedMilliseconds);
                 var projected = Project(reply, logical, embedding);
                 sample.Observe(reply, embedding);
                 await FinishAsync(call, charge: true).ConfigureAwait(false);
@@ -184,10 +207,18 @@ internal static partial class WorkspaceChat
                 var promptTokens = Math.Max(0, sample.Input ?? fallbackPromptTokens);
                 var completionTokens = Math.Max(0, sample.Output ?? sample.EstimatedOutput);
                 var cachedTokens = Math.Max(0, sample.Cached);
+                var cacheWriteTokens = Math.Max(0, sample.CacheWrite);
+                var reasoningTokens = Math.Max(0, sample.ReasoningTokens > 0 ? sample.ReasoningTokens : sample.EstimatedReasoningOutput);
                 var totalTokens = Math.Max(1, promptTokens + completionTokens);
                 var effort = ModelUsageAndQuotas.NormalizeEffort(rawEffort, sample.HasReasoning, logical);
                 var fast = ModelUsageAndQuotas.IsFastMode(effort, logical);
                 var credits = ModelUsageAndQuotas.ComputeCredits(model.Capabilities, promptTokens, completionTokens, cachedTokens, occurredAt);
+                var totalElapsedMs = Math.Max(1L, started.ElapsedMilliseconds);
+                var ttftMs = (int)Math.Clamp(sample.FirstTokenElapsedMs ?? totalElapsedMs, 1L, Math.Min(int.MaxValue, totalElapsedMs));
+                var decodeMs = streaming ? (int)Math.Clamp(totalElapsedMs - ttftMs, 0L, int.MaxValue) : 0;
+                var finishReason = !string.IsNullOrWhiteSpace(sample.FinishReason)
+                    ? sample.FinishReason!
+                    : (ct.IsCancellationRequested ? "cancelled" : "stop");
                 await ModelUsageAndQuotas.RecordChatUsageAsync(
                     catalog.Data,
                     new ChatMeteringRecord(
@@ -203,8 +234,28 @@ internal static partial class WorkspaceChat
                         cachedTokens,
                         totalTokens,
                         credits,
-                        Math.Max(1L, started.ElapsedMilliseconds),
-                        occurredAt),
+                        totalElapsedMs,
+                        occurredAt,
+                        RequestId: sample.UpstreamRequestId ?? sample.ResponseId ?? meter.Id.ToString("N"),
+                        ServedModel: route.RemoteName,
+                        SessionId: correlation.SessionId,
+                        SessionTitle: correlation.SessionTitle,
+                        ParentSessionId: correlation.ParentSessionId,
+                        TurnNumber: correlation.TurnNumber,
+                        StepNumber: correlation.StepNumber,
+                        AgentRole: correlation.AgentRole,
+                        RunMode: correlation.RunMode,
+                        RuntimeHost: correlation.RuntimeHost,
+                        DshVersion: correlation.DshVersion,
+                        ToolsCount: toolsCount,
+                        CacheWriteTokens: cacheWriteTokens,
+                        ReasoningTokens: Math.Min(completionTokens, reasoningTokens),
+                        TtftMs: ttftMs,
+                        DecodeMs: decodeMs,
+                        RetryCount: correlation.RetryCount,
+                        HttpStatus: 200,
+                        FinishReason: finishReason,
+                        ErrorCode: null),
                     cancellation).ConfigureAwait(false);
             }
             finished = true;
@@ -223,32 +274,74 @@ internal static partial class WorkspaceChat
         internal long? Input { get; private set; }
         internal long? Output { get; private set; }
         internal long Cached { get; private set; }
+        internal long CacheWrite { get; private set; }
+        internal long ReasoningTokens { get; private set; }
         internal long EstimatedOutput { get; private set; }
+        internal long EstimatedReasoningOutput { get; private set; }
         internal bool HasReasoning { get; private set; }
         internal bool Delivered { get; set; }
-        internal void Observe(JsonObject reply, bool embedding = false)
+        internal long? FirstTokenElapsedMs { get; private set; }
+        internal string? FinishReason { get; private set; }
+        internal string? ResponseId { get; private set; }
+        internal string? UpstreamRequestId { get; set; }
+
+        internal void MarkFirstToken(long elapsedMs)
         {
+            if (!FirstTokenElapsedMs.HasValue)
+                FirstTokenElapsedMs = Math.Max(1L, elapsedMs);
+        }
+
+        internal bool Observe(JsonObject reply, bool embedding = false)
+        {
+            var sawTokenContent = false;
+            if (ResponseId is null && (string?)reply["id"] is { Length: > 0 and <= 128 } rid)
+                ResponseId = rid;
             if (reply["usage"] is JsonObject usage)
             {
                 Input = ModelCreditCalculation.TokenValue(usage["prompt_tokens"]) ?? ModelCreditCalculation.TokenValue(usage["input_tokens"]) ?? Input;
                 Output = ModelCreditCalculation.TokenValue(usage["completion_tokens"]) ?? ModelCreditCalculation.TokenValue(usage["output_tokens"]) ?? Output;
                 if (usage["prompt_tokens_details"] is JsonObject details)
+                {
                     Cached = ModelCreditCalculation.TokenValue(details["cached_tokens"]) ?? Cached;
+                    CacheWrite = ModelCreditCalculation.TokenValue(details["cache_write_tokens"]) ?? CacheWrite;
+                }
                 else
+                {
                     Cached = ModelCreditCalculation.TokenValue(usage["prompt_cache_hit_tokens"]) ?? ModelCreditCalculation.TokenValue(usage["cache_read_input_tokens"]) ?? Cached;
-                if (usage["completion_tokens_details"] is JsonObject cDetails && (ModelCreditCalculation.TokenValue(cDetails["reasoning_tokens"]) ?? 0) > 0)
-                    HasReasoning = true;
+                }
+                CacheWrite = ModelCreditCalculation.TokenValue(usage["cache_creation_input_tokens"]) ?? CacheWrite;
+                if (usage["completion_tokens_details"] is JsonObject cDetails)
+                {
+                    var rt = ModelCreditCalculation.TokenValue(cDetails["reasoning_tokens"]) ?? 0;
+                    if (rt > 0)
+                    {
+                        ReasoningTokens = rt;
+                        HasReasoning = true;
+                    }
+                }
             }
-            if (embedding || reply["choices"] is not JsonArray choices) return;
+            if (embedding || reply["choices"] is not JsonArray choices) return false;
             foreach (var choice in choices.OfType<JsonObject>())
             {
+                if ((string?)choice["finish_reason"] is { Length: > 0 and <= 32 } fr)
+                    FinishReason = fr;
                 var message = choice["delta"] as JsonObject ?? choice["message"] as JsonObject;
                 if (message is not null)
                 {
-                    if ((string?)message["reasoning_content"] is { Length: > 0 }) HasReasoning = true;
-                    EstimatedOutput += Estimate(message["content"]) + Estimate(message["reasoning_content"]) + Estimate(message["tool_calls"]);
+                    var rEst = Estimate(message["reasoning_content"]);
+                    var cEst = Estimate(message["content"]);
+                    var tEst = Estimate(message["tool_calls"]);
+                    if (rEst > 0 || (string?)message["reasoning_content"] is { Length: > 0 })
+                    {
+                        HasReasoning = true;
+                        EstimatedReasoningOutput += rEst;
+                        sawTokenContent = true;
+                    }
+                    if (cEst > 0 || tEst > 0) sawTokenContent = true;
+                    EstimatedOutput += cEst + rEst + tEst;
                 }
             }
+            return sawTokenContent;
         }
     }
 
@@ -301,7 +394,7 @@ internal static partial class WorkspaceChat
     }
 
     private static async Task StreamReplyAsync(Stream body, HttpResponse response, string logical, bool includeUsage,
-        UsageSample usage, Func<Task> complete, CancellationToken ct)
+        UsageSample usage, Stopwatch started, Func<Task> complete, CancellationToken ct)
     {
         var reader = PipeReader.Create(body);
         var data = new StringBuilder();
@@ -335,7 +428,8 @@ internal static partial class WorkspaceChat
                         else
                         {
                             var frame = JsonNode.Parse(payload) as JsonObject ?? throw new JsonException();
-                            usage.Observe(frame);
+                            if (usage.Observe(frame))
+                                usage.MarkFirstToken(started.ElapsedMilliseconds);
                             if (!includeUsage && frame.Remove("usage") && frame["choices"] is JsonArray { Count: 0 }) continue;
                             payload = Project(frame, logical).ToJsonString();
                         }
@@ -350,6 +444,125 @@ internal static partial class WorkspaceChat
             }
         }
         finally { await reader.CompleteAsync().ConfigureAwait(false); }
+    }
+
+    private sealed record CallCorrelation(
+        string? SessionId,
+        string? SessionTitle,
+        string? ParentSessionId,
+        int TurnNumber,
+        int StepNumber,
+        string AgentRole,
+        string RunMode,
+        string RuntimeHost,
+        string DshVersion,
+        int RetryCount);
+
+    private static CallCorrelation ExtractCorrelation(IHeaderDictionary headers)
+    {
+        static string? CleanToken(string? raw, int maxLen)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            var s = raw.Trim();
+            if (s.Length > maxLen) s = s[..maxLen];
+            return s.All(c => !char.IsControl(c)) ? s : null;
+        }
+
+        static string? CleanUrlEncodedTitle(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            try
+            {
+                var decoded = Uri.UnescapeDataString(raw.Trim());
+                var cleaned = new string(decoded.Where(c => !char.IsControl(c)).ToArray()).Trim();
+                if (cleaned.Length == 0) return null;
+                return cleaned.Length > 200 ? cleaned[..200] : cleaned;
+            }
+            catch (UriFormatException)
+            {
+                return CleanToken(raw, 200);
+            }
+        }
+
+        static int ParsePositiveInt(string? raw) =>
+            int.TryParse(raw, out var n) && n is >= 0 and <= 100_000 ? n : 0;
+
+        static string PickAllowed(string? raw, string fallback, params string[] allowed)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return fallback;
+            var v = raw.Trim().ToLowerInvariant();
+            return allowed.Contains(v, StringComparer.Ordinal) ? v : fallback;
+        }
+
+        return new CallCorrelation(
+            SessionId: CleanToken(headers["X-JX-Session-Id"].FirstOrDefault(), 120),
+            SessionTitle: CleanUrlEncodedTitle(headers["X-JX-Session-Title"].FirstOrDefault()),
+            ParentSessionId: CleanToken(headers["X-JX-Parent-Session-Id"].FirstOrDefault(), 120),
+            TurnNumber: ParsePositiveInt(headers["X-JX-Turn"].FirstOrDefault()),
+            StepNumber: ParsePositiveInt(headers["X-JX-Step"].FirstOrDefault()),
+            AgentRole: PickAllowed(headers["X-JX-Agent-Role"].FirstOrDefault(), "main", "main", "subagent", "title", "compaction", "auxiliary"),
+            RunMode: PickAllowed(headers["X-JX-Run-Mode"].FirstOrDefault(), "default", "default", "plan", "goal"),
+            RuntimeHost: PickAllowed(headers["X-JX-Runtime-Host"].FirstOrDefault(), "desktop", "desktop", "jx-sandbox", "web", "api"),
+            DshVersion: CleanToken(headers["X-JX-Dsh-Version"].FirstOrDefault(), 48) ?? "",
+            RetryCount: ParsePositiveInt(headers["X-JX-Retry-Count"].FirstOrDefault()));
+    }
+
+    private static async Task RecordRejectedCallAsync(
+        Kun.EntityFrameworkCore.IDataService data,
+        Guid tenant,
+        string actor,
+        string logical,
+        ModelRoute route,
+        bool streaming,
+        string? rawEffort,
+        int toolsCount,
+        CallCorrelation correlation,
+        int httpStatus,
+        string finishReason,
+        string errorCode,
+        CancellationToken ct)
+    {
+        var occurredAt = DateTimeOffset.UtcNow;
+        var effort = ModelUsageAndQuotas.NormalizeEffort(rawEffort, false, logical);
+        var fast = ModelUsageAndQuotas.IsFastMode(effort, logical);
+        await ModelUsageAndQuotas.RecordChatUsageAsync(
+            data,
+            new ChatMeteringRecord(
+                tenant,
+                actor,
+                logical,
+                route.UpstreamId,
+                streaming,
+                effort,
+                fast,
+                PromptTokens: 0,
+                CompletionTokens: 0,
+                CachedTokens: 0,
+                TotalTokens: 0,
+                Credits: 0m,
+                DurationMs: 1L,
+                OccurredAt: occurredAt,
+                RequestId: Guid.CreateVersion7().ToString("N"),
+                ServedModel: route.RemoteName,
+                SessionId: correlation.SessionId,
+                SessionTitle: correlation.SessionTitle,
+                ParentSessionId: correlation.ParentSessionId,
+                TurnNumber: correlation.TurnNumber,
+                StepNumber: correlation.StepNumber,
+                AgentRole: correlation.AgentRole,
+                RunMode: correlation.RunMode,
+                RuntimeHost: correlation.RuntimeHost,
+                DshVersion: correlation.DshVersion,
+                ToolsCount: toolsCount,
+                CacheWriteTokens: 0,
+                ReasoningTokens: 0,
+                TtftMs: 0,
+                DecodeMs: 0,
+                RetryCount: correlation.RetryCount,
+                HttpStatus: httpStatus,
+                FinishReason: finishReason,
+                ErrorCode: errorCode),
+            ct).ConfigureAwait(false);
     }
 
     private static ErrorException Failure(ErrorCode code) => new(new Error(code));

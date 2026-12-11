@@ -16,7 +16,7 @@ name: ci
 # 调用文档站的作业另给 contents: write，被调用方只有推 main 时的发布作业用它。
 # 被调用工作流里的作业权限只能比调用方给的低。
 #
-# .NET 作业统一在 ubuntu-24.04 上跑，SDK 由复合动作 .github/actions/setup-dotnet 按仓库根的 global.json 装到独立目录。
+# .NET 作业在 DELL-001 隔离池的 Ubuntu 24.04 来宾中运行，SDK 由复合动作 .github/actions/setup-dotnet 按仓库根的 global.json 装到独立目录。
 #
 # 核心和平台项目使用仓库根的解决方案。分片 k 核对每个单元模块各自生成的 TRX 和覆盖率，
 # 平台分片与原生探针分别登记。tests/Kun.AotSmoke 核对 IsAotCompatible 项目的清单。
@@ -44,7 +44,9 @@ env:
 jobs:
   changes:
     name: 变更检测
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: dell-001-isolated-ci
+      labels: [self-hosted, linux, x64, dell-001, ci]
     timeout-minutes: 10
     outputs:
       dotnet: ${{ steps.detect.outputs.dotnet }}
@@ -79,7 +81,9 @@ jobs:
     name: 构建与门禁
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: dell-001-isolated-ci
+      labels: [self-hosted, linux, x64, dell-001, ci]
     timeout-minutes: 30
     env:
       KUN_PACK_CHECK_VERSION: "9999.12.31"
@@ -152,7 +156,9 @@ jobs:
     name: 格式
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: dell-001-isolated-ci
+      labels: [self-hosted, linux, x64, dell-001, ci]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -169,7 +175,9 @@ jobs:
     name: 测试（分片 ${{ matrix.shard }}）
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: dell-001-isolated-ci
+      labels: [self-hosted, linux, x64, dell-001, ci]
     permissions:
       contents: read
       packages: read
@@ -309,7 +317,9 @@ jobs:
     name: 测试分片汇总核对
     needs: [changes, dotnet-build, dotnet-test]
     if: ${{ !cancelled() && needs.changes.outputs.dotnet == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: dell-001-isolated-ci
+      labels: [self-hosted, linux, x64, dell-001, ci]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -349,7 +359,9 @@ jobs:
     name: AOT 冒烟宿主
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: dell-001-isolated-ci
+      labels: [self-hosted, linux, x64, dell-001, ci]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -392,7 +404,9 @@ jobs:
     name: 样例 NativeAOT 集成
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: dell-001-isolated-ci
+      labels: [self-hosted, linux, x64, dell-001, ci]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -425,7 +439,9 @@ jobs:
     name: 身份依赖方组件 NativeAOT 冒烟
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: dell-001-isolated-ci
+      labels: [self-hosted, linux, x64, dell-001, ci]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -456,7 +472,9 @@ jobs:
     name: 原生数据严格发布与真实 PostgreSQL 验收
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: dell-001-isolated-ci
+      labels: [self-hosted, linux, x64, dell-001, ci]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -486,7 +504,9 @@ jobs:
     name: 生产网关完整 NativeAOT 与真实依赖验收
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: dell-001-isolated-ci
+      labels: [self-hosted, linux, x64, dell-001, ci]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -524,7 +544,9 @@ jobs:
     name: 原生审计严格发布与真实 PostgreSQL 验收
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: dell-001-isolated-ci
+      labels: [self-hosted, linux, x64, dell-001, ci]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -559,7 +581,9 @@ jobs:
     name: 使用文档示例
     needs: changes
     if: needs.changes.outputs.docs-examples == 'true'
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: dell-001-isolated-ci
+      labels: [self-hosted, linux, x64, dell-001, ci]
     timeout-minutes: 30
     env:
       KUN_DOCS_EXAMPLES_VERSION: "9999.12.31"
@@ -595,7 +619,9 @@ jobs:
     name: 镜像自检
     needs: changes
     if: needs.changes.outputs.images == 'true'
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: dell-001-isolated-ci
+      labels: [self-hosted, linux, x64, dell-001, ci]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -682,7 +708,9 @@ jobs:
       - documentation
       - dev-tenant-ops
       - surfaces
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: dell-001-isolated-ci
+      labels: [self-hosted, linux, x64, dell-001, ci]
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4

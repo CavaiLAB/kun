@@ -231,11 +231,15 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("-p:KunTrxPerModule=true", commands[test])
         self.assertEqual({"a", "b", "c", "k"}, {entry["shard"] for entry in self.jobs["dotnet-test"]["strategy"]["matrix"]["include"]})
 
-    def test_dotnet_jobs_use_the_shared_sdk_action_and_ubuntu_24_04(self) -> None:
+    def test_dotnet_jobs_use_the_shared_sdk_action_and_isolated_runner_group(self) -> None:
+        runner = {
+            "group": "dell-001-isolated-ci",
+            "labels": ["self-hosted", "linux", "x64", "dell-001", "ci"],
+        }
         for name, job in self.jobs.items():
             if name in self.called:
                 continue
-            self.assertEqual("ubuntu-24.04", job["runs-on"], f"作业 {name} 要钉 ubuntu-24.04")
+            self.assertEqual(runner, job["runs-on"], f"作业 {name} 要使用 DELL-001 隔离 CI 组")
             steps = job.get("steps") or []
             for step in steps:
                 uses = str(step.get("uses", ""))

@@ -68,7 +68,7 @@ DOCUMENTATION_LINK_TARGETS: Tuple[str, ...] = ("src/**", "hosts/**", "tools/**",
 # 这些文件一改，全部区域都算改动：作业的定义、区域表本身或共用的复合动作变了。
 EVERYTHING: Tuple[str, ...] = (".github/workflows/ci.yml", ".github/actions/**", "scripts/ci_changes.py")
 # 不落进任何区域、改了不跑检查的文件。
-NO_CHECK: Tuple[str, ...] = ("*.md", "LICENSE", ".gitignore", "docs/**", "**/*.md", ".github/originals/**")
+NO_CHECK: Tuple[str, ...] = ("*.md", "LICENSE", ".gitignore", "docs/**", "**/*.md", ".github/originals/**", ".github/actionlint.yaml")
 
 
 class Area(NamedTuple):

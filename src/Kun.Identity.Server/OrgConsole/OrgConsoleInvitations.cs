@@ -18,10 +18,28 @@ internal sealed record InvitationInput(string? Kind, string[]? Emails, Guid Orga
 
 internal sealed record InvitationApply(string? Email,
     [property: JsonPropertyName("challenge_id")] string? ChallengeId, string? Code,
-    [property: JsonPropertyName("display_name")] string? DisplayName, string? Password, string? Remark)
+    [property: JsonPropertyName("display_name")] string? DisplayName, string? Password, string? Remark,
+    [property: JsonPropertyName("organization_id")] Guid? OrganizationId = null)
 {
     public override string ToString() => nameof(InvitationApply);
 }
+
+internal sealed record GlobalInvitationSettingsInput(
+    bool? Enabled,
+    bool? AllowAllMembers,
+    string? NonAdminScope,
+    Guid[]? SpecifiedOrgIds,
+    int? NonAdminExpiresDays,
+    bool? NonAdminRequireApproval);
+
+internal sealed record DepartmentInvitationSettingsInput(
+    Guid OrganizationId,
+    bool? Enabled,
+    int? ExpiresDays,
+    bool? RequireApproval,
+    bool? Rotate);
+
+internal sealed record InviteeDepartmentOption(Guid Id, Guid? ParentId, string Name, string OrgType);
 
 internal sealed class ApplicationReview
 {
@@ -37,11 +55,12 @@ internal sealed class ApplicationReview
 
 internal sealed record ApplicationView(Guid Id, Guid InvitationId, string TenantId, string TenantName, string Email, string DisplayName, Guid OrganizationId,
     string? OrganizationName, Guid? PositionId, string? PositionName, Guid? RoleId, string? Remark, string Status, DateTimeOffset SubmittedAt,
-    DateTimeOffset? ReviewedAt, string? ReviewedBy, string? ReviewNote);
+    DateTimeOffset? ReviewedAt, string? ReviewedBy, string? ReviewNote, string? CreatedBy = null);
 
 internal sealed record InviteeView(bool Valid, string Status, string? Kind = null, string? TenantId = null, string? TenantCode = null,
     string? TenantName = null, Guid? OrganizationId = null, string? OrganizationName = null, Guid? PositionId = null, string? PositionName = null,
-    string? LockedEmail = null, DateTimeOffset? ExpiresAt = null, object? Application = null);
+    string? LockedEmail = null, DateTimeOffset? ExpiresAt = null, object? Application = null,
+    bool RequireApproval = true, IReadOnlyList<InviteeDepartmentOption>? SelectableDepartments = null, string? InviteCode = null);
 
 internal sealed partial class OrgConsoleService
 {
@@ -66,12 +85,47 @@ internal sealed partial class OrgConsoleService
     private static Task<OrgSpaceRow?> FindSpaceAsync(IdentityDbContext db, string tenant, CancellationToken ct) =>
         db.Set<OrgSpaceRow>().AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenant, ct);
 
-    private async Task<object> InvitationViewAsync(IdentityDbContext db, OrgInvitationRow row, CancellationToken ct)
+    private const string InviteCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    private static string DeriveInviteCode(string tokenHash)
+    {
+        if (string.IsNullOrEmpty(tokenHash) || tokenHash.Length < 16) return "JXIN2026";
+        Span<char> chars = stackalloc char[8];
+        for (var i = 0; i < 8; i++)
+        {
+            var hexPair = tokenHash.AsSpan(i * 2, 2);
+            var b = byte.TryParse(hexPair, System.Globalization.NumberStyles.HexNumber, null, out var parsed) ? parsed : (byte)(i * 17);
+            chars[i] = InviteCodeAlphabet[b & 31];
+        }
+        return new string(chars);
+    }
+
+    private static string FormatInviteCode(string raw)
+    {
+        var norm = NormalizeInviteCode(raw);
+        return norm.Length == 8 ? $"{norm[..4]} {norm[4..]}" : raw;
+    }
+
+    private static string NormalizeInviteCode(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+        var buf = new char[raw.Length];
+        var len = 0;
+        foreach (var ch in raw)
+        {
+            if (char.IsWhiteSpace(ch) || ch == '-') continue;
+            buf[len++] = char.ToUpperInvariant(ch);
+        }
+        return new string(buf, 0, len);
+    }
+
+    private async Task<object> InvitationViewAsync(IdentityDbContext db, OrgInvitationRow row, CancellationToken ct, bool? requireApproval = null)
     {
         var (org, position) = await TargetNamesAsync(db, row.OrganizationId, row.PositionId, ct).ConfigureAwait(false);
         string? url = null;
         try { url = InviteUrl(InviteProtector.Unprotect(row.InviteToken)).AbsoluteUri; }
         catch (CryptographicException) { /* 轮换时遗失旧密钥不影响已分享链接的哈希核验。 */ }
+        var code = row.Kind == "link" ? FormatInviteCode(DeriveInviteCode(row.TokenHash)) : null;
         return new
         {
             row.Id,
@@ -83,6 +137,9 @@ internal sealed partial class OrgConsoleService
             positionName = position,
             row.RoleId,
             inviteUrl = url,
+            inviteCode = code,
+            requireApproval = requireApproval ?? true,
+            createdBy = row.CreatedBy,
             status = InvitationStatus(row),
             row.EmailDelivered,
             row.EmailError,
@@ -98,27 +155,246 @@ internal sealed partial class OrgConsoleService
         return (org, position);
     }
 
-    private static async Task<ApplicationView> ApplicationViewAsync(IdentityDbContext db, OrgJoinApplicationRow row, string tenantName, CancellationToken ct)
+    private static async Task<ApplicationView> ApplicationViewAsync(IdentityDbContext db, OrgJoinApplicationRow row, string tenantName, CancellationToken ct, string? createdBy = null)
     {
         var (org, position) = await TargetNamesAsync(db, row.OrganizationId, row.PositionId, ct).ConfigureAwait(false);
         return new(row.Id, row.InvitationId, row.TenantId, tenantName, row.Email, row.DisplayName, row.OrganizationId, org, row.PositionId,
-            position, row.RoleId, row.Remark, row.Status, row.SubmittedAt, row.ReviewedAt, row.ReviewedBy, row.ReviewNote);
+            position, row.RoleId, row.Remark, row.Status, row.SubmittedAt, row.ReviewedAt, row.ReviewedBy, row.ReviewNote, createdBy);
     }
 
     internal Task<object> InvitationsAsync(Guid tenant, CancellationToken ct) => ReadAsync<object>(tenant, async db =>
     {
         var key = tenant.ToString("D");
         var space = await FindSpaceAsync(db, key, ct).ConfigureAwait(false) ?? throw Missing();
+        var rbac = ParseRbac(await db.Set<OrgRbacConfigRow>().AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == key, ct).ConfigureAwait(false));
+        var global = rbac.GlobalInvitation ?? new GlobalInvitationSettingsRecord();
         var invitations = await db.Set<OrgInvitationRow>().AsNoTracking().Where(x => x.TenantId == key)
             .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).ToArrayAsync(ct).ConfigureAwait(false);
+        var invById = invitations.ToDictionary(x => x.Id);
         var applications = await db.Set<OrgJoinApplicationRow>().AsNoTracking().Where(x => x.TenantId == key)
             .OrderByDescending(x => x.SubmittedAt).ThenBy(x => x.Id).ToArrayAsync(ct).ConfigureAwait(false);
+
+        var peopleIds = invitations.Select(x => x.CreatedBy)
+            .Concat(applications.Select(x => x.ReviewedBy ?? ""))
+            .Where(s => Guid.TryParse(s, out _))
+            .Select(Guid.Parse)
+            .Distinct()
+            .ToArray();
+        var personNames = peopleIds.Length == 0
+            ? new Dictionary<string, string>()
+            : await db.Persons.AsNoTracking().Where(p => peopleIds.Contains(p.Id))
+                .ToDictionaryAsync(p => p.Id.ToString("D"), p => p.DisplayName ?? p.Id.ToString("D"), ct).ConfigureAwait(false);
+
+        string ResolveActorName(string? actor)
+        {
+            if (string.IsNullOrWhiteSpace(actor)) return "";
+            if (actor == "system.auto") return "系统自动通过";
+            return personNames.TryGetValue(actor, out var disp) ? disp : actor;
+        }
+
         var invitationViews = new List<object>(invitations.Length);
-        foreach (var item in invitations) invitationViews.Add(await InvitationViewAsync(db, item, ct).ConfigureAwait(false));
+        foreach (var item in invitations)
+        {
+            var deptCfg = rbac.DepartmentInvitations.GetValueOrDefault(item.OrganizationId.ToString("D"));
+            invitationViews.Add(await InvitationViewAsync(db, item, ct, deptCfg?.RequireApproval ?? true).ConfigureAwait(false));
+        }
+
         var applicationViews = new List<ApplicationView>(applications.Length);
-        foreach (var item in applications) applicationViews.Add(await ApplicationViewAsync(db, item, space.Name, ct).ConfigureAwait(false));
-        return new { invitations = invitationViews, applications = applicationViews };
+        foreach (var item in applications)
+        {
+            var invCreator = invById.TryGetValue(item.InvitationId, out var invRow) ? ResolveActorName(invRow.CreatedBy) : null;
+            var view = await ApplicationViewAsync(db, item, space.Name, ct, invCreator).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(view.ReviewedBy))
+                view = view with { ReviewedBy = ResolveActorName(view.ReviewedBy) };
+            applicationViews.Add(view);
+        }
+
+        var deptSettings = rbac.DepartmentInvitations.Values.Select(cfg =>
+        {
+            OrgInvitationRow? activeRow = null;
+            if (cfg.ActiveInvitationId is { } aid && invById.TryGetValue(aid, out var found) && InvitationStatus(found) == "active")
+                activeRow = found;
+            else
+                activeRow = invitations.FirstOrDefault(i => i.Kind == "link" && i.OrganizationId == cfg.OrganizationId && InvitationStatus(i) == "active");
+
+            string? url = null;
+            if (activeRow is not null)
+            {
+                try { url = InviteUrl(InviteProtector.Unprotect(activeRow.InviteToken)).AbsoluteUri; }
+                catch (CryptographicException) { }
+            }
+            var code = activeRow is not null ? FormatInviteCode(DeriveInviteCode(activeRow.TokenHash)) : (cfg.InviteCode is not null ? FormatInviteCode(cfg.InviteCode) : null);
+            return new
+            {
+                cfg.OrganizationId,
+                cfg.Enabled,
+                cfg.ExpiresDays,
+                cfg.RequireApproval,
+                activeInvitationId = activeRow?.Id,
+                inviteUrl = url,
+                inviteCode = code,
+                expiresAt = activeRow?.ExpiresAt,
+                cfg.UpdatedAt,
+            };
+        }).ToArray();
+
+        return new
+        {
+            invitations = invitationViews,
+            applications = applicationViews,
+            globalSettings = global,
+            departmentSettings = deptSettings,
+        };
     }, ct);
+
+    internal Task<object> SaveGlobalInvitationSettingsAsync(Guid tenant, string actor, GlobalInvitationSettingsInput input, CancellationToken ct) =>
+        DirectoryWriteAsync<object>(tenant, actor, async (db, _events) =>
+        {
+            var key = tenant.ToString("D");
+            if (await FindSpaceAsync(db, key, ct).ConfigureAwait(false) is null) throw Missing();
+            var rbacRow = await RbacRowAsync(db, key, ct).ConfigureAwait(false);
+            var rbac = ParseRbac(rbacRow);
+            var prev = rbac.GlobalInvitation ?? new GlobalInvitationSettingsRecord();
+            var scope = input.NonAdminScope is "own_dept" or "specified" ? input.NonAdminScope : prev.NonAdminScope;
+            var days = Math.Clamp(input.NonAdminExpiresDays ?? prev.NonAdminExpiresDays, 1, 365);
+            var next = new GlobalInvitationSettingsRecord(
+                Enabled: input.Enabled ?? prev.Enabled,
+                AllowAllMembers: input.AllowAllMembers ?? prev.AllowAllMembers,
+                NonAdminScope: scope,
+                SpecifiedOrgIds: input.SpecifiedOrgIds ?? prev.SpecifiedOrgIds ?? [],
+                NonAdminExpiresDays: days,
+                NonAdminRequireApproval: input.NonAdminRequireApproval ?? prev.NonAdminRequireApproval);
+            rbac.GlobalInvitation = next;
+            rbacRow.Revision++;
+            rbacRow.Document = System.Text.Json.JsonSerializer.Serialize(rbac, Json);
+            await AuditAsync(db, key, actor, "invitation", "invitation.global_settings", "更新全局邀请设置", tenant, ct).ConfigureAwait(false);
+            return next;
+        }, ct);
+
+    internal Task<object> SaveDepartmentInvitationSettingsAsync(Guid tenant, string actor, DepartmentInvitationSettingsInput input, CancellationToken ct) =>
+        DirectoryWriteAsync<object>(tenant, actor, async (db, _events) =>
+        {
+            if (input.OrganizationId == Guid.Empty) throw Invalid();
+            var key = tenant.ToString("D");
+            if (await FindSpaceAsync(db, key, ct).ConfigureAwait(false) is null) throw Missing();
+            await AssignmentTargetAsync(db, input.OrganizationId, null, ct).ConfigureAwait(false);
+            var rbacRow = await RbacRowAsync(db, key, ct).ConfigureAwait(false);
+            var rbac = ParseRbac(rbacRow);
+            var orgKey = input.OrganizationId.ToString("D");
+            var prev = rbac.DepartmentInvitations.GetValueOrDefault(orgKey);
+            var enabled = input.Enabled ?? prev?.Enabled ?? true;
+            var expiresDays = Math.Clamp(input.ExpiresDays ?? prev?.ExpiresDays ?? 42, 1, 365);
+            var requireApproval = input.RequireApproval ?? prev?.RequireApproval ?? true;
+            var rotate = input.Rotate == true;
+
+            var activeInvites = await db.Set<OrgInvitationRow>()
+                .Where(x => x.TenantId == key && x.Kind == "link" && x.OrganizationId == input.OrganizationId && x.Status == "active")
+                .OrderByDescending(x => x.CreatedAt)
+                .ToListAsync(ct).ConfigureAwait(false);
+
+            OrgInvitationRow? currentActive = activeInvites.FirstOrDefault(x => x.ExpiresAt > Now);
+            Guid? activeId = currentActive?.Id;
+            string? code = currentActive is not null ? DeriveInviteCode(currentActive.TokenHash) : prev?.InviteCode;
+            string? url = null;
+
+            if (!enabled)
+            {
+                foreach (var row in activeInvites) row.Status = "revoked";
+                activeId = null;
+                code = null;
+            }
+            else if (rotate || currentActive is null || input.ExpiresDays is not null && prev?.ExpiresDays != expiresDays)
+            {
+                foreach (var row in activeInvites) row.Status = "revoked";
+                var rawToken = "inv_" + WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+                var newRow = new OrgInvitationRow
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = key,
+                    Kind = "link",
+                    TokenHash = Hash(rawToken),
+                    InviteToken = InviteProtector.Protect(rawToken),
+                    TargetEmail = null,
+                    OrganizationId = input.OrganizationId,
+                    PositionId = null,
+                    RoleId = null,
+                    ExpiresAt = Now.AddDays(expiresDays),
+                    CreatedAt = Now,
+                    CreatedBy = actor,
+                };
+                db.Add(newRow);
+                currentActive = newRow;
+                activeId = newRow.Id;
+                code = DeriveInviteCode(newRow.TokenHash);
+                url = InviteUrl(rawToken).AbsoluteUri;
+            }
+            else if (currentActive is not null)
+            {
+                try { url = InviteUrl(InviteProtector.Unprotect(currentActive.InviteToken)).AbsoluteUri; }
+                catch (CryptographicException) { }
+            }
+
+            var savedRecord = new DepartmentInvitationSettingsRecord(
+                OrganizationId: input.OrganizationId,
+                Enabled: enabled,
+                ExpiresDays: expiresDays,
+                RequireApproval: requireApproval,
+                ActiveInvitationId: activeId,
+                InviteCode: code,
+                UpdatedAt: Now);
+            rbac.DepartmentInvitations[orgKey] = savedRecord;
+            rbacRow.Revision++;
+            rbacRow.Document = System.Text.Json.JsonSerializer.Serialize(rbac, Json);
+            await AuditAsync(db, key, actor, "invitation", rotate ? "invitation.rotated" : "invitation.department_settings",
+                rotate ? "刷新部门邀请码与链接" : "更新部门邀请规则", input.OrganizationId, ct).ConfigureAwait(false);
+
+            return new
+            {
+                organizationId = input.OrganizationId,
+                enabled,
+                expiresDays,
+                requireApproval,
+                activeInvitationId = activeId,
+                inviteUrl = url,
+                inviteCode = code is not null ? FormatInviteCode(code) : null,
+                expiresAt = currentActive?.ExpiresAt,
+                updatedAt = Now,
+            };
+        }, ct);
+
+    internal async Task<object?> ResolveInvitationByCodeAsync(string? rawCode, CancellationToken ct)
+    {
+        var normalized = NormalizeInviteCode(rawCode);
+        if (normalized.Length != 8) return null;
+        return await ReadAsync<object?>(null, async db =>
+        {
+            var candidates = await db.Set<OrgInvitationRow>().AsNoTracking()
+                .Where(x => x.Kind == "link" && x.Status == "active" && x.ExpiresAt > Now)
+                .OrderByDescending(x => x.CreatedAt)
+                .ToArrayAsync(ct).ConfigureAwait(false);
+            var matched = candidates.FirstOrDefault(x => string.Equals(DeriveInviteCode(x.TokenHash), normalized, StringComparison.Ordinal));
+            if (matched is null) return null;
+
+            var rbac = ParseRbac(await db.Set<OrgRbacConfigRow>().AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == matched.TenantId, ct).ConfigureAwait(false));
+            if (rbac.GlobalInvitation is { Enabled: false }) return null;
+            if (rbac.DepartmentInvitations.TryGetValue(matched.OrganizationId.ToString("D"), out var dept) && !dept.Enabled) return null;
+
+            string token;
+            try { token = InviteProtector.Unprotect(matched.InviteToken); }
+            catch (CryptographicException) { return null; }
+
+            var space = await FindSpaceAsync(db, matched.TenantId, ct).ConfigureAwait(false);
+            if (space is null) return null;
+            var (orgName, _) = await TargetNamesAsync(db, matched.OrganizationId, null, ct).ConfigureAwait(false);
+            return new
+            {
+                token,
+                inviteCode = FormatInviteCode(normalized),
+                tenantName = space.Name,
+                organizationName = orgName,
+            };
+        }, ct).ConfigureAwait(false);
+    }
 
     internal async Task<object> CreateInvitationsAsync(Guid tenant, string actor, InvitationInput input, CancellationToken ct)
     {
@@ -212,7 +488,7 @@ internal sealed partial class OrgConsoleService
         await Hub.PublishAsync(new(key, null, null, hash, "revoked")).ConfigureAwait(false);
     }
 
-    internal async Task<InviteeView> InviteeAsync(string token, CancellationToken ct)
+    internal async Task<InviteeView> InviteeAsync(string token, CancellationToken ct, Guid? applicationId = null)
     {
         var invitation = await FindInvitationAsync(token, ct).ConfigureAwait(false);
         if (invitation is null || !Guid.TryParse(invitation.TenantId, out var tenant)) return new(false, "expired");
@@ -223,10 +499,54 @@ internal sealed partial class OrgConsoleService
             if (status is "expired" or "revoked") return new InviteeView(false, status);
             var space = await FindSpaceAsync(db, row.TenantId, ct).ConfigureAwait(false);
             if (space is null) return new InviteeView(false, "expired");
-            var application = await db.Set<OrgJoinApplicationRow>().AsNoTracking().SingleOrDefaultAsync(x => x.InvitationId == row.Id, ct).ConfigureAwait(false);
+
+            var rbac = ParseRbac(await db.Set<OrgRbacConfigRow>().AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == row.TenantId, ct).ConfigureAwait(false));
+            if (rbac.GlobalInvitation is { Enabled: false }) return new InviteeView(false, "revoked");
+            var deptCfg = rbac.DepartmentInvitations.GetValueOrDefault(row.OrganizationId.ToString("D"));
+            if (row.Kind == "link" && deptCfg is { Enabled: false }) return new InviteeView(false, "revoked");
+            var requireApproval = row.Kind == "link" && deptCfg is not null ? deptCfg.RequireApproval : true;
+
+            OrgJoinApplicationRow? application = null;
+            if (applicationId is { } aid)
+            {
+                application = await db.Set<OrgJoinApplicationRow>().AsNoTracking()
+                    .SingleOrDefaultAsync(x => x.InvitationId == row.Id && x.Id == aid, ct).ConfigureAwait(false);
+            }
+            else if (row.Kind == "email" || row.Status == "accepted")
+            {
+                application = await db.Set<OrgJoinApplicationRow>().AsNoTracking()
+                    .OrderByDescending(x => x.SubmittedAt)
+                    .FirstOrDefaultAsync(x => x.InvitationId == row.Id, ct).ConfigureAwait(false);
+            }
+
             var orgId = application?.OrganizationId ?? row.OrganizationId;
             var positionId = application is null ? row.PositionId : application.PositionId;
             var (org, position) = await TargetNamesAsync(db, orgId, positionId, ct).ConfigureAwait(false);
+
+            IReadOnlyList<InviteeDepartmentOption> selectableDepartments = [];
+            if (application is null)
+            {
+                var allOrgs = await db.Set<OrganizationRow>().AsNoTracking()
+                    .Where(x => x.TenantId == row.TenantId)
+                    .ToArrayAsync(ct).ConfigureAwait(false);
+                var rootOrg = allOrgs.FirstOrDefault(x => x.Id == row.OrganizationId);
+                if (rootOrg is not null)
+                {
+                    var metas = await db.Set<OrgNodeMetaRow>().AsNoTracking()
+                        .Where(x => x.TenantId == row.TenantId)
+                        .ToDictionaryAsync(x => x.OrganizationId, ct).ConfigureAwait(false);
+                    selectableDepartments = allOrgs
+                        .Where(x => x.Id != rootOrg.Id && x.Path.StartsWith(rootOrg.Path, StringComparison.Ordinal))
+                        .Where(x => !metas.TryGetValue(x.Id, out var m) || m.Status == "active")
+                        .OrderBy(x => x.Depth)
+                        .ThenBy(x => metas.TryGetValue(x.Id, out var m) ? m.SortOrder : 0)
+                        .ThenBy(x => x.Name, StringComparer.Ordinal)
+                        .Select(x => new InviteeDepartmentOption(x.Id, x.ParentId, x.Name, x.TypeCode))
+                        .ToArray();
+                }
+            }
+
+            var inviteCode = row.Kind == "link" ? FormatInviteCode(DeriveInviteCode(row.TokenHash)) : null;
             // 等待页只需要处理进度，审批备注与申请人资料通过运营端读取。
             return new InviteeView(true, application?.Status ?? "ready", row.Kind, row.TenantId, space.Code, space.Name, orgId, org,
                 positionId, position, row.TargetEmail, row.ExpiresAt, application is null ? null : new
@@ -237,7 +557,7 @@ internal sealed partial class OrgConsoleService
                     application.ReviewedAt,
                     email = row.TargetEmail ?? IdentifierRules.Mask(IdentifierKind.Email, application.Email),
                     application.DisplayName
-                });
+                }, requireApproval, selectableDepartments, inviteCode);
         }, ct).ConfigureAwait(false);
     }
 
@@ -293,12 +613,35 @@ internal sealed partial class OrgConsoleService
         catch (TimeoutException) { throw IdentityAccountContext.Error(PlatformErrors.Unavailable); }
         var hash = context.Hasher.Hash(password.Bytes);
 
-        return await DirectoryWriteAsync(tenant, null, async (db, _) =>
+        return await DirectoryWriteAsync(tenant, null, async (db, events) =>
         {
             var row = await db.Set<OrgInvitationRow>().SingleAsync(x => x.Id == invitation.Id, ct).ConfigureAwait(false);
             if (InvitationStatus(row) != "active") throw Conflict();
             var space = await FindSpaceAsync(db, row.TenantId, ct).ConfigureAwait(false) ?? throw Missing();
-            await AssignmentTargetAsync(db, row.OrganizationId, row.PositionId, ct).ConfigureAwait(false);
+
+            var rbac = ParseRbac(await db.Set<OrgRbacConfigRow>().AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == row.TenantId, ct).ConfigureAwait(false));
+            if (rbac.GlobalInvitation is { Enabled: false }) throw Conflict();
+            var deptCfg = rbac.DepartmentInvitations.GetValueOrDefault(row.OrganizationId.ToString("D"));
+            if (row.Kind == "link" && deptCfg is { Enabled: false }) throw Conflict();
+            var requireApproval = row.Kind == "link" && deptCfg is not null ? deptCfg.RequireApproval : true;
+
+            var targetOrgId = row.OrganizationId;
+            var targetPosId = row.PositionId;
+            if (input.OrganizationId is { } chosenOrgId && chosenOrgId != Guid.Empty && chosenOrgId != row.OrganizationId)
+            {
+                var rootOrg = await db.Set<OrganizationRow>().AsNoTracking()
+                    .SingleOrDefaultAsync(x => x.TenantId == row.TenantId && x.Id == row.OrganizationId, ct).ConfigureAwait(false) ?? throw Invalid();
+                var chosenOrg = await db.Set<OrganizationRow>().AsNoTracking()
+                    .SingleOrDefaultAsync(x => x.TenantId == row.TenantId && x.Id == chosenOrgId, ct).ConfigureAwait(false) ?? throw Invalid();
+                if (!chosenOrg.Path.StartsWith(rootOrg.Path, StringComparison.Ordinal)) throw Invalid();
+                var chosenMeta = await db.Set<OrgNodeMetaRow>().AsNoTracking()
+                    .SingleOrDefaultAsync(x => x.TenantId == row.TenantId && x.OrganizationId == chosenOrgId, ct).ConfigureAwait(false);
+                if (chosenMeta is not null && chosenMeta.Status != "active") throw Invalid();
+                targetOrgId = chosenOrgId;
+                targetPosId = null;
+            }
+
+            await AssignmentTargetAsync(db, targetOrgId, targetPosId, ct).ConfigureAwait(false);
             var owner = await db.Identifiers.AsNoTracking().SingleOrDefaultAsync(x => x.Kind == "email" && !x.IsDeleted && x.Value == email, ct).ConfigureAwait(false);
             PersonRow person;
             if (owner is null) person = NewPerson(db, name, "email", email, hash, true, false);
@@ -319,6 +662,8 @@ internal sealed partial class OrgConsoleService
             if (await db.Memberships.AnyAsync(x => x.PersonId == person.Id && x.Status == AccountStatuses.Active && !x.DirectoryDeleted, ct).ConfigureAwait(false) ||
                 await db.Set<OrgJoinApplicationRow>().AnyAsync(x => x.TenantId == row.TenantId && x.PersonId == person.Id && x.Status == "pending_approval", ct).ConfigureAwait(false))
                 throw Conflict();
+
+            var appStatus = requireApproval ? "pending_approval" : "approved";
             var application = new OrgJoinApplicationRow
             {
                 Id = Guid.CreateVersion7(),
@@ -327,17 +672,32 @@ internal sealed partial class OrgConsoleService
                 PersonId = person.Id,
                 Email = email,
                 DisplayName = name,
-                OrganizationId = row.OrganizationId,
-                PositionId = row.PositionId,
+                OrganizationId = targetOrgId,
+                PositionId = targetPosId,
                 RoleId = row.RoleId,
                 Remark = remark,
-                SubmittedAt = Now
+                Status = appStatus,
+                SubmittedAt = Now,
+                ReviewedAt = requireApproval ? null : Now,
+                ReviewedBy = requireApproval ? null : "system.auto",
             };
-            row.Status = "accepted";
+            if (row.Kind == "email") row.Status = "accepted";
             db.Add(application);
-            var audit = await AuditAsync(db, row.TenantId, person.Id.ToString("D"), "approval", "invitation.applied", "提交组织加入申请", application.Id, ct).ConfigureAwait(false);
-            Notify(db, audit, "approval", $"【入组待审批】{name} 提交了加入申请", "请在邀请与审批页面处理。", "invitations");
-            return await ApplicationViewAsync(db, application, space.Name, ct).ConfigureAwait(false);
+
+            if (!requireApproval)
+            {
+                var member = await ProvisionMemberAsync(db, events, tenant, person, name, email, ct).ConfigureAwait(false);
+                await SetAssignmentAsync(db, events, tenant, member, new(targetOrgId, targetPosId), ct).ConfigureAwait(false);
+                await BindMemberRoleAsync(db, row.TenantId, member, row.RoleId, ct).ConfigureAwait(false);
+                var auditAuto = await AuditAsync(db, row.TenantId, person.Id.ToString("D"), "approval", "invitation.auto_approved", "通过免审部门邀请直接加入组织", application.Id, ct).ConfigureAwait(false);
+                Notify(db, auditAuto, "approval", $"【新成员加入】{name} 已通过部门邀请直接入组", "免管理员审批策略已生效。", "invitations");
+            }
+            else
+            {
+                var audit = await AuditAsync(db, row.TenantId, person.Id.ToString("D"), "approval", "invitation.applied", "提交组织加入申请", application.Id, ct).ConfigureAwait(false);
+                Notify(db, audit, "approval", $"【入组待审批】{name} 提交了加入申请", "请在邀请与审批页面处理。", "invitations");
+            }
+            return await ApplicationViewAsync(db, application, space.Name, ct, row.CreatedBy).ConfigureAwait(false);
         }, ct, members: true).ConfigureAwait(false);
     }
 

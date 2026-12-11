@@ -16,8 +16,14 @@ internal static class InvitationEndpoints
 
     internal static void Map(IEndpointRouteBuilder routes)
     {
+        routes.MapGet(IdentityAccountEndpoints.Prefix + "/invitations/by-code/{code}", async (HttpContext http, string code, CancellationToken ct) =>
+        {
+            var resolved = await Service(http).ResolveInvitationByCodeAsync(code, ct).ConfigureAwait(false);
+            return resolved is not null ? Results.Json(resolved) : KunResults.Error(new Error(PlatformErrors.NotFound));
+        }).AllowAnonymous();
+
         var group = routes.MapGroup(IdentityAccountEndpoints.Prefix + "/invitations/{token}").AllowAnonymous();
-        group.MapGet("", (HttpContext http, string token, CancellationToken ct) => Service(http).InviteeAsync(token, ct));
+        group.MapGet("", (HttpContext http, string token, Guid? applicationId, CancellationToken ct) => Service(http).InviteeAsync(token, ct, applicationId));
         group.MapPost("/send-code", (Delegate)SendCode);
         group.MapPost("/apply", (Delegate)Apply);
         group.MapGet("/events", (Delegate)Stream);
@@ -65,14 +71,15 @@ internal static class InvitationEndpoints
         var service = Service(http);
         var ct = http.RequestAborted;
         var hash = OrgConsoleService.Hash(token);
+        var appId = Guid.TryParse(http.Request.Query["applicationId"].FirstOrDefault(), out var parsedId) ? parsedId : (Guid?)null;
         // 先订阅再读当前状态，审批在页面打开与订阅之间发生也能被看到。
         using var subscription = await service.Hub.SubscribeAsync(null, false, x => x.InvitationHash == hash, ct).ConfigureAwait(false);
-        var view = await service.InviteeAsync(token, ct).ConfigureAwait(false);
+        var view = await service.InviteeAsync(token, ct, appId).ConfigureAwait(false);
         await NotificationPushHub.StreamAsync(http, subscription, x => ("status", new { status = x.Status }),
             "status", new { status = view.Status }, Terminal(view), async () =>
             {
                 // 连接建立后即使跨副本消息丢失，下一个心跳也会读取已提交的审批结果。
-                var current = await service.InviteeAsync(token, ct).ConfigureAwait(false);
+                var current = await service.InviteeAsync(token, ct, appId).ConfigureAwait(false);
                 return Terminal(current) ? ("status", new { status = current.Status }) : null;
             }).ConfigureAwait(false);
 

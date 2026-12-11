@@ -193,6 +193,9 @@ internal sealed class MarketplacePackageRow
     public string Summary { get; set; } = "";
     public string Description { get; set; } = "";
     public string BrandColor { get; set; } = "#1664FF";
+    public string Category { get; set; } = "docs-files";
+    public string TagsJson { get; set; } = "[]";
+    public string Publisher { get; set; } = "企业自建";
     public bool Verified { get; set; } = true;
     public string? ConnectorId { get; set; }
     public string LatestVersion { get; set; } = "1.0.0";
@@ -245,6 +248,8 @@ internal sealed class MarketplaceSubmissionRow
     public string TargetScope { get; set; } = "enterprise_market";
     public string Summary { get; set; } = "";
     public string BrandColor { get; set; } = "#1664FF";
+    public string Category { get; set; } = "docs-files";
+    public string TagsJson { get; set; } = "[]";
     public string? ConnectorId { get; set; }
     public string FilesJson { get; set; } = "[]";
     public string SurfacesJson { get; set; } = "{}";
@@ -403,6 +408,9 @@ internal static class OrgConsoleModel
             e.Property(x => x.OriginBadge).HasMaxLength(24).IsRequired();
             e.Property(x => x.DisplayName).HasMaxLength(128).IsRequired();
             e.Property(x => x.BrandColor).HasMaxLength(16).IsRequired();
+            e.Property(x => x.Category).HasMaxLength(48).IsRequired().HasDefaultValue("docs-files");
+            e.Property(x => x.TagsJson).HasColumnType("jsonb").IsRequired().HasDefaultValue("[]");
+            e.Property(x => x.Publisher).HasMaxLength(64).IsRequired().HasDefaultValue("企业自建");
             e.Property(x => x.ConnectorId).HasMaxLength(64);
             e.Property(x => x.LatestVersion).HasMaxLength(40).IsRequired();
             e.Property(x => x.Status).HasMaxLength(24).IsRequired();
@@ -451,6 +459,8 @@ internal static class OrgConsoleModel
             e.Property(x => x.OriginBadge).HasMaxLength(24).IsRequired();
             e.Property(x => x.TargetScope).HasMaxLength(32).IsRequired();
             e.Property(x => x.BrandColor).HasMaxLength(16).IsRequired();
+            e.Property(x => x.Category).HasMaxLength(48).IsRequired().HasDefaultValue("docs-files");
+            e.Property(x => x.TagsJson).HasColumnType("jsonb").IsRequired().HasDefaultValue("[]");
             e.Property(x => x.ConnectorId).HasMaxLength(64);
             e.Property(x => x.FilesJson).HasColumnType("jsonb");
             e.Property(x => x.SurfacesJson).HasColumnType("jsonb");

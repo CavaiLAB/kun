@@ -81,7 +81,10 @@ internal sealed record MarketplacePackageView(
     IReadOnlyList<string> Versions,
     TenantPluginPolicyView? TenantPolicy,
     long Revision,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string Category = "docs-files",
+    IReadOnlyList<string>? Tags = null,
+    string Publisher = "企业自建");
 
 internal sealed record MarketplacePackageDetailView(
     MarketplacePackageView Package,
@@ -106,7 +109,18 @@ internal sealed record MarketplaceImportInput(
     string? Version,
     bool Verified = true,
     bool AutoEnableForTenant = false,
-    IReadOnlyList<MarketplaceImportFile>? Files = null);
+    IReadOnlyList<MarketplaceImportFile>? Files = null,
+    string? Category = null,
+    IReadOnlyList<string>? Tags = null,
+    string? Publisher = null,
+    string? ConnectorAuthMode = null,
+    string? ConnectorSecret = null,
+    IReadOnlyList<string>? AllowedInternalIps = null,
+    string? DeliveryMode = null,
+    string? ScopeMode = null,
+    IReadOnlyList<Guid>? AllowedOrgIds = null,
+    bool IncludeSubOrgs = true,
+    IReadOnlyList<Guid>? AllowedRoleIds = null);
 
 internal sealed record MarketplacePackageUpdateInput(
     string? DisplayName,
@@ -115,7 +129,10 @@ internal sealed record MarketplacePackageUpdateInput(
     string? BrandColor,
     string? Status,
     bool? Verified,
-    long ExpectedRevision);
+    long ExpectedRevision,
+    string? Category = null,
+    IReadOnlyList<string>? Tags = null,
+    string? Publisher = null);
 
 internal sealed record MarketplaceSubmissionInput(
     string? PackageId,
@@ -127,7 +144,9 @@ internal sealed record MarketplaceSubmissionInput(
     string? Summary,
     string? BrandColor,
     string? ConnectorId,
-    IReadOnlyList<MarketplaceImportFile>? Files);
+    IReadOnlyList<MarketplaceImportFile>? Files,
+    string? Category = null,
+    IReadOnlyList<string>? Tags = null);
 
 internal sealed record MarketplaceSubmissionReviewInput(
     string? ReviewNote = null);
@@ -153,7 +172,9 @@ internal sealed record MarketplaceSubmissionView(
     string? ReviewedBy,
     DateTimeOffset? ReviewedAt,
     string? ReviewNote,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    string Category = "docs-files",
+    IReadOnlyList<string>? Tags = null);
 
 internal sealed record MarketplaceOverviewView(
     IReadOnlyList<MarketplacePackageView> Packages,
@@ -177,7 +198,10 @@ internal sealed record WorkspaceManifestItemView(
     bool PinnedToSidebar,
     string? ConnectorId,
     string? ConnectionStatus,
-    MarketplacePackageSurfacesView Surfaces);
+    MarketplacePackageSurfacesView Surfaces,
+    string Category = "docs-files",
+    IReadOnlyList<string>? Tags = null,
+    string Publisher = "企业自建");
 
 internal sealed record WorkspaceMcpRuntimeItemView(
     string ConnectorId,
@@ -226,9 +250,9 @@ internal sealed partial class OrgConsoleService
             new()
             {
                 Id = "official",
-                DisplayName = "官方签名市场",
+                DisplayName = "DSH Market 精选源",
                 SourceType = "official",
-                Location = "https://registry.qian.internal/official",
+                Location = "https://market.dsh.internal/official",
                 DefaultTrustLevel = "verified_official",
                 Enabled = true,
                 PublicKeysJson = "[\"ed25519:qian-official-root-2026\"]",
@@ -262,25 +286,31 @@ internal sealed partial class OrgConsoleService
         ];
         db.AddRange(defaultSources);
 
-        (string Id, string SourceId, string Kind, string Origin, string Name, string Summary, string Color, bool IsBuiltin, MarketplacePackageSurfacesView Surfaces)[] seeds =
+        (string Id, string SourceId, string Kind, string Origin, string Name, string Summary, string Color, string Category, string[] Tags, string Publisher, bool IsBuiltin, MarketplacePackageSurfacesView Surfaces)[] seeds =
         [
             ("pending-confirmations", "official", "app", "official", "待确认事项",
-                "内置确认队列宿主应用，统一承接人工审批与高风险 MCP 工具调用确认。", "#D97706", true,
+                "内置确认队列宿主应用，统一承接人工审批与高风险工具调用确认。", "#D97706",
+                "workorders-tasks", ["工单和任务", "自动化与工作流", "运营"], "匠心内置", true,
                 new([], [], ["pending-confirmations"], ["ui:workbench"], [], false)),
             ("model-services-builtin", "official", "app", "official", "模型服务路由",
-                "内置多供应商模型路由与工作区默认推理模型配置面板。", "#2563EB", true,
+                "内置多供应商模型路由与工作区默认推理模型配置面板。", "#2563EB",
+                "ai-agents", ["AI 模型与智能体", "IT 与安全"], "匠心内置", true,
                 new([], [], ["model-services"], ["ui:workbench"], [], false)),
             ("enterprise-workbench", "enterprise-private", "app", "enterprise", "设备台账",
-                "产线设备台账、点检工单与嵌入式交互卡片应用。", "#0D9488", false,
+                "产线设备台账、点检工单与嵌入式交互卡片应用。", "#0D9488",
+                "manufacturing", ["工单和任务", "工程", "制造业"], "企业自建", false,
                 new(["equipment-inspect"], [], ["equipment-ledger"], ["ui:workbench"], [], false)),
             ("dev-tasks", "enterprise-private", "connector", "enterprise", "开发任务",
-                "研发缺陷流转、迭代看板连接器与需求拆解技能组合包。", "#4F46E5", false,
+                "研发缺陷流转、迭代看板连接器与需求拆解技能组合包。", "#4F46E5",
+                "code-dev", ["代码", "工单和任务", "工程", "软件与 SaaS"], "企业自建", false,
                 new(["issue-triage"], ["dev-tracker"], [], ["mcp:outbound"], ["tracker.example.internal"], false)),
             ("doc-processing", "official", "skill", "official", "文档处理",
-                "企业技术规范、工艺规程结构化撰写与合规审校技能包。", "#1664FF", false,
+                "企业技术规范、工艺规程结构化撰写与合规审校技能包。", "#1664FF",
+                "docs-files", ["文件和文档", "参考文档", "产品", "质量"], "DSH Market", false,
                 new(["spec-doc-writer", "sop-formatter"], [], [], [], [], false)),
             ("table-analytics", "official", "skill", "official", "表格分析",
-                "生产良率报表透视、指标异常归因与自动化图表摘要技能。", "#059669", false,
+                "生产良率报表透视、指标异常归因与自动化图表摘要技能。", "#059669",
+                "data-sheets", ["数据库", "数据", "制造业", "运营"], "DSH Market", false,
                 new(["sheet-insights", "kpi-anomaly-check"], [], [], [], [], false))
         ];
 
@@ -296,6 +326,9 @@ internal sealed partial class OrgConsoleService
                 Summary = seed.Summary,
                 Description = seed.Summary,
                 BrandColor = seed.Color,
+                Category = seed.Category,
+                TagsJson = JsonSerializer.Serialize(seed.Tags, Json),
+                Publisher = seed.Publisher,
                 IsBuiltin = seed.IsBuiltin,
                 Verified = true,
                 LatestVersion = "1.0.0",
@@ -325,12 +358,55 @@ internal sealed partial class OrgConsoleService
 
     private async Task EnsureMarketplaceReadyAsync(CancellationToken ct)
     {
-        var hasSources = await ReadAsync(null, db => db.Set<MarketplaceSourceRow>().AnyAsync(ct), ct).ConfigureAwait(false);
+        var (hasSources, needsSeedBackfill) = await ReadAsync(null, async db =>
+        {
+            var any = await db.Set<MarketplaceSourceRow>().AnyAsync(ct).ConfigureAwait(false);
+            if (!any) return (false, false);
+            var oldOfficial = await db.Set<MarketplaceSourceRow>()
+                .AnyAsync(s => s.Id == "official" && s.DisplayName == "官方签名市场", ct).ConfigureAwait(false);
+            var untaggedSeed = await db.Set<MarketplacePackageRow>()
+                .AnyAsync(p => p.Id == "doc-processing" && p.TagsJson == "[]", ct).ConfigureAwait(false);
+            return (true, oldOfficial || untaggedSeed);
+        }, ct).ConfigureAwait(false);
+
         if (!hasSources)
         {
             await WriteAsync(null, async db =>
             {
                 await EnsureMarketplaceSeededInDbAsync(db, ct).ConfigureAwait(false);
+                return true;
+            }, ct).ConfigureAwait(false);
+        }
+        else if (needsSeedBackfill)
+        {
+            await WriteAsync(null, async db =>
+            {
+                var officialSrc = await db.Set<MarketplaceSourceRow>().SingleOrDefaultAsync(s => s.Id == "official", ct).ConfigureAwait(false);
+                if (officialSrc is { DisplayName: "官方签名市场" })
+                {
+                    officialSrc.DisplayName = "DSH Market 精选源";
+                }
+                var seedDefaults = new Dictionary<string, (string Category, string[] Tags, string Publisher)>(StringComparer.Ordinal)
+                {
+                    ["pending-confirmations"] = ("workorders-tasks", ["工单和任务", "自动化与工作流", "运营"], "匠心内置"),
+                    ["model-services-builtin"] = ("ai-agents", ["AI 模型与智能体", "IT 与安全"], "匠心内置"),
+                    ["enterprise-workbench"] = ("manufacturing", ["工单和任务", "工程", "制造业"], "企业自建"),
+                    ["dev-tasks"] = ("code-dev", ["代码", "工单和任务", "工程", "软件与 SaaS"], "企业自建"),
+                    ["doc-processing"] = ("docs-files", ["文件和文档", "参考文档", "产品", "质量"], "DSH Market"),
+                    ["table-analytics"] = ("data-sheets", ["数据库", "数据", "制造业", "运营"], "DSH Market")
+                };
+                var existingPkgs = await db.Set<MarketplacePackageRow>()
+                    .Where(p => seedDefaults.Keys.Contains(p.Id))
+                    .ToListAsync(ct).ConfigureAwait(false);
+                foreach (var pkg in existingPkgs)
+                {
+                    if (pkg.TagsJson == "[]" && seedDefaults.TryGetValue(pkg.Id, out var def))
+                    {
+                        pkg.Category = def.Category;
+                        pkg.TagsJson = JsonSerializer.Serialize(def.Tags, Json);
+                        pkg.Publisher = def.Publisher;
+                    }
+                }
                 return true;
             }, ct).ConfigureAwait(false);
         }
@@ -463,7 +539,7 @@ internal sealed partial class OrgConsoleService
         var requestedId = string.IsNullOrWhiteSpace(input.Id) ? null : input.Id.Trim().ToLowerInvariant();
         if (requestedId is not null && !IsValidPackageSlug(requestedId)) throw Invalid();
 
-        var report = MarketplaceSecurityScanner.ScanPackage(input.Files, requestedId, origin);
+        var report = MarketplaceSecurityScanner.ScanPackage(input.Files, requestedId, origin, ConnectorReg.AllowLoopbackHttp);
         if (!report.Passed)
         {
             throw new ErrorException(new Error(PlatformErrors.InputInvalid) { Pointer = "#/files" });
@@ -484,14 +560,77 @@ internal sealed partial class OrgConsoleService
             : Required(report.DetectedDescription ?? displayName, 500);
         var description = string.IsNullOrWhiteSpace(input.Description) ? summary : Required(input.Description, 4000);
         var brandColor = NormalizeBrandColor(input.BrandColor, origin);
+        var (inferredCategory, inferredTags, inferredPublisher) = InferPackageCategoryAndTags(id, displayName, summary, origin, kind, input.Files);
+        var category = NormalizeCategorySlug(input.Category, inferredCategory);
+        var tags = NormalizePluginTags(input.Tags, inferredTags);
+        var publisher = !string.IsNullOrWhiteSpace(input.Publisher) ? Required(input.Publisher, 64) : inferredPublisher;
+
         var connectorId = string.IsNullOrWhiteSpace(input.ConnectorId) ? null : input.ConnectorId.Trim();
         if (connectorId is not null && !ConnectorRegistry.IsValidId(connectorId)) throw Invalid();
+
+        // 若导入的插件包内携带 .mcp.json / mcp.json / mcp_config.json 且未手填 ConnectorId，自动登记并绑定对应的 MCP 连接器（含 OAuth 动态注册）。
+        var mcpConfigFile = (input.Files ?? []).FirstOrDefault(f => f.Path is ".mcp.json" or "mcp.json" or "mcp_config.json");
+        if (connectorId is null && mcpConfigFile is not null && !string.IsNullOrWhiteSpace(mcpConfigFile.Content))
+        {
+            await EnsureManagedConnectorsLoadedAsync(ct).ConfigureAwait(false);
+            var candidateConnId = ConnectorRegistry.IsValidId(id) ? id : null;
+            McpManagedConnectorRow? existingConnRow = null;
+            if (candidateConnId is not null)
+            {
+                existingConnRow = await ReadAsync(null, db =>
+                    db.Set<McpManagedConnectorRow>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == candidateConnId, ct), ct).ConfigureAwait(false);
+                if (existingConnRow is not null && callerTenant is { } ctGuid && existingConnRow.OwnerTenantId != ctGuid.ToString("D"))
+                {
+                    candidateConnId = McpConfigParser.NormalizeConnectorId($"{id}-{ctGuid.ToString("N")[..6]}");
+                    existingConnRow = null;
+                }
+                else if (ConnectorReg.IsSeed(candidateConnId))
+                {
+                    candidateConnId = McpConfigParser.NormalizeConnectorId($"{id}-pkg");
+                }
+            }
+
+            var autoConn = await SaveMcpServiceAsync(
+                callerTenant,
+                actor,
+                existingConnRow?.Id,
+                new McpServiceInput(
+                    Id: existingConnRow?.Id ?? candidateConnId,
+                    DisplayName: displayName,
+                    Summary: summary,
+                    Origin: origin,
+                    ResourceUrl: null,
+                    AuthMode: string.IsNullOrWhiteSpace(input.ConnectorAuthMode) ? "auto" : input.ConnectorAuthMode,
+                    CredentialHeader: null,
+                    CredentialPrefix: null,
+                    Secret: input.ConnectorSecret,
+                    OAuthIssuer: null,
+                    OAuthClientId: null,
+                    OAuthTokenEndpointAuthMethod: null,
+                    OAuthScopes: null,
+                    AllowedInternalIps: input.AllowedInternalIps,
+                    DeclaredTools: null,
+                    SyncToMarketplace: false,
+                    ExpectedRevision: existingConnRow?.Revision ?? 0,
+                    McpServersJson: mcpConfigFile.Content,
+                    AutoEnableForTenant: input.AutoEnableForTenant),
+                ct).ConfigureAwait(false);
+            connectorId = autoConn.Id;
+        }
 
         var sourceId = string.IsNullOrWhiteSpace(input.SourceId)
             ? (origin == "official" ? "official" : (origin == "community" ? "community-curated" : "enterprise-private"))
             : Required(input.SourceId, 64);
 
         var tenantKey = callerTenant?.ToString("D");
+        var deliveryMode = (input.DeliveryMode ?? "catalog_optional").Trim().ToLowerInvariant();
+        if (deliveryMode is not ("mandatory_push" or "catalog_optional")) deliveryMode = "catalog_optional";
+        var scopeMode = (input.ScopeMode ?? "all_members").Trim().ToLowerInvariant();
+        if (scopeMode is not ("all_members" or "scoped")) scopeMode = "all_members";
+        var allowedOrgs = (input.AllowedOrgIds ?? []).Where(oid => oid != Guid.Empty).Distinct().ToArray();
+        var allowedRoles = (input.AllowedRoleIds ?? []).Where(rid => rid != Guid.Empty).Distinct().ToArray();
+        if (scopeMode == "scoped" && allowedOrgs.Length == 0 && allowedRoles.Length == 0)
+            scopeMode = "all_members";
 
         await WriteAsync(null, async db =>
         {
@@ -527,6 +666,9 @@ internal sealed partial class OrgConsoleService
             pkg.Summary = summary;
             pkg.Description = description;
             pkg.BrandColor = brandColor;
+            pkg.Category = category;
+            pkg.TagsJson = JsonSerializer.Serialize(tags, Json);
+            pkg.Publisher = publisher;
             pkg.ConnectorId = connectorId;
             pkg.Verified = origin == "community" ? false : input.Verified;
             pkg.LatestVersion = version;
@@ -560,8 +702,11 @@ internal sealed partial class OrgConsoleService
                         TenantId = tenantKey,
                         PackageId = id,
                         Enabled = true,
-                        DeliveryMode = "catalog_optional",
-                        ScopeMode = "all_members",
+                        DeliveryMode = deliveryMode,
+                        ScopeMode = scopeMode,
+                        AllowedOrgIdsJson = JsonSerializer.Serialize(allowedOrgs, Json),
+                        IncludeSubOrgs = input.IncludeSubOrgs,
+                        AllowedRoleIdsJson = JsonSerializer.Serialize(allowedRoles, Json),
                         Revision = 1,
                         UpdatedAt = context.Now
                     });
@@ -569,6 +714,11 @@ internal sealed partial class OrgConsoleService
                 else
                 {
                     policy.Enabled = true;
+                    policy.DeliveryMode = deliveryMode;
+                    policy.ScopeMode = scopeMode;
+                    policy.AllowedOrgIdsJson = JsonSerializer.Serialize(allowedOrgs, Json);
+                    policy.IncludeSubOrgs = input.IncludeSubOrgs;
+                    policy.AllowedRoleIdsJson = JsonSerializer.Serialize(allowedRoles, Json);
                     policy.Revision += 1;
                     policy.UpdatedAt = context.Now;
                 }
@@ -604,6 +754,9 @@ internal sealed partial class OrgConsoleService
             if (!string.IsNullOrWhiteSpace(input.Summary)) pkg.Summary = Required(input.Summary, 500);
             if (!string.IsNullOrWhiteSpace(input.Description)) pkg.Description = Required(input.Description, 4000);
             if (!string.IsNullOrWhiteSpace(input.BrandColor)) pkg.BrandColor = NormalizeBrandColor(input.BrandColor, pkg.OriginBadge);
+            if (!string.IsNullOrWhiteSpace(input.Category)) pkg.Category = NormalizeCategorySlug(input.Category, pkg.Category);
+            if (input.Tags is not null) pkg.TagsJson = JsonSerializer.Serialize(NormalizePluginTags(input.Tags, []), Json);
+            if (!string.IsNullOrWhiteSpace(input.Publisher)) pkg.Publisher = Required(input.Publisher, 64);
             if (!string.IsNullOrWhiteSpace(input.Status))
             {
                 var st = input.Status.Trim().ToLowerInvariant();
@@ -649,7 +802,8 @@ internal sealed partial class OrgConsoleService
         var pinnedVersion = string.IsNullOrWhiteSpace(input.PinnedVersion) ? null : input.PinnedVersion.Trim();
         var tenantKey = tenantId.ToString("D");
 
-        return await WriteAsync(tenantId, async db =>
+        string? linkedConnectorId = null;
+        var result = await WriteAsync(tenantId, async db =>
         {
             var pkg = await db.Set<MarketplacePackageRow>().AsNoTracking()
                 .SingleOrDefaultAsync(x => x.Id == packageId, ct).ConfigureAwait(false) ?? throw Missing();
@@ -657,6 +811,7 @@ internal sealed partial class OrgConsoleService
                 throw Missing();
             if (pkg.IsBuiltin && !input.Enabled)
                 throw Invalid();
+            linkedConnectorId = pkg.ConnectorId;
 
             if (pinnedVersion is not null)
             {
@@ -715,6 +870,74 @@ internal sealed partial class OrgConsoleService
 
             return BuildPolicyView(policy);
         }, ct, actor: actor).ConfigureAwait(false);
+
+        if (!string.IsNullOrEmpty(linkedConnectorId) && ConnectionSvc is { } connSvc)
+        {
+            await EnsureManagedConnectorsLoadedAsync(ct).ConfigureAwait(false);
+            if (ConnectorReg.Find(linkedConnectorId) is not null)
+            {
+                var conns = await connSvc.ListTenantConnectorsAsync(tenantId, ct).ConfigureAwait(false);
+                var match = conns.FirstOrDefault(x => x.Connector.Id == linkedConnectorId);
+                if (match is not null && match.Enabled != result.Enabled)
+                {
+                    _ = await connSvc.SetTenantConnectorEnabledAsync(
+                        tenantId, Guid.Empty, linkedConnectorId, result.Enabled, match.Revision, ct).ConfigureAwait(false);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    internal async Task DeleteMarketplacePackageAsync(Guid? callerTenant, string actor, string packageId, CancellationToken ct)
+    {
+        if (!IsValidPackageSlug(packageId)) throw Missing();
+        var tenantKey = callerTenant?.ToString("D");
+        string? orphanConnectorId = null;
+
+        await WriteAsync(null, async db =>
+        {
+            var pkg = await db.Set<MarketplacePackageRow>().SingleOrDefaultAsync(x => x.Id == packageId, ct).ConfigureAwait(false)
+                ?? throw Missing();
+            if (pkg.IsBuiltin) throw Conflict();
+            if (callerTenant is not null && pkg.OwnerTenantId != tenantKey)
+                throw IdentityAccountContext.Error(PlatformErrors.AuthzDenied);
+
+            if (!string.IsNullOrEmpty(pkg.ConnectorId))
+            {
+                var otherRefs = await db.Set<MarketplacePackageRow>()
+                    .AnyAsync(p => p.Id != packageId && p.ConnectorId == pkg.ConnectorId, ct).ConfigureAwait(false);
+                if (!otherRefs && !ConnectorReg.IsSeed(pkg.ConnectorId))
+                {
+                    var connRow = await db.Set<McpManagedConnectorRow>()
+                        .AsNoTracking()
+                        .SingleOrDefaultAsync(c => c.Id == pkg.ConnectorId, ct).ConfigureAwait(false);
+                    if (connRow is not null && (callerTenant is null || connRow.OwnerTenantId == tenantKey))
+                    {
+                        orphanConnectorId = pkg.ConnectorId;
+                    }
+                }
+            }
+
+            var releases = await db.Set<MarketplaceReleaseRow>().Where(r => r.PackageId == packageId).ToListAsync(ct).ConfigureAwait(false);
+            var policies = await db.Set<TenantPluginPolicyRow>().Where(p => p.PackageId == packageId).ToListAsync(ct).ConfigureAwait(false);
+            var installs = await db.Set<MemberPluginInstallationRow>().Where(i => i.PackageId == packageId).ToListAsync(ct).ConfigureAwait(false);
+            db.RemoveRange(releases);
+            db.RemoveRange(policies);
+            db.RemoveRange(installs);
+            db.Remove(pkg);
+
+            var audit = await AuditAsync(db, tenantKey, actor, "security", "marketplace.delete",
+                $"移除插件条目：{pkg.DisplayName} ({packageId})", null, ct).ConfigureAwait(false);
+            Notify(db, audit, "security", "插件已从目录移除",
+                $"插件「{pkg.DisplayName} ({packageId})」及其分发策略已移除。", "plugins");
+            return true;
+        }, ct, actor: actor).ConfigureAwait(false);
+
+        if (!string.IsNullOrEmpty(orphanConnectorId))
+        {
+            await DeleteMcpServiceAsync(callerTenant, actor, orphanConnectorId, ct).ConfigureAwait(false);
+        }
     }
 
     internal async Task<MarketplaceSubmissionView> SubmitMarketplacePackageAsync(
@@ -746,6 +969,9 @@ internal sealed partial class OrgConsoleService
             ? Required(input.Summary, 500)
             : Required(report.DetectedDescription ?? displayName, 500);
         var brandColor = NormalizeBrandColor(input.BrandColor, origin);
+        var (subInferredCategory, subInferredTags, _) = InferPackageCategoryAndTags(pkgId, displayName, summary, origin, kind, input.Files);
+        var subCategory = NormalizeCategorySlug(input.Category, subInferredCategory);
+        var subTags = NormalizePluginTags(input.Tags, subInferredTags);
         var connectorId = string.IsNullOrWhiteSpace(input.ConnectorId) ? null : input.ConnectorId.Trim();
         if (connectorId is not null && !ConnectorRegistry.IsValidId(connectorId)) throw Invalid();
 
@@ -767,6 +993,8 @@ internal sealed partial class OrgConsoleService
                 TargetScope = targetScope,
                 Summary = summary,
                 BrandColor = brandColor,
+                Category = subCategory,
+                TagsJson = JsonSerializer.Serialize(subTags, Json),
                 ConnectorId = connectorId,
                 FilesJson = JsonSerializer.Serialize(input.Files ?? [], Json),
                 SurfacesJson = JsonSerializer.Serialize(report.Surfaces, Json),
@@ -852,6 +1080,9 @@ internal sealed partial class OrgConsoleService
                     Summary = sub.Summary,
                     Description = sub.Summary,
                     BrandColor = sub.BrandColor,
+                    Category = NormalizeCategorySlug(sub.Category, "docs-files"),
+                    TagsJson = string.IsNullOrWhiteSpace(sub.TagsJson) ? "[]" : sub.TagsJson,
+                    Publisher = sub.OriginBadge == "official" && callerTenant is null ? "DSH Market" : "企业自建",
                     ConnectorId = sub.ConnectorId,
                     IsBuiltin = false,
                     Verified = true,
@@ -1119,7 +1350,10 @@ internal sealed partial class OrgConsoleService
                     pkg.IsBuiltin || (memberInstall?.PinnedToSidebar ?? false),
                     pkg.ConnectorId,
                     connStatus,
-                    surfaces);
+                    surfaces,
+                    pkg.Category,
+                    OrgConsoleMcpServices.ParseStringArray(pkg.TagsJson),
+                    pkg.Publisher);
 
                 catalogItems.Add(item);
                 if (isInstalled) installedItems.Add(item);
@@ -1281,7 +1515,10 @@ internal sealed partial class OrgConsoleService
             versions,
             policyView,
             pkg.Revision,
-            pkg.UpdatedAt);
+            pkg.UpdatedAt,
+            pkg.Category,
+            OrgConsoleMcpServices.ParseStringArray(pkg.TagsJson),
+            pkg.Publisher);
     }
 
     private static TenantPluginPolicyView BuildPolicyView(TenantPluginPolicyRow row) =>
@@ -1320,7 +1557,9 @@ internal sealed partial class OrgConsoleService
             row.ReviewedBy,
             row.ReviewedAt,
             row.ReviewNote,
-            row.CreatedAt);
+            row.CreatedAt,
+            row.Category,
+            OrgConsoleMcpServices.ParseStringArray(row.TagsJson));
 
     private static MarketplaceSourceView BuildSourceView(MarketplaceSourceRow row) =>
         new(
@@ -1389,6 +1628,178 @@ internal sealed partial class OrgConsoleService
         if (surfaces.UiPages.Count > 0) return "app";
         if (surfaces.McpServers.Count > 0) return "connector";
         return "skill";
+    }
+
+    private static readonly HashSet<string> KnownCategorySlugs = new(StringComparer.Ordinal)
+    {
+        "notes-memory",
+        "docs-files",
+        "code-dev",
+        "workorders-tasks",
+        "data-sheets",
+        "mail-collab",
+        "automation-workflow",
+        "ai-agents",
+        "design-media",
+        "servers-cloud",
+        "api-integration",
+        "manufacturing"
+    };
+
+    internal static string NormalizeCategorySlug(string? raw, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return KnownCategorySlugs.Contains(fallback) ? fallback : "docs-files";
+        var cleaned = raw.Trim().ToLowerInvariant();
+        if (KnownCategorySlugs.Contains(cleaned))
+            return cleaned;
+        return PackageSlugRegex.IsMatch(cleaned) && cleaned.Length <= 48 ? cleaned : fallback;
+    }
+
+    internal static string[] NormalizePluginTags(IReadOnlyList<string>? rawTags, IReadOnlyList<string> fallbackTags)
+    {
+        var source = rawTags is { Count: > 0 } ? rawTags : fallbackTags;
+        var list = new List<string>();
+        foreach (var raw in source)
+        {
+            var trimmed = raw?.Trim().TrimStart('#');
+            if (string.IsNullOrEmpty(trimmed) || trimmed.Length > 24 || trimmed.Any(char.IsControl))
+                continue;
+            if (!list.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
+                list.Add(trimmed);
+            if (list.Count >= 10) break;
+        }
+        return [.. list];
+    }
+
+    private static (string Category, string[] Tags, string Publisher) InferPackageCategoryAndTags(
+        string id,
+        string displayName,
+        string summary,
+        string origin,
+        string primaryKind,
+        IReadOnlyList<MarketplaceImportFile>? files)
+    {
+        var publisher = origin == "official" ? "DSH Market" : (origin == "community" ? "社区精选" : "企业自建");
+        var tags = new List<string>();
+        string? explicitCategory = null;
+
+        var manifest = (files ?? []).FirstOrDefault(f => f.Path is ".qian-plugin/plugin.json" or ".claude-plugin/plugin.json" or "plugin.json");
+        if (manifest is not null && !string.IsNullOrWhiteSpace(manifest.Content))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(manifest.Content);
+                var root = doc.RootElement;
+                if (root.ValueKind == JsonValueKind.Object)
+                {
+                    if (root.TryGetProperty("category", out var catEl) && catEl.ValueKind == JsonValueKind.String)
+                        explicitCategory = catEl.GetString();
+
+                    if (root.TryGetProperty("keywords", out var kwEl) && kwEl.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in kwEl.EnumerateArray())
+                        {
+                            if (item.ValueKind != JsonValueKind.String) continue;
+                            var mapped = MapEnglishKeywordToChineseTag(item.GetString() ?? "");
+                            if (!string.IsNullOrEmpty(mapped) && !tags.Contains(mapped, StringComparer.Ordinal))
+                                tags.Add(mapped);
+                        }
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // 扫描阶段已核验过 JSON，此处仅作补充元数据推断。
+            }
+        }
+
+        var combined = $"{id} {displayName} {summary}".ToLowerInvariant();
+        string category;
+        if (combined.Contains("notion", StringComparison.Ordinal) || combined.Contains("笔记", StringComparison.Ordinal) || combined.Contains("记忆", StringComparison.Ordinal) || combined.Contains("知识", StringComparison.Ordinal))
+        {
+            category = "notes-memory";
+            AddTag(tags, "笔记与记忆");
+            AddTag(tags, "文件和文档");
+        }
+        else if (combined.Contains("github", StringComparison.Ordinal) || combined.Contains("git", StringComparison.Ordinal) || combined.Contains("代码", StringComparison.Ordinal) || combined.Contains("研发", StringComparison.Ordinal))
+        {
+            category = "code-dev";
+            AddTag(tags, "代码");
+            AddTag(tags, "工程");
+        }
+        else if (combined.Contains("设备", StringComparison.Ordinal) || combined.Contains("产线", StringComparison.Ordinal) || combined.Contains("制造", StringComparison.Ordinal) || combined.Contains("点检", StringComparison.Ordinal) || combined.Contains("质检", StringComparison.Ordinal) || combined.Contains("mes", StringComparison.Ordinal))
+        {
+            category = "manufacturing";
+            AddTag(tags, "制造业");
+            AddTag(tags, "工程");
+        }
+        else if (combined.Contains("工单", StringComparison.Ordinal) || combined.Contains("任务", StringComparison.Ordinal) || combined.Contains("linear", StringComparison.Ordinal) || combined.Contains("看板", StringComparison.Ordinal))
+        {
+            category = "workorders-tasks";
+            AddTag(tags, "工单和任务");
+        }
+        else if (combined.Contains('表', StringComparison.Ordinal) || combined.Contains("数据", StringComparison.Ordinal) || combined.Contains("sql", StringComparison.Ordinal) || combined.Contains("统计", StringComparison.Ordinal))
+        {
+            category = "data-sheets";
+            AddTag(tags, "数据库");
+            AddTag(tags, "数据");
+        }
+        else if (combined.Contains("邮件", StringComparison.Ordinal) || combined.Contains("消息", StringComparison.Ordinal) || combined.Contains("日历", StringComparison.Ordinal) || combined.Contains("会议", StringComparison.Ordinal))
+        {
+            category = "mail-collab";
+            AddTag(tags, "邮件和消息");
+        }
+        else if (combined.Contains("figma", StringComparison.Ordinal) || combined.Contains("设计", StringComparison.Ordinal) || combined.Contains('图', StringComparison.Ordinal))
+        {
+            category = "design-media";
+            AddTag(tags, "设计与媒体");
+        }
+        else if (primaryKind == "connector")
+        {
+            category = "api-integration";
+            AddTag(tags, "API");
+            AddTag(tags, "自动化与工作流");
+        }
+        else
+        {
+            category = "docs-files";
+            AddTag(tags, "文件和文档");
+        }
+
+        if (!string.IsNullOrWhiteSpace(explicitCategory) && KnownCategorySlugs.Contains(explicitCategory.Trim().ToLowerInvariant()))
+        {
+            category = explicitCategory.Trim().ToLowerInvariant();
+        }
+
+        return (category, [.. tags.Take(6)], publisher);
+
+        static void AddTag(List<string> target, string tag)
+        {
+            if (!target.Contains(tag, StringComparer.Ordinal)) target.Add(tag);
+        }
+    }
+
+    private static string? MapEnglishKeywordToChineseTag(string keyword)
+    {
+        return keyword.Trim().ToLowerInvariant() switch
+        {
+            "notion" or "notes" or "memory" or "wiki" or "knowledge" => "笔记与记忆",
+            "documentation" or "docs" or "document" or "files" => "文件和文档",
+            "productivity" or "workflow" or "automation" => "自动化与工作流",
+            "code" or "git" or "github" or "coding" => "代码",
+            "pull-request" or "pr" => "拉取请求",
+            "engineering" => "工程",
+            "design" or "ui" or "figma" => "设计与媒体",
+            "database" or "sql" or "data" or "analytics" => "数据库",
+            "tasks" or "issues" or "project" or "workorder" => "工单和任务",
+            "manufacturing" or "industrial" or "mes" or "wms" => "制造业",
+            "mail" or "email" or "calendar" or "chat" => "邮件和消息",
+            "security" or "it" => "IT 与安全",
+            "finance" => "财务",
+            "mcp" or "api" => "API",
+            _ => keyword.Length is >= 2 and <= 16 && keyword.Any(c => c > 127) ? keyword.Trim() : null
+        };
     }
 
     private static string NormalizeBrandColor(string? raw, string originBadge)

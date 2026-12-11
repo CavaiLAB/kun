@@ -97,7 +97,8 @@ internal static class MarketplaceSecurityScanner
     internal static MarketplaceScanReportView ScanPackage(
         IReadOnlyList<MarketplaceImportFile>? files,
         string? expectedId,
-        string originBadge)
+        string originBadge,
+        bool allowLoopbackHttp = false)
     {
         var errors = new List<string>();
         var warnings = new List<string>();
@@ -197,11 +198,11 @@ internal static class MarketplaceSecurityScanner
             ValidateSkillMarkdown(file.Path, file.Content, ref gate2Passed, gate2Details, errors, skills, ref detectedName, ref detectedDescription);
         }
 
-        var mcpFile = normalizedFiles.FirstOrDefault(f => f.Path is ".mcp.json" or "mcp.json");
+        var mcpFile = normalizedFiles.FirstOrDefault(f => f.Path is ".mcp.json" or "mcp.json" or "mcp_config.json");
         JsonDocument? mcpDoc = null;
         if (mcpFile.Path is not null)
         {
-            mcpDoc = ValidateMcpConfig(mcpFile.Path, mcpFile.Content, ref gate2Passed, gate2Details, errors, mcpServers, egressDomains);
+            mcpDoc = ValidateMcpConfig(mcpFile.Path, mcpFile.Content, allowLoopbackHttp, ref gate2Passed, gate2Details, errors, mcpServers, egressDomains);
             if (mcpServers.Count > 0) permissions.Add("mcp:outbound");
         }
 
@@ -284,10 +285,11 @@ internal static class MarketplaceSecurityScanner
         var gate4Passed = true;
         foreach (var host in egressDomains)
         {
+            var isLoopbackHost = host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+                                 (IPAddress.TryParse(host.Trim('[', ']'), out var ip) && IPAddress.IsLoopback(ip));
             if (host.Equals("169.254.169.254", StringComparison.OrdinalIgnoreCase) ||
                 host.Equals("metadata.google.internal", StringComparison.OrdinalIgnoreCase) ||
-                host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
-                (IPAddress.TryParse(host, out var ip) && IPAddress.IsLoopback(ip)))
+                (!allowLoopbackHttp && isLoopbackHost))
             {
                 FailGate(ref gate4Passed, gate4Details, errors, $"外联域名白名单包含禁止访问的元数据或回环地址：{host}");
             }
@@ -409,7 +411,9 @@ internal static class MarketplaceSecurityScanner
                 FailGate(ref gatePassed, details, errors, $"{path} 的 description 不能包含控制字符或换行。");
             }
 
-            var author = ReadOptionalString(root, "author");
+            var author = root.TryGetProperty("author", out var authEl) && authEl.ValueKind == JsonValueKind.Object
+                ? ReadOptionalString(authEl, "name")
+                : ReadOptionalString(root, "author");
             if (author is not null && HasControlOrNewline(author))
             {
                 FailGate(ref gatePassed, details, errors, $"{path} 的 author 不能包含控制字符或换行。");
@@ -526,6 +530,7 @@ internal static class MarketplaceSecurityScanner
     private static JsonDocument? ValidateMcpConfig(
         string path,
         string content,
+        bool allowLoopbackHttp,
         ref bool gatePassed,
         List<string> details,
         List<string> errors,
@@ -569,15 +574,19 @@ internal static class MarketplaceSecurityScanner
                 FailGate(ref gatePassed, details, errors, $"{path} 中连接器「{name}」使用了本地进程 stdio/command 模式，企业市场只允许受控远端 HTTP MCP 服务。");
                 continue;
             }
-            if (type is not ("http" or "streamable-http" or "sse"))
+            if (type is not ("http" or "streamable-http" or "streamableHttp" or "sse"))
             {
                 FailGate(ref gatePassed, details, errors, $"{path} 中连接器「{name}」的传输类型「{type}」不受支持。");
             }
 
-            var urlStr = ReadOptionalString(prop.Value, "url");
+            var urlStr = ReadOptionalString(prop.Value, "url") ?? ReadOptionalString(prop.Value, "serverUrl");
+            var validScheme = Uri.TryCreate(urlStr, UriKind.Absolute, out var uri) &&
+                              (uri.Scheme == Uri.UriSchemeHttps ||
+                               (allowLoopbackHttp && uri.Scheme == Uri.UriSchemeHttp &&
+                                IPAddress.TryParse(uri.IdnHost.Trim('[', ']'), out var lb) && IPAddress.IsLoopback(lb)));
             if (string.IsNullOrWhiteSpace(urlStr) ||
-                !Uri.TryCreate(urlStr, UriKind.Absolute, out var uri) ||
-                uri.Scheme != Uri.UriSchemeHttps ||
+                !validScheme ||
+                uri is null ||
                 !string.IsNullOrEmpty(uri.UserInfo) ||
                 !string.IsNullOrEmpty(uri.Fragment))
             {

@@ -240,6 +240,23 @@ internal sealed record OrgWorkHandoverRecord(
     string[] AppIds,
     DateTimeOffset CreatedAt);
 
+internal sealed record GlobalInvitationSettingsRecord(
+    bool Enabled = true,
+    bool AllowAllMembers = false,
+    string NonAdminScope = "own_dept",
+    Guid[]? SpecifiedOrgIds = null,
+    int NonAdminExpiresDays = 3,
+    bool NonAdminRequireApproval = true);
+
+internal sealed record DepartmentInvitationSettingsRecord(
+    Guid OrganizationId,
+    bool Enabled = true,
+    int ExpiresDays = 42,
+    bool RequireApproval = true,
+    Guid? ActiveInvitationId = null,
+    string? InviteCode = null,
+    DateTimeOffset? UpdatedAt = null);
+
 internal sealed class OrgRbacDocument
 {
     public List<OrgApplication> Applications { get; set; } = [];
@@ -252,6 +269,8 @@ internal sealed class OrgRbacDocument
     public Dictionary<string, OrgGrantSet> Grants { get; set; } = [];
     public List<OrgPermissionGroup> PermissionGroups { get; set; } = [];
     public List<OrgWorkHandoverRecord> Handovers { get; set; } = [];
+    public GlobalInvitationSettingsRecord? GlobalInvitation { get; set; }
+    public Dictionary<string, DepartmentInvitationSettingsRecord> DepartmentInvitations { get; set; } = [];
 }
 
 internal sealed record AgentServiceInput(string? Name, string? Code, string? AgentName, string? Description);

@@ -19,6 +19,7 @@ using Kun.Gateway.Shell;
 using Kun.Identity.Abstractions;
 using Kun.Identity.Client;
 using Kun.MultiTenancy.DependencyInjection;
+using Kun.Observability.Extensions;
 using Kun.Plugin.Sdk;
 using Kun.Runtime;
 using Microsoft.AspNetCore.DataProtection;
@@ -46,6 +47,7 @@ var gateway = new GatewayConfiguration(Required("Gateway:IdentityIssuer"), Requi
 var gatewayJson = JsonSerializer.SerializeToElement(gateway, HostJson.Default.GatewayConfiguration);
 gateway = GatewayHosting.ReadConfiguration(gatewayJson);
 builder.Services.AddKunMultiTenancy();
+builder.Services.AddKunHostObservability(key => builder.Configuration[key], "kun-gateway", isNativeAot: true);
 builder.Services.AddKunConfiguration(builder.Configuration);
 var auditRoles = new NativeAuditRoles(Required("Audit:TenantRole"), Required("Audit:FunctionOwner"), Required("Audit:PlatformRole"));
 var auditGuard = NativeAuditStorage.ExpectedGuard(auditRoles);

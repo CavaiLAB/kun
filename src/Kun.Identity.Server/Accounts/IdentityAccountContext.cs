@@ -25,10 +25,12 @@ internal sealed class IdentityAccountContext
         SessionSignal = plugin.Services.GetRequiredService<SessionSignal>();
         ConnectionRevocationSignal = plugin.Services.GetRequiredService<ConnectionRevocationSignal>();
         SystemSettings = new SystemSettingsService(this);
+        ClusterObservability = new ClusterObservabilityService(this);
     }
 
     internal ConnectionAccessCache ConnectionTokens { get; } = new();
     internal SystemSettingsService SystemSettings { get; }
+    internal ClusterObservabilityService ClusterObservability { get; }
     internal IPluginContext Plugin { get; }
     internal IdentityServerOptions Options { get; }
     internal IdentityAccountOptions AccountOptions => Options.Accounts;

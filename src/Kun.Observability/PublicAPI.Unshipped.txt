@@ -1,1 +1,54 @@
 #nullable enable
+Kun.Observability.Abstractions.IKunTelemetryBuffer
+Kun.Observability.Abstractions.IKunTelemetryBuffer.Clear() -> void
+Kun.Observability.Abstractions.IKunTelemetryBuffer.GetRecentLogs(int limit = 100, string? level = null, string? serviceName = null, string? traceId = null, string? keyword = null) -> System.Collections.Generic.IReadOnlyList<Kun.Observability.Abstractions.KunCapturedLog!>!
+Kun.Observability.Abstractions.IKunTelemetryBuffer.GetRecentSpans(int limit = 100, string? serviceName = null, string? traceId = null, bool errorsOnly = false) -> System.Collections.Generic.IReadOnlyList<Kun.Observability.Abstractions.KunCapturedSpan!>!
+Kun.Observability.Abstractions.IKunTelemetryBuffer.GetStatus() -> Kun.Observability.Abstractions.KunObservabilityRuntimeStatus!
+Kun.Observability.Abstractions.KunCapturedLog
+Kun.Observability.Abstractions.KunCapturedLog.Attributes.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Kun.Observability.Abstractions.KunCapturedLog.Category.get -> string!
+Kun.Observability.Abstractions.KunCapturedLog.ExceptionMessage.get -> string?
+Kun.Observability.Abstractions.KunCapturedLog.ExceptionType.get -> string?
+Kun.Observability.Abstractions.KunCapturedLog.KunCapturedLog(System.DateTimeOffset timestampUtc, string! level, string! serviceName, string! category, string! message, string? traceId, string? spanId, string? exceptionType, string? exceptionMessage, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! attributes) -> void
+Kun.Observability.Abstractions.KunCapturedLog.Level.get -> string!
+Kun.Observability.Abstractions.KunCapturedLog.Message.get -> string!
+Kun.Observability.Abstractions.KunCapturedLog.ServiceName.get -> string!
+Kun.Observability.Abstractions.KunCapturedLog.SpanId.get -> string?
+Kun.Observability.Abstractions.KunCapturedLog.TimestampUtc.get -> System.DateTimeOffset
+Kun.Observability.Abstractions.KunCapturedLog.TraceId.get -> string?
+Kun.Observability.Abstractions.KunCapturedSpan
+Kun.Observability.Abstractions.KunCapturedSpan.DurationMs.get -> double
+Kun.Observability.Abstractions.KunCapturedSpan.Kind.get -> string!
+Kun.Observability.Abstractions.KunCapturedSpan.KunCapturedSpan(string! traceId, string! spanId, string? parentSpanId, string! serviceName, string! sourceName, string! operationName, string! kind, string! status, string? statusDescription, System.DateTimeOffset startTimeUtc, double durationMs, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! tags) -> void
+Kun.Observability.Abstractions.KunCapturedSpan.OperationName.get -> string!
+Kun.Observability.Abstractions.KunCapturedSpan.ParentSpanId.get -> string?
+Kun.Observability.Abstractions.KunCapturedSpan.ServiceName.get -> string!
+Kun.Observability.Abstractions.KunCapturedSpan.SourceName.get -> string!
+Kun.Observability.Abstractions.KunCapturedSpan.SpanId.get -> string!
+Kun.Observability.Abstractions.KunCapturedSpan.StartTimeUtc.get -> System.DateTimeOffset
+Kun.Observability.Abstractions.KunCapturedSpan.Status.get -> string!
+Kun.Observability.Abstractions.KunCapturedSpan.StatusDescription.get -> string?
+Kun.Observability.Abstractions.KunCapturedSpan.Tags.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Kun.Observability.Abstractions.KunCapturedSpan.TraceId.get -> string!
+Kun.Observability.Abstractions.KunObservabilityOptions.CaptureInMemoryBuffer.get -> bool
+Kun.Observability.Abstractions.KunObservabilityOptions.CaptureInMemoryBuffer.set -> void
+Kun.Observability.Abstractions.KunObservabilityOptions.Edition.get -> string!
+Kun.Observability.Abstractions.KunObservabilityOptions.Edition.set -> void
+Kun.Observability.Abstractions.KunObservabilityOptions.InMemoryBufferCapacity.get -> int
+Kun.Observability.Abstractions.KunObservabilityOptions.InMemoryBufferCapacity.set -> void
+Kun.Observability.Abstractions.KunObservabilityOptions.OtlpExportEnabled.get -> bool
+Kun.Observability.Abstractions.KunObservabilityOptions.OtlpExportEnabled.set -> void
+Kun.Observability.Abstractions.KunObservabilityRuntimeStatus
+Kun.Observability.Abstractions.KunObservabilityRuntimeStatus.BufferCapacity.get -> int
+Kun.Observability.Abstractions.KunObservabilityRuntimeStatus.CapturedLogCount.get -> int
+Kun.Observability.Abstractions.KunObservabilityRuntimeStatus.CapturedSpanCount.get -> int
+Kun.Observability.Abstractions.KunObservabilityRuntimeStatus.CaptureInMemoryBuffer.get -> bool
+Kun.Observability.Abstractions.KunObservabilityRuntimeStatus.Edition.get -> string!
+Kun.Observability.Abstractions.KunObservabilityRuntimeStatus.KunObservabilityRuntimeStatus(string! serviceName, string! edition, bool otlpExportEnabled, string? otlpEndpoint, bool tracingEnabled, bool metricsEnabled, bool loggingEnabled, bool captureInMemoryBuffer, int bufferCapacity, int capturedSpanCount, int capturedLogCount) -> void
+Kun.Observability.Abstractions.KunObservabilityRuntimeStatus.LoggingEnabled.get -> bool
+Kun.Observability.Abstractions.KunObservabilityRuntimeStatus.MetricsEnabled.get -> bool
+Kun.Observability.Abstractions.KunObservabilityRuntimeStatus.OtlpEndpoint.get -> string?
+Kun.Observability.Abstractions.KunObservabilityRuntimeStatus.OtlpExportEnabled.get -> bool
+Kun.Observability.Abstractions.KunObservabilityRuntimeStatus.ServiceName.get -> string!
+Kun.Observability.Abstractions.KunObservabilityRuntimeStatus.TracingEnabled.get -> bool
+static Kun.Observability.Extensions.KunObservabilityServiceCollectionExtensions.AddKunHostObservability(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<string!, string?>! getSetting, string! defaultServiceName, bool isNativeAot = false) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

@@ -421,6 +421,7 @@ internal sealed partial class OrgConsoleService
         EnsureBuiltinConsoleMenus(doc);
         EnsureDshClientMenus(doc);
         EnsureOtaMarketMenus(doc);
+        EnsureClusterObservabilityMenus(doc);
         EnsureStandardApplications(doc);
 
         var menuById = doc.Menus.ToDictionary(m => m.Id, StringComparer.Ordinal);

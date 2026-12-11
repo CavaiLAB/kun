@@ -39,6 +39,7 @@ public static class DeliveryIntegrations
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(source);
         OrgConsoleEndpoints.Map(endpoints, source);
+        ClusterObservabilityEndpoints.Map(endpoints, source);
         var group = endpoints.MapGroup("/api/integrations").RequireAuthorization();
         group.AddEndpointFilter(async (call, next) =>
         {

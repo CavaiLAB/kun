@@ -31,6 +31,34 @@ public sealed class KunObservabilityOptions
     /// </summary>
     public Uri? OtlpEndpoint { get; set; }
 
+    /// <summary>
+    /// Logical deployment edition label (<c>auto</c>, <c>k3s</c>,
+    /// <c>standalone-aspire</c>, or <c>standalone</c>). Defaults to <c>auto</c>.
+    /// </summary>
+    public string Edition { get; set; } = "auto";
+
+    /// <summary>
+    /// When <see langword="true"/> (default), attaches the OTLP exporter to active
+    /// tracing, metrics, and logging pipelines. Set to <see langword="false"/> in
+    /// standalone hosts without an OTLP collector or Aspire receiver to avoid
+    /// background exporter connection retries while retaining local telemetry capture.
+    /// </summary>
+    public bool OtlpExportEnabled { get; set; } = true;
+
+    /// <summary>
+    /// When <see langword="true"/>, retains recent completed spans and structured
+    /// OpenTelemetry log records in a bounded in-memory ring buffer (<see cref="IKunTelemetryBuffer"/>).
+    /// Defaults to <see langword="false"/>.
+    /// </summary>
+    public bool CaptureInMemoryBuffer { get; set; }
+
+    /// <summary>
+    /// Maximum number of spans and maximum number of log records retained when
+    /// <see cref="CaptureInMemoryBuffer"/> is enabled. Clamped to <c>[16, 4096]</c>.
+    /// Defaults to <c>250</c>.
+    /// </summary>
+    public int InMemoryBufferCapacity { get; set; } = 250;
+
     /// <summary>When <see langword="true"/> (default), captures .NET runtime metrics (GC, threadpool, contention).</summary>
     public bool IncludeRuntime { get; set; } = true;
 

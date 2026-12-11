@@ -187,16 +187,20 @@ public static partial class ModelCatalogEndpoints
         Task<object> Quota(HttpContext http, CancellationToken ct) =>
             Catalog().ReadMyQuotaAsync(WorkspaceTenant(http), MeterSubject(http), ct);
 
-        static async Task<Guid> QuotaAllocator(HttpContext http, CancellationToken ct)
+        async Task<Guid> QuotaAllocator(HttpContext http, CancellationToken ct)
         {
             var principal = User(http);
             var tenant = WorkspaceTenant(http);
             var checker = http.RequestServices.GetService<IPermissionChecker>();
             var permission = PermissionName("limit:assign");
             var subject = new AuthorizationSubject(principal.Subject, tenant.ToString("D"), "user");
-            if (checker is null || !(await checker.CheckAsync(new PermissionRequest(subject, permission), ct).ConfigureAwait(false)).Allow)
-                throw new ErrorException(new Error(PlatformErrors.AuthzDenied) { Pointer = "#/permissions/" + permission });
-            return tenant;
+            if (checker is not null && (await checker.CheckAsync(new PermissionRequest(subject, permission), ct).ConfigureAwait(false)).Allow)
+                return tenant;
+            if (Guid.TryParse(principal.Subject, out var personId) &&
+                source().TryInject<IIdentityService>(IdentityDefinition.Key) is { } identity &&
+                await identity.IsWorkspaceAdministratorAsync(personId, ct).ConfigureAwait(false))
+                return tenant;
+            throw new ErrorException(new Error(PlatformErrors.AuthzDenied) { Pointer = "#/permissions/" + permission });
         }
     }
 

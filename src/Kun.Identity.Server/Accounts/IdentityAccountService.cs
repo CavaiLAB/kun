@@ -52,6 +52,8 @@ internal sealed class IdentityAccountService : IIdentityService, IDisposable
         => Accounts.GetPersonAsync(personId, cancellationToken);
     public Task<Membership?> GetMembershipAsync(Guid membershipId, CancellationToken cancellationToken = default)
         => Accounts.GetMembershipAsync(membershipId, cancellationToken);
+    public Task<bool> IsWorkspaceAdministratorAsync(Guid personId, CancellationToken cancellationToken = default)
+        => OrgConsole.IsAdministratorAsync(Context.RequireTenant(), personId, cancellationToken);
     public Task<IReadOnlyList<Abstractions.Session>> ListSessionsAsync(Guid personId, CancellationToken cancellationToken = default)
         => Sessions.ListSessionsAsync(personId, cancellationToken);
     public Task RevokeSessionsAsync(SessionRevocation request, CancellationToken cancellationToken = default)

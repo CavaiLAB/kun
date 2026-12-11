@@ -130,8 +130,25 @@ public static class PlatformIdentity
             AllowLoopbackHttp = configuration.GetValue<bool>("Identity:AllowLoopbackHttp"),
             SigningCertificates = [Certificate(configuration, "Signing")],
             EncryptionCertificates = [Certificate(configuration, "Encryption")],
-            Clients = [.. configuration.GetSection("Identity:Clients").GetChildren().Select(Client)]
+            Clients = [.. configuration.GetSection("Identity:Clients").GetChildren().Select(Client),
+                .. configuration.GetSection("Identity:ServiceClients").GetChildren().Select(ServiceClient)]
         }, environment);
+    }
+
+    internal static IdentityClientRegistration ServiceClient(IConfigurationSection section)
+    {
+        if (!Guid.TryParseExact(Required(section, "TenantId"), "D", out var tenantId) || tenantId == Guid.Empty)
+            throw new InvalidOperationException("身份分支配置 " + section.Path + ":TenantId 必须是非空租户编号。");
+        var descriptor = new OpenIddictApplicationDescriptor
+        {
+            ClientId = Required(section, "ClientId"),
+            ClientSecret = PlatformHostSettings.ReadSecret(Required(section, "SecretFile")),
+            ClientType = ClientTypes.Confidential,
+            ConsentType = ConsentTypes.Implicit
+        };
+        descriptor.Permissions.UnionWith([Permissions.Endpoints.Token, Permissions.GrantTypes.ClientCredentials,
+            Permissions.Prefixes.Scope + "qian.api"]);
+        return new IdentityClientRegistration { Application = descriptor, TenantId = tenantId, Resources = [Required(section, "Resource")] };
     }
 
     // 官方客户端：授权码 + PKCE 与 refresh，不开客户端凭据；回调与 resource 精确登记。ClientType 缺省为 confidential（网关 BFF），密钥只从 Secret 文件读。

@@ -5,6 +5,7 @@ using Kun.Errors.AspNetCore;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -13,13 +14,15 @@ using static OpenIddict.Abstractions.OpenIddictConstants;
 namespace Kun.Identity.Server;
 
 /// <summary>
-/// 独立域名 OIDC 业务应用（如 OTA 软件市场、MES 等）的实时用户权限快照端点：
-/// <c>GET /api/identity/apps/{appCode}/me/permissions</c>，使用 <c>Authorization: Bearer &lt;Access Token&gt;</c> 认证，
-/// 同时校验数据库实时会话、<c>identity_revision</c>、企业空间应用开通状态以及成员收敛菜单与按钮权限。
+/// 业务应用（内置插件后端如 OTA 软件市场、未来 MES 微服务及独立域名 OIDC 应用）的实时用户权限快照端点：
+/// <c>GET /api/identity/apps/{appCode}/me/permissions</c>，同时兼容身份发行方 <c>at+jwt</c> 与网关 <c>S2S JWT</c> 认证，
+/// 校验数据库实时会话、<c>identity_revision</c>、企业空间应用开通状态以及成员收敛菜单与按钮权限。
 /// </summary>
 internal static class IdentityAppPermissionEndpoints
 {
     private const string Owner = "qian.identity";
+    private static readonly SemaphoreSlim S2sJwksLock = new(1, 1);
+    private static (string Uri, IReadOnlyList<SecurityKey> Keys, DateTimeOffset ExpiresAt)? CachedS2sJwks;
 
     internal static readonly ErrorCode AppNotEnabled = ErrorCode.Protocol(
         "APP_NOT_ENABLED",
@@ -83,6 +86,33 @@ internal static class IdentityAppPermissionEndpoints
             ValidTypes = ["at+jwt", "JWT"]
         }).ConfigureAwait(false);
 
+        var isGatewayS2s = false;
+        if (!validationResult.IsValid)
+        {
+            var config = http.RequestServices.GetService<IConfiguration>();
+            var s2sIssuer = config?["S2S:Issuer"];
+            var s2sJwksUri = config?["S2S:JwksUri"];
+            if (!string.IsNullOrWhiteSpace(s2sIssuer) && !string.IsNullOrWhiteSpace(s2sJwksUri))
+            {
+                var keys = await ResolveS2sKeysAsync(http.RequestServices, s2sJwksUri, http.RequestAborted).ConfigureAwait(false);
+                if (keys.Count > 0)
+                {
+                    validationResult = await handler.ValidateTokenAsync(rawToken, new TokenValidationParameters
+                    {
+                        ValidateIssuer = true,
+                        ValidIssuers = [s2sIssuer, s2sIssuer.TrimEnd('/')],
+                        ValidateIssuerSigningKey = true,
+                        IssuerSigningKeys = keys,
+                        ValidateAudience = false,
+                        ValidateLifetime = true,
+                        ClockSkew = TimeSpan.FromSeconds(30),
+                        ValidTypes = ["JWT", "kun-s2s+jwt", "at+jwt"]
+                    }).ConfigureAwait(false);
+                    isGatewayS2s = validationResult.IsValid;
+                }
+            }
+        }
+
         if (!validationResult.IsValid || validationResult.SecurityToken is not JsonWebToken jwt)
         {
             return Unauthenticated();
@@ -92,12 +122,14 @@ internal static class IdentityAppPermissionEndpoints
         {
             return Unauthenticated();
         }
-        if (!HasAllowedScope(jwt))
+        if (!isGatewayS2s && !HasAllowedScope(jwt))
         {
             return Unauthenticated();
         }
+        var sidClaimName = TryGetStringClaim(jwt, "sid", out var sidRaw) ? "sid" : "session_id";
         if (!TryGetStringClaim(jwt, "sub", out var subRaw) || !Guid.TryParseExact(subRaw, "D", out var personId) ||
-            !TryGetStringClaim(jwt, "sid", out var sidRaw) || !Guid.TryParseExact(sidRaw, "D", out var sessionId) ||
+            (sidClaimName == "session_id" && !TryGetStringClaim(jwt, "session_id", out sidRaw)) ||
+            !Guid.TryParseExact(sidRaw, "D", out var sessionId) ||
             !TryGetInt64Claim(jwt, "identity_revision", out var tokenRevision))
         {
             return Unauthenticated();
@@ -148,6 +180,39 @@ internal static class IdentityAppPermissionEndpoints
             "app_access_denied" => KunResults.Error(new Error(AppAccessDenied)),
             _ => Unauthenticated()
         };
+    }
+
+    private static async Task<IReadOnlyList<SecurityKey>> ResolveS2sKeysAsync(IServiceProvider services, string jwksUri, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (CachedS2sJwks is { } hit && string.Equals(hit.Uri, jwksUri, StringComparison.Ordinal) && hit.ExpiresAt > now)
+        {
+            return hit.Keys;
+        }
+        await S2sJwksLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            now = DateTimeOffset.UtcNow;
+            if (CachedS2sJwks is { } second && string.Equals(second.Uri, jwksUri, StringComparison.Ordinal) && second.ExpiresAt > now)
+            {
+                return second.Keys;
+            }
+            var factory = services.GetService<IHttpClientFactory>();
+            using var client = factory?.CreateClient() ?? new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            var json = await client.GetStringAsync(jwksUri, ct).ConfigureAwait(false);
+            var jwks = new JsonWebKeySet(json);
+            var keys = jwks.GetSigningKeys().ToArray();
+            CachedS2sJwks = (jwksUri, keys, now.AddMinutes(5));
+            return keys;
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            return CachedS2sJwks is { } stale && string.Equals(stale.Uri, jwksUri, StringComparison.Ordinal) ? stale.Keys : [];
+        }
+        finally
+        {
+            S2sJwksLock.Release();
+        }
     }
 
     private static KunErrorResult Unauthenticated() => KunResults.Error(new Error(PlatformErrors.Unauthenticated));

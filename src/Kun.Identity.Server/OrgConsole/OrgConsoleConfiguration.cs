@@ -179,7 +179,10 @@ internal sealed record OrgApplication(
     int SortOrder,
     string Description,
     string[]? Tags = null,
-    bool Pinned = false);
+    bool Pinned = false,
+    string? DeliveryMode = null,
+    string? OpenMode = null,
+    string? RemoteEntry = null);
 
 internal sealed record OrgApplicationInput(
     string? Code,
@@ -193,7 +196,10 @@ internal sealed record OrgApplicationInput(
     int? SortOrder,
     string? Description,
     string[]? Tags = null,
-    bool? Pinned = null);
+    bool? Pinned = null,
+    string? DeliveryMode = null,
+    string? OpenMode = null,
+    string? RemoteEntry = null);
 
 internal sealed record OrgGrantSet(
     string[] MenuIds,

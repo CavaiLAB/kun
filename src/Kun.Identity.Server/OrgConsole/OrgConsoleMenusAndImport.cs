@@ -266,6 +266,16 @@ internal sealed partial class OrgConsoleService
             {
                 var cur = doc.Applications[idx];
                 var lockedEnabled = seed.Code is "mainSystem" or "dsh_client" ? true : cur.Enabled;
+                var upgradedEntryUrl = string.Equals(seed.Code, "ota_market", StringComparison.OrdinalIgnoreCase) &&
+                    (string.IsNullOrWhiteSpace(cur.EntryUrl) || string.Equals(cur.EntryUrl.TrimEnd('/'), "https://ota.deepsingularity.cn", StringComparison.OrdinalIgnoreCase))
+                    ? seed.EntryUrl
+                    : (string.IsNullOrWhiteSpace(cur.EntryUrl) ? seed.EntryUrl : cur.EntryUrl);
+                var upgradedDelivery = seed.DeliveryMode is "builtin_plugin"
+                    ? "builtin_plugin"
+                    : (string.IsNullOrWhiteSpace(cur.DeliveryMode) ? seed.DeliveryMode : cur.DeliveryMode);
+                var upgradedOpenMode = cur.OpenMode is "embed_menu" or "new_tab"
+                    ? cur.OpenMode
+                    : (seed.OpenMode ?? "embed_menu");
                 doc.Applications[idx] = cur with
                 {
                     Code = seed.Code,
@@ -274,9 +284,12 @@ internal sealed partial class OrgConsoleService
                     OperatorControlled = seed.OperatorControlled,
                     AccessPolicy = seed.AccessPolicy,
                     Enabled = lockedEnabled,
+                    EntryUrl = upgradedEntryUrl,
                     OidcClientId = string.IsNullOrWhiteSpace(cur.OidcClientId) ? seed.OidcClientId : cur.OidcClientId,
                     Icon = string.IsNullOrWhiteSpace(cur.Icon) ? seed.Icon : cur.Icon,
-                    Tags = cur.Tags ?? seed.Tags
+                    Tags = cur.Tags ?? seed.Tags,
+                    DeliveryMode = upgradedDelivery,
+                    OpenMode = upgradedOpenMode
                 };
             }
         }
@@ -285,17 +298,17 @@ internal sealed partial class OrgConsoleService
             "mainSystem", "平台管理后台", "console", "bi:shield-lock-fill",
             "qian-gateway", "/admin/", "admin_only", true, true, true, 1,
             "企业组织架构、多应用权限矩阵、智能体连接器与全局安全策略管理后台（仅限管理员访问）。",
-            ["综合协同"], false));
+            ["综合协同"], false, "builtin_plugin", "embed_menu", null));
         UpsertBuiltin(new(
             "dsh_client", "DSH 客户端", "client", "bi:terminal-fill",
             "jiangxin-desktop", null, "all_members_default", true, true, true, 2,
             "面向企业全员默认开放的智能体工作台与桌面协同客户端。",
-            ["综合协同", "制造业"], false));
+            ["综合协同", "制造业"], false, "external_sso", "new_tab", null));
         UpsertBuiltin(new(
             "ota_market", "OTA 软件市场", "official", "bi:cloud-arrow-up-fill",
-            "ota-market", "https://ota.deepsingularity.cn", "role_granted", false, true, true, 3,
-            "官方应用版本分发、渠道灰度、离线包与终端设备远程运维中心（按企业空间独立开通，不在 DSH 客户端展示）。",
-            ["设备运维", "制造业"], false));
+            "ota-market", "/admin/?app=ota_market&section=ota-overview", "role_granted", false, true, true, 3,
+            "官方应用版本分发、渠道灰度、离线包与终端设备远程运维中心（一键安装后可直接作为系统菜单或新页面专属工作区使用）。",
+            ["设备运维", "制造业"], false, "builtin_plugin", "embed_menu", null));
 
         var order = 10;
         foreach (var grp in doc.Menus.Where(m => m.SystemScope == "app").GroupBy(m => m.AppCode, StringComparer.OrdinalIgnoreCase))
@@ -317,15 +330,33 @@ internal sealed partial class OrgConsoleService
                 order++,
                 kind == "lowcode" ? "智搭业务应用菜单与数据权限配置" : "外部独立业务应用",
                 kind == "lowcode" ? ["制造业"] : [],
-                false));
+                false,
+                "external_sso",
+                "new_tab",
+                null));
         }
     }
+
+    internal static string EffectiveDeliveryMode(OrgApplication app) =>
+        app.DeliveryMode is "builtin_plugin" or "remote_plugin" or "external_sso"
+            ? app.DeliveryMode
+            : (string.Equals(app.Code, "ota_market", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(app.Code, "mainSystem", StringComparison.OrdinalIgnoreCase)
+                ? "builtin_plugin"
+                : "external_sso");
+
+    internal static string EffectiveOpenMode(OrgApplication app) =>
+        app.OpenMode is "embed_menu" or "new_tab"
+            ? app.OpenMode
+            : (EffectiveDeliveryMode(app) == "external_sso" ? "new_tab" : "embed_menu");
 
     private static object ToApplicationView(OrgRbacDocument doc, OrgApplication app)
     {
         var appMenus = doc.Menus.Where(m => string.Equals(m.AppCode, app.Code, StringComparison.OrdinalIgnoreCase)).ToArray();
         var pageCount = appMenus.Count(m => m.Type != 1);
         var buttonCount = appMenus.Sum(m => m.Buttons.Count);
+        var deliveryMode = EffectiveDeliveryMode(app);
+        var openMode = EffectiveOpenMode(app);
         return new
         {
             code = app.Code,
@@ -342,6 +373,9 @@ internal sealed partial class OrgConsoleService
             description = app.Description,
             tags = app.Tags ?? [],
             pinned = app.Pinned,
+            deliveryMode,
+            openMode,
+            remoteEntry = app.RemoteEntry,
             systemScope = string.Equals(app.Code, "mainSystem", StringComparison.OrdinalIgnoreCase) ? "system" : "app",
             menuCount = pageCount,
             totalNodeCount = appMenus.Length,
@@ -454,6 +488,27 @@ internal sealed partial class OrgConsoleService
                     .ToArray();
             var pinned = input.Pinned ?? old?.Pinned ?? false;
 
+            var deliveryMode = old is { IsBuiltin: true }
+                ? EffectiveDeliveryMode(old)
+                : (input.DeliveryMode ?? (old is null ? "external_sso" : EffectiveDeliveryMode(old))).Trim().ToLowerInvariant();
+            if (old is null && deliveryMode is "builtin_plugin") throw Invalid();
+            if (deliveryMode is not ("builtin_plugin" or "remote_plugin" or "external_sso")) throw Invalid();
+
+            var defaultOpenMode = deliveryMode == "external_sso" ? "new_tab" : "embed_menu";
+            var openMode = (input.OpenMode ?? (old is null ? defaultOpenMode : EffectiveOpenMode(old))).Trim().ToLowerInvariant();
+            if (openMode is not ("embed_menu" or "new_tab")) throw Invalid();
+            if (deliveryMode == "external_sso" && string.IsNullOrWhiteSpace(entryUrl)) openMode = "new_tab";
+
+            string? remoteEntry = input.RemoteEntry is null ? old?.RemoteEntry : OptionalText(input.RemoteEntry, 300);
+            if (string.IsNullOrWhiteSpace(remoteEntry)) remoteEntry = null;
+            if (remoteEntry is not null && !remoteEntry.StartsWith("/remotes/", StringComparison.Ordinal))
+                throw Invalid();
+            if (deliveryMode == "remote_plugin" && string.IsNullOrWhiteSpace(remoteEntry))
+                remoteEntry = $"/remotes/{code}/client.js";
+
+            if (deliveryMode is "builtin_plugin" or "remote_plugin" && string.IsNullOrWhiteSpace(entryUrl))
+                entryUrl = $"/admin/?app={Uri.EscapeDataString(code)}";
+
             var saved = new OrgApplication(
                 code,
                 name,
@@ -468,7 +523,10 @@ internal sealed partial class OrgConsoleService
                 Math.Clamp(input.SortOrder ?? old?.SortOrder ?? 20, 0, 999999),
                 input.Description is null ? (old?.Description ?? "") : (OptionalText(input.Description, 500) ?? ""),
                 tags,
-                pinned);
+                pinned,
+                deliveryMode,
+                openMode,
+                remoteEntry);
 
             if (old is null) doc.Applications.Add(saved);
             else doc.Applications[doc.Applications.IndexOf(old)] = saved;

@@ -1,10 +1,13 @@
 using System.Net;
 using Kun.Testing.Containers;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Kun.Identity.Server.Tests;
 
 public sealed class SystemPermissionsTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
+    private static readonly string[] OtaRoleMenus = ["dsh-chat", "ota-overview", "ota-apps"];
+    private static readonly string[] OtaRoleApps = ["dsh_client", "ota_market"];
     private static readonly string[] MutexAndCardinality = ["mutex", "cardinality"];
     private static readonly string[] PrerequisiteOnly = ["prerequisite"];
     private static readonly string[] DeptFullMenus = ["home", "models", "app-daily-report"];
@@ -415,6 +418,9 @@ public sealed class SystemPermissionsTests(PostgresFixture postgres) : IClassFix
         var otaApp = apps.Single(a => a.GetProperty("code").GetString() == "ota_market");
         Assert.False(otaApp.GetProperty("enabled").GetBoolean());
         Assert.True(otaApp.GetProperty("operatorControlled").GetBoolean());
+        Assert.Equal("builtin_plugin", otaApp.GetProperty("deliveryMode").GetString());
+        Assert.Equal("embed_menu", otaApp.GetProperty("openMode").GetString());
+        Assert.Equal("/admin/?app=ota_market&section=ota-overview", otaApp.GetProperty("entryUrl").GetString());
         Assert.Equal(7, otaApp.GetProperty("menuCount").GetInt32());
         Assert.Equal(13, otaApp.GetProperty("buttonCount").GetInt32());
 
@@ -471,7 +477,60 @@ public sealed class SystemPermissionsTests(PostgresFixture postgres) : IClassFix
         var empForbiddenDir = await OrgConsoleTests.RequestAsync(empBrowser.Http, HttpMethod.Get, $"api/integrations/org-console/{tenant}/directory");
         Assert.Equal(HttpStatusCode.Forbidden, empForbiddenDir.Status);
 
-        // 5. 外部应用实时权限快照接口未带 Bearer 令牌时返回 401 UNAUTHENTICATED
+        // 5. 平台运营超管一键安装启用 ota_market（并支持切换 openMode），向「使用者」角色授予 ota_market 后普通成员免登进入系统插件菜单（hasConsoleMenus=false）
+        using (var opScope = host.Services.CreateScope())
+        {
+            var svc = opScope.ServiceProvider.GetRequiredService<IdentityAccountGate>().Service!.OrgConsole!;
+            var installedObj = await svc.SaveAppAsync(
+                tenant,
+                actor: "ops-superadmin",
+                isPlatformOperator: true,
+                routeCode: "ota_market",
+                input: new OrgApplicationInput("ota_market", "OTA 软件市场", null, null, null, null, null, true, null, null, null, null, null, "new_tab", null),
+                ct: TestContext.Current.CancellationToken);
+            using var installedDoc = System.Text.Json.JsonSerializer.SerializeToDocument(installedObj, OrgConsoleService.Json);
+            Assert.True(installedDoc.RootElement.GetProperty("enabled").GetBoolean());
+            Assert.Equal("new_tab", installedDoc.RootElement.GetProperty("openMode").GetString());
+        }
+
+        var otaMenusRes = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Get, $"api/integrations/org-console/{tenant}/rbac/menus?appCode=ota_market");
+        Assert.Equal(HttpStatusCode.OK, otaMenusRes.Status);
+        var releasePublishBtnId = otaMenusRes.Body.GetProperty("items").EnumerateArray()
+            .Single(m => m.GetProperty("code").GetString() == "ota.apps")
+            .GetProperty("buttons").EnumerateArray()
+            .Single(b => b.GetProperty("code").GetString() == "release.publish")
+            .GetProperty("id").GetString()!;
+
+        var memberRoleId = memberRole.GetProperty("id").GetString()!;
+        var grantOta = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Put,
+            $"api/integrations/org-console/{tenant}/rbac/authorize/role/{memberRoleId}",
+            new
+            {
+                menuIds = OtaRoleMenus,
+                buttonIds = new[] { releasePublishBtnId },
+                columnIds = Array.Empty<string>(),
+                formIds = Array.Empty<string>(),
+                dataSchemeIds = Array.Empty<string>(),
+                agentServiceIds = Array.Empty<string>(),
+                appCodes = OtaRoleApps,
+            });
+        Assert.Equal(HttpStatusCode.OK, grantOta.Status);
+
+        var empWithOta = await OrgConsoleTests.RequestAsync(empBrowser.Http, HttpMethod.Get, "api/integrations/console-access");
+        Assert.Equal(HttpStatusCode.OK, empWithOta.Status);
+        Assert.True(empWithOta.Body.GetProperty("allowed").GetBoolean());
+        Assert.False(empWithOta.Body.GetProperty("hasConsoleMenus").GetBoolean());
+        var empOtaEntry = empWithOta.Body.GetProperty("authorizedApps").EnumerateArray()
+            .Single(a => a.GetProperty("code").GetString() == "ota_market");
+        Assert.Equal("builtin_plugin", empOtaEntry.GetProperty("deliveryMode").GetString());
+        Assert.Equal("new_tab", empOtaEntry.GetProperty("openMode").GetString());
+        Assert.Equal(2, empOtaEntry.GetProperty("menus").GetArrayLength());
+
+        var sameOriginPerms = await OrgConsoleTests.RequestAsync(empBrowser.Http, HttpMethod.Get, "api/integrations/apps/ota_market/me/permissions");
+        Assert.Equal(HttpStatusCode.OK, sameOriginPerms.Status);
+        Assert.Contains("release.publish", sameOriginPerms.Body.GetProperty("buttons").EnumerateArray().Select(x => x.GetString()));
+
+        // 6. 外部应用实时权限快照接口未带 Bearer 令牌时返回 401 UNAUTHENTICATED
         var unauthSnap = await OrgConsoleTests.RequestAsync(host.NewBrowser().Http, HttpMethod.Get, "api/identity/apps/ota_market/me/permissions");
         Assert.Equal(HttpStatusCode.Unauthorized, unauthSnap.Status);
         Assert.Equal("UNAUTHENTICATED", unauthSnap.Body.GetProperty("code").GetString());

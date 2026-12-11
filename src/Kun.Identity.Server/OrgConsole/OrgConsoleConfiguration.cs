@@ -420,8 +420,7 @@ internal sealed partial class OrgConsoleService
         if (doc.Menus.Count == 0) SeedStandardMenus(doc);
         EnsureBuiltinConsoleMenus(doc);
         EnsureDshClientMenus(doc);
-        EnsureOtaMarketMenus(doc);
-        EnsureClusterObservabilityMenus(doc);
+        EnsureNativeMenus(doc);
         EnsureStandardApplications(doc);
 
         var menuById = doc.Menus.ToDictionary(m => m.Id, StringComparer.Ordinal);

@@ -148,8 +148,7 @@ internal sealed partial class OrgConsoleService
 
         EnsureBuiltinConsoleMenus(doc);
         EnsureDshClientMenus(doc);
-        EnsureOtaMarketMenus(doc);
-        EnsureClusterObservabilityMenus(doc);
+        EnsureNativeMenus(doc);
     }
 
     private static void EnsureBuiltinConsoleMenus(OrgRbacDocument doc)
@@ -190,119 +189,40 @@ internal sealed partial class OrgConsoleService
         ]);
     }
 
-    internal static void EnsureOtaMarketMenus(OrgRbacDocument doc)
+    internal static void EnsureNativeMenus(OrgRbacDocument doc, string? code = null)
     {
-        var specs = new (string Id, string Name, string Code, string Icon, int Order, string Desc, (string Code, string Name)[] Buttons)[]
+        foreach (var app in NativeApplications.All)
         {
-            ("ota-overview", "总览", "ota.overview", "bi:speedometer2", 1, "OTA 分发态势与设备升级总览", []),
-            ("ota-apps", "应用与版本", "ota.apps", "bi:box-seam-fill", 2, "安装包制品、版本发布、渠道灰度与签名管理", [
-                ("app.manage", "应用与分发设置"),
-                ("release.publish", "上传与发布版本"),
-                ("release.revoke", "撤回与渠道灰度控制"),
-                ("release.sign", "签名密钥与信任模式")
-            ]),
-            ("ota-bundles", "发布单", "ota.bundles", "bi:layers-fill", 3, "组合版本发布单编排、发布与撤回", [
-                ("bundle.manage", "发布单增改发布与撤回")
-            ]),
-            ("ota-groups", "分组与部署", "ota.groups", "bi:diagram-3-fill", 4, "设备分组策略、维护时间窗与离线包导出", [
-                ("fleet.deploy", "分组部署与维护时间窗"),
-                ("offline.export", "导出与管理离线包")
-            ]),
-            ("ota-devices", "设备管理", "ota.devices", "bi:hdd-stack-fill", 5, "终端设备准入审批、远程控制、回滚与参数覆盖", [
-                ("device.enroll", "设备接入令牌审批与吊销"),
-                ("device.operate", "远程控制回滚与参数覆盖")
-            ]),
-            ("ota-operations", "操作记录", "ota.operations", "bi:journal-text", 6, "设备升级回执与运维操作记录查询导出", [
-                ("operations.export", "导出操作记录")
-            ]),
-            ("ota-settings", "系统与审计", "ota.settings", "bi:shield-check", 7, "发布 API 密钥、通知目标与安全审计归档", [
-                ("apikey.manage", "发布 API 密钥管理"),
-                ("notify.manage", "通知目标管理"),
-                ("audit.read", "审计日志核验归档与导出")
-            ])
-        };
-
-        foreach (var spec in specs)
-        {
-            var existing = doc.Menus.FirstOrDefault(m =>
-                m.Id == spec.Id ||
-                (string.Equals(m.AppCode, "ota_market", StringComparison.OrdinalIgnoreCase) &&
-                 string.Equals(m.Code, spec.Code, StringComparison.OrdinalIgnoreCase)));
-
-            if (existing is null)
+            if (code != null && !app.Code.Equals(code, StringComparison.OrdinalIgnoreCase)) continue;
+            for (var index = 0; index < app.Menus.Length; index++)
             {
-                var buttons = spec.Buttons
-                    .Select((b, idx) => new OrgMenuButton(Guid.CreateVersion7(), b.Name, b.Code, idx + 1, true, true, ""))
-                    .ToList();
-                doc.Menus.Add(new(
-                    spec.Id, null, "app", "ota_market", "OTA 软件市场", "Web",
-                    spec.Name, spec.Code, spec.Icon, "#1664FF", 2,
-                    spec.Code.Replace('.', '/'), "views/" + spec.Code.Replace('.', '/'), "_self", null,
-                    spec.Order, true, false, true, spec.Desc, buttons, [], [], []));
-            }
-            else
-            {
-                for (var i = 0; i < spec.Buttons.Length; i++)
+                var spec = app.Menus[index];
+                var existing = doc.Menus.FirstOrDefault(m =>
+                    string.Equals(m.AppCode, app.Code, StringComparison.OrdinalIgnoreCase) &&
+                    (m.Id == spec.Id || string.Equals(m.Code, spec.Code, StringComparison.OrdinalIgnoreCase)));
+                if (existing is null && doc.Menus.Any(m => m.Id == spec.Id))
+                    throw new InvalidOperationException("应用页面标识与已有菜单冲突。");
+
+                if (existing is null)
                 {
-                    var (bCode, bName) = spec.Buttons[i];
-                    if (existing.Buttons.All(b => !string.Equals(b.Code, bCode, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        existing.Buttons.Add(new(Guid.CreateVersion7(), bName, bCode, i + 1, true, true, ""));
-                    }
+                    var buttons = spec.Buttons
+                        .Select((b, idx) => new OrgMenuButton(Guid.CreateVersion7(), b.Name, b.Code, idx + 1, true, true, ""))
+                        .ToList();
+                    doc.Menus.Add(new(
+                        spec.Id, null, "app", app.Code, app.Name, "Web",
+                        spec.Name, spec.Code, spec.Icon, app.Color, 2,
+                        spec.Code.Replace('.', '/'), "views/" + spec.Code.Replace('.', '/'), "_self", null,
+                        index + 1, true, false, true, spec.Description, buttons, [], [], []));
                 }
-            }
-        }
-    }
-
-    internal static void EnsureClusterObservabilityMenus(OrgRbacDocument doc)
-    {
-        var specs = new (string Id, string Name, string Code, string Icon, int Order, string Desc, (string Code, string Name)[] Buttons)[]
-        {
-            ("obs-overview", "运行总览", "obs.overview", "bi:speedometer2", 1, "部署形态识别、集群与单机健康态势及可观测组件拓扑", []),
-            ("obs-nodes", "节点与服务器", "obs.nodes", "bi:hdd-network-fill", 2, "K3s 节点与单机服务器硬件负载、Pod 分布、事件及调度控制", [
-                ("node.cordon", "节点封锁与恢复调度")
-            ]),
-            ("obs-metrics", "指标监控", "obs.metrics", "bi:graph-up-arrow", 3, "Prometheus 核心指标、抓取目标状态与 Grafana 大盘联动", [
-                ("metrics.query", "查询实时监控指标")
-            ]),
-            ("obs-logs", "日志中心", "obs.logs", "bi:journal-code", 4, "ELK 结构化日志检索、进程内 OTel 日志与链路关联排查", [
-                ("logs.query", "检索结构化服务日志")
-            ]),
-            ("obs-traces", "全链路追踪", "obs.traces", "bi:diagram-3-fill", 5, "OpenTelemetry 分布式追踪瀑布图、慢调用与异常 Span 诊断", [
-                ("traces.query", "查询全链路追踪 Span")
-            ]),
-            ("obs-settings", "监控配置", "obs.settings", "bi:sliders2", 6, "多版本监控栈部署预置状态、连接覆盖与组件连通性探测", [
-                ("stack.probe", "探测监控组件连通性"),
-                ("stack.manage", "调整监控组件连接配置")
-            ])
-        };
-
-        foreach (var spec in specs)
-        {
-            var existing = doc.Menus.FirstOrDefault(m =>
-                m.Id == spec.Id ||
-                (string.Equals(m.AppCode, "k3s_observability", StringComparison.OrdinalIgnoreCase) &&
-                 string.Equals(m.Code, spec.Code, StringComparison.OrdinalIgnoreCase)));
-
-            if (existing is null)
-            {
-                var buttons = spec.Buttons
-                    .Select((b, idx) => new OrgMenuButton(Guid.CreateVersion7(), b.Name, b.Code, idx + 1, true, true, ""))
-                    .ToList();
-                doc.Menus.Add(new(
-                    spec.Id, null, "app", "k3s_observability", "节点与可观测中心", "Web",
-                    spec.Name, spec.Code, spec.Icon, "#0EA5E9", 2,
-                    spec.Code.Replace('.', '/'), "views/" + spec.Code.Replace('.', '/'), "_self", null,
-                    spec.Order, true, false, true, spec.Desc, buttons, [], [], []));
-            }
-            else
-            {
-                for (var i = 0; i < spec.Buttons.Length; i++)
+                else
                 {
-                    var (bCode, bName) = spec.Buttons[i];
-                    if (existing.Buttons.All(b => !string.Equals(b.Code, bCode, StringComparison.OrdinalIgnoreCase)))
+                    for (var i = 0; i < spec.Buttons.Length; i++)
                     {
-                        existing.Buttons.Add(new(Guid.CreateVersion7(), bName, bCode, i + 1, true, true, ""));
+                        var button = spec.Buttons[i];
+                        if (existing.Buttons.All(b => !string.Equals(b.Code, button.Code, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            existing.Buttons.Add(new(Guid.CreateVersion7(), button.Name, button.Code, i + 1, true, true, ""));
+                        }
                     }
                 }
             }
@@ -322,10 +242,10 @@ internal sealed partial class OrgConsoleService
             {
                 var cur = doc.Applications[idx];
                 var lockedEnabled = seed.Code is "mainSystem" or "dsh_client" ? true : cur.Enabled;
-                var upgradedEntryUrl = string.Equals(seed.Code, "ota_market", StringComparison.OrdinalIgnoreCase) &&
-                    (string.IsNullOrWhiteSpace(cur.EntryUrl) || string.Equals(cur.EntryUrl.TrimEnd('/'), "https://ota.deepsingularity.cn", StringComparison.OrdinalIgnoreCase))
-                    ? seed.EntryUrl
-                    : (string.IsNullOrWhiteSpace(cur.EntryUrl) ? seed.EntryUrl : cur.EntryUrl);
+                var upgradedEntryUrl = string.IsNullOrWhiteSpace(cur.EntryUrl) ||
+                    (NativeApplications.Contains(seed.Code) && Uri.TryCreate(cur.EntryUrl, UriKind.Absolute, out var old) &&
+                     old.Scheme is "http" or "https")
+                    ? seed.EntryUrl : cur.EntryUrl;
                 var upgradedDelivery = seed.DeliveryMode is "builtin_plugin"
                     ? "builtin_plugin"
                     : (string.IsNullOrWhiteSpace(cur.DeliveryMode) ? seed.DeliveryMode : cur.DeliveryMode);
@@ -360,16 +280,10 @@ internal sealed partial class OrgConsoleService
             "jiangxin-desktop", null, "all_members_default", true, true, true, 2,
             "面向企业全员默认开放的智能体工作台与桌面协同客户端。",
             ["综合协同", "制造业"], false, "external_sso", "new_tab", null));
-        UpsertBuiltin(new(
-            "ota_market", "OTA 软件市场", "official", "bi:cloud-arrow-up-fill",
-            "ota-market", "/admin/?app=ota_market&section=ota-overview", "role_granted", false, true, true, 3,
-            "官方应用版本分发、渠道灰度、离线包与终端设备远程运维中心（一键安装后可直接作为系统菜单或新页面专属工作区使用）。",
-            ["设备运维", "制造业"], false, "builtin_plugin", "embed_menu", null));
-        UpsertBuiltin(new(
-            "k3s_observability", "节点与可观测中心", "official", "bi:hdd-network-fill",
-            "k3s-observability", "/admin/?app=k3s_observability&section=obs-overview", "role_granted", true, true, true, 4,
-            "K3s 集群节点与单机服务器运行状态监控、Cordon 调度管控及 ELK、Prometheus、Grafana、OTel 全链路与 Aspire 多版本可观测中心。",
-            ["设备运维", "综合协同"], false, "builtin_plugin", "embed_menu", null));
+        foreach (var app in NativeApplications.All)
+            UpsertBuiltin(new(app.Code, app.Name, "official", app.Icon, app.ClientId,
+                $"/admin/?app={app.Code}&section={app.EntryRoute}", "role_granted", app.Enabled, true, true, app.Order,
+                app.Description, app.Tags, false, "builtin_plugin", "embed_menu", null));
 
         var order = 10;
         foreach (var grp in doc.Menus.Where(m => m.SystemScope == "app").GroupBy(m => m.AppCode, StringComparer.OrdinalIgnoreCase))
@@ -401,8 +315,7 @@ internal sealed partial class OrgConsoleService
     internal static string EffectiveDeliveryMode(OrgApplication app) =>
         app.DeliveryMode is "builtin_plugin" or "remote_plugin" or "external_sso"
             ? app.DeliveryMode
-            : (string.Equals(app.Code, "ota_market", StringComparison.OrdinalIgnoreCase) ||
-               string.Equals(app.Code, "k3s_observability", StringComparison.OrdinalIgnoreCase) ||
+            : (NativeApplications.Contains(app.Code) ||
                string.Equals(app.Code, "mainSystem", StringComparison.OrdinalIgnoreCase)
                 ? "builtin_plugin"
                 : "external_sso");
@@ -593,10 +506,7 @@ internal sealed partial class OrgConsoleService
             if (old is null) doc.Applications.Add(saved);
             else doc.Applications[doc.Applications.IndexOf(old)] = saved;
 
-            if (string.Equals(saved.Code, "ota_market", StringComparison.OrdinalIgnoreCase))
-                EnsureOtaMarketMenus(doc);
-            if (string.Equals(saved.Code, "k3s_observability", StringComparison.OrdinalIgnoreCase))
-                EnsureClusterObservabilityMenus(doc);
+            EnsureNativeMenus(doc, saved.Code);
 
             for (var i = 0; i < doc.Menus.Count; i++)
             {

@@ -16,6 +16,8 @@ DECLARE
   policy_name text;
   policy_note text;
   marker jsonb;
+  catalog_foreign_keys oid[];
+  nondeferrable_catalog_foreign_keys oid[];
 BEGIN
   FOR item IN SELECT n.nspname FROM pg_namespace n WHERE starts_with(n.nspname, 'plugin_qian_') ORDER BY 1
   LOOP
@@ -81,6 +83,24 @@ BEGIN
     WHERE starts_with(plugin_id, 'qian.') AND state <> 'Retired';
   END IF;
 
+  -- The authorization catalog shares its plugin ID with its definition, policy and resource tables.
+  -- Defer the affected references while both sides of the composite key are rewritten.
+  SELECT array_agg(c.oid), array_agg(c.oid) FILTER (WHERE NOT c.condeferrable)
+  INTO catalog_foreign_keys, nondeferrable_catalog_foreign_keys
+  FROM pg_constraint c
+  JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = ANY(c.confkey)
+  WHERE c.contype = 'f' AND c.confupdtype = 'a' AND a.attname = 'plugin_id'
+    AND c.confrelid = to_regclass('plugin_kun_authz.permission_catalogs');
+  FOR item IN SELECT c.oid, c.conrelid::regclass AS relation, c.conname, n.nspname
+    FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
+    WHERE c.oid = ANY(catalog_foreign_keys)
+  LOOP
+    IF item.oid = ANY(nondeferrable_catalog_foreign_keys) THEN
+      EXECUTE format('ALTER TABLE %s ALTER CONSTRAINT %I DEFERRABLE', item.relation, item.conname);
+    END IF;
+    EXECUTE format('SET CONSTRAINTS %I.%I DEFERRED', item.nspname, item.conname);
+  END LOOP;
+
   -- Rewrite only identifier-bearing fields. Data, passwords, signed artifacts and audit chains
   -- are retained byte for byte, as are the OpenIddict row IDs referenced by grants and tokens.
   FOR item IN SELECT c.table_schema, c.table_name, c.column_name, c.data_type FROM information_schema.columns c
@@ -125,6 +145,17 @@ BEGIN
         WHERE %I::text IS DISTINCT FROM pg_temp.rename_identifier(%I::text)',
         item.table_schema,item.table_name,item.column_name,item.column_name,
         CASE item.data_type WHEN 'jsonb' THEN '::jsonb' ELSE '' END,item.column_name,item.column_name);
+    END IF;
+  END LOOP;
+
+  -- Validate the rewritten references before restoring their original deferrability.
+  FOR item IN SELECT c.oid, c.conrelid::regclass AS relation, c.conname, n.nspname
+    FROM pg_constraint c JOIN pg_namespace n ON n.oid = c.connamespace
+    WHERE c.oid = ANY(catalog_foreign_keys)
+  LOOP
+    EXECUTE format('SET CONSTRAINTS %I.%I IMMEDIATE', item.nspname, item.conname);
+    IF item.oid = ANY(nondeferrable_catalog_foreign_keys) THEN
+      EXECUTE format('ALTER TABLE %s ALTER CONSTRAINT %I NOT DEFERRABLE', item.relation, item.conname);
     END IF;
   END LOOP;
 END

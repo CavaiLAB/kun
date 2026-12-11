@@ -33,6 +33,17 @@ public sealed class LegacyNamingMigrationTests(PostgresFixture postgres) : Platf
                     id text, application_id text REFERENCES plugin_qian_identity.open_iddict_applications(id), scopes text);
                 INSERT INTO plugin_qian_identity.open_iddict_authorizations VALUES ('the-existing-grant', 'the-existing-app', '["qian.api"]');
                 CREATE SCHEMA plugin_qian_authz;
+                CREATE TABLE plugin_qian_authz.permission_catalogs (plugin_id text, version int, PRIMARY KEY (plugin_id, version));
+                CREATE TABLE plugin_qian_authz.permission_definitions (plugin_id text, version int, code text,
+                    FOREIGN KEY (plugin_id, version) REFERENCES plugin_qian_authz.permission_catalogs ON DELETE CASCADE);
+                CREATE TABLE plugin_qian_authz.policy_packs (plugin_id text, version int,
+                    FOREIGN KEY (plugin_id, version) REFERENCES plugin_qian_authz.permission_catalogs ON DELETE CASCADE);
+                CREATE TABLE plugin_qian_authz.resource_types (plugin_id text, version int, code text,
+                    FOREIGN KEY (plugin_id, version) REFERENCES plugin_qian_authz.permission_catalogs ON DELETE CASCADE);
+                INSERT INTO plugin_qian_authz.permission_catalogs VALUES ('qian.model-gateway', 1);
+                INSERT INTO plugin_qian_authz.permission_definitions VALUES ('qian.model-gateway', 1, 'qian.model-gateway:compute:read');
+                INSERT INTO plugin_qian_authz.policy_packs VALUES ('qian.model-gateway', 1);
+                INSERT INTO plugin_qian_authz.resource_types VALUES ('qian.model-gateway', 1, 'qian.model-gateway:deployment');
                 CREATE TABLE plugin_qian_authz.roles (id text, platform_permissions text[]);
                 INSERT INTO plugin_qian_authz.roles VALUES ('existing-role', ARRAY['qian.model-gateway:compute:read','example:use']);
                 ALTER TABLE plugin_qian_authz.roles ENABLE ROW LEVEL SECURITY;
@@ -64,6 +75,14 @@ public sealed class LegacyNamingMigrationTests(PostgresFixture postgres) : Platf
                     FROM plugin_kun_identity.open_iddict_authorizations WHERE id = 'the-existing-grant')
                   AND (SELECT platform_permissions = ARRAY['kun.model-gateway:compute:read','example:use']
                     FROM plugin_kun_authz.roles WHERE id = 'existing-role')
+                  AND EXISTS (SELECT FROM plugin_kun_authz.permission_catalogs c
+                    JOIN plugin_kun_authz.permission_definitions d USING (plugin_id, version)
+                    JOIN plugin_kun_authz.policy_packs p USING (plugin_id, version)
+                    JOIN plugin_kun_authz.resource_types r USING (plugin_id, version)
+                    WHERE c.plugin_id = 'kun.model-gateway' AND c.version = 1
+                      AND d.code = 'kun.model-gateway:compute:read' AND r.code = 'kun.model-gateway:deployment')
+                  AND (SELECT count(*) = 3 AND bool_and(NOT condeferrable AND convalidated AND confdeltype = 'c')
+                    FROM pg_constraint WHERE contype = 'f' AND confrelid = 'plugin_kun_authz.permission_catalogs'::regclass)
                   AND EXISTS (SELECT FROM pg_policies WHERE schemaname = 'plugin_kun_authz'
                     AND policyname = 'kun_tenant_guard' AND qual LIKE '%kun.tenant_id%')
                   AND (SELECT state = 'Retired' AND row_version = 2 FROM plugin_kun_lifecycle.plugin_revisions)

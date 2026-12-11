@@ -69,7 +69,7 @@ public sealed partial class TenantDirectoryTests
     [InlineData("{\"initializationCapabilities\":[],\"initializationCapabilities\":[]}")]
     public async Task 非法部署配置在实际Apply拒绝(string json)
     {
-        if (json == "overlong") json = JsonSerializer.Serialize(new { initializationCapabilities = new[] { "kun.test/" + new string('a', 375) } });
+        if (json == "overlong") json = JsonSerializer.Serialize(new { initializationCapabilities = new[] { "kun.test/" + new string('a', 376) } });
         using var host = Host(); await Prepare(host); await host.StartAsync(Ct);
         await using var loader = new PluginLoader(host.Services);
         var definition = Definition("tenancy", new TenancyPlugin(), [TenancyDefinition.Key]);

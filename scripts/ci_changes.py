@@ -86,7 +86,7 @@ AREAS: Dict[str, Area] = {
         (
             PLATFORM_ASSETS,
             (".github/workflows/release.yml", "CHANGELOG.md", "docs/guides/package-migration.md"),
-            ("docs/generated/**", "docs/ops/configuration-runbook.md", "deploy/docs-site/**", "deploy/pm-board/**"),
+            ("docs/generated/**", "docs/ops/configuration-runbook.md", "docs/adr/ADR-026-kun-jiangxin-naming.md", "deploy/docs-site/**", "deploy/pm-board/**"),
             # tests/** 覆盖内核测试与各平台分片（含模型目录、平台宿主与集成验收）；打包或测试读取的 Markdown 在排除规则后列出。
             ("src/**", "hosts/**", "tests/**", "samples/**", "benchmarks/**", "tools/**", "scripts/**", "!**/*.md",
              "src/Kun.Gateway/GATEWAY.md", ".gitignore", "tools/**/*.md", "tests/**/*.md", "samples/Kun.Sample.Crm/**", "README.md", ".gitattributes"),

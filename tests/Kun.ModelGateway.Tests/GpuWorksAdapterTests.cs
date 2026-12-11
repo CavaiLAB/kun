@@ -160,9 +160,20 @@ public sealed class GpuWorksAdapterTests
     {
         var full = JsonSerializer.SerializeToElement(new
         {
-            id = 7, name = "service", served_name = "route", state = "running", replicas = 1, ready_replicas = 1,
-            model_name = "Example", engine = "callable", image = "example/engine:v1", node_names = DisplayNodeNames,
-            gpus_per_replica = 1, vram_limit_bytes = 536870912L, placement_strategy = "spread", created_at = "2026-12-11T00:00:00Z"
+            id = 7,
+            name = "service",
+            served_name = "route",
+            state = "running",
+            replicas = 1,
+            ready_replicas = 1,
+            model_name = "Example",
+            engine = "callable",
+            image = "example/engine:v1",
+            node_names = DisplayNodeNames,
+            gpus_per_replica = 1,
+            vram_limit_bytes = 536870912L,
+            placement_strategy = "spread",
+            created_at = "2026-12-11T00:00:00Z"
         });
         var deployment = GpuWorksAdapter.ParseDeployment(full);
         Assert.Equal("Example", deployment.ModelName);
@@ -180,8 +191,16 @@ public sealed class GpuWorksAdapterTests
         Assert.Null(missing.VramLimitBytes);
         var malformed = GpuWorksAdapter.ParseDeployment(JsonSerializer.SerializeToElement(new
         {
-            id = 7, name = "service", served_name = "route", state = "running", replicas = 1, ready_replicas = 1,
-            engine = 12, node_names = false, gpus_per_replica = "unknown", vram_limit_bytes = -1
+            id = 7,
+            name = "service",
+            served_name = "route",
+            state = "running",
+            replicas = 1,
+            ready_replicas = 1,
+            engine = 12,
+            node_names = false,
+            gpus_per_replica = "unknown",
+            vram_limit_bytes = -1
         }));
         Assert.Null(malformed.Engine);
         Assert.Null(malformed.NodeNames);
@@ -189,7 +208,12 @@ public sealed class GpuWorksAdapterTests
         Assert.Null(malformed.VramLimitBytes);
         Assert.Throws<JsonException>(() => GpuWorksAdapter.ParseDeployment(JsonSerializer.SerializeToElement(new
         {
-            id = -1, name = "service", served_name = "route", state = "running", replicas = 1, ready_replicas = 1
+            id = -1,
+            name = "service",
+            served_name = "route",
+            state = "running",
+            replicas = 1,
+            ready_replicas = 1
         })));
     }
 
@@ -208,14 +232,22 @@ public sealed class GpuWorksAdapterTests
                     occupants = new[] { new { instance_uuid = "instance", limit_bytes = 128, env = "sensitive" } }
                 } }
             }),
-            "/api/v1/models" => Api(new { items = new[] { new
+            "/api/v1/models" => Api(new
+            {
+                items = new[] { new
             {
                 id = 7, name = "model", source = "modelscope", source_id = "example/model",
                 context_length = 8192, input_modalities = DisplayModalities, presence = new { present = 1 }, credentials = "sensitive"
-            } } }),
+            } }
+            }),
             "/api/v1/deployments/7" => Api(new
             {
-                id = 7, name = "service", served_name = "route", state = "running", replicas = 1, ready_replicas = 1,
+                id = 7,
+                name = "service",
+                served_name = "route",
+                state = "running",
+                replicas = 1,
+                ready_replicas = 1,
                 instances = new[] { new
                 {
                     uuid = "instance", node_uuid = "worker", model_progress = new { node_name = "worker" },
@@ -255,7 +287,9 @@ public sealed class GpuWorksAdapterTests
     {
         var adapter = Adapter(_ => Api(new
         {
-            ok = true, model_weight_bytes = 128, breakdown = new { weight_bytes = 128, kv_pool_bytes = 64, reserve_bytes = 32, per_gpu_bytes = 224, capacity_bytes = 512 },
+            ok = true,
+            model_weight_bytes = 128,
+            breakdown = new { weight_bytes = 128, kv_pool_bytes = 64, reserve_bytes = 32, per_gpu_bytes = 224, capacity_bytes = 512 },
             credentials = "sensitive"
         }));
         var input = new GpuWorksDeployInput("test", "route", 1, 1, "user", "cuda", "callable",

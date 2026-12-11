@@ -27,7 +27,10 @@ public sealed class PlatformIdentityClientTests
             var tenant = Guid.NewGuid();
             var settings = new Dictionary<string, string?>
             {
-                ["ClientId"] = "fixture-service", ["TenantId"] = tenant.ToString("D"), ["SecretFile"] = secretFile, ["Resource"] = Resource
+                ["ClientId"] = "fixture-service",
+                ["TenantId"] = tenant.ToString("D"),
+                ["SecretFile"] = secretFile,
+                ["Resource"] = Resource
             };
             var registration = PlatformIdentity.ServiceClient(Section(settings));
             Assert.Equal(tenant, registration.TenantId);

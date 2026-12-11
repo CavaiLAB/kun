@@ -139,7 +139,7 @@ class PluginManifestGateTests(unittest.TestCase):
         self.add_src_component()
         # 分类还写着搬家之前的程序集名：src/ 下的实现没有归属。
         (self.root / "scripts/plugin-implementations.json").write_text(
-            json.dumps({"Kun.Moved:Kun.Moved.Worker": {"owner": "kun.moved", "reason": "入口的程序化实现"}}))
+            json.dumps({"Former.Moved:Kun.Moved.Worker": {"owner": "kun.moved", "reason": "入口的程序化实现"}}))
         with self.assertRaisesRegex(ValueError, "没有入口注解或显式归属：Kun.Moved:Kun.Moved.Worker"):
             self.run_gate([{"type": "Kun.New.Entry", "component": "kun.new"}],
                           [{"type": "Kun.Moved.Entry", "component": "kun.moved"},

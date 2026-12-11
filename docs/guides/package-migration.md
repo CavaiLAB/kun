@@ -8,64 +8,7 @@
 
 ## 平台 0.x 的包
 
-以下对照覆盖 GitHub Packages 上已发布的 54 个包。这些包从 0.3.0 起停更，已发布的所有版本均保留，固定版本的项目可以继续还原。一行有多个目标时，可按使用的功能选取。
-
-| 已发布包 | 合并版包 | 引用说明 |
-|---|---|---|
-| `Kun.Audit` | `Kun.Audit.EntityFrameworkCore` | EF 与命令审计。 |
-| `Kun.Audit.Abstractions` | `Kun.Audit.Abstractions` | 更新包引用与对应的命名空间。 |
-| `Kun.Audit.Native` | `Kun.Audit.Postgres` | 原生 PostgreSQL 审计。 |
-| `Kun.Authz` | `Kun.Authorization.Rbac` | RBAC 权限计算。 |
-| `Kun.Authz.Abstractions` | `Kun.Authorization.Rbac.Abstractions`、`Kun.Authorization` | RBAC 契约与内核授权端口按使用方引用。 |
-| `Kun.Authz.AspNetCore` | `Kun.Authorization.AspNetCore` | HTTP 与 gRPC 的授权入口。 |
-| `Kun.Capabilities` | `Kun.Capabilities` | 更新包引用与对应的命名空间。 |
-| `Kun.Capabilities.Abstractions` | `Kun.Capabilities.Abstractions` | 更新包引用与对应的命名空间。 |
-| `Kun.Capabilities.AspNetCore` | `Kun.Capabilities.AspNetCore` | 更新包引用与对应的命名空间。 |
-| `Kun.Config.Abstractions` | `Kun.Configuration.Abstractions` | 配置契约进入内核档。 |
-| `Kun.Config.Apollo` | `Kun.Configuration.Apollo`、`Kun.Configuration.Platform` | 前者接 Apollo 配置源，后者提供组件登记、开关与平台配置管理。 |
-| `Kun.Config.AspNetCore` | `Kun.Configuration.AspNetCore` | 平台配置端点。 |
-| `Kun.Config.Secrets` | `Kun.Configuration.Secrets` | 密钥解析提供者。 |
-| `Kun.Data` | `Kun.Data`、`Kun.EntityFrameworkCore.PostgreSQL` | 平台装配使用前者，自定义 EF 宿主按需引入 PostgreSQL 租户迁移生成器。 |
-| `Kun.Data.Abstractions` | `Kun.Data.Abstractions`、`Kun.EntityFrameworkCore` | 数据服务契约在前者，严格上下文与 EF 数据会话契约在后者。 |
-| `Kun.Data.AspNetCore` | `Kun.Data.AspNetCore` | 更新包引用与对应的命名空间。 |
-| `Kun.Data.Dialect.Pg` | `Kun.Data.Dialect.Pg` | 更新包引用与对应的命名空间。 |
-| `Kun.Data.Native.Abstractions` | `Kun.Data.Native.Abstractions` | 更新包引用与对应的命名空间。 |
-| `Kun.Data.Native.Postgres` | `Kun.Data.Native.Postgres` | 更新包引用与对应的命名空间。 |
-| `Kun.Docs` | `Kun.Docs` | 更新包引用与对应的命名空间。 |
-| `Kun.Docs.Abstractions` | `Kun.Docs.Abstractions` | 更新包引用与对应的命名空间。 |
-| `Kun.Events` | `Kun.EventBus`、`Kun.EventBus.EntityFrameworkCore`、`Kun.EventBus.RabbitMQ` | 按写入信封、投递 Outbox、接入消息代理三项职责选包。 |
-| `Kun.Events.Abstractions` | `Kun.EventBus.Abstractions` | 事件信封、来源作用域及拓扑契约。 |
-| `Kun.Files` | `Kun.Files`、`Kun.Storage.Local` | 文件宿主引用本地后端并调用 `AddKunLocalStorageMounts()`。已有的 `AddKunLocalFileStorage(...)` 登记也提供挂载工厂。 |
-| `Kun.Files.Abstractions` | `Kun.Files.Abstractions`、`Kun.Storage.Abstractions` | 文件领域契约与底层存储端口分别引用。 |
-| `Kun.Files.AspNetCore` | `Kun.Files.AspNetCore` | 更新包引用与对应的命名空间。 |
-| `Kun.Gateway` | `Kun.Gateway`、`Kun.Gateway.Shell`、`Kun.RateLimit` | 代理与网络配置、平台外壳、限流实现分别引用。 |
-| `Kun.Gateway.Abstractions` | `Kun.Gateway.Abstractions` | 更新包引用与对应的命名空间。 |
-| `Kun.Identity.Abstractions` | `Kun.Identity.Abstractions`、`Kun.Security.Abstractions` | 人员、成员与连接器契约在前者，请求主体与 claim 契约在后者。 |
-| `Kun.Identity.Client` | `Kun.Identity.Client`、`Kun.Identity.AspNetCore` | 平台客户端与内核 ASP.NET Core 身份验证分别引用。 |
-| `Kun.Identity.Connector.Oidc` | `Kun.Identity.Connector.Oidc`、`Kun.Identity` | 连接器使用前者，共享 OIDC 协议与会话实现来自后者。 |
-| `Kun.Identity.Server` | `Kun.Identity.Server` | 更新包引用与对应的命名空间。 |
-| `Kun.Lifecycle` | `Kun.Lifecycle` | 更新包引用与对应的命名空间。 |
-| `Kun.Lifecycle.Abstractions` | `Kun.Lifecycle.Abstractions` | 更新包引用与对应的命名空间。 |
-| `Kun.Lifecycle.AspNetCore` | `Kun.Lifecycle.AspNetCore` | 更新包引用与对应的命名空间。 |
-| `Kun.Plugin.Sdk` | `Kun.Plugin.Sdk`、`Kun.Plugin.Sdk.Commands` | 组件声明使用内核 SDK，使用事务命令管道时另加平台包。 |
-| `Kun.Plugin.Sdk.AspNetCore` | `Kun.Plugin.Sdk.AspNetCore` | 更新包引用与对应的命名空间。 |
-| `Kun.Plugin.Sdk.Generators` | `Kun.Plugin.Sdk.Generators` | 更新包引用与对应的命名空间。 |
-| `Kun.Profiles` | `Kun.Profiles` | 更新包引用与对应的命名空间。 |
-| `Kun.Profiles.Abstractions` | `Kun.Profiles.Abstractions` | 更新包引用与对应的命名空间。 |
-| `Kun.Registry` | `Kun.Registry` | 更新包引用与对应的命名空间。 |
-| `Kun.Registry.Abstractions` | `Kun.Registry.Abstractions` | 更新包引用与对应的命名空间。 |
-| `Kun.Registry.AspNetCore` | `Kun.Registry.AspNetCore` | 更新包引用与对应的命名空间。 |
-| `Kun.Runtime` | `Kun.Runtime` | 更新包引用与对应的命名空间。 |
-| `Kun.Runtime.Errors` | `Kun.Errors` | 进程内错误码与错误契约。 |
-| `Kun.Runtime.Errors.AspNetCore` | `Kun.Errors.AspNetCore` | 将错误映射为 HTTP 响应。 |
-| `Kun.Scheduler` | `Kun.Scheduler` | 更新包引用与对应的命名空间。 |
-| `Kun.Scheduler.Abstractions` | `Kun.Scheduler.Abstractions` | 更新包引用与对应的命名空间。 |
-| `Kun.Surfaces` | `Kun.Surfaces` | 更新包引用与对应的命名空间。 |
-| `Kun.Surfaces.Abstractions` | `Kun.Surfaces.Abstractions` | 更新包引用与对应的命名空间。 |
-| `Kun.Surfaces.Hosting` | `Kun.Surfaces.Hosting` | 更新包引用与对应的命名空间。 |
-| `Kun.Tenancy` | `Kun.Tenancy`、`Kun.MultiTenancy` | 租户开通使用前者，基础租户作用域与消息传播使用后者。 |
-| `Kun.Tenancy.Abstractions` | `Kun.Tenancy.Abstractions` | 更新包引用与对应的命名空间。 |
-| `Kun.Tenancy.AspNetCore` | `Kun.Tenancy.AspNetCore` | 更新包引用与对应的命名空间。 |
+[历史包与当前包对照表](../adr/ADR-026-kun-jiangxin-naming.md#平台-0x-的包) 记录了已发布的 0.x 包如何升级到 Kun。
 
 ## 内核包的替代项
 

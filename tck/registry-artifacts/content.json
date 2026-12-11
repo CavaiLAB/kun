@@ -6,12 +6,12 @@
     "metadata/roles.json": "[{\"name\":\"reader\",\"permissions\":[\"customer:read\"]}]\n",
     "说明.md": "不可变快照\r\n保留原始字节。\r\n"
   },
-  "digest": "sha256:a90661ccd79ef4d09f47c1aa677d661735c459a3a9d9b2cda9f3dcc0716a7bcc",
+  "digest": "sha256:4896477627463bcd050907e3666293ebc736efc61986b4d0881410b293736200",
   "records": [
     {
       "path": ".kun-plugin/plugin.json",
-      "bytes": 489,
-      "sha256": "196b197dab911590f999cad23b0d64b9ed4c17f9f45ae0462dcc8b39a19420e7"
+      "bytes": 488,
+      "sha256": "1f08be4bb1cf0c16120b3e74f9e52423f9ee86746e08eaedca0b03b7d1108606"
     },
     {
       "path": "commands/hello.md",

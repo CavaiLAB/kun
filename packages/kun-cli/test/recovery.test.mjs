@@ -75,7 +75,7 @@ test('包命令实际写文件前归属已持久化，父进程被杀后有活�
  try{
   populate(directory);
   const descendant=`const fs=require('node:fs');const lock=JSON.parse(fs.readFileSync(${JSON.stringify(lockFile(directory))},'utf8'));
-   if(lock.processes.length!==1)process.exit(7);fs.writeFileSync(${JSON.stringify(marker)},String(lock.processes[0].group));
+   if(lock.processes.length!==1)process.exit(7);fs.writeFileSync(${JSON.stringify(marker + '.tmp')},String(lock.processes[0].group));\n   fs.renameSync(${JSON.stringify(marker + '.tmp')},${JSON.stringify(marker)});
    const timer=setInterval(()=>{if(fs.existsSync(${JSON.stringify(finish)})){clearInterval(timer);return;}
     fs.writeFileSync(${JSON.stringify(path.join(directory,'package.json'))},'active writer');},10);`;
   const command=`require('node:child_process').spawn(process.execPath,['-e',${JSON.stringify(descendant)}],{stdio:'ignore'});setInterval(()=>{},1000);`;

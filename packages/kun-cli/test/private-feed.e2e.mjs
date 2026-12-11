@@ -10,20 +10,30 @@ import {stringify,parse as parseYaml} from 'yaml';
 
 // 空白 ASP.NET Core 项目通过 CLI 安装已发布的 NuGet 组件。
 // 市场是 CLI 已支持的签名本地目录，条目指向仓库里的真实组件文件夹；按发布清单分别从平台源和公开源还原。
-// 平台源通过 KUN_PLATFORM_FEED_USER 和 KUN_PLATFORM_FEED_TOKEN 读取已发布包。
+// PR 用同一提交打出的候选包验证当前清单。复测已发布包时用读包账号和令牌。
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..');
 const cli=path.join(repo,'packages/kun-cli/dist/main.js');
 const publishedPlatform='https://nuget.pkg.github.com/CavaiLAB/index.json';
 const publishedPublic='https://api.nuget.org/v3/index.json';
 const releaseTool=path.join(repo,'scripts/release_packages.py');
-const market='kun-published';
+const candidateFeed=process.env.KUN_COMPONENT_TEST_FEED && path.resolve(process.env.KUN_COMPONENT_TEST_FEED);
+const candidateVersion=process.env.KUN_COMPONENT_TEST_VERSION;
+const market=candidateFeed?'kun-candidate':'kun-published';
 const components=[{name:'data',id:'kun.data'},{name:'events',id:'kun.events'},{name:'config',id:'kun.config'}];
 const xml=value=>value.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
 function write(root,name,value){const target=path.join(root,name);mkdirSync(path.dirname(target),{recursive:true});writeFileSync(target,value);}
 function kun(root,...args){return spawnSync(process.execPath,[cli,'--cwd',root,'--no-home','--json',...args],{encoding:'utf8',timeout:900000});}
 function dotnet(cwd,...args){return spawnSync('dotnet',args,{cwd,encoding:'utf8',timeout:900000,env:{...process.env,DOTNET_NOLOGO:'1',DOTNET_CLI_TELEMETRY_OPTOUT:'1'}});}
 function files(root,base=root){return readdirSync(root,{withFileTypes:true}).flatMap(item=>item.isDirectory()?files(path.join(root,item.name),base):[path.relative(base,path.join(root,item.name))]).sort();}
-function manifest(id){return JSON.parse(readFileSync(path.join(repo,'plugins',id,'.kun-plugin/plugin.json'),'utf8'));}
+function manifest(id){
+ const component=JSON.parse(readFileSync(path.join(repo,'plugins',id,'.kun-plugin/plugin.json'),'utf8'));
+ if(candidateFeed)for(const reference of component.runtime.nuget){
+  const archive=readFileSync(path.join(candidateFeed,reference.id+'.'+candidateVersion+'.nupkg'));
+  reference.version=candidateVersion;
+  reference.digest='sha256:'+createHash('sha256').update(archive).digest('hex');
+ }
+ return component;
+}
 
 // 宿主程序：usings 与 services 是各组合的宿主装配，其余按 CLI 解析出的 profile 挂载已安装组件。
 const program=(usings,services,checks='')=>`using System.Text.Json;
@@ -118,7 +128,7 @@ const ready=items=>items.map(({id})=>id+'='+assemblyVersion(entryPackage(id).ver
 let releaseTiers;
 let sourceConfig;
 function nugetConfig(project,cache){
- assert.ok(process.env.KUN_PLATFORM_FEED_USER && process.env.KUN_PLATFORM_FEED_TOKEN,'需要 KUN_PLATFORM_FEED_USER 和有读包权限的 KUN_PLATFORM_FEED_TOKEN');
+ assert.ok(candidateFeed ? candidateVersion : process.env.KUN_PLATFORM_FEED_USER && process.env.KUN_PLATFORM_FEED_TOKEN,'需要 KUN_PLATFORM_FEED_USER 和有读包权限的 KUN_PLATFORM_FEED_TOKEN');
  const pins=pinnedComponents.flatMap(id=>manifest(id).runtime.nuget);
  assert.equal(pins.length,7);
  for(const id of pinnedComponents)entryPackage(id);
@@ -129,14 +139,22 @@ function nugetConfig(project,cache){
  assert.deepEqual(entryPackage('kun.config.flags'),shared,'配置和特性开关应共享同一份已发布制品');
  assert.match(versions[0],/^\d{4}\.\d{1,2}\.\d{1,2}(?:-hotfix\.[1-9]\d*)?$/,'组件安装验收使用正式发布版或修复版');
  releaseTiers ??= new Map(JSON.parse(execFileSync('python3',[releaseTool,'list','--json'],{encoding:'utf8'})).map(pkg=>[pkg.id,pkg.tier]));
- sourceConfig ??= execFileSync('python3',[releaseTool,'nuget-config','--version',versions[0]],{encoding:'utf8'});
+ if(candidateFeed)sourceConfig='<configuration><packageSources><clear/>'+
+  '<add key="candidate" value="'+xml(candidateFeed)+'"/><add key="public" value="'+publishedPublic+'"/></packageSources>'+
+  '<packageSourceMapping><packageSource key="candidate"><package pattern="Kun.*"/></packageSource>'+
+  '<packageSource key="public"><package pattern="*"/></packageSource></packageSourceMapping></configuration>';
+ else sourceConfig ??= execFileSync('python3',[releaseTool,'nuget-config','--version',versions[0]],{encoding:'utf8'});
  const config=sourceConfig.replace('</configuration>',
   '  <config><add key="globalPackagesFolder" value="'+xml(cache)+'" /></config>\n</configuration>');
  write(project,'NuGet.Config',config);
 }
 // 签名本地市场：条目指向仓库里的真实组件文件夹，只允许装进给定 profile；公钥写进项目信任。
 function signedMarket(project,catalog,items,profile){
- for(const item of items)cpSync(path.join(repo,'plugins',item.id),path.join(catalog,'plugins',item.id),{recursive:true});
+ for(const item of items){
+  const destination=path.join(catalog,'plugins',item.id);
+  cpSync(path.join(repo,'plugins',item.id),destination,{recursive:true});
+  if(candidateFeed)write(destination,'.kun-plugin/plugin.json',JSON.stringify(manifest(item.id),null,2)+'\n');
+ }
  const keys=generateKeyPairSync('ed25519'),publicPem=keys.publicKey.export({type:'spki',format:'pem'});
  write(catalog,'keys/publisher.pub',publicPem);
  const marketplace={name:market,interface:{displayName:'已发布组件'},owner:{name:'Kun',publicKeys:['./keys/publisher.pub']},categories:['platform'],
@@ -160,7 +178,7 @@ function assertInstalled(project,cache,plugins,lock,items){
   }
   const directory=path.join(cache,id.toLowerCase(),version.toLowerCase());
   const actual=JSON.parse(readFileSync(path.join(directory,'.nupkg.metadata'),'utf8')).source;
-  assert.equal(actual,tier==='platform'?publishedPlatform:publishedPublic,id+' 包源');
+  assert.equal(actual,tier&&candidateFeed?candidateFeed:tier==='platform'?publishedPlatform:publishedPublic,id+' 包源');
  }
  for(const item of items){
   const declared=manifest(item.id).runtime.nuget,reported=plugins.find(plugin=>plugin.id===item.id),record=lock.plugins.find(plugin=>plugin.id===item.id);
@@ -168,7 +186,11 @@ function assertInstalled(project,cache,plugins,lock,items){
   assert.equal(reported.status,'installed');assert.deepEqual([...reported.packages.nuget].sort(),declared.map(reference=>reference.id+'@'+reference.version).sort());
   const source=path.join(repo,'plugins',item.id),target=path.join(project,'.kun/plugins',item.id);
   assert.deepEqual(files(target),files(source));
-  for(const name of files(source))assert.ok(readFileSync(path.join(target,name)).equals(readFileSync(path.join(source,name))),item.id+'/'+name);
+  for(const name of files(source)){
+   const installed=readFileSync(path.join(target,name));
+   if(candidateFeed&&name==='.kun-plugin/plugin.json')assert.deepEqual(JSON.parse(installed),manifest(item.id));
+   else assert.ok(installed.equals(readFileSync(path.join(source,name))),item.id+'/'+name);
+  }
   assert.equal(record.market,market);assert.match(record.digest,/^sha256:[0-9a-f]{64}$/);
   for(const reference of declared){
    assert.ok(projectXml.includes('<PackageReference Include="'+reference.id+'" Version="['+reference.version+']" />'),projectXml);
@@ -194,7 +216,7 @@ test('空白 ASP.NET Core 项目经签名市场安装已发布的 data / events 
 
   const installed=kun(project,'add','data','events','config','--yes');
   assert.equal(installed.status,0,installed.stderr);
-  assert.ok(!(installed.stdout+installed.stderr).includes(process.env.KUN_PLATFORM_FEED_TOKEN),'安装输出不得包含读包令牌');
+  if(process.env.KUN_PLATFORM_FEED_TOKEN)assert.ok(!(installed.stdout+installed.stderr).includes(process.env.KUN_PLATFORM_FEED_TOKEN),'安装输出不得包含读包令牌');
   assertInstalled(project,cache,JSON.parse(installed.stdout).plugins,JSON.parse(readFileSync(path.join(project,'.kun/lock.json'),'utf8')),components);
   assert.deepEqual(parseYaml(readFileSync(patchFile,'utf8')).map(entry=>[entry.id,entry.plugin]).sort(),components.map(item=>[item.name,item.id+'@'+manifest(item.id).version]).sort());
 
@@ -250,7 +272,7 @@ test('空白 ASP.NET Core 项目经签名市场把已发布的 data / files 装�
 
   const installed=kun(project,'add','data','files','--yes');
   assert.equal(installed.status,0,installed.stderr);
-  assert.ok(!(installed.stdout+installed.stderr).includes(process.env.KUN_PLATFORM_FEED_TOKEN),'安装输出不得包含读包令牌');
+  if(process.env.KUN_PLATFORM_FEED_TOKEN)assert.ok(!(installed.stdout+installed.stderr).includes(process.env.KUN_PLATFORM_FEED_TOKEN),'安装输出不得包含读包令牌');
   assertInstalled(project,cache,JSON.parse(installed.stdout).plugins,JSON.parse(readFileSync(path.join(project,'.kun/lock.json'),'utf8')),selected);
   const entries=parseYaml(readFileSync(patchFile,'utf8'));
   assert.deepEqual(entries.map(entry=>[entry.id,entry.plugin,entry.disabled===true]).sort(),selected.map(item=>[item.name,item.id+'@'+manifest(item.id).version,false]).sort());
@@ -305,7 +327,7 @@ test('空白宿主从平台源安装 identity：精确版本与归档摘要、�
 
   const installed=kun(project,'add','identity','--yes');
   assert.equal(installed.status,0,installed.stderr);
-  assert.ok(!(installed.stdout+installed.stderr).includes(process.env.KUN_PLATFORM_FEED_TOKEN),'安装输出不得包含读包令牌');
+  if(process.env.KUN_PLATFORM_FEED_TOKEN)assert.ok(!(installed.stdout+installed.stderr).includes(process.env.KUN_PLATFORM_FEED_TOKEN),'安装输出不得包含读包令牌');
   assertInstalled(project,cache,[JSON.parse(installed.stdout)],JSON.parse(readFileSync(path.join(project,'.kun/lock.json'),'utf8')),selected);
   assert.deepEqual(parseYaml(readFileSync(patchFile,'utf8')),[{id:'client',scope:'global',plugin:'kun.identity.client@'+manifest('kun.identity.client').version,config:configuration,disabled:false}]);
 

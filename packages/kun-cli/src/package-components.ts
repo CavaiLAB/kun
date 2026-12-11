@@ -47,7 +47,7 @@ export async function fetchPackageComponents(rootDirectory:string,packages:{nuge
      const bytes=readFileSync(archive),evidence=archiveEvidence('nuget',reference.name,reference.version,bytes),content=await unpack(bytes,'zip');
      artifacts.push(evidence);
      if(content.files.has('kun/.kun-plugin/plugin.json')){
-      const component=snapshot(new Map([...content.files].filter(([name])=>name.startsWith('kun/')).map(([name,value])=>[name.slice(5),value])));
+      const component=snapshot(new Map([...content.files].filter(([name])=>name.startsWith('kun/')).map(([name,value])=>[name.slice('kun/'.length),value])));
       components.push({reference,component,artifactDigest:evidence.digest});
      }
      found=true;requested.delete(key.toLowerCase());break;

@@ -135,7 +135,7 @@ class PinnedRefTests(unittest.TestCase):
 
     def test_branch_urls_other_repos_and_missing_files_still_fail(self) -> None:
         for ref in ("https://github.com/CavaiLAB/kun/blob/main/docs/gone.md",
-                    f"https://github.com/CavaiLAB/kun/blob/{REV}/docs/gone.md", "docs/gone.md"):
+                    f"https://github.com/CavaiLAB/jiangxin/blob/{REV}/docs/gone.md", "docs/gone.md"):
             self.assertTrue(self.ref_errors(ref), ref)
 
     def test_ref_url(self) -> None:

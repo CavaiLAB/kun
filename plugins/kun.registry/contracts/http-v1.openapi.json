@@ -7,7 +7,7 @@
   "paths": {
     "/api/registry/tenants/{tenant}/patches/{scope}/{entry}": {
       "put": {
-        "operationId": "H6dc84dca07d29da7e513f1eccc30232fe22bd8d216701ef3500070a032d36970",
+        "operationId": "H9811c0d51de1829d4edf5b31fc83617b5ea83134588c8c926975985551161c73",
         "x-kun-plugin": "kun.registry",
         "security": [
           {
@@ -20,7 +20,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/He1d8037e775caafca04e7dc260dbad22bdafb507641d4de0d32af75049e10ded"
+                "$ref": "#/components/schemas/Hae30255a913841a35abf56feaf86ed60fc1802a8404ec0cad3d783e2304689c1"
               }
             }
           }
@@ -31,7 +31,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/Hba8ed31ba30bfe5db781f9f85c9a1ee21e2255dfc4b724c66edcea3582ad39be"
+              "$ref": "#/components/schemas/H0aaafeb4683981f4121c037163454641b7a9afe46b6343bcb422179bbdea7f66"
             }
           },
           {
@@ -39,7 +39,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/Hba8ed31ba30bfe5db781f9f85c9a1ee21e2255dfc4b724c66edcea3582ad39be"
+              "$ref": "#/components/schemas/H0aaafeb4683981f4121c037163454641b7a9afe46b6343bcb422179bbdea7f66"
             }
           },
           {
@@ -47,7 +47,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/Hba8ed31ba30bfe5db781f9f85c9a1ee21e2255dfc4b724c66edcea3582ad39be"
+              "$ref": "#/components/schemas/H0aaafeb4683981f4121c037163454641b7a9afe46b6343bcb422179bbdea7f66"
             }
           }
         ],
@@ -57,7 +57,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/H0b818c40f1ce9319847c4d03fbc08fd19707892efc9cb84529b551113c14aaae"
+                  "$ref": "#/components/schemas/Hf0cbc6511f32f6c9c60f42b7321e1b0bbf8496c2614f4a8c36032d5ee7d60474"
                 }
               }
             }
@@ -67,7 +67,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                  "$ref": "#/components/schemas/H775de69aaebda5359d4c6004baacf481168d8960f1bd9e9d666c214aca75e8ee"
                 }
               }
             }
@@ -77,7 +77,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                  "$ref": "#/components/schemas/H775de69aaebda5359d4c6004baacf481168d8960f1bd9e9d666c214aca75e8ee"
                 }
               }
             }
@@ -87,7 +87,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                  "$ref": "#/components/schemas/H775de69aaebda5359d4c6004baacf481168d8960f1bd9e9d666c214aca75e8ee"
                 }
               }
             }
@@ -97,7 +97,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                  "$ref": "#/components/schemas/H775de69aaebda5359d4c6004baacf481168d8960f1bd9e9d666c214aca75e8ee"
                 }
               }
             }
@@ -107,7 +107,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                  "$ref": "#/components/schemas/H775de69aaebda5359d4c6004baacf481168d8960f1bd9e9d666c214aca75e8ee"
                 }
               }
             }
@@ -117,7 +117,7 @@
     },
     "/api/kernel/tenants/{tenant}/patches/{scope}/{entry}": {
       "put": {
-        "operationId": "He3230073164da504dbf0eba1e3d225e24e57b6bfd105ad9bdbc15d847542d8ca",
+        "operationId": "H4758cdb309d83363adf56613689cf3ac44b17a856a38b8f405e47a6fa77231a6",
         "x-kun-plugin": "kun.registry",
         "security": [
           {
@@ -130,7 +130,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/He1d8037e775caafca04e7dc260dbad22bdafb507641d4de0d32af75049e10ded"
+                "$ref": "#/components/schemas/Hae30255a913841a35abf56feaf86ed60fc1802a8404ec0cad3d783e2304689c1"
               }
             }
           }
@@ -141,7 +141,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/Hba8ed31ba30bfe5db781f9f85c9a1ee21e2255dfc4b724c66edcea3582ad39be"
+              "$ref": "#/components/schemas/H0aaafeb4683981f4121c037163454641b7a9afe46b6343bcb422179bbdea7f66"
             }
           },
           {
@@ -149,7 +149,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/Hba8ed31ba30bfe5db781f9f85c9a1ee21e2255dfc4b724c66edcea3582ad39be"
+              "$ref": "#/components/schemas/H0aaafeb4683981f4121c037163454641b7a9afe46b6343bcb422179bbdea7f66"
             }
           },
           {
@@ -157,7 +157,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/Hba8ed31ba30bfe5db781f9f85c9a1ee21e2255dfc4b724c66edcea3582ad39be"
+              "$ref": "#/components/schemas/H0aaafeb4683981f4121c037163454641b7a9afe46b6343bcb422179bbdea7f66"
             }
           }
         ],
@@ -167,7 +167,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/H0b818c40f1ce9319847c4d03fbc08fd19707892efc9cb84529b551113c14aaae"
+                  "$ref": "#/components/schemas/Hf0cbc6511f32f6c9c60f42b7321e1b0bbf8496c2614f4a8c36032d5ee7d60474"
                 }
               }
             }
@@ -177,7 +177,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                  "$ref": "#/components/schemas/H775de69aaebda5359d4c6004baacf481168d8960f1bd9e9d666c214aca75e8ee"
                 }
               }
             }
@@ -187,7 +187,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                  "$ref": "#/components/schemas/H775de69aaebda5359d4c6004baacf481168d8960f1bd9e9d666c214aca75e8ee"
                 }
               }
             }
@@ -197,7 +197,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                  "$ref": "#/components/schemas/H775de69aaebda5359d4c6004baacf481168d8960f1bd9e9d666c214aca75e8ee"
                 }
               }
             }
@@ -207,7 +207,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                  "$ref": "#/components/schemas/H775de69aaebda5359d4c6004baacf481168d8960f1bd9e9d666c214aca75e8ee"
                 }
               }
             }
@@ -217,7 +217,7 @@
             "content": {
               "application/problem\u002Bjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                  "$ref": "#/components/schemas/H775de69aaebda5359d4c6004baacf481168d8960f1bd9e9d666c214aca75e8ee"
                 }
               }
             }
@@ -228,10 +228,10 @@
   },
   "components": {
     "schemas": {
-      "Hba8ed31ba30bfe5db781f9f85c9a1ee21e2255dfc4b724c66edcea3582ad39be": {
+      "H0aaafeb4683981f4121c037163454641b7a9afe46b6343bcb422179bbdea7f66": {
         "type": "string"
       },
-      "He1d8037e775caafca04e7dc260dbad22bdafb507641d4de0d32af75049e10ded": {
+      "Hae30255a913841a35abf56feaf86ed60fc1802a8404ec0cad3d783e2304689c1": {
         "type": "object",
         "properties": {
           "revision": {
@@ -249,7 +249,7 @@
         ],
         "additionalProperties": false
       },
-      "H0b818c40f1ce9319847c4d03fbc08fd19707892efc9cb84529b551113c14aaae": {
+      "Hf0cbc6511f32f6c9c60f42b7321e1b0bbf8496c2614f4a8c36032d5ee7d60474": {
         "type": "object",
         "properties": {
           "scope": {
@@ -283,7 +283,7 @@
           "reasonCode"
         ]
       },
-      "Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15": {
+      "H775de69aaebda5359d4c6004baacf481168d8960f1bd9e9d666c214aca75e8ee": {
         "type": "object",
         "properties": {
           "type": {

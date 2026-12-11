@@ -58,10 +58,10 @@ jobs:
         run: node packages/kun-surfaces/scripts/compare-fixtures.mjs TestResults/profiles-dotnet.json TestResults/profiles-ts.json
 
   private-feed:
-    name: 已发布组件的 kun add E2E
+    name: 候选组件的 kun add E2E
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # 平台包使用本次运行的只读凭据，正式版内核包从 nuget.org 还原。
+    # 用本次提交打包后再跑完整的签名安装、真实 Provider 启动与撤销。
     permissions:
       contents: read
       packages: read
@@ -84,8 +84,10 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: 构建 CLI
         run: pnpm --filter kun... build
-      - name: 空白宿主经签名市场安装 data / events / config、data / files（standalone）与 identity，运行 Provider 后逆序卸载
+      - name: 构建本次提交的候选 NuGet 包
+        run: dotnet pack Kun.slnx -c Release -p:Version=2026.12.11 -p:WarningsNotAsErrors=NU5104 -o "$RUNNER_TEMP/kun-candidate"
+      - name: 空白宿主经签名市场安装 data / events / config、data / files 与 identity
         env:
-          KUN_PLATFORM_FEED_USER: ${{ github.actor }}
-          KUN_PLATFORM_FEED_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KUN_COMPONENT_TEST_FEED: ${{ runner.temp }}/kun-candidate
+          KUN_COMPONENT_TEST_VERSION: '2026.12.11'
         run: pnpm --filter kun test:feed

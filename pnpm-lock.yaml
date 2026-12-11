@@ -193,8 +193,8 @@ catalogs:
       specifier: ^4.13.0
       version: 4.14.1
     '@playwright/test':
-      specifier: ^1.64.0
-      version: 1.65.2
+      specifier: 1.64.0
+      version: 1.64.0
     '@types/node':
       specifier: ^24.0.0
       version: 24.19.1
@@ -324,7 +324,7 @@ importers:
         version: 4.14.1(playwright-core@1.65.2)
       '@playwright/test':
         specifier: 'catalog:'
-        version: 1.65.2
+        version: 1.64.0
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.1
@@ -394,8 +394,8 @@ packages:
       '@emnapi/core': ^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3
       '@emnapi/runtime': ^1.7.1 || 2.0.0-beta.2 || 2.0.0-beta.3
 
-  '@playwright/test@1.65.2':
-    resolution: {integrity: sha512-YCNiTHPXCL7V3SOXfjAW27WcmwhqtInvsSbz8by1nRKZ7n6/GGgZfXtEx2ALLs+yUpiMptPFCT9V4HskTVw8Tg==}
+  '@playwright/test@1.64.0':
+    resolution: {integrity: sha512-oTN9FNYuN6bqQMwiho6jJKLCG2/QOYCixGXuCjRmzOq23eODeukuY2XiAVoVpAECbuezMt1MHQjAiQxK8F+Y+g==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -1337,13 +1337,18 @@ packages:
   picocolors@1.1.1:
     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
 
+  playwright-core@1.64.0:
+    resolution: {integrity: sha512-T9r+MZkTECl2+oUcZ26YgZzTrYidTsIhYYkJix+6iDOymOb1FB2RLLSOxRGnZGv5DStt+aduIVbt+E8WygXYpg==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   playwright-core@1.65.2:
     resolution: {integrity: sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==}
     engines: {node: '>=20'}
     hasBin: true
 
-  playwright@1.65.2:
-    resolution: {integrity: sha512-Bfg9lfUnqknFzjWrvz2GMckl656TWYwDHiR+T8MQK1V+Sp1D+ODuxpcsnMQ31BYH+LBiKs6kXRMInesqO8F41w==}
+  playwright@1.64.0:
+    resolution: {integrity: sha512-kVzTnYFYEyQ9RGzBjNCd2+yEqWmVbxl3AHPynv3qQ6JTjv4a+kwRcnqQwIpuP3NnrnIrE/Q6wWAIAvMfIE2/Yg==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -1749,9 +1754,9 @@ snapshots:
       '@tybys/wasm-util': 0.10.5
     optional: true
 
-  '@playwright/test@1.65.2':
+  '@playwright/test@1.64.0':
     dependencies:
-      playwright: 1.65.2
+      playwright: 1.64.0
 
   '@redocly/ajv@8.11.2':
     dependencies:
@@ -3058,11 +3063,13 @@ snapshots:
 
   picocolors@1.1.1: {}
 
+  playwright-core@1.64.0: {}
+
   playwright-core@1.65.2: {}
 
-  playwright@1.65.2:
+  playwright@1.64.0:
     dependencies:
-      playwright-core: 1.65.2
+      playwright-core: 1.64.0
 
   pluralize@8.0.0: {}
 

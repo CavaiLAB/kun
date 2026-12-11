@@ -54,7 +54,7 @@
         "$generated": true,
         "component": "kun.authz",
         "source": "Kun.Authorization.Rbac.AuthzComponent, Kun.Authorization.Rbac",
-        "sha256": "f86a8fdcbc3375b975ecff6ab72cd6b59934d598c661f30f2bad23281a06ee90",
+        "sha256": "05ddc53ab9ca0bb969a9b65e026ad88586386ba4b0aae08b5dd16e4524568b81",
         "fields": [
           ""
         ]

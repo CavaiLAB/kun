@@ -49,7 +49,7 @@
         "$generated": true,
         "component": "kun.gateway",
         "source": "Kun.Gateway.Shell.GatewayComponent, Kun.Gateway.Shell",
-        "sha256": "bc9508466a77d9e74dd9f1c2663a66341d4883485c32a158627732cf18725f74",
+        "sha256": "87ec2cce2adc45f965e9fd51704925babc759be76b62356e41ae7f5188f9c9a7",
         "fields": [
           ""
         ]

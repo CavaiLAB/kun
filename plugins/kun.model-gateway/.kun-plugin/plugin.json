@@ -55,7 +55,7 @@
         "$generated": true,
         "component": "kun.model-gateway",
         "source": "Kun.ModelGateway.ModelGatewayComponent, Kun.ModelGateway",
-        "sha256": "fd0425df92bb2b66ef839ad3963c359dee891cccad928cf6387a8d31bd2761cb",
+        "sha256": "5875764e64a53314ba62352db91cf4a683e40b5ee28bf49ec650334890aa1e1a",
         "fields": [
           ""
         ]

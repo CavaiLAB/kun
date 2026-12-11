@@ -55,7 +55,7 @@
         "$generated": true,
         "component": "kun.events",
         "source": "Kun.EventBus.EntityFrameworkCore.EventsPlugin, Kun.EventBus.EntityFrameworkCore",
-        "sha256": "3abb384f781ec4bae61d153ce2e3d61d911d88a46fb61011bbf7224da2d85829",
+        "sha256": "0e4e1b5807a2f9a6e5b7eb16718f6fdb91e5b5c12dde701493bdc9444d5b34bb",
         "fields": [
           ""
         ]

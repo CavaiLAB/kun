@@ -46,7 +46,7 @@
         "$generated": true,
         "component": "kun.config.apollo",
         "source": "Kun.Configuration.Platform.ApolloConfigurationPlugin, Kun.Configuration.Platform",
-        "sha256": "512f0ea761fde0e24f8d0234c7bbf8b2779a5d5c26e4ee80be62d1336f89b2cd",
+        "sha256": "83451c207356e3de356514c0b19b74fbb73fa2bc1484c450f424f6da335345f0",
         "fields": [
           ""
         ]

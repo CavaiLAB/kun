@@ -58,7 +58,7 @@
         "$generated": true,
         "component": "kun.tenancy.signup",
         "source": "Kun.Tenancy.Signup.TenancySignupComponent, Kun.Tenancy.Signup",
-        "sha256": "c632dd449ff18c9d327f51d0b5eddcd00dd6b3d53f1e237907070a58dfc8e5ac",
+        "sha256": "882e917d9424e890ff491044ec28a37c0b34bd11787e76523bd76fb907e302ec",
         "fields": [
           ""
         ]

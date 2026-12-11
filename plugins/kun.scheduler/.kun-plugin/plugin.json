@@ -53,7 +53,7 @@
         "$generated": true,
         "component": "kun.scheduler",
         "source": "Kun.Scheduler.SchedulerComponent, Kun.Scheduler",
-        "sha256": "8dccb2a6534de160a0e66e4517c83005cb3c6aa221f3c4be191dfc54ef37668d",
+        "sha256": "79c5df391dbd47a9d80fb6514f5e79d08033f1bfe9ab9a3eeea58755edace0f0",
         "fields": [
           ""
         ]

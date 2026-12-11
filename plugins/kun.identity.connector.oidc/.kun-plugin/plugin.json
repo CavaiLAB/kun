@@ -60,7 +60,7 @@
         "$generated": true,
         "component": "kun.identity.connector.oidc",
         "source": "Kun.Identity.Connector.Oidc.OidcConnectorComponent, Kun.Identity.Connector.Oidc",
-        "sha256": "bbbad70fb4718e562c8f8b5d21d3104e03f79b7cb734b6bf0edd3ebdc7045b3d",
+        "sha256": "7e0a52371da49a7ba9b58a00e14bffd3eda74502fc49229af54caa69447dde69",
         "fields": [
           ""
         ]

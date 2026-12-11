@@ -52,7 +52,7 @@
         "$generated": true,
         "component": "kun.lifecycle",
         "source": "Kun.Lifecycle.LifecycleComponent, Kun.Lifecycle",
-        "sha256": "5ddc9418167084b99cc3f33ce5f31dbcbef389da30d809714026cf9952711075",
+        "sha256": "4b09f84814ee02b55935ddb0b26d09ccf75cda3d345ecf1293188048fe926be9",
         "fields": [
           ""
         ]

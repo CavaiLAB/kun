@@ -65,7 +65,7 @@
         "$generated": true,
         "component": "kun.identity.server",
         "source": "Kun.Identity.Server.IdentityServerComponent, Kun.Identity.Server",
-        "sha256": "12cef0645077eb04de452bc177e62c2cb7719aedb962721c07578c7f9394e4ca",
+        "sha256": "d1211a340b6fb49ca276b377889fa96b720d0a923af53b17c7934567c2b6a4ca",
         "fields": [
           ""
         ]

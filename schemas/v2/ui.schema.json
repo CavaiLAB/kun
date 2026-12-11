@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://kun.dev/schemas/ui/v2",
-  "title": "Qian 组件 UI 表面",
+  "title": "Kun 组件 UI 表面",
   "description": "静态 UI 描述；桥接授权为显式可选扩展，contributions 必须声明 bridge。浏览器运行时可进一步拒绝尚未实现的表面。",
   "type": "object",
   "additionalProperties": false,

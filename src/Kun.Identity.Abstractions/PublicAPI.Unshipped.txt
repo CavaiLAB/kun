@@ -1,4 +1,5 @@
 #nullable enable
+Kun.Identity.Abstractions.IIdentityService.IsWorkspaceAdministratorAsync(System.Guid personId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
 static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionAddressNotAllowed -> Kun.Errors.ErrorCode!
 static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionDenied -> Kun.Errors.ErrorCode!
 static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionFlowStateInvalid -> Kun.Errors.ErrorCode!

@@ -140,7 +140,7 @@ public sealed class DirectoryQueryTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal(Ids(w, "sunba"), Ids(await d.Directory.GetSubordinatesAsync(w.M("lisi"), 1, cancellationToken: Ct)));
         Assert.Equal(Ids(w, "sunba", "zhaoliu", "wangwu"), Ids(await d.Directory.GetSubordinatesAsync(w.M("lisi"), cancellationToken: Ct)));
         Assert.Empty(await d.Directory.GetSubordinatesAsync(w.M("zhaoliu"), cancellationToken: Ct));
-        // 按账号分页：lisi、kunqi、sunba、zhoujiu 的第 4 个。
+        // 按账号分页：kunqi、lisi、sunba、zhoujiu 的第 4 个。
         Assert.Equal(Ids(w, "zhoujiu"), Ids(await d.Directory.GetSubordinatesAsync(w.M("zhangsan"), 2, offset: 3, limit: 1, cancellationToken: Ct)));
         await Rejected("INPUT_INVALID", () => d.Directory.GetSubordinatesAsync(w.M("zhangsan"), 0, cancellationToken: Ct).AsTask());
         // 直属主管以主组织优先，不看主岗位所属组织：吴十的主组织是销售部、主岗位是前端组的前端工程师，主管取销售部的钱七
@@ -256,7 +256,7 @@ public sealed class DirectoryQueryTests(PostgresFixture postgres) : IClassFixtur
         Assert.Empty(await Find("members?q=%25"));
         Assert.Empty(await Find("members?q=_"));
         // 按账号、成员 id 排序后分页；组织范围与关键字可同时用。
-        Assert.Equal([w.M("lisi"), w.M("kunqi")], await Find("members?q=i&limit=2"));
+        Assert.Equal([w.M("kunqi"), w.M("lisi")], await Find("members?q=i&limit=2"));
         Assert.Equal([w.M("wangwu")], await Find($"orgs/{w.Orgs["fe"]:D}/members?q=" + Uri.EscapeDataString("王")));
         Assert.Equal([w.M("zhaoliu")], await Find($"orgs/{w.Orgs["rd"]:D}/members?descendants=true&q=zhao"));
         Assert.Empty(await Find($"orgs/{w.Orgs["rd"]:D}/members?q=zhao"));

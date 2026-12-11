@@ -277,7 +277,9 @@ public sealed class IdentityServerPlugin : IKunPlugin
             var ports = _connections is null ? null : await _connections(ctx, ct).ConfigureAwait(false);
             var built = new IdentityAccountService(ctx, options, ports);
             service = built;
-            ctx.Effect(IdentityErrors.Register(ctx.Services.GetRequiredService<ErrorCatalog>()));
+            var errorCatalog = ctx.Services.GetRequiredService<ErrorCatalog>();
+            ctx.Effect(IdentityErrors.Register(errorCatalog));
+            ctx.Effect(IdentityAppPermissionEndpoints.RegisterErrors(errorCatalog));
             ctx.Provide<IIdentityAccounts>(IdentityDefinition.AccountsKey, built.Accounts);
             ctx.Provide<IIdentityDirectory>(IdentityDefinition.DirectoryKey, built.Directory);
             var disable = new DirectoryDisableCapability(ctx, built);

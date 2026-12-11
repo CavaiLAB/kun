@@ -1,9 +1,13 @@
+using System.Collections.Concurrent;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Kun.Errors;
 using Kun.Errors.AspNetCore;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,17 +34,27 @@ internal static partial class IdentityClientSessionEnd
 {
     internal const string Path = "/connect/session/end";
     internal const string SwitchPath = "/connect/session/switch";
+    internal const string BridgePath = "/connect/session/bridge";
+    internal const string SsoLandingPath = "/connect/sso-bridge";
 
     /// <summary>发现文档里公布这个端点地址的元数据名（Kun 私有）；依赖方据它知道身份服务有这条路，不用另配地址。</summary>
     internal const string Metadata = "kun_session_end_endpoint";
 
     /// <summary>表单字段与客户端标识的长度上限；客户端密钥另有上限。与契约里登记的一致。</summary>
-    internal const int MaxValueLength = 255, MaxSecretLength = 1024;
+    internal const int MaxValueLength = 255, MaxSecretLength = 1024, MaxTargetLength = 2048;
+
+    private const string BridgeProtectorPurpose = "kun.identity.sso-bridge.v1";
+    private static readonly JsonSerializerOptions BridgeJsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly ConcurrentDictionary<string, long> ActiveBridgeTickets = new(StringComparer.Ordinal);
+
+    private sealed record SsoBridgeTicket(string Nonce, Guid PersonId, Guid SessionId, string Target, long ExpiresAtUnix);
 
     internal static void Map(IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost(Path, (Delegate)End);
         endpoints.MapPost(SwitchPath, (Delegate)Switch);
+        endpoints.MapPost(BridgePath, (Delegate)Bridge);
+        endpoints.MapGet(SsoLandingPath, (Delegate)SsoLanding);
     }
 
     private static async Task<IResult> End(HttpContext http)
@@ -141,6 +155,174 @@ internal static partial class IdentityClientSessionEnd
         if (current is null) return Error(PlatformErrors.Unauthenticated);
         var outcome = await accounts.SignIn.BeginSwitchAsync(current, IdentityAccountEndpoints.ContextOf(http), ct).ConfigureAwait(false);
         return await IdentityAccountEndpoints.Complete(http, outcome).ConfigureAwait(false);
+    }
+
+    // 带密钥的同源网关在跳转外部 OIDC 应用（如 OTA、MES）前，为当前已认证账号签发 30 秒单次有效的发行方 SSO Cookie 桥接票据（POST /connect/session/bridge）。
+    private static async Task<IResult> Bridge(HttpContext http)
+    {
+        var ct = http.RequestAborted;
+        http.Response.Headers.CacheControl = "private, no-store";
+        if (!http.Request.HasFormContentType) return Error(PlatformErrors.UnsupportedMediaType);
+        IFormCollection form;
+        try { form = await http.Request.ReadFormAsync(ct).ConfigureAwait(false); }
+        catch (InvalidDataException) { return Error(PlatformErrors.InputInvalid); }
+
+        var header = http.Request.Headers.Authorization;
+        if (header.Count > 0 && (form.ContainsKey("client_id") || form.ContainsKey("client_secret"))) return Error(PlatformErrors.InputInvalid);
+        var options = http.RequestServices.GetRequiredService<IdentityServerOptions>();
+        var applications = http.RequestServices.GetRequiredService<IOpenIddictApplicationManager>();
+        var logger = http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Kun.Identity.Server.ClientBridge");
+        (string? Id, string? Secret) credentials = header.Count > 0 ? Basic(header.Count == 1 ? header[0] : null) : (Value(form, "client_id"), Value(form, "client_secret", MaxSecretLength));
+        var catalog = http.RequestServices.GetService<IdentityClientCatalog>();
+        var known = credentials.Id is { } id && (catalog?.Find(id) is not null || options.Clients.Any(client => client.Application.ClientId == id));
+        var application = known
+            ? await applications.FindByClientIdAsync(credentials.Id!, ct).ConfigureAwait(false) : null;
+        if (application is null || credentials.Secret is not { } secret ||
+            !await applications.HasClientTypeAsync(application, ClientTypes.Confidential, ct).ConfigureAwait(false) ||
+            !await applications.ValidateClientSecretAsync(application, secret, ct).ConfigureAwait(false))
+        {
+            Rejected(logger, "bridge_credentials");
+            http.Response.Headers.WWWAuthenticate = "Basic";
+            return Error(PlatformErrors.Unauthenticated);
+        }
+        if (!await applications.HasPermissionAsync(application, Permissions.Endpoints.Authorization, ct).ConfigureAwait(false))
+        {
+            Rejected(logger, "bridge_permission");
+            return Error(PlatformErrors.AuthzDenied);
+        }
+        if (Value(form, "sub") is not { } subject || Value(form, "sid") is not { } sid ||
+            Value(form, "target", MaxTargetLength) is not { } rawTarget ||
+            !Guid.TryParseExact(subject, "D", out var personId) || !Guid.TryParseExact(sid, "D", out var sessionId) ||
+            !Uri.TryCreate(rawTarget, UriKind.Absolute, out var targetUri) ||
+            targetUri.Scheme is not ("http" or "https") ||
+            targetUri.UserInfo.Length > 0)
+            return Error(PlatformErrors.InputInvalid);
+
+        var authorizations = http.RequestServices.GetRequiredService<IOpenIddictAuthorizationManager>();
+        var applicationId = await applications.GetIdAsync(application, ct).ConfigureAwait(false);
+        if (!await HoldsAsync(authorizations, subject, applicationId!, Statuses.Valid, sid, ct).ConfigureAwait(false))
+        {
+            Rejected(logger, "bridge_not_held");
+            return Error(PlatformErrors.Unauthenticated);
+        }
+        if (http.RequestServices.GetRequiredService<IdentityAccountGate>().Service is not { } accounts)
+            return Error(PlatformErrors.NotFound);
+        var current = await accounts.Sessions.FindActiveAccountSessionAsync(sessionId, personId, ct).ConfigureAwait(false);
+        if (current is null) return Error(PlatformErrors.Unauthenticated);
+
+        if (!await IsAllowedBridgeTargetAsync(options, catalog, accounts, targetUri, current.TenantId, ct).ConfigureAwait(false))
+        {
+            Rejected(logger, "bridge_target_not_allowed");
+            return Error(PlatformErrors.InputInvalid);
+        }
+
+        var nowUnix = accounts.Clock.GetUtcNow().ToUnixTimeSeconds();
+        SweepBridgeTickets(nowUnix);
+        var nonce = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+        var expiresAtUnix = nowUnix + 30;
+        ActiveBridgeTickets[nonce] = expiresAtUnix;
+
+        var protector = http.RequestServices.GetRequiredService<IDataProtectionProvider>().CreateProtector(BridgeProtectorPurpose);
+        var sealedTicket = protector.Protect(JsonSerializer.Serialize(
+            new SsoBridgeTicket(nonce, personId, sessionId, targetUri.AbsoluteUri, expiresAtUnix),
+            BridgeJsonOptions));
+        var bridgeUrl = options.Issuer.AbsoluteUri.TrimEnd('/') + SsoLandingPath + "?ticket=" + Uri.EscapeDataString(sealedTicket);
+        return Results.Json(new { bridge_url = bridgeUrl }, BridgeJsonOptions);
+    }
+
+    // 浏览器顶层导航落点（GET /connect/sso-bridge?ticket=...）：原子核销一次性票据，在发行方域种植 qian.identity.signin Cookie 后 302 至目标应用，实现免二次登录 SSO。
+    private static async Task<IResult> SsoLanding(HttpContext http)
+    {
+        var ct = http.RequestAborted;
+        http.Response.Headers.CacheControl = "private, no-store";
+        if (http.Request.Query["ticket"] is not { Count: 1 } tickets ||
+            tickets[0] is not { Length: > 0 and <= 4096 } rawTicket)
+            return Error(PlatformErrors.InputInvalid);
+
+        if (http.RequestServices.GetRequiredService<IdentityAccountGate>().Service is not { } accounts)
+            return Error(PlatformErrors.NotFound);
+
+        SsoBridgeTicket? payload;
+        try
+        {
+            var protector = http.RequestServices.GetRequiredService<IDataProtectionProvider>().CreateProtector(BridgeProtectorPurpose);
+            payload = JsonSerializer.Deserialize<SsoBridgeTicket>(protector.Unprotect(rawTicket), BridgeJsonOptions);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            return Error(PlatformErrors.Unauthenticated);
+        }
+
+        var nowUnix = accounts.Clock.GetUtcNow().ToUnixTimeSeconds();
+        SweepBridgeTickets(nowUnix);
+        if (payload is null ||
+            string.IsNullOrEmpty(payload.Nonce) ||
+            !ActiveBridgeTickets.TryRemove(payload.Nonce, out var storedExp) ||
+            nowUnix > payload.ExpiresAtUnix ||
+            nowUnix > storedExp ||
+            !Uri.TryCreate(payload.Target, UriKind.Absolute, out var targetUri) ||
+            targetUri.Scheme is not ("http" or "https") ||
+            targetUri.UserInfo.Length > 0)
+        {
+            return Error(PlatformErrors.Unauthenticated);
+        }
+
+        var current = await accounts.Sessions.FindActiveAccountSessionAsync(payload.SessionId, payload.PersonId, ct).ConfigureAwait(false);
+        var validation = current is null
+            ? null
+            : await accounts.Sessions.ValidateAsync(current.SessionId, current.PersonId, current.MembershipId, ct).ConfigureAwait(false);
+        if (current is null || validation is null)
+            return Error(PlatformErrors.Unauthenticated);
+
+        var options = http.RequestServices.GetRequiredService<IdentityServerOptions>();
+        var activeSession = current with { IdentityRevision = validation.IdentityRevision };
+        await http.SignInAsync(
+            options.SignInScheme,
+            IdentityAccountEndpoints.CookiePrincipal(activeSession),
+            new AuthenticationProperties { IsPersistent = false, ExpiresUtc = current.ExpiresAt }).ConfigureAwait(false);
+        http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'";
+        http.Response.Redirect(targetUri.AbsoluteUri);
+        return Results.Empty;
+    }
+
+    private static async Task<bool> IsAllowedBridgeTargetAsync(
+        IdentityServerOptions options,
+        IdentityClientCatalog? catalog,
+        IdentityAccountService accounts,
+        Uri targetUri,
+        Guid? sessionTenantId,
+        CancellationToken ct)
+    {
+        if (options.AllowLoopbackHttp && (targetUri.IsLoopback || targetUri.Host is "localhost" or "127.0.0.1" or "[::1]"))
+            return true;
+
+        var authority = targetUri.GetLeftPart(UriPartial.Authority);
+        if (string.Equals(options.Issuer.GetLeftPart(UriPartial.Authority), authority, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        var clients = catalog?.All ?? options.Clients;
+        foreach (var client in clients)
+        {
+            foreach (var uri in client.Application.RedirectUris.Concat(client.Application.PostLogoutRedirectUris))
+            {
+                if (uri.IsAbsoluteUri &&
+                    uri.Scheme is "http" or "https" &&
+                    string.Equals(uri.GetLeftPart(UriPartial.Authority), authority, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return await accounts.OrgConsole.IsAllowedSsoTargetUrlAsync(targetUri, sessionTenantId, ct).ConfigureAwait(false);
+    }
+
+    private static void SweepBridgeTickets(long nowUnix)
+    {
+        foreach (var (key, exp) in ActiveBridgeTickets)
+        {
+            if (exp < nowUnix) ActiveBridgeTickets.TryRemove(key, out _);
+        }
     }
 
     // 授权登记时记下了它所属的账号会话（授权端点写的 sid 属性）；先取全再逐个看，不在查询还开着的时候做别的事。

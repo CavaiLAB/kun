@@ -85,6 +85,11 @@ public static class IdentityProtocolEndpoints
         if (selectAccount)
             return validation is null ? Reject(ProtocolErrors.InteractionRequired)
                 : Results.Redirect(options.Accounts.SelectionPath + "?return_url=" + Uri.EscapeDataString(resume));
+        if (accounts is not null && validation?.TenantId is { } authTenantId &&
+            !await accounts.OrgConsole.IsOidcClientAllowedForTenantAsync(authTenantId, request.ClientId, http.RequestAborted).ConfigureAwait(false))
+        {
+            return Reject(ProtocolErrors.AccessDenied);
+        }
         var principal = UserPrincipal(cookie, validation);
         if (principal is null) return Reject(ProtocolErrors.LoginRequired);
         var resources = ResourcesFor(client, request.GetResources());

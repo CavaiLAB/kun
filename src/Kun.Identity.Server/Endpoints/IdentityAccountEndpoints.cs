@@ -51,6 +51,7 @@ public static class IdentityAccountEndpoints
         IdentityCodeEndpoints.Map(endpoints);
         InvitationEndpoints.Map(endpoints);
         WechatSignInEndpoints.Map(endpoints);
+        IdentityAppPermissionEndpoints.Map(endpoints);
         return endpoints;
     }
 

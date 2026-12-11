@@ -6,22 +6,157 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kun.Identity.Server;
 
-internal sealed record NewOrgMember(string? Identifier, string? DisplayName, string? InitialPassword, Guid? OrganizationId, Guid? PositionId, Guid[]? GroupIds)
+internal sealed record MemberExtendedProfile(
+    string Gender = "secret",
+    string Rank = "",
+    int SortOrder = 0,
+    string Description = "",
+    string Avatar = "",
+    string Nation = "",
+    string NativePlace = "",
+    string CertificateType = "",
+    string CertificateNumber = "",
+    string? EntryDate = null,
+    string Education = "",
+    string? Birthday = null,
+    string OfficePhone = "",
+    string Landline = "",
+    string EmergencyContact = "",
+    string EmergencyPhone = "",
+    string PostalAddress = "",
+    Guid? StandingId = null,
+    Guid? AppStandingId = null,
+    Guid[]? HandoverFromIds = null)
+{
+    internal static readonly MemberExtendedProfile Empty = new();
+}
+
+internal sealed record NewOrgMember(
+    string? Identifier,
+    string? DisplayName,
+    string? InitialPassword = null,
+    Guid? OrganizationId = null,
+    Guid? PositionId = null,
+    Guid[]? GroupIds = null,
+    string? Account = null,
+    string? Email = null,
+    string? Phone = null,
+    string? Gender = null,
+    string? Rank = null,
+    int? SortOrder = null,
+    string? Status = null,
+    string? Description = null,
+    Guid[]? PositionIds = null,
+    Guid[]? RoleIds = null,
+    string? Avatar = null,
+    string? Nation = null,
+    string? NativePlace = null,
+    string? CertificateType = null,
+    string? CertificateNumber = null,
+    string? EntryDate = null,
+    string? Education = null,
+    string? Birthday = null,
+    string? OfficePhone = null,
+    string? Landline = null,
+    string? EmergencyContact = null,
+    string? EmergencyPhone = null,
+    string? PostalAddress = null)
 {
     public override string ToString() => nameof(NewOrgMember);
 }
 
+internal sealed record UpdateOrgMemberInput(
+    string? DisplayName,
+    string? Email = null,
+    string? Phone = null,
+    string? Gender = null,
+    string? Rank = null,
+    int? SortOrder = null,
+    string? Status = null,
+    string? Description = null,
+    Guid? PrimaryOrgId = null,
+    Guid? PrimaryPositionId = null,
+    Guid[]? PositionIds = null,
+    Guid[]? RoleIds = null,
+    Guid[]? GroupIds = null,
+    string? Avatar = null,
+    string? Nation = null,
+    string? NativePlace = null,
+    string? CertificateType = null,
+    string? CertificateNumber = null,
+    string? EntryDate = null,
+    string? Education = null,
+    string? Birthday = null,
+    string? OfficePhone = null,
+    string? Landline = null,
+    string? EmergencyContact = null,
+    string? EmergencyPhone = null,
+    string? PostalAddress = null,
+    Guid? StandingId = null,
+    Guid? AppStandingId = null);
+
 internal sealed record SecondaryOrgRelation(Guid OrganizationId, Guid? PositionId);
-internal sealed record OrgAssignment(Guid? PrimaryOrgId, Guid? PrimaryPositionId, bool? IsLeader = null, Guid[]? GroupIds = null, SecondaryOrgRelation[]? SecondaryRelations = null);
-internal sealed record OrgMemberBatch(string? Action, Guid[]? MembershipIds, Guid? OrganizationId, Guid? PositionId, string? Reason);
-internal sealed record OrgMemberView(Guid MembershipId, Guid PersonId, string Account, string? Email, string? Phone, string DisplayName, string Status,
-    bool IsLeader, Guid? PrimaryOrgId, string? PrimaryOrgName, Guid? PrimaryPositionId, string? PrimaryPositionName,
-    string[] SecondaryOrgNames, Guid[] GroupIds, string[] RoleNames, DateTime CreatedAt);
+
+internal sealed record OrgAssignment(
+    Guid? PrimaryOrgId,
+    Guid? PrimaryPositionId,
+    bool? IsLeader = null,
+    Guid[]? GroupIds = null,
+    SecondaryOrgRelation[]? SecondaryRelations = null,
+    Guid[]? PositionIds = null);
+
+internal sealed record OrgMemberBatch(
+    string? Action,
+    Guid[]? MembershipIds,
+    Guid? OrganizationId = null,
+    Guid? PositionId = null,
+    string? Reason = null,
+    Guid[]? PositionIds = null);
+
+internal sealed record OrgMemberView(
+    Guid MembershipId,
+    Guid PersonId,
+    string Account,
+    string? Email,
+    string? Phone,
+    string DisplayName,
+    string Status,
+    bool IsLeader,
+    Guid? PrimaryOrgId,
+    string? PrimaryOrgName,
+    Guid? PrimaryPositionId,
+    string? PrimaryPositionName,
+    string[] SecondaryOrgNames,
+    Guid[] GroupIds,
+    string[] RoleNames,
+    DateTime CreatedAt,
+    string Gender = "secret",
+    int SortOrder = 0,
+    string Rank = "",
+    Guid[]? PositionIds = null,
+    string[]? PositionFullNames = null,
+    Guid[]? RoleIds = null,
+    bool IsTenantAdministrator = false,
+    bool IsDutyUser = false,
+    Guid? StandingId = null,
+    Guid? AppStandingId = null,
+    string Description = "");
+
+internal sealed record OrgMemberDetailView(
+    OrgMemberView Summary,
+    MemberExtendedProfile Profile);
 
 internal sealed partial class OrgConsoleService
 {
+    private static MemberExtendedProfile ParseProfileExtensions(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return MemberExtendedProfile.Empty;
+        try { return JsonSerializer.Deserialize<MemberExtendedProfile>(json, Json) ?? MemberExtendedProfile.Empty; }
+        catch (JsonException) { return MemberExtendedProfile.Empty; }
+    }
+
     internal Task<object> MembersAsync(Guid tenant, Guid? orgId, Guid? positionId, Guid? groupId, bool descendants, string? status,
-        string? q, int offset, int limit, CancellationToken ct) => ReadAsync<object>(tenant, async db =>
+        string? q, int offset, int limit, CancellationToken ct, string? gender = null) => ReadAsync<object>(tenant, async db =>
     {
         var query = db.Memberships.AsNoTracking().Where(x => !x.DirectoryDeleted && x.Status != AccountStatuses.Purged);
         var relations = db.Set<MemberRelationRow>();
@@ -42,44 +177,118 @@ internal sealed partial class OrgConsoleService
         {
             var match = SearchPattern(q);
             query = query.Where(x => EF.Functions.ILike(x.Account, match, "\\") || EF.Functions.ILike(x.DisplayName, match, "\\") ||
+                db.Set<UserProfileRow>().Any(p => p.MembershipId == x.Id && (p.Phone != null && EF.Functions.ILike(p.Phone, match, "\\") || p.Email != null && EF.Functions.ILike(p.Email, match, "\\"))) ||
                 db.Identifiers.Any(i => i.PersonId == x.PersonId && (i.Kind == "email" || i.Kind == "phone") && EF.Functions.ILike(i.Value, match, "\\")));
         }
+
+        if (!string.IsNullOrWhiteSpace(gender))
+        {
+            var allRows = await query.OrderBy(x => x.DisplayName).ThenBy(x => x.Id).ToArrayAsync(ct).ConfigureAwait(false);
+            var views = await MemberViewsAsync(db, tenant, allRows, positionId, ct).ConfigureAwait(false);
+            var filtered = views.Where(v => string.Equals(v.Gender, gender, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(v => v.SortOrder).ThenBy(v => v.DisplayName).ToArray();
+            return new
+            {
+                total = filtered.Length,
+                items = filtered.Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, 200)).ToArray()
+            };
+        }
+
         var total = await query.CountAsync(ct).ConfigureAwait(false);
         var rows = await query.OrderBy(x => x.DisplayName).ThenBy(x => x.Id).Skip(Math.Max(0, offset))
             .Take(Math.Clamp(limit, 1, 200)).ToArrayAsync(ct).ConfigureAwait(false);
-        return new { total, items = await MemberViewsAsync(db, tenant, rows, ct).ConfigureAwait(false) };
+        return new { total, items = await MemberViewsAsync(db, tenant, rows, positionId, ct).ConfigureAwait(false) };
     }, ct);
 
     private static MemberRelation AsRelation(MemberRelationRow row) => new(row.TargetType, row.OrganizationId ?? row.PositionId ?? row.GroupId!.Value, row.IsPrimary);
 
-    private static async Task<OrgMemberView[]> MemberViewsAsync(IdentityDbContext db, Guid tenant, MembershipRow[] rows, CancellationToken ct)
+    private static async Task<OrgMemberView[]> MemberViewsAsync(IdentityDbContext db, Guid tenant, MembershipRow[] rows, Guid? contextPositionId, CancellationToken ct)
     {
+        if (rows.Length == 0) return [];
         var ids = rows.Select(x => x.Id).ToArray();
         var people = rows.Select(x => x.PersonId).ToArray();
         var relations = (await db.Set<MemberRelationRow>().AsNoTracking().Where(x => ids.Contains(x.MembershipId)).ToArrayAsync(ct).ConfigureAwait(false)).ToLookup(x => x.MembershipId);
-        var orgIds = relations.SelectMany(x => x).Where(x => x.OrganizationId != null).Select(x => x.OrganizationId!.Value).Distinct().ToArray();
-        var posIds = relations.SelectMany(x => x).Where(x => x.PositionId != null).Select(x => x.PositionId!.Value).Distinct().ToArray();
-        var orgs = await db.Set<OrganizationRow>().AsNoTracking().Where(x => orgIds.Contains(x.Id) || x.ManagerMembershipId != null && ids.Contains(x.ManagerMembershipId.Value))
-            .ToDictionaryAsync(x => x.Id, ct).ConfigureAwait(false);
-        var positions = await db.Set<PositionRow>().AsNoTracking().Where(x => posIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, ct).ConfigureAwait(false);
+        var allOrgs = await db.Set<OrganizationRow>().AsNoTracking().ToDictionaryAsync(x => x.Id, ct).ConfigureAwait(false);
+        var orgPaths = allOrgs.Values.ToDictionary(x => x.Id, x => BuildOrgFullPath(x, allOrgs));
+        var allPositions = await db.Set<PositionRow>().AsNoTracking().ToDictionaryAsync(x => x.Id, ct).ConfigureAwait(false);
         var identifiers = (await db.Identifiers.AsNoTracking().Where(x => people.Contains(x.PersonId) && !x.IsDeleted && (x.Kind == "email" || x.Kind == "phone"))
             .OrderByDescending(x => x.VerifiedAt != null).ThenBy(x => x.Id).ToArrayAsync(ct).ConfigureAwait(false)).ToLookup(x => x.PersonId);
         var profiles = await db.Set<UserProfileRow>().AsNoTracking().Where(x => ids.Contains(x.MembershipId)).ToDictionaryAsync(x => x.MembershipId, ct).ConfigureAwait(false);
+        var persons = await db.Persons.AsNoTracking().Where(x => people.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct).ConfigureAwait(false);
         var rbac = ParseRbac(await db.Set<OrgRbacConfigRow>().FindAsync([tenant.ToString("D")], ct).ConfigureAwait(false));
+        var defaultUserIdentityId = rbac.Identities.FirstOrDefault(x => x.Code == "standing.user")?.Id;
+        var adminIdentityId = rbac.Identities.FirstOrDefault(x => x.Code == "standing.admin")?.Id;
+
         return [.. rows.Select(row =>
         {
             var memberRelations = relations[row.Id].ToArray();
             var org = memberRelations.SingleOrDefault(x => x.IsPrimary && x.OrganizationId != null)?.OrganizationId;
             var position = memberRelations.SingleOrDefault(x => x.IsPrimary && x.PositionId != null)?.PositionId;
             var profile = profiles.GetValueOrDefault(row.Id);
-            return new OrgMemberView(row.Id, row.PersonId, row.Account,
-                identifiers[row.PersonId].FirstOrDefault(x => x.Kind == "email")?.Value ?? profile?.Email,
-                identifiers[row.PersonId].FirstOrDefault(x => x.Kind == "phone")?.Value ?? profile?.Phone,
-                row.DisplayName, row.Status, orgs.Values.Any(x => x.ManagerMembershipId == row.Id), org,
-                org is { } oid ? orgs.GetValueOrDefault(oid)?.Name : null, position, position is { } pid ? positions.GetValueOrDefault(pid) : null,
-                [.. memberRelations.Where(x => !x.IsPrimary && x.OrganizationId != null).Select(x => orgs[x.OrganizationId!.Value].Name)],
+            var ext = ParseProfileExtensions(profile?.Extensions);
+            var person = persons.GetValueOrDefault(row.PersonId);
+
+            // 若锁定已过自动解锁时间，列表展示恢复为 active
+            var effectiveStatus = row.Status == AccountStatuses.Locked && person?.LockoutUntil is { } until && until < DateTimeOffset.UtcNow
+                ? AccountStatuses.Active
+                : row.Status;
+
+            var posIds = memberRelations
+                .Where(x => x.PositionId != null && allPositions.ContainsKey(x.PositionId.Value))
+                .OrderByDescending(x => x.IsPrimary)
+                .Select(x => x.PositionId!.Value)
+                .Distinct()
+                .ToArray();
+
+            var posFullNames = posIds.Select(pid =>
+            {
+                var p = allPositions[pid];
+                var oPath = orgPaths.GetValueOrDefault(p.OrganizationId, "");
+                return string.IsNullOrEmpty(oPath) ? p.Name : oPath + "/" + p.Name;
+            }).ToArray();
+
+            var appliedRoles = rbac.Roles
+                .Where(r => RoleApplies(r, row.Id, memberRelations) || r.Code == "role.space_admin" && row.IsTenantAdministrator)
+                .ToArray();
+            var directUserRoleIds = rbac.Roles
+                .Where(r => r.Category == "user" && (r.Bindings.Any(b => b.TargetType == "member" && b.TargetId == row.Id) || r.Code == "role.space_admin" && row.IsTenantAdministrator))
+                .Select(r => r.Id)
+                .ToArray();
+
+            var isDutyUser = contextPositionId is { } cpid
+                ? allPositions.GetValueOrDefault(cpid)?.ResponsibleMembershipId == row.Id
+                : allPositions.Values.Any(p => p.ResponsibleMembershipId == row.Id) || allOrgs.Values.Any(o => o.ManagerMembershipId == row.Id);
+
+            var fallbackStanding = row.IsTenantAdministrator ? adminIdentityId : defaultUserIdentityId;
+
+            return new OrgMemberView(
+                row.Id,
+                row.PersonId,
+                row.Account,
+                profile?.Email ?? identifiers[row.PersonId].FirstOrDefault(x => x.Kind == "email")?.Value,
+                profile?.Phone ?? identifiers[row.PersonId].FirstOrDefault(x => x.Kind == "phone")?.Value,
+                row.DisplayName,
+                effectiveStatus,
+                allOrgs.Values.Any(x => x.ManagerMembershipId == row.Id),
+                org,
+                org is { } oid ? allOrgs.GetValueOrDefault(oid)?.Name : null,
+                position,
+                position is { } pid ? allPositions.GetValueOrDefault(pid)?.Name : null,
+                [.. memberRelations.Where(x => !x.IsPrimary && x.OrganizationId != null && allOrgs.ContainsKey(x.OrganizationId.Value)).Select(x => allOrgs[x.OrganizationId!.Value].Name)],
                 [.. memberRelations.Where(x => x.GroupId != null).Select(x => x.GroupId!.Value)],
-                [.. rbac.Roles.Where(r => RoleApplies(r, row.Id, memberRelations) || r.Code == "role.space_admin" && row.IsTenantAdministrator).Select(x => x.Name)], row.CreatedAt);
+                [.. appliedRoles.Select(x => x.Name)],
+                row.CreatedAt,
+                string.IsNullOrWhiteSpace(ext.Gender) ? "secret" : ext.Gender,
+                ext.SortOrder,
+                ext.Rank ?? "",
+                posIds,
+                posFullNames,
+                directUserRoleIds,
+                row.IsTenantAdministrator || person?.FirstOperator == true,
+                isDutyUser,
+                ext.StandingId ?? fallbackStanding,
+                ext.AppStandingId ?? fallbackStanding,
+                ext.Description ?? "");
         })];
     }
 
@@ -94,13 +303,18 @@ internal sealed partial class OrgConsoleService
 
     internal async Task<OrgMemberView> CreateMemberAsync(Guid tenant, string actor, NewOrgMember input, CancellationToken ct)
     {
-        var name = Required(input.DisplayName);
-        var identifier = IdentifierRules.Classify(input.Identifier, context.AccountOptions.DefaultPhoneCountryCode)
+        var name = Required(input.DisplayName, 50);
+        var rawIdentifier = !string.IsNullOrWhiteSpace(input.Account) ? input.Account : input.Identifier;
+        var identifier = IdentifierRules.Classify(rawIdentifier, context.AccountOptions.DefaultPhoneCountryCode)
             ?? throw Invalid();
         if (identifier.Kind is not (IdentifierKind.Email or IdentifierKind.Username)) throw Invalid();
         var kind = IdentifierRules.KindName(identifier.Kind);
         var settings = await context.SystemSettings.ActiveAsync(ct).ConfigureAwait(false);
-        var password = input.InitialPassword is { } initial ? HashPassword(initial) : null;
+        var rawPassword = !string.IsNullOrWhiteSpace(input.InitialPassword)
+            ? input.InitialPassword
+            : settings?.PasswordPolicy.NewUserDefaultPassword;
+        var password = !string.IsNullOrWhiteSpace(rawPassword) ? HashPassword(rawPassword) : null;
+
         var id = await DirectoryWriteAsync(tenant, actor, async (db, events) =>
         {
             var existing = await db.Identifiers.AsNoTracking().SingleOrDefaultAsync(x => x.Kind == kind && x.Value == identifier.Value && !x.IsDeleted, ct).ConfigureAwait(false);
@@ -114,20 +328,98 @@ internal sealed partial class OrgConsoleService
                 (settings?.PasswordPolicy.ForceChangeInitialPassword ?? true));
             if (person.PlatformAccess || person.Status != AccountStatuses.Active) throw Conflict();
             if (await db.Memberships.AnyAsync(x => x.PersonId == person.Id, ct).ConfigureAwait(false)) throw Conflict();
-            var member = await ProvisionMemberAsync(db, events, tenant, person, name, kind == "email" ? identifier.Value : null, ct).ConfigureAwait(false);
-            await SetAssignmentAsync(db, events, tenant, member, new(input.OrganizationId, input.PositionId, GroupIds: input.GroupIds), ct).ConfigureAwait(false);
-            await BindMemberRoleAsync(db, tenant.ToString("D"), member, null, ct).ConfigureAwait(false);
-            var audit = await AuditAsync(db, tenant.ToString("D"), actor, "org", "member.created", "添加组织成员", member.Id, ct).ConfigureAwait(false);
+
+            var desiredAccount = kind == "username" ? identifier.Value : null;
+            var member = await ProvisionMemberAsync(db, events, tenant, person, name, input.Email ?? (kind == "email" ? identifier.Value : null), ct, desiredAccount).ConfigureAwait(false);
+
+            if (!string.IsNullOrWhiteSpace(input.Status) && input.Status is AccountStatuses.Disabled or AccountStatuses.Locked)
+            {
+                var prev = member.Status;
+                member.Status = input.Status;
+                member.IdentityRevision++;
+                events.Add(rev => new DirectoryMemberStatusChangedEvent(rev, member.Id, member.PersonId, member.Status, prev, false, member.IdentityRevision));
+            }
+
+            if (input.PositionIds is { Length: > 0 })
+            {
+                await SetAssignmentFromPositionsAsync(db, events, tenant, member, input.PositionIds, input.GroupIds, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                Guid? effectivePosId = input.PositionId;
+                if (effectivePosId is null && input.OrganizationId is { } oid)
+                {
+                    effectivePosId = await db.Set<PositionRow>()
+                        .Where(p => p.OrganizationId == oid && p.IsDefault)
+                        .Select(p => (Guid?)p.Id)
+                        .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+                }
+                await SetAssignmentAsync(db, events, tenant, member, new(input.OrganizationId, effectivePosId, GroupIds: input.GroupIds), ct).ConfigureAwait(false);
+            }
+
+            var tenantKey = tenant.ToString("D");
+            var rbacRow = await RbacRowAsync(db, tenantKey, ct).ConfigureAwait(false);
+            var rbac = ParseRbac(rbacRow);
+            var userRole = rbac.Roles.FirstOrDefault(x => x.Code == "role.space_member");
+            if (userRole is not null) Bind(userRole, "member", member.Id, member.DisplayName);
+            if (input.RoleIds is { Length: > 0 })
+            {
+                foreach (var rid in input.RoleIds.Distinct())
+                {
+                    var role = rbac.Roles.SingleOrDefault(r => r.Id == rid && r.Category == "user") ?? throw Invalid();
+                    ValidateUserRoleAssignmentConstraints(rbac, role, member.Id);
+                    Bind(role, "member", member.Id, member.DisplayName);
+                }
+            }
+            var defaultStandingId = rbac.Identities.FirstOrDefault(x => x.Code == "standing.user")?.Id;
+            rbacRow.Revision++;
+            rbacRow.Document = JsonSerializer.Serialize(rbac, Json);
+
+            var profile = await db.Set<UserProfileRow>().FindAsync([tenantKey, member.Id], ct).ConfigureAwait(false);
+            if (profile is null) db.Add(profile = new UserProfileRow { MembershipId = member.Id, TenantId = tenantKey, Name = name });
+            if (!string.IsNullOrWhiteSpace(input.Email)) profile.Email = input.Email.Trim();
+            if (!string.IsNullOrWhiteSpace(input.Phone)) profile.Phone = input.Phone.Trim();
+            var ext = new MemberExtendedProfile(
+                Gender: NormalizeGender(input.Gender),
+                Rank: OptionalText(input.Rank, 50) ?? "",
+                SortOrder: Math.Clamp(input.SortOrder ?? 0, 0, 999999),
+                Description: OptionalText(input.Description, 300) ?? "",
+                Avatar: OptionalText(input.Avatar, 500) ?? "",
+                Nation: OptionalText(input.Nation, 50) ?? "",
+                NativePlace: OptionalText(input.NativePlace, 50) ?? "",
+                CertificateType: OptionalText(input.CertificateType, 50) ?? "",
+                CertificateNumber: OptionalText(input.CertificateNumber, 50) ?? "",
+                EntryDate: OptionalText(input.EntryDate, 40),
+                Education: OptionalText(input.Education, 50) ?? "",
+                Birthday: OptionalText(input.Birthday, 40),
+                OfficePhone: OptionalText(input.OfficePhone, 30) ?? "",
+                Landline: OptionalText(input.Landline, 50) ?? "",
+                EmergencyContact: OptionalText(input.EmergencyContact, 50) ?? "",
+                EmergencyPhone: OptionalText(input.EmergencyPhone, 50) ?? "",
+                PostalAddress: OptionalText(input.PostalAddress, 300) ?? "",
+                StandingId: defaultStandingId,
+                AppStandingId: defaultStandingId,
+                HandoverFromIds: []);
+            profile.Extensions = JsonSerializer.Serialize(ext, Json);
+
+            var audit = await AuditAsync(db, tenantKey, actor, "org", "member.created", "添加组织成员", member.Id, ct).ConfigureAwait(false);
             Notify(db, audit, "org", "组织成员已添加", name, "org-directory");
             return member.Id;
         }, ct, members: true).ConfigureAwait(false);
         return await MemberAsync(tenant, id, ct).ConfigureAwait(false);
     }
 
+    private static string NormalizeGender(string? gender) => gender?.Trim().ToLowerInvariant() switch
+    {
+        "1" or "male" or "男" => "male",
+        "2" or "female" or "女" => "female",
+        _ => "secret"
+    };
+
     private Task<OrgMemberView> MemberAsync(Guid tenant, Guid id, CancellationToken ct) => ReadAsync(tenant, async db =>
     {
         var row = await db.Memberships.AsNoTracking().SingleAsync(x => x.Id == id, ct).ConfigureAwait(false);
-        return (await MemberViewsAsync(db, tenant, [row], ct).ConfigureAwait(false)).Single();
+        return (await MemberViewsAsync(db, tenant, [row], null, ct).ConfigureAwait(false)).Single();
     }, ct);
 
     private string HashPassword(string password)
@@ -157,7 +449,7 @@ internal sealed partial class OrgConsoleService
     }
 
     private async Task<MembershipRow> ProvisionMemberAsync(IdentityDbContext db, DirectoryEventBatch events, Guid tenant, PersonRow person, string displayName,
-        string? email, CancellationToken ct)
+        string? email, CancellationToken ct, string? preferredAccount = null)
     {
         var key = tenant.ToString("D");
         await IdentitySql.QueryAsync(db, $"SELECT id FROM {IdentitySql.Memberships} WHERE person_id = @person FOR UPDATE",
@@ -167,7 +459,11 @@ internal sealed partial class OrgConsoleService
         {
             if (context.Plugin.TryInject<ITenantQuota>(TenantSettings.QuotaKey) is { } quota)
                 await quota.EnsureCanAddUserAsync(await IdentityAccountStore.CountMembersAsync(db, ct).ConfigureAwait(false), TenantMemberKind.Member, ct).ConfigureAwait(false);
-            row = new MembershipRow { Id = Guid.CreateVersion7(), TenantId = key, PersonId = person.Id, DisplayName = displayName, Account = "m" + person.Id.ToString("N") };
+            var account = !string.IsNullOrWhiteSpace(preferredAccount) &&
+                !await db.Memberships.AnyAsync(m => m.Account == preferredAccount, ct).ConfigureAwait(false)
+                ? preferredAccount
+                : "m" + person.Id.ToString("N");
+            row = new MembershipRow { Id = Guid.CreateVersion7(), TenantId = key, PersonId = person.Id, DisplayName = displayName, Account = account };
             db.Memberships.Add(row);
             events.Add(revision => new DirectoryMemberCreatedEvent(revision, row.Id, row.PersonId, row.Status, row.IdentityRevision));
         }
@@ -195,11 +491,30 @@ internal sealed partial class OrgConsoleService
         await DirectoryWriteAsync(tenant, actor, async (db, events) =>
         {
             var row = await MemberRowAsync(db, memberId, ct).ConfigureAwait(false);
-            await SetAssignmentAsync(db, events, tenant, row, input, ct).ConfigureAwait(false);
+            if (input.PositionIds is not null)
+                await SetAssignmentFromPositionsAsync(db, events, tenant, row, input.PositionIds, input.GroupIds, ct, input.IsLeader).ConfigureAwait(false);
+            else
+                await SetAssignmentAsync(db, events, tenant, row, input, ct).ConfigureAwait(false);
             await AuditAsync(db, tenant.ToString("D"), actor, "org", "member.assignment_updated", "调整成员归属", row.Id, ct).ConfigureAwait(false);
             return true;
         }, ct).ConfigureAwait(false);
         return await MemberAsync(tenant, memberId, ct).ConfigureAwait(false);
+    }
+
+    private static async Task SetAssignmentFromPositionsAsync(IdentityDbContext db, DirectoryEventBatch events, Guid tenant, MembershipRow member,
+        Guid[] positionIds, Guid[]? groupIds, CancellationToken ct, bool? isLeader = null)
+    {
+        var distinctPos = positionIds.Distinct().ToArray();
+        if (distinctPos.Length == 0)
+        {
+            await SetAssignmentAsync(db, events, tenant, member, new(null, null, isLeader, groupIds, []), ct).ConfigureAwait(false);
+            return;
+        }
+        var positions = await db.Set<PositionRow>().Where(p => distinctPos.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct).ConfigureAwait(false);
+        if (positions.Count != distinctPos.Length) throw Invalid();
+        var primaryPos = positions[distinctPos[0]];
+        var secondaries = distinctPos.Skip(1).Select(pid => new SecondaryOrgRelation(positions[pid].OrganizationId, pid)).ToArray();
+        await SetAssignmentAsync(db, events, tenant, member, new(primaryPos.OrganizationId, primaryPos.Id, isLeader, groupIds, secondaries), ct).ConfigureAwait(false);
     }
 
     private static async Task<MembershipRow> MemberRowAsync(IdentityDbContext db, Guid id, CancellationToken ct)
@@ -234,8 +549,10 @@ internal sealed partial class OrgConsoleService
             foreach (var secondary in input.SecondaryRelations)
             {
                 var (_, secondaryPosition) = await AssignmentTargetAsync(db, secondary.OrganizationId, secondary.PositionId, ct).ConfigureAwait(false);
-                relations.Add(new("organization", secondary.OrganizationId, false));
-                if (secondaryPosition is not null) relations.Add(new("position", secondaryPosition.Id, false));
+                if (!relations.Any(r => r.TargetType == "organization" && r.TargetId == secondary.OrganizationId))
+                    relations.Add(new("organization", secondary.OrganizationId, false));
+                if (secondaryPosition is not null && !relations.Any(r => r.TargetType == "position" && r.TargetId == secondaryPosition.Id))
+                    relations.Add(new("position", secondaryPosition.Id, false));
             }
         var groups = input.GroupIds?.Distinct().ToArray() ?? prior.Where(x => x.TargetType == "group").Select(x => x.TargetId).ToArray();
         if (input.GroupIds is not null && await db.Set<DirectoryGroupRow>().CountAsync(x => groups.Contains(x.Id), ct).ConfigureAwait(false) != groups.Length) throw Invalid();
@@ -243,9 +560,18 @@ internal sealed partial class OrgConsoleService
         var desired = relations.DistinctBy(x => (x.TargetType, x.TargetId)).ToArray();
         if (desired.Length > 100) throw Invalid();
         await ValidatePositionRulesAsync(db, tenantId, member.Id, desired, ct).ConfigureAwait(false);
+
+        // 清理已离岗岗位的责任人引用
+        var removedPosIds = prior.Where(x => x.TargetType == "position").Select(x => x.TargetId)
+            .Except(desired.Where(x => x.TargetType == "position").Select(x => x.TargetId)).ToArray();
+        if (removedPosIds.Length > 0)
+        {
+            var dutyPositions = await db.Set<PositionRow>().Where(p => removedPosIds.Contains(p.Id) && p.ResponsibleMembershipId == member.Id).ToArrayAsync(ct).ConfigureAwait(false);
+            foreach (var dp in dutyPositions) dp.ResponsibleMembershipId = null;
+        }
+
         if (!prior.ToHashSet().SetEquals(desired))
         {
-            // 先删旧归属的差异，避免新旧主归属同时匹配唯一索引。
             var remove = previous.Where(x => !desired.Contains(AsRelation(x))).Select(x => x.Id).ToArray();
             if (remove.Length > 0) await db.Set<MemberRelationRow>().Where(x => remove.Contains(x.Id)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
             foreach (var relation in desired.Except(prior))
@@ -284,11 +610,17 @@ internal sealed partial class OrgConsoleService
         var meta = await db.Set<OrgPositionMetaRow>().Where(x => x.TenantId == tenant && positions.Contains(x.PositionId)).ToArrayAsync(ct).ConfigureAwait(false);
         foreach (var rule in meta)
         {
-            var limits = JsonSerializer.Deserialize<PositionConstraints>(rule.ConstraintsJson, Json) ?? PositionConstraints.Empty;
-            if ((limits.MutexPositionIds ?? []).Intersect(positions).Any() ||
-                (limits.PrerequisitePositionIds ?? []).Except(positions).Any()) throw Conflict();
-            if (limits.MaxHolders is { } max && await db.Set<MemberRelationRow>().CountAsync(x => x.PositionId == rule.PositionId &&
-                x.MembershipId != member && db.Memberships.Any(m => m.Id == x.MembershipId && !m.DirectoryDeleted), ct).ConfigureAwait(false) >= max) throw Conflict();
+            var limits = NormalizeConstraints(JsonSerializer.Deserialize<PositionConstraints>(rule.ConstraintsJson, Json));
+            if (limits.IsCondition != true) continue;
+            var types = limits.ConstraintTypes ?? [];
+            if (types.Contains("mutex") && (limits.MutexPositionIds ?? []).Intersect(positions).Any())
+                throw Conflict();
+            if (types.Contains("prerequisite") && (limits.PrerequisitePositionIds ?? []).Except(positions).Any())
+                throw Conflict();
+            if (types.Contains("cardinality") && limits.MaxHolders is { } max &&
+                await db.Set<MemberRelationRow>().CountAsync(x => x.PositionId == rule.PositionId &&
+                    x.MembershipId != member && db.Memberships.Any(m => m.Id == x.MembershipId && !m.DirectoryDeleted), ct).ConfigureAwait(false) >= max)
+                throw Conflict();
         }
     }
 
@@ -296,7 +628,7 @@ internal sealed partial class OrgConsoleService
     {
         if (input.MembershipIds is not { Length: > 0 and <= 100 } ||
             input.Action is not ("enable" or "disable" or "lock" or "unlock" or "remove" or "assign_position" or "bind_node" or "unbind_node")) throw Invalid();
-        if (input.Action == "assign_position" && input.PositionId is null) throw Invalid();
+        if (input.Action == "assign_position" && input.PositionId is null && input.PositionIds is not { Length: > 0 }) throw Invalid();
         if (input.Action == "bind_node" && input.OrganizationId is null && input.PositionId is null) throw Invalid();
         if (input.Action == "unbind_node" && input.OrganizationId is null && input.PositionId is null) throw Invalid();
         var ids = input.MembershipIds.Distinct().Order().ToArray();
@@ -308,8 +640,10 @@ internal sealed partial class OrgConsoleService
                 var row = await MemberRowAsync(db, id, ct).ConfigureAwait(false);
                 if (input.Action == "assign_position")
                 {
-                    await SetAssignmentAsync(db, events, tenant, row, new(input.OrganizationId, input.PositionId), ct).ConfigureAwait(false);
-                    // 让同一批次后续成员的限额校验看到这次归属。
+                    if (input.PositionIds is { Length: > 0 } multiPos)
+                        await SetAssignmentFromPositionsAsync(db, events, tenant, row, multiPos, null, ct).ConfigureAwait(false);
+                    else
+                        await SetAssignmentAsync(db, events, tenant, row, new(input.OrganizationId, input.PositionId), ct).ConfigureAwait(false);
                     await db.SaveChangesAsync(ct).ConfigureAwait(false);
                     affected++;
                     continue;
@@ -339,11 +673,18 @@ internal sealed partial class OrgConsoleService
                     _ => AccountStatuses.Disabled
                 };
                 if (row.IsTenantAdministrator && next != AccountStatuses.Active) throw IdentityAccountContext.Error(IdentityErrors.DirectoryAdministratorProtected);
+                if (Guid.TryParse(actor, out var callerPerson) && row.PersonId == callerPerson && input.Action == "remove")
+                    throw Conflict();
                 if (row.Status == next && input.Action != "remove") continue;
                 var prior = row.Status;
                 row.Status = next;
                 row.DirectoryDeleted = input.Action == "remove";
                 row.IdentityRevision++;
+                if (input.Action == "unlock")
+                {
+                    var person = await db.Persons.SingleOrDefaultAsync(p => p.Id == row.PersonId, ct).ConfigureAwait(false);
+                    if (person is not null) { person.FailedAttempts = 0; person.LockoutUntil = null; }
+                }
                 if (next != AccountStatuses.Active)
                     await SessionCenterService.RevokeSessionRowsAsync(db, row.PersonId, null, row.Id, "member_" + next, context.Now, ct).ConfigureAwait(false);
                 if (row.DirectoryDeleted)
@@ -408,23 +749,60 @@ internal sealed partial class OrgConsoleService
     {
         var previous = await db.Set<MemberRelationRow>().Where(x => x.MembershipId == member.Id).ToArrayAsync(ct).ConfigureAwait(false);
         var prior = previous.Select(AsRelation).ToArray();
-        MemberRelationRow[] removed;
+        var removeSet = new HashSet<Guid>();
         if (posId is { } targetPos)
         {
-            removed = [.. previous.Where(x => x.PositionId == targetPos)];
+            var posRow = await db.Set<PositionRow>().SingleOrDefaultAsync(p => p.Id == targetPos, ct).ConfigureAwait(false);
+            foreach (var r in previous.Where(x => x.PositionId == targetPos)) removeSet.Add(r.Id);
+            if (posRow is not null)
+            {
+                if (posRow.ResponsibleMembershipId == member.Id) posRow.ResponsibleMembershipId = null;
+                var otherPosInOrg = await db.Set<PositionRow>()
+                    .Where(p => p.OrganizationId == posRow.OrganizationId && p.Id != targetPos)
+                    .Select(p => p.Id)
+                    .ToArrayAsync(ct).ConfigureAwait(false);
+                var stillHasPosInOrg = previous.Any(x => x.PositionId is { } pid && otherPosInOrg.Contains(pid));
+                if (!stillHasPosInOrg)
+                {
+                    foreach (var orgRel in previous.Where(x => x.OrganizationId == posRow.OrganizationId && !x.IsPrimary))
+                        removeSet.Add(orgRel.Id);
+                }
+            }
         }
         else if (orgId is { } targetOrg)
         {
-            var orgPositions = await db.Set<PositionRow>().Where(x => x.OrganizationId == targetOrg).Select(x => x.Id).ToArrayAsync(ct).ConfigureAwait(false);
-            removed = [.. previous.Where(x => x.OrganizationId == targetOrg || x.PositionId is { } pid && orgPositions.Contains(pid))];
+            var orgPositions = await db.Set<PositionRow>().Where(x => x.OrganizationId == targetOrg).ToArrayAsync(ct).ConfigureAwait(false);
+            var orgPosIds = orgPositions.Select(x => x.Id).ToArray();
+            foreach (var p in orgPositions.Where(p => p.ResponsibleMembershipId == member.Id)) p.ResponsibleMembershipId = null;
+            foreach (var r in previous.Where(x => x.OrganizationId == targetOrg || x.PositionId is { } pid && orgPosIds.Contains(pid)))
+                removeSet.Add(r.Id);
             var ledOrg = await db.Set<OrganizationRow>().SingleOrDefaultAsync(x => x.Id == targetOrg && x.ManagerMembershipId == member.Id, ct).ConfigureAwait(false);
             if (ledOrg is not null) SetLeader(events, ledOrg, null);
         }
         else throw Invalid();
-        if (removed.Length == 0) return false;
-        var removeIds = removed.Select(x => x.Id).ToArray();
+
+        if (removeSet.Count == 0) return false;
+        var removeIds = removeSet.ToArray();
         await db.Set<MemberRelationRow>().Where(x => removeIds.Contains(x.Id)).ExecuteDeleteAsync(ct).ConfigureAwait(false);
-        var desired = previous.Where(x => !removeIds.Contains(x.Id)).Select(AsRelation).ToArray();
+        var remaining = previous.Where(x => !removeSet.Contains(x.Id)).ToArray();
+
+        // 若移除了主岗位但仍有其他岗位，自动提升首个剩余岗位为主岗位与主组织
+        if (!remaining.Any(x => x.IsPrimary && x.PositionId != null))
+        {
+            var nextPrimaryPosRel = remaining.FirstOrDefault(x => x.PositionId != null);
+            if (nextPrimaryPosRel is not null)
+            {
+                nextPrimaryPosRel.IsPrimary = true;
+                var posObj = await db.Set<PositionRow>().SingleOrDefaultAsync(p => p.Id == nextPrimaryPosRel.PositionId, ct).ConfigureAwait(false);
+                if (posObj is not null)
+                {
+                    foreach (var orgRel in remaining.Where(x => x.OrganizationId != null))
+                        orgRel.IsPrimary = orgRel.OrganizationId == posObj.OrganizationId;
+                }
+            }
+        }
+
+        var desired = remaining.Select(AsRelation).ToArray();
         member.IdentityRevision++;
         events.Add(revision => new DirectoryMemberRelationsChangedEvent(revision, member.Id, member.PersonId, member.IdentityRevision, desired, prior));
         return true;

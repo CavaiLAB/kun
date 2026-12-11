@@ -54,9 +54,10 @@ internal sealed class ModelGatewayImplementation : IKunPlugin
                 }
             }
         var clients = ctx.Services.GetRequiredService<IHttpClientFactory>();
-        var directory = new ProviderDirectory(clients);
+        var dataService = ctx.Data();
+        var directory = new ProviderDirectory(clients, dataService);
         ctx.Effect(directory.Dispose);
-        ctx.Provide(ModelGatewayComponent.CatalogKey, new ModelCatalog(ctx, ctx.Data(), approved, clients, directory, management));
+        ctx.Provide(ModelGatewayComponent.CatalogKey, new ModelCatalog(ctx, dataService, approved, clients, directory, management));
         return ValueTask.CompletedTask;
     }
 }

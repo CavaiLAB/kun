@@ -14,7 +14,7 @@ internal sealed partial class ModelCatalog
     {
         var row = await db.Upstreams.FindAsync([id], ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
         CheckRevision(true, row.Revision, input.Revision);
-        var target = RequireReviewedTarget(row);
+        var target = await RequireReviewedTargetAsync(db, row, ct).ConfigureAwait(false);
         var remote = CatalogRules.Remote(input.RemoteName);
         if (input.Kind is not ("chat" or "embedding")) throw CatalogRules.Invalid("kind");
         bool chat = input.Kind == "chat";

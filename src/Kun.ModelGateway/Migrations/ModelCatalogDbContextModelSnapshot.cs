@@ -607,6 +607,39 @@ namespace Kun.ModelGateway.Migrations
                     b.HasAnnotation("Qian:CrossTenantManagement", true);
                 });
 
+            modelBuilder.Entity("Kun.ModelGateway.ProviderDirectorySnapshotRow", b =>
+                {
+                    b.Property<string>("SourceKey")
+                        .HasColumnType("text")
+                        .HasColumnName("source_key");
+
+                    b.Property<byte[]>("CompressedPayload")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("compressed_payload");
+
+                    b.Property<DateTimeOffset>("FetchedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fetched_at");
+
+                    b.Property<int>("ModelCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("model_count");
+
+                    b.Property<int>("ProviderCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("provider_count");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("SourceKey")
+                        .HasName("pk_provider_directory_snapshots");
+
+                    b.ToTable("provider_directory_snapshots", "plugin_qian_model_gateway");
+                });
+
             modelBuilder.Entity("Kun.ModelGateway.QuotaTierRow", b =>
                 {
                     b.Property<string>("Id")
@@ -788,8 +821,15 @@ namespace Kun.ModelGateway.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("revision");
 
+                    b.Property<string>("VaultItemId")
+                        .HasColumnType("text")
+                        .HasColumnName("vault_item_id");
+
                     b.HasKey("Id")
                         .HasName("pk_upstreams");
+
+                    b.HasIndex("VaultItemId")
+                        .HasDatabaseName("ix_upstreams_vault_item_id");
 
                     b.ToTable("upstreams", "plugin_qian_model_gateway");
                 });
@@ -863,12 +903,157 @@ namespace Kun.ModelGateway.Migrations
                     b.HasAnnotation("Qian:CrossTenantManagement", true);
                 });
 
+            modelBuilder.Entity("Kun.ModelGateway.VaultItemRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("category");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("CurrentVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("current_version");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<string>("EntriesJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("entries");
+
+                    b.Property<string>("Environment")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("environment");
+
+                    b.Property<string>("FolderPath")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("folder_path");
+
+                    b.Property<DateTimeOffset?>("LastRotatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_rotated_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<string>("ProviderPreset")
+                        .HasColumnType("text")
+                        .HasColumnName("provider_preset");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("revision");
+
+                    b.PrimitiveCollection<string[]>("Tags")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("tags")
+                        .HasDefaultValueSql("'{}'::text[]");
+
+                    b.Property<string>("TargetUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("target_url");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vault_items");
+
+                    b.HasIndex("Category", "Environment")
+                        .HasDatabaseName("ix_vault_items_category_environment");
+
+                    b.ToTable("vault_items", "plugin_qian_model_gateway");
+                });
+
+            modelBuilder.Entity("Kun.ModelGateway.VaultVersionRow", b =>
+                {
+                    b.Property<string>("ItemId")
+                        .HasColumnType("text")
+                        .HasColumnName("item_id");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.PrimitiveCollection<string[]>("ChangedKeys")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("changed_keys")
+                        .HasDefaultValueSql("'{}'::text[]");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("EntriesJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("entries");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("summary");
+
+                    b.HasKey("ItemId", "Version")
+                        .HasName("pk_vault_versions");
+
+                    b.ToTable("vault_versions", "plugin_qian_model_gateway");
+                });
+
             modelBuilder.Entity("Kun.ModelGateway.CatalogModel", b =>
                 {
                     b.HasOne("Kun.ModelGateway.Upstream", null)
                         .WithMany()
                         .HasForeignKey("UpstreamId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Kun.ModelGateway.Upstream", b =>
+                {
+                    b.HasOne("Kun.ModelGateway.VaultItemRow", null)
+                        .WithMany()
+                        .HasForeignKey("VaultItemId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Kun.ModelGateway.VaultVersionRow", b =>
+                {
+                    b.HasOne("Kun.ModelGateway.VaultItemRow", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 #pragma warning restore 612, 618

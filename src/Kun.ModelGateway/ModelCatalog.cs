@@ -13,7 +13,7 @@ using Npgsql;
 
 namespace Kun.ModelGateway;
 
-internal sealed record ResolvedUpstreamTarget(string UpstreamId, ModelUpstreamBinding Binding, StoredApiKey[] ApiKeys, string Digest);
+internal sealed record ResolvedUpstreamTarget(string UpstreamId, ModelUpstreamBinding Binding, StoredApiKey[] ApiKeys, string Digest, string[]? PlainTokens = null);
 
 internal sealed partial class ModelCatalog(IPluginContext context, IDataService data, IReadOnlyDictionary<string, ModelUpstreamBinding> approved, IHttpClientFactory clients, ProviderDirectory directory, IReadOnlyDictionary<string, ModelUpstreamBinding>? management = null) : IModelCatalog, IModelRouter, IModelCredentialBindings
 {
@@ -36,10 +36,12 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
 
     internal bool IsReviewed(Upstream row) => IsReviewed(row.Id, row.Provider, row.BaseUrl, row.CredentialRef);
 
-    private static string BindingDigest(Upstream row, StoredApiKey[] keys) =>
-        keys.Length == 0
-            ? Digest(new ModelUpstreamBinding(row.Provider, row.BaseUrl, row.CredentialRef))
-            : Digest(new { row.Provider, row.BaseUrl, row.CredentialRef, Keys = keys.Select(x => x.ProtectedKey).ToArray() });
+    private static string BindingDigest(Upstream row, StoredApiKey[] keys, VaultItemRow? vault = null) =>
+        vault is not null
+            ? Digest(new { row.Provider, row.BaseUrl, VaultId = vault.Id, VaultVersion = vault.CurrentVersion })
+            : keys.Length == 0
+                ? Digest(new ModelUpstreamBinding(row.Provider, row.BaseUrl, row.CredentialRef))
+                : Digest(new { row.Provider, row.BaseUrl, row.CredentialRef, Keys = keys.Select(x => x.ProtectedKey).ToArray() });
 
     internal ResolvedUpstreamTarget RequireReviewedTarget(Upstream row)
     {
@@ -49,20 +51,41 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         return new ResolvedUpstreamTarget(row.Id, binding, keys, BindingDigest(row, keys));
     }
 
+    internal async Task<ResolvedUpstreamTarget> RequireReviewedTargetAsync(ModelCatalogDbContext db, Upstream row, CancellationToken ct)
+    {
+        if (!IsReviewed(row)) throw CatalogRules.Conflict("approval");
+        if (row.VaultItemId is null) return RequireReviewedTarget(row);
+        var vaultRow = await db.VaultItems.AsNoTracking().SingleOrDefaultAsync(x => x.Id == row.VaultItemId, ct).ConfigureAwait(false)
+            ?? throw CatalogRules.Conflict("vaultItem");
+        var resolved = ConfigVault.TryResolveForUpstream(vaultRow, Protection);
+        var tokens = resolved?.ApiKeys.Select(x => x.Token).ToArray() ?? [];
+        var binding = new ModelUpstreamBinding(row.Provider, row.BaseUrl, row.CredentialRef);
+        return new ResolvedUpstreamTarget(row.Id, binding, [], BindingDigest(row, [], vaultRow), tokens);
+    }
+
     internal async Task<object> UpstreamsAsync(CancellationToken ct)
     {
         await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
         var rows = await session.Context.Upstreams.AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct).ConfigureAwait(false);
+        var vaultIds = rows.Where(x => x.VaultItemId is not null).Select(x => x.VaultItemId!).Distinct(StringComparer.Ordinal).ToArray();
+        var vaults = vaultIds.Length == 0
+            ? new Dictionary<string, VaultItemRow>(StringComparer.Ordinal)
+            : await session.Context.VaultItems.AsNoTracking().Where(x => vaultIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, StringComparer.Ordinal, ct).ConfigureAwait(false);
         var projected = new List<object>(rows.Count);
         foreach (var row in rows)
         {
             var keys = ParseKeys(row.ApiKeysJson);
+            var vaultRow = row.VaultItemId is null ? null : vaults.GetValueOrDefault(row.VaultItemId);
+            var resolvedVault = ConfigVault.TryResolveForUpstream(vaultRow, Protection);
             var onlineManagement = ReadOnlineManagement(row);
             var reviewed = IsReviewed(row);
             var deployed = approved.GetValueOrDefault(row.Id);
             var active = reviewed ? new ModelUpstreamBinding(row.Provider, row.BaseUrl, row.CredentialRef) : deployed;
-            var digest = BindingDigest(row, keys);
+            var digest = BindingDigest(row, keys, vaultRow);
             var currentCheck = reviewed && digest == row.CheckedBinding;
+            var effectiveKeys = resolvedVault is not null
+                ? resolvedVault.ApiKeys.Select(x => new UpstreamApiKeyView(x.Id, x.Name, x.MaskedKey)).ToArray()
+                : keys.Select(x => new UpstreamApiKeyView(x.Id, x.Name, x.MaskedKey)).ToArray();
             projected.Add(new
             {
                 row.Id,
@@ -71,13 +94,17 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
                 row.BaseUrl,
                 row.CredentialRef,
                 row.CatalogId,
+                row.VaultItemId,
+                VaultItemName = resolvedVault?.Name,
+                VaultEnvironment = resolvedVault?.Environment,
+                VaultVersion = resolvedVault?.Version,
                 ConnectionMode = string.IsNullOrEmpty(row.ConnectionMode) ? "public" : row.ConnectionMode,
-                HasApiKey = keys.Length > 0 || row.CredentialRef is not null,
-                ApiKeys = keys.Select(x => new UpstreamApiKeyView(x.Id, x.Name, x.MaskedKey)).ToArray(),
-                ManagementBaseUrl = onlineManagement?.BaseUrl,
-                ManagementTokenMask = onlineManagement?.MaskedToken,
+                HasApiKey = effectiveKeys.Length > 0 || row.CredentialRef is not null,
+                ApiKeys = effectiveKeys,
+                ManagementBaseUrl = onlineManagement?.BaseUrl ?? resolvedVault?.ManagementBaseUrl,
+                ManagementTokenMask = onlineManagement?.MaskedToken ?? resolvedVault?.ManagementTokenMask,
                 row.CandidateModels,
-                DeploymentSources = await ReadDeploymentSourcesAsync(row, ct).ConfigureAwait(false),
+                DeploymentSources = await ReadDeploymentSourcesAsync(row, ct, vaultRow).ConfigureAwait(false),
                 row.Revision,
                 Probe = reviewed && digest == row.ProbeBinding && row.ProbeJson != null
                     ? JsonSerializer.Deserialize<ProbeResult>(row.ProbeJson, JsonSerializerOptions.Web) : null,
@@ -136,7 +163,8 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         var upstream = await session.Context.Upstreams.AsNoTracking()
             .SingleOrDefaultAsync(x => x.Id == model.UpstreamId, ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
         if (!IsReviewed(upstream)) throw CatalogRules.Missing();
-        return (model, new ModelRoute(model.UpstreamId, model.RemoteName), RequireReviewedTarget(upstream));
+        var target = await RequireReviewedTargetAsync(session.Context, upstream, ct).ConfigureAwait(false);
+        return (model, new ModelRoute(model.UpstreamId, model.RemoteName), target);
     }
 
     public ModelUpstreamBinding GetApprovedBinding(string upstreamId) =>
@@ -182,6 +210,29 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         HttpCompletionOption completion,
         CancellationToken ct)
     {
+        if (target.PlainTokens is { Length: > 0 } plainTokens)
+        {
+            var plainCount = plainTokens.Length;
+            var plainStart = plainCount > 1 ? (int)((uint)Interlocked.Increment(ref _keyCursor) % (uint)plainCount) : 0;
+            HttpResponseMessage? plainLast = null;
+            for (var attempt = 0; attempt < plainCount; attempt++)
+            {
+                var token = plainTokens[(plainStart + attempt) % plainCount];
+                if (target.Binding.Provider == "gpuworks" && token.StartsWith("gwp_", StringComparison.Ordinal))
+                    throw CatalogRules.Invalid("apiKeys");
+                using var request = createRequest();
+                ApplyBearerToken(request, token);
+                var response = await client.SendAsync(request, completion, ct).ConfigureAwait(false);
+                if (attempt + 1 < plainCount && (int)response.StatusCode is 401 or 402 or 403 or 429 or >= 500)
+                {
+                    response.Dispose();
+                    continue;
+                }
+                return response;
+            }
+            return plainLast!;
+        }
+
         if (target.ApiKeys.Length == 0)
         {
             using var single = createRequest();
@@ -212,30 +263,64 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         return last!;
     }
 
-    internal static async Task SaveUpstreamAsync(ModelCatalogDbContext db, string? id, UpstreamInput input, CancellationToken ct, IDataProtectionProvider? protection = null)
+    internal static async Task SaveUpstreamAsync(ModelCatalogDbContext db, string? id, UpstreamInput input, CancellationToken ct, IDataProtectionProvider? protection = null, string? actor = null)
     {
         var key = CatalogRules.Id(input.Id);
         if (id != null && id != key) throw CatalogRules.Invalid("id");
         var row = await db.Upstreams.FindAsync([key], ct).ConfigureAwait(false);
         CheckRevision(id != null, row?.Revision, input.Revision);
         var binding = CatalogRules.Binding(input.Provider, input.BaseUrl, input.CredentialRef);
-        if (binding.CredentialRef is not null && input.ApiKeys is { Length: > 0 })
+        var explicitVaultId = string.IsNullOrWhiteSpace(input.VaultItemId) ? null : CatalogRules.Id(input.VaultItemId.Trim());
+        if (binding.CredentialRef is not null && (input.ApiKeys is { Length: > 0 } || explicitVaultId is not null || input.SaveToVault is not null))
             throw CatalogRules.Invalid("apiKeys");
+        if (explicitVaultId is not null && (input.ApiKeys is { Length: > 0 } || input.SaveToVault is not null))
+            throw CatalogRules.Invalid("vaultItemId");
+
         var isNew = row == null;
         if (row == null) { row = new Upstream { Id = key }; db.Upstreams.Add(row); }
         if (input.CatalogId is not null) row.CatalogId = CatalogRules.Id(input.CatalogId);
         if (input.CandidateModels is not null) row.CandidateModels = CatalogRules.Candidates(input.CandidateModels);
         row.ConnectionMode = CatalogRules.ConnectionMode(input.ConnectionMode, binding.Provider, isNew ? null : row.ConnectionMode);
-        ConfigureOnlineManagement(row, input, protection ?? EphemeralProtection);
-        if (binding.CredentialRef is not null)
+
+        if (input.SaveToVault is { } saveToVault)
         {
+            if (binding.Provider != "gpuworks" && (input.ManagementBaseUrl is not null || input.ManagementToken is not null))
+                throw CatalogRules.Invalid("managementBaseUrl");
+            var createdVaultId = await ConfigVault.UpsertFromUpstreamAsync(
+                db, key, input, binding, saveToVault, actor ?? "system", protection ?? EphemeralProtection, ct).ConfigureAwait(false);
+            row.VaultItemId = createdVaultId;
+            row.ApiKeysJson = null;
+            row.ManagementJson = null;
+        }
+        else if (explicitVaultId is not null)
+        {
+            var exists = db.VaultItems.Local.Any(x => x.Id == explicitVaultId)
+                || await db.VaultItems.AsNoTracking().AnyAsync(x => x.Id == explicitVaultId, ct).ConfigureAwait(false);
+            if (!exists) throw CatalogRules.Invalid("vaultItemId");
+            ConfigureOnlineManagement(row, input, protection ?? EphemeralProtection);
+            row.VaultItemId = explicitVaultId;
             row.ApiKeysJson = null;
         }
-        else if (input.ApiKeys is not null)
+        else
         {
-            var keys = CatalogRules.ApiKeys(key, input.ApiKeys, ParseKeys(row.ApiKeysJson), protection ?? EphemeralProtection);
-            row.ApiKeysJson = keys.Length == 0 ? null : JsonSerializer.Serialize(keys, JsonSerializerOptions.Web);
+            ConfigureOnlineManagement(row, input, protection ?? EphemeralProtection);
+            if (binding.CredentialRef is not null)
+            {
+                row.VaultItemId = null;
+                row.ApiKeysJson = null;
+            }
+            else if (input.ApiKeys is not null)
+            {
+                row.VaultItemId = null;
+                var keys = CatalogRules.ApiKeys(key, input.ApiKeys, ParseKeys(row.ApiKeysJson), protection ?? EphemeralProtection);
+                row.ApiKeysJson = keys.Length == 0 ? null : JsonSerializer.Serialize(keys, JsonSerializerOptions.Web);
+            }
+            else if (input.VaultItemId == "")
+            {
+                row.VaultItemId = null;
+            }
         }
+
         row.Label = CatalogRules.Label(input.Label);
         row.Provider = binding.Provider;
         row.BaseUrl = binding.BaseUrl;
@@ -285,12 +370,12 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         row.Revision++;
     }
 
-    internal static async Task SaveBundleAsync(ModelCatalogDbContext db, string? id, UpstreamBundle input, CancellationToken ct, IDataProtectionProvider? protection = null, Func<Upstream, bool>? isReviewed = null)
+    internal static async Task SaveBundleAsync(ModelCatalogDbContext db, string? id, UpstreamBundle input, CancellationToken ct, IDataProtectionProvider? protection = null, Func<Upstream, bool>? isReviewed = null, string? actor = null)
     {
         if (input.Models is not { Length: > 0 and <= 256 }) throw CatalogRules.Invalid("models");
         var upstreamId = CatalogRules.Id(input.Upstream.Id);
         if (id != null && id != upstreamId) throw CatalogRules.Invalid("id");
-        await SaveUpstreamAsync(db, id, input.Upstream, ct, protection).ConfigureAwait(false);
+        await SaveUpstreamAsync(db, id, input.Upstream, ct, protection, actor).ConfigureAwait(false);
         var names = new HashSet<string>(StringComparer.Ordinal);
         var remotes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var model in input.Models)
@@ -405,10 +490,11 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
     {
         var row = await db.Upstreams.FindAsync([id], ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
         CheckRevision(true, row.Revision, input.Revision);
-        var target = RequireReviewedTarget(row);
+        var target = await RequireReviewedTargetAsync(db, row, ct).ConfigureAwait(false);
+        var vaultRow = row.VaultItemId is null ? null : await db.VaultItems.AsNoTracking().SingleOrDefaultAsync(x => x.Id == row.VaultItemId, ct).ConfigureAwait(false);
         try
         {
-            if (GpuWorks(row) is { } adapter)
+            if (GpuWorks(row, vaultRow) is { } adapter)
             {
                 var deployments = await adapter.ListDeploymentsAsync(ct).ConfigureAwait(false);
                 row.Discovered = deployments.Select(x => x.ServedName).Order(StringComparer.Ordinal).ToArray();
@@ -429,7 +515,122 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
         row.Revision++;
     }
 
+    internal async Task<object> DiscoverPreviewAsync(UpstreamPreviewInput input, CancellationToken ct)
+    {
+        var binding = CatalogRules.Binding(input.Provider, input.BaseUrl, input.CredentialRef);
+        var mode = CatalogRules.ConnectionMode(input.ConnectionMode, binding.Provider, null);
+        if (mode == "public" && !binding.BaseUrl.StartsWith("https://", StringComparison.Ordinal))
+            throw CatalogRules.Invalid("baseUrl");
+
+        await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
+        var db = session.Context;
+        var existingId = string.IsNullOrWhiteSpace(input.UpstreamId) ? null : CatalogRules.Id(input.UpstreamId.Trim());
+        var existing = existingId is null ? null : await db.Upstreams.AsNoTracking().SingleOrDefaultAsync(x => x.Id == existingId, ct).ConfigureAwait(false);
+
+        if (binding.CredentialRef is not null)
+        {
+            if (existingId is null || !IsReviewed(existingId, binding.Provider, binding.BaseUrl, binding.CredentialRef))
+                throw CatalogRules.Conflict("approval");
+        }
+
+        string[]? plainTokens = null;
+        string? mgmtUrl = string.IsNullOrWhiteSpace(input.ManagementBaseUrl) ? null : input.ManagementBaseUrl.Trim();
+        string? mgmtToken = string.IsNullOrWhiteSpace(input.ManagementToken) ? null : input.ManagementToken.Trim();
+
+        if (!string.IsNullOrWhiteSpace(input.VaultItemId))
+        {
+            var vaultId = CatalogRules.Id(input.VaultItemId.Trim());
+            var vaultRow = await db.VaultItems.AsNoTracking().SingleOrDefaultAsync(x => x.Id == vaultId, ct).ConfigureAwait(false)
+                ?? throw CatalogRules.Invalid("vaultItemId");
+            var resolved = ConfigVault.TryResolveForUpstream(vaultRow, Protection);
+            plainTokens = resolved?.ApiKeys.Select(x => x.Token).ToArray() ?? [];
+            mgmtUrl ??= resolved?.ManagementBaseUrl;
+            mgmtToken ??= resolved?.ManagementToken;
+        }
+        else if (input.ApiKeys is { Length: > 0 })
+        {
+            if (input.ApiKeys.Length > CatalogRules.MaxApiKeys) throw CatalogRules.Invalid("apiKeys");
+            var existingKeys = existing is not null && existing.BaseUrl == binding.BaseUrl
+                ? ParseKeys(existing.ApiKeysJson).ToDictionary(x => x.Id, StringComparer.Ordinal)
+                : new Dictionary<string, StoredApiKey>(StringComparer.Ordinal);
+            var existingProtector = existing is not null ? Protection.CreateProtector(CatalogRules.ApiKeyPurpose, existing.Id) : null;
+            var collected = new List<string>(input.ApiKeys.Length);
+            foreach (var item in input.ApiKeys)
+            {
+                if (item is null) continue;
+                var raw = item.ApiKey?.Trim();
+                if (!string.IsNullOrEmpty(raw))
+                {
+                    if (raw.Length > 4096 || raw.Any(char.IsControl)) throw CatalogRules.Invalid("apiKeys");
+                    collected.Add(raw);
+                }
+                else if (!string.IsNullOrWhiteSpace(item.Id) && existingKeys.TryGetValue(item.Id, out var saved) && existingProtector is not null)
+                {
+                    collected.Add(existingProtector.Unprotect(saved.ProtectedKey));
+                }
+            }
+            plainTokens = [.. collected];
+        }
+        else if (existing is not null && existing.BaseUrl == binding.BaseUrl && binding.CredentialRef is null)
+        {
+            var savedTarget = await RequireReviewedTargetAsync(db, existing, ct).ConfigureAwait(false);
+            if (savedTarget.PlainTokens is not null)
+            {
+                plainTokens = savedTarget.PlainTokens;
+            }
+            else if (savedTarget.ApiKeys.Length > 0)
+            {
+                var protector = Protection.CreateProtector(CatalogRules.ApiKeyPurpose, existing.Id);
+                plainTokens = savedTarget.ApiKeys.Select(x => protector.Unprotect(x.ProtectedKey)).ToArray();
+            }
+        }
+
+        if (binding.Provider == "gpuworks")
+        {
+            if (existing is not null && mgmtUrl is not null && mgmtToken is null && ReadOnlineManagement(existing) is { } savedMgmt && savedMgmt.BaseUrl == mgmtUrl.TrimEnd('/'))
+            {
+                var mgmtProtector = Protection.CreateProtector(ManagementTokenPurpose, existing.Id, savedMgmt.BaseUrl);
+                mgmtToken = mgmtProtector.Unprotect(savedMgmt.ProtectedToken);
+            }
+            if (!string.IsNullOrEmpty(mgmtUrl) && !string.IsNullOrEmpty(mgmtToken))
+            {
+                var mgmtBinding = CatalogRules.Binding("gpuworks", mgmtUrl, null, "managementBaseUrl");
+                if (mode != "internal" && !mgmtBinding.BaseUrl.StartsWith("https://", StringComparison.Ordinal))
+                    throw CatalogRules.Invalid("managementBaseUrl");
+                var adapter = new GpuWorksAdapter(clients, mgmtBinding, (req, _, _) =>
+                {
+                    SetManagementToken(req, mgmtToken);
+                    return Task.CompletedTask;
+                });
+                var deployments = await adapter.ListDeploymentsAsync(ct).ConfigureAwait(false);
+                var served = deployments.Select(x => x.ServedName).Where(CatalogRules.IsRemote).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+                return new { models = served, count = served.Length, fetchedAt = DateTimeOffset.UtcNow };
+            }
+        }
+
+        var previewTarget = new ResolvedUpstreamTarget(existingId ?? "preview", binding, [], "preview", plainTokens);
+        try
+        {
+            var discovered = await FetchRemoteModelIdsAsync(previewTarget, ct).ConfigureAwait(false);
+            return new { models = discovered, count = discovered.Length, fetchedAt = DateTimeOffset.UtcNow };
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new ErrorException(new Error(PlatformErrors.GatewayTimeout));
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException or FormatException)
+        {
+            throw new ErrorException(new Error(PlatformErrors.BadGateway));
+        }
+    }
+
     private async Task DiscoverCompatibleAsync(Upstream row, ResolvedUpstreamTarget target, CancellationToken ct)
+    {
+        row.Discovered = await FetchRemoteModelIdsAsync(target, ct).ConfigureAwait(false);
+        row.Health = "healthy";
+    }
+
+    private async Task<string[]> FetchRemoteModelIdsAsync(ResolvedUpstreamTarget target, CancellationToken ct)
     {
         using var client = clients.CreateClient("kun-model-discovery");
         using var response = await SendToUpstreamAsync(
@@ -438,6 +639,8 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
             () => new HttpRequestMessage(HttpMethod.Get, target.Binding.BaseUrl + "/models"),
             HttpCompletionOption.ResponseContentRead,
             ct).ConfigureAwait(false);
+        if ((int)response.StatusCode is 401 or 403)
+            throw new ErrorException(new Error(PlatformErrors.InputInvalid) { Pointer = "#/credentials" });
         response.EnsureSuccessStatusCode();
         using var document = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false));
         if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("data", out var models) || models.ValueKind != JsonValueKind.Array || models.GetArrayLength() > CatalogRules.MaxModelIds)
@@ -449,8 +652,7 @@ internal sealed partial class ModelCatalog(IPluginContext context, IDataService 
                 value.ValueKind != JsonValueKind.String || !CatalogRules.IsRemote(value.GetString())) throw new JsonException();
             ids.Add(value.GetString()!);
         }
-        row.Discovered = [.. ids];
-        row.Health = "healthy";
+        return [.. ids];
     }
 
     // 版本与幂等键是两道独立的保护：重放已成功的请求仍成功，旧表单与复用键的不同请求返回冲突。

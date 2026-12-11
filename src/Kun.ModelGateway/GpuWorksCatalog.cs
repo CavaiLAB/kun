@@ -69,7 +69,7 @@ internal sealed partial class ModelCatalog
         value.Length is > 4 and <= 4096 && value.StartsWith("gwp_", StringComparison.Ordinal) &&
         !value.Any(c => char.IsWhiteSpace(c) || char.IsControl(c));
 
-    private GpuWorksAdapter? GpuWorks(Upstream row)
+    private GpuWorksAdapter? GpuWorks(Upstream row, VaultItemRow? vaultRow = null)
     {
         if (row.Provider != "gpuworks" || !IsReviewed(row)) return null;
         if (ReadOnlineManagement(row) is { } online)
@@ -83,6 +83,18 @@ internal sealed partial class ModelCatalog
                     return Task.CompletedTask;
                 });
         }
+        if (vaultRow is not null && ConfigVault.TryResolveForUpstream(vaultRow, Protection) is { ManagementBaseUrl.Length: > 0, ManagementToken.Length: > 0 } vaultMgmt)
+        {
+            var endpointBinding = CatalogRules.Binding("gpuworks", vaultMgmt.ManagementBaseUrl, null, "managementBaseUrl");
+            if (row.ConnectionMode == "internal" || endpointBinding.BaseUrl.StartsWith("https://", StringComparison.Ordinal))
+            {
+                return new GpuWorksAdapter(clients, endpointBinding, (request, _, _) =>
+                {
+                    SetManagementToken(request, vaultMgmt.ManagementToken);
+                    return Task.CompletedTask;
+                });
+            }
+        }
         return management is not null && management.TryGetValue(row.Id, out var endpoint) &&
             approved.TryGetValue(row.Id, out var inference) && inference == new ModelUpstreamBinding(row.Provider, row.BaseUrl, row.CredentialRef)
             ? new GpuWorksAdapter(clients, endpoint, AuthorizeManagementAsync)
@@ -94,7 +106,8 @@ internal sealed partial class ModelCatalog
         CatalogRules.Id(id);
         await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
         var row = await session.Context.Upstreams.FindAsync([id], ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
-        return GpuWorks(row) ?? throw CatalogRules.Conflict("managementBinding");
+        var vaultRow = row.VaultItemId is null ? null : await session.Context.VaultItems.AsNoTracking().SingleOrDefaultAsync(x => x.Id == row.VaultItemId, ct).ConfigureAwait(false);
+        return GpuWorks(row, vaultRow) ?? throw CatalogRules.Conflict("managementBinding");
     }
 
     private async Task AuthorizeManagementAsync(HttpRequestMessage request, ModelUpstreamBinding binding, CancellationToken ct)

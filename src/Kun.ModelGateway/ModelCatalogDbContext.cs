@@ -22,6 +22,9 @@ public sealed partial class ModelCatalogDbContext(DbContextOptions<ModelCatalogD
     internal DbSet<ModelUsageDailyRow> UsageDaily => Set<ModelUsageDailyRow>();
     internal DbSet<ModelUsageEventRow> UsageEvents => Set<ModelUsageEventRow>();
     internal DbSet<DshRuntimePolicyRow> DshRuntimePolicies => Set<DshRuntimePolicyRow>();
+    internal DbSet<ProviderDirectorySnapshotRow> ProviderDirectorySnapshots => Set<ProviderDirectorySnapshotRow>();
+    internal DbSet<VaultItemRow> VaultItems => Set<VaultItemRow>();
+    internal DbSet<VaultVersionRow> VaultVersions => Set<VaultVersionRow>();
 
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -30,6 +33,7 @@ public sealed partial class ModelCatalogDbContext(DbContextOptions<ModelCatalogD
         var upstream = modelBuilder.Entity<Upstream>();
         upstream.ToTable("upstreams").HasKey(x => x.Id);
         upstream.Property(x => x.CatalogId).HasColumnName("catalog_id");
+        upstream.Property(x => x.VaultItemId).HasColumnName("vault_item_id");
         upstream.Property(x => x.ConnectionMode).HasColumnName("connection_mode").HasDefaultValue("public");
         upstream.Property(x => x.ApiKeysJson).HasColumnName("api_keys").HasColumnType("jsonb");
         upstream.Property(x => x.ManagementJson).HasColumnName("management").HasColumnType("jsonb");
@@ -86,6 +90,24 @@ public sealed partial class ModelCatalogDbContext(DbContextOptions<ModelCatalogD
         dshPolicy.ToTable("dsh_runtime_policies").HasKey(x => x.ScopeKey);
         dshPolicy.Property(x => x.DocumentJson).HasColumnName("document").HasColumnType("jsonb");
         dshPolicy.Property(x => x.Revision).IsConcurrencyToken();
+
+        var snapshot = modelBuilder.Entity<ProviderDirectorySnapshotRow>();
+        snapshot.ToTable("provider_directory_snapshots").HasKey(x => x.SourceKey);
+
+        var vaultItem = modelBuilder.Entity<VaultItemRow>();
+        vaultItem.ToTable("vault_items").HasKey(x => x.Id);
+        vaultItem.Property(x => x.EntriesJson).HasColumnName("entries").HasColumnType("jsonb");
+        vaultItem.Property(x => x.Tags).HasDefaultValueSql("'{}'::text[]");
+        vaultItem.Property(x => x.Revision).IsConcurrencyToken();
+        vaultItem.HasIndex(x => new { x.Category, x.Environment });
+
+        var vaultVersion = modelBuilder.Entity<VaultVersionRow>();
+        vaultVersion.ToTable("vault_versions").HasKey(x => new { x.ItemId, x.Version });
+        vaultVersion.Property(x => x.EntriesJson).HasColumnName("entries").HasColumnType("jsonb");
+        vaultVersion.Property(x => x.ChangedKeys).HasDefaultValueSql("'{}'::text[]");
+        vaultVersion.HasOne<VaultItemRow>().WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Cascade);
+
+        upstream.HasOne<VaultItemRow>().WithMany().HasForeignKey(x => x.VaultItemId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -179,11 +201,53 @@ internal sealed class DshRuntimePolicyRow
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
+internal sealed class ProviderDirectorySnapshotRow
+{
+    public string SourceKey { get; set; } = "models.dev";
+    public byte[] CompressedPayload { get; set; } = [];
+    public int ProviderCount { get; set; }
+    public int ModelCount { get; set; }
+    public DateTimeOffset FetchedAt { get; set; }
+    public string? UpdatedBy { get; set; }
+}
+
+internal sealed class VaultItemRow
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Category { get; set; } = "model-provider";
+    public string Environment { get; set; } = "production";
+    public string FolderPath { get; set; } = "/";
+    public string Description { get; set; } = "";
+    public string? TargetUrl { get; set; }
+    public string? ProviderPreset { get; set; }
+    public string[] Tags { get; set; } = [];
+    public string EntriesJson { get; set; } = "[]";
+    public int CurrentVersion { get; set; } = 1;
+    public int Revision { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public string UpdatedBy { get; set; } = "";
+    public DateTimeOffset? LastRotatedAt { get; set; }
+}
+
+internal sealed class VaultVersionRow
+{
+    public string ItemId { get; set; } = "";
+    public int Version { get; set; }
+    public string EntriesJson { get; set; } = "[]";
+    public string Summary { get; set; } = "";
+    public string[] ChangedKeys { get; set; } = [];
+    public DateTimeOffset CreatedAt { get; set; }
+    public string CreatedBy { get; set; } = "";
+}
+
 internal sealed class Upstream
 {
     public string Id { get; set; } = "";
     public string Label { get; set; } = "";
     public string? CatalogId { get; set; }
+    public string? VaultItemId { get; set; }
     public string ConnectionMode { get; set; } = "public";
     public string? ApiKeysJson { get; set; }
     public string? ManagementJson { get; set; }

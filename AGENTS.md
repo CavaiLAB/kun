@@ -144,8 +144,8 @@ dotnet format Kun.slnx --verify-no-changes
 
 ## 要改文档
 
-1. 先读 [README.md](README.md) 与平台总览仓库的[术语表](https://github.com/CavaiLAB/jiangxin/blob/main/docs/glossary.md)。「Kun」只作前端框架的名字，Kun 提供平台组件。组件 id 前缀 `kun.`、清单文件名这些运行期字面当作历史字面保留；`kun` 命令行与 `@kun/*` 导入名本次不改。
-2. 合并蓝图是本仓库里的 `docs/adr/ADR-023-kun-kun-merge-blueprint.md`，2026-11-17 接受，裁定记在 `pm/tasks/S1-DEC-036.md`（D1–D14）。写到归并的细节时以它为准，蓝图里的条目按已定写。被之后的裁定改写的几项登记在 `pm/tasks/S1-DEC-038.md`：合并后的 Kun 放在本仓库（D17），前端框架库单独一个仓库 `CavaiLAB/kun`（D18），前端包的作用域是 `@cavailab`（D44），整个平台叫「匠心工业智能体平台」（D37）。
+1. 先读 [README.md](README.md) 与平台总览仓库的[术语表](https://github.com/CavaiLAB/jiangxin/blob/main/docs/glossary.md)。Kun 是匠心的企业级框架，提供平台组件。组件 ID、权限点、清单、profile 和 CLI 采用 [ADR-026](docs/adr/ADR-026-kun-jiangxin-naming.md) 的现行标识。匠心的网关和部署资源使用 `jiangxin`。
+2. 2026-11-17 的归并蓝图见 [ADR-023](docs/adr/ADR-023-kun-qian-merge-blueprint.md)，后续裁定见 [S1-DEC-038](pm/tasks/S1-DEC-038.md) 和 [S1-DEC-057](pm/tasks/S1-DEC-057.md)。现行框架仓库是 `CavaiLAB/kun`，前端包作用域是 `@cavailab`，产品全名是「匠心工业智能体平台」。
 3. 文档用中文，不写参考平台和对标项目的名字。
 4. 分清「已定」「提议」「待定」。改变产品行为或对外承诺的事，产品负责人答了才写「已定」，没答的写「提议」或「待定」。说现状的时候写清是「已有」（在原仓库里已经实现）还是「规划」。
 5. 平台级的口径（名称、平台怎么描述、各项目的分工、Agent 协同）在 [jiangxin](https://github.com/CavaiLAB/jiangxin) 里改，这里只引用。现在的说法（S1-DEC-043 D2、D3）：产品是匠心，企业级框架是 Kun，Agent 运行时用 DSH；前端框架 Kun 的仓库已归档，SanYuanAgent 保留、暂不维护。不写「三个框架」「两种角色」「组合体」，也不写平台此前那条理念的名字。

@@ -6,14 +6,14 @@
 
 ## 支柱 1：一切皆插件、文件即组件、一键安装，且平台吃自己的狗粮（S1）
 
-**承诺。** 平台自带的每一项能力与第三方插件走同一份清单、同一运行时语义、同一 TCK；开发者遇到的每个坑，官方插件先踩过。组件化按 Agent 时代的做法而不是传统平台设计：没有特权内核，组件 = 文件夹 + 清单 + 声明式表面 + 可选代码（无代码组件是常态），`qian add <component>` 一条命令装进任何项目（ADR-020）。
+**承诺。** 平台自带的每一项能力与第三方插件走同一份清单、同一运行时语义、同一 TCK；开发者遇到的每个坑，官方插件先踩过。组件化按 Agent 时代的做法而不是传统平台设计：没有特权内核，组件 = 文件夹 + 清单 + 声明式表面 + 可选代码（无代码组件是常态），`kun add <component>` 一条命令装进任何项目（ADR-020）。
 
 **措施。**
-- 平台插件（原称系统插件）= `platform` profile 的 base 组合包，数量由组合包定义而不是决策（ADR-020 D20.7；S1 默认内容见 §04 4.1 读图要点与 §07 7.0.4）：全部有 `.qian-plugin/plugin.json`，全部过 TCK，各自按 seam 三角色（Definition / Provider / Consumer）拆包，每一个都能被 patch 替换、被租户 scope 遮蔽。
-- 没有特权内核：运行时 `Kun.Runtime` 只剩上下文 `ctx`、服务注册、类型化事件、可逆副作用与装载器；原内核的注册表、生命周期控制器、能力目录本身也是插件（`qian.registry` / `qian.lifecycle` / `qian.capabilities`），每一项都能从配置替换；扩展平台的方式是把插件挂到其他插件旁边，而不是修改内核（ADR-020 D20.1，取代 ADR-003 D3.1）。
+- 平台插件（原称系统插件）= `platform` profile 的 base 组合包，数量由组合包定义而不是决策（ADR-020 D20.7；S1 默认内容见 §04 4.1 读图要点与 §07 7.0.4）：全部有 `.kun-plugin/plugin.json`，全部过 TCK，各自按 seam 三角色（Definition / Provider / Consumer）拆包，每一个都能被 patch 替换、被租户 scope 遮蔽。
+- 没有特权内核：运行时 `Kun.Runtime` 只剩上下文 `ctx`、服务注册、类型化事件、可逆副作用与装载器；原内核的注册表、生命周期控制器、能力目录本身也是插件（`kun.registry` / `kun.lifecycle` / `kun.capabilities`），每一项都能从配置替换；扩展平台的方式是把插件挂到其他插件旁边，而不是修改内核（ADR-020 D20.1，取代 ADR-003 D3.1）。
 - 清单只有一份（`plugin.json`）：代码部分的字段由源生成器从代码派生并合并进同一份、CI 校验一致；宿主不执行插件代码即可派生路由、权限点、菜单、配置命名空间、OpenAPI 聚合、MCP 工具描述。
 - 文件即组件，无代码组件是常态：skill / agent / command / hook / MCP 服务器等声明式表面是 Markdown 与 JSON，Agent 可直接读写，S1 支持运行中重载；一个只含 `skills/` 的组件没有任何构建步骤；S2 设计器保存一张表单，产出的就是组件文件夹里的 `forms/<name>.json`（ADR-020 D20.6 / D20.9）。
-- 一键安装与目录市场：`qian add <component>[@version]` 把声明式表面复制进项目、把代码部分加为 NuGet / npm 依赖、把配置条目写进当前 profile 的 patch，配套 `remove / list / doctor / dump-config / init --template <stack>`；目录市场是 git 仓库里的一份 `.qian/marketplace.json`，官方、租户私有、社区多市场并存；空白项目 `qian add identity authz files` 后 30 分钟跑通登录、权限检查与上传是 S1 退出标准之一（ADR-020 D20.8 / §6）。
+- 一键安装与目录市场：`kun add <component>[@version]` 把声明式表面复制进项目、把代码部分加为 NuGet / npm 依赖、把配置条目写进当前 profile 的 patch，配套 `remove / list / doctor / dump-config / init --template <stack>`；目录市场是 git 仓库里的一份 `.kun/marketplace.json`，官方、租户私有、社区多市场并存；空白项目 `kun add identity authz files` 后 30 分钟跑通登录、权限检查与上传是 S1 退出标准之一（ADR-020 D20.8 / §6）。
 - 平台级生命周期（制品 → 修订 → 激活，可回切）与「授权 ≠ 开关」在 S1 落地；租户级「开没开」由租户 scope 的 patch 表达，租户定制 = 带作用域的遮蔽注册（取代数据库开关，ADR-020 D20.5）；一个官方 `runtime.form: module` 插件能独立出修订、逐租户迁移、回切，是 S1 退出标准之一（ADR-018）。
 - 信任等级（`policy.tier`）决定允许的 `runtime.form` 与 `policy.sandbox`：第三方代码永不进共享进程；S3 市场对第三方只开放声明式表面、`package` / `function` / 受限 `ui` 与为某个 seam 提供 Provider 的组件（原 connector，R28）。
 - 平台自营的低代码能力（流程、报表、门户等）从 S2 起也以组件（组合包 + marketplace 条目）形式交付，走市场同一条流水线。
@@ -37,12 +37,12 @@
 
 ## 支柱 3：开发者优先的 SDK / CLI / TCK（S1）
 
-**承诺。** 一个 .NET 开发者从空仓库到部署好一个多租户应用，半天内完成；在空白项目里 `qian add identity authz files` 后 30 分钟内跑通登录、权限检查与上传，不部署平台（ADR-020 §6）；不写一行租户过滤、鉴权判断或审计代码。
+**承诺。** 一个 .NET 开发者从空仓库到部署好一个多租户应用，半天内完成；在空白项目里 `kun add identity authz files` 后 30 分钟内跑通登录、权限检查与上传，不部署平台（ADR-020 §6）；不写一行租户过滤、鉴权判断或审计代码。
 
 **措施。**
 - SDK：源生成器从代码派生清单的代码部分字段与 Schema，合并进同一份 `plugin.json`；`MapCommand` 类端点模式自动获得租户注入、权限判定、审计、幂等、Outbox；组件库只依赖 `Kun.Runtime`（ADR-019 经 ADR-020 修订）。
-- CLI（R33）：`qian init --template <stack>`（按技术栈脚手架）、`qian add <component>[@version]` / `remove` / `list`（一键安装与目录市场，等价 原设计的公开 npm 入口 `npx qian@latest --skill x --agent y --plugin z --yes`）、`doctor`（健康检查与清单 / 契约 lint，含「inputSchema 不得含 tenant 字段」等规则）、`dump-config`（打印整棵插件树）、`dev`（本地依赖与宿主一键拉起）、`pack`（代码部分 OCI artifact）、`sign`、`publish`（推制品并更新 marketplace 条目）；原 `validate / install / provision / tck` 并入上述动词。
-- TCK 三套（§14）：运行时语义（可逆副作用、scope 过滤、五种分发）、独立模式（`standalone` 宿主下 `qian add` 后可用）、组件一致性（多租户隔离、权限强制、审计完整、事件至少一次、修订回切、逐租户钩子幂等等用例）；官方插件与第三方插件同一套。
+- CLI（R33）：`kun init --template <stack>`（按技术栈脚手架）、`kun add <component>[@version]` / `remove` / `list`（一键安装与目录市场，等价 原设计的公开 npm 入口 `npx kun@latest --skill x --agent y --plugin z --yes`）、`doctor`（健康检查与清单 / 契约 lint，含「inputSchema 不得含 tenant 字段」等规则）、`dump-config`（打印整棵插件树）、`dev`（本地依赖与宿主一键拉起）、`pack`（代码部分 OCI artifact）、`sign`、`publish`（推制品并更新 marketplace 条目）；原 `validate / install / provision / tck` 并入上述动词。
+- TCK 三套（§14）：运行时语义（可逆副作用、scope 过滤、五种分发）、独立模式（`standalone` 宿主下 `kun add` 后可用）、组件一致性（多租户隔离、权限强制、审计完整、事件至少一次、修订回切、逐租户钩子幂等等用例）；官方插件与第三方插件同一套。
 - 契约生成：OpenAPI 3.1、TypeScript 客户端（供前端框架）、MCP 工具描述、权限点、默认角色模板由同一契约生成；前后端校验器共用。
 - Kun 以 NuGet + CalVer 消费，公共 API 兼容承诺、弃用窗口与变更日志；S1 必修的 Kun 关键缺口（后台链路丢租户、至多一次、Outbox 无锁、网关不强制认证、gRPC 流式绕过鉴权、OIDC 客户端缺口）以集成测试实证（ADR-001）。
 - 开发者租户与本地开发体验：一键起本地依赖、种子租户、模拟 IdP；S2 可选远程调试。
@@ -72,7 +72,7 @@
 - 组件与属性带可定制性标记（锁定 / 发布方可改 / 租户可改 / 受保护），由清单声明、平台强制。
 - 升级策略由「SemVer + 是否新增权限」两个维度决定：无新权限可自动或推送，有新权限需租户管理员同意。
 - 授权 v0（S1，手工授予）→ 权益 API（Plan / Entitlement / Seat / Meter / Trial）→ S3 中在线交易；授权是否买了与开关是否开分开存。
-- 演进 M0–M4：S1 末组件格式 v0（组件文件夹 + marketplace 条目）+ `.qian/marketplace.json` 目录市场 + 代码制品库 + `qian add / remove` 安装 / 升级引擎 → S2 低代码应用可打包、自营应用吃狗粮 → S3 初商业市场叠在同一格式之上（目录 / 详情 / 安装向导 / 试用 / 升级中心 / 审核台，受邀 ISV、线下结算）→ S3 中开放 ISV 与在线交易 → S4 市场兼任私有 MCP registry。
+- 演进 M0–M4：S1 末组件格式 v0（组件文件夹 + marketplace 条目）+ `.kun/marketplace.json` 目录市场 + 代码制品库 + `kun add / remove` 安装 / 升级引擎 → S2 低代码应用可打包、自营应用吃狗粮 → S3 初商业市场叠在同一格式之上（目录 / 详情 / 安装向导 / 试用 / 升级中心 / 审核台，受邀 ISV、线下结算）→ S3 中开放 ISV 与在线交易 → S4 市场兼任私有 MCP registry。
 - 审核分级：免费模板快审；带代码或付费的插件走安全审查；权限扩大触发复审；插件签名与反向权限审批。
 - 市场购买的 managed 应用默认禁止导出；卸载后数据保留期与删除 SLA。
 

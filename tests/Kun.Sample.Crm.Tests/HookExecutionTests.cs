@@ -20,7 +20,7 @@ public sealed partial class CommandTests
     {
         await using var host = await Start(hooks: true);
         var runtime = host.App.Services.GetRequiredService<CrmCommandRuntime>().Loader;
-        var directory = (string)((IApplicationBuilder)host.App).Properties["qian.tests.hooks"]!;
+        var directory = (string)((IApplicationBuilder)host.App).Properties["kun.tests.hooks"]!;
         var source = runtime.GetContext("crm", ScopeKey.Global);
         var original = source.Inject<ICrmCommands>(CrmDefinition.Key);
         var initial = await RunDoctor(host.Token(A, "crm.write"));
@@ -28,7 +28,7 @@ public sealed partial class CommandTests
         Directory.CreateDirectory(Path.Combine(directory, "src"));
         File.WriteAllText(Path.Combine(directory, "src/worker.cs"), "private source must not appear in diagnostics");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(Ct); deadline.CancelAfter(TimeSpan.FromSeconds(5));
-        while (!source.Inject<ISurfaceReloadDiagnosticSource>(SurfaceRuntimeDiagnostics.Key, "qian.sample.crm").Read().GetProperty("restartRequired").GetBoolean()) await Task.Delay(20, deadline.Token);
+        while (!source.Inject<ISurfaceReloadDiagnosticSource>(SurfaceRuntimeDiagnostics.Key, "kun.sample.crm").Read().GetProperty("restartRequired").GetBoolean()) await Task.Delay(20, deadline.Token);
         var changed = await RunDoctor(host.Token(A, "crm.write")); Assert.Equal(1, changed.ExitCode);
         Assert.True(changed.Json.GetProperty("runtimeVerified").GetBoolean());
         var action = Assert.Single(changed.Json.GetProperty("actions").EnumerateArray());
@@ -43,15 +43,15 @@ public sealed partial class CommandTests
             var filtered = await RunDoctor(host.Token(A, "crm.write")); Assert.Equal(0, filtered.ExitCode); Assert.Empty(filtered.Json.GetProperty("runtime").GetProperty("entries").EnumerateArray());
         }
         var validHooks = File.ReadAllText(Path.Combine(directory, "hooks/hooks.json"));
-        File.WriteAllText(Path.Combine(directory, "hooks/hooks.json"), """{"hooks":{"tenant/provisioned":[{"hooks":[{"type":"plugin","plugin":"qian.sample.crm","handler":"missing"}]}]}}""");
+        File.WriteAllText(Path.Combine(directory, "hooks/hooks.json"), """{"hooks":{"tenant/provisioned":[{"hooks":[{"type":"plugin","plugin":"kun.sample.crm","handler":"missing"}]}]}}""");
         using var rejected = CancellationTokenSource.CreateLinkedTokenSource(Ct); rejected.CancelAfter(TimeSpan.FromSeconds(5));
-        while (!source.Inject<ISurfaceReloadDiagnosticSource>(SurfaceRuntimeDiagnostics.Key, "qian.sample.crm").Read().GetProperty("invalidSurface").GetBoolean()) await Task.Delay(20, rejected.Token);
+        while (!source.Inject<ISurfaceReloadDiagnosticSource>(SurfaceRuntimeDiagnostics.Key, "kun.sample.crm").Read().GetProperty("invalidSurface").GetBoolean()) await Task.Delay(20, rejected.Token);
         var invalid = await RunDoctor(host.Token(A, "crm.write")); Assert.Equal(1, invalid.ExitCode);
         Assert.Contains(invalid.Json.GetProperty("actions").EnumerateArray(), item => item.GetProperty("code").GetString() == "SURFACE_UPDATE_REJECTED");
-        Assert.Equal("seedCustomer", source.Inject<SurfaceDocument>(SurfaceKeys.Hooks, "qian.sample.crm/hooks").Data.GetProperty("hooks").GetProperty("tenant/provisioned")[0].GetProperty("hooks")[0].GetProperty("handler").GetString());
+        Assert.Equal("seedCustomer", source.Inject<SurfaceDocument>(SurfaceKeys.Hooks, "kun.sample.crm/hooks").Data.GetProperty("hooks").GetProperty("tenant/provisioned")[0].GetProperty("hooks")[0].GetProperty("handler").GetString());
         File.WriteAllText(Path.Combine(directory, "hooks/hooks.json"), validHooks);
         using var restored = CancellationTokenSource.CreateLinkedTokenSource(Ct); restored.CancelAfter(TimeSpan.FromSeconds(5));
-        while (source.Inject<ISurfaceReloadDiagnosticSource>(SurfaceRuntimeDiagnostics.Key, "qian.sample.crm").Read().GetProperty("invalidSurface").GetBoolean()) await Task.Delay(20, restored.Token);
+        while (source.Inject<ISurfaceReloadDiagnosticSource>(SurfaceRuntimeDiagnostics.Key, "kun.sample.crm").Read().GetProperty("invalidSurface").GetBoolean()) await Task.Delay(20, restored.Token);
         var recovered = await RunDoctor(host.Token(A, "crm.write"));
         Assert.DoesNotContain(recovered.Json.GetProperty("actions").EnumerateArray(), item => item.GetProperty("code").GetString() == "SURFACE_UPDATE_REJECTED");
         await runtime.UnmountAsync("crm", ScopeKey.Global, Ct);
@@ -60,8 +60,8 @@ public sealed partial class CommandTests
         async Task<(int ExitCode, JsonElement Json)> RunDoctor(string? token)
         {
             var start = new ProcessStartInfo("node") { WorkingDirectory = RepositoryRoot(), UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (var value in new[] { "packages/qian-cli/dist/main.js", "doctor", "--profile", "minimal", "--no-home", "--url", host.Client.BaseAddress!.ToString(), "--json" }) start.ArgumentList.Add(value);
-            start.Environment.Remove("QIAN_ACCESS_TOKEN"); if (token is not null) start.Environment["QIAN_ACCESS_TOKEN"] = token;
+            foreach (var value in new[] { "packages/kun-cli/dist/main.js", "doctor", "--profile", "minimal", "--no-home", "--url", host.Client.BaseAddress!.ToString(), "--json" }) start.ArgumentList.Add(value);
+            start.Environment.Remove("KUN_ACCESS_TOKEN"); if (token is not null) start.Environment["KUN_ACCESS_TOKEN"] = token;
             using var child = Process.Start(start)!;
             var output = child.StandardOutput.ReadToEndAsync(Ct); var errors = child.StandardError.ReadToEndAsync(Ct);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct); timeout.CancelAfter(TimeSpan.FromSeconds(15));
@@ -86,7 +86,7 @@ public sealed partial class CommandTests
             Assert.Single(await session.Context.Customers.ToListAsync(Ct)); Assert.Single(await session.Context.OutboxMessages.ToListAsync(Ct));
             var audit = host.App.Services.GetRequiredService<CrmCommandRuntime>().Source().Audit();
             var record = Assert.Single(await audit.ReadAsync(0, 10, cancellationToken: Ct));
-            Assert.Equal("hook", record.Record.Channel); Assert.Equal("qian.sample.crm/customer.create", record.Record.CapabilityId); Assert.Equal(Writer, record.Record.ActorId);
+            Assert.Equal("hook", record.Record.Channel); Assert.Equal("kun.sample.crm/customer.create", record.Record.CapabilityId); Assert.Equal(Writer, record.Record.ActorId);
         }
         using var denied = await HookPost(host, B, new CreateCustomerCommand(Guid.CreateVersion7(), "forbidden")); Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         using (tenant.BeginScope(Guid.ParseExact(B, "D")))
@@ -114,7 +114,7 @@ public sealed partial class CommandTests
         }
         var snapshot = HookSnapshot("missing"); // 语法有效不等于实际 handler 已登记。
         await runtime.UnmountAsync("crm", ScopeKey.Global, Ct);
-        await runtime.MountAsync([new PluginDefinition(new PluginEntry("crm", "qian.sample.crm", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
+        await runtime.MountAsync([new PluginDefinition(new PluginEntry("crm", "kun.sample.crm", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
             new HookBridgePlugin(new CrmPlugin(), snapshot), [CrmDefinition.Key])], Ct);
         Assert.Equal(PluginState.Failed, runtime.GetState("crm", ScopeKey.Global));
     }
@@ -125,20 +125,20 @@ public sealed partial class CommandTests
         var runtime = host.App.Services.GetRequiredService<CrmCommandRuntime>().Loader;
         var source = runtime.GetContext("crm", ScopeKey.Global);
         var original = source.Inject<ICrmCommands>(CrmDefinition.Key);
-        var directory = (string)((IApplicationBuilder)host.App).Properties["qian.tests.hooks"]!;
+        var directory = (string)((IApplicationBuilder)host.App).Properties["kun.tests.hooks"]!;
         var file = Path.Combine(directory, "hooks/hooks.json");
-        File.WriteAllText(file, """{"hooks":{"tenant/provisioned":[{"matcher":"^never-match$","hooks":[{"type":"plugin","plugin":"qian.sample.crm","handler":"seedCustomer"}]}]}}""");
+        File.WriteAllText(file, """{"hooks":{"tenant/provisioned":[{"matcher":"^never-match$","hooks":[{"type":"plugin","plugin":"kun.sample.crm","handler":"seedCustomer"}]}]}}""");
         await WaitForHooks(source, group => group.TryGetProperty("matcher", out var matcher) && matcher.GetString() == "^never-match$");
         Assert.Same(original, source.Inject<ICrmCommands>(CrmDefinition.Key));
         using var ignored = await HookPost(host, A, new CreateCustomerCommand(Guid.CreateVersion7(), "not called")); Assert.Equal(HttpStatusCode.OK, ignored.StatusCode);
         using var scope = host.App.Services.GetRequiredService<ITenantContext>().BeginScope(Guid.ParseExact(A, "D"));
         await using var session = await host.App.Services.GetRequiredService<IDataService>().OpenAsync<CrmDbContext>(Ct);
         Assert.Empty(await session.Context.Customers.ToListAsync(Ct));
-        File.WriteAllText(file, """{"hooks":{"tenant/provisioned":[{"hooks":[{"type":"plugin","plugin":"qian.sample.crm","handler":"listCustomers"}]}]}}""");
+        File.WriteAllText(file, """{"hooks":{"tenant/provisioned":[{"hooks":[{"type":"plugin","plugin":"kun.sample.crm","handler":"listCustomers"}]}]}}""");
         await WaitForHooks(source, group => group.GetProperty("hooks")[0].GetProperty("handler").GetString() == "listCustomers");
         using var queried = await HookPost(host, A, new CreateCustomerCommand(Guid.CreateVersion7(), "query event")); Assert.Equal(HttpStatusCode.OK, queried.StatusCode);
         Assert.Same(original, source.Inject<ICrmCommands>(CrmDefinition.Key));
         var record = Assert.Single(await host.App.Services.GetRequiredService<CrmCommandRuntime>().Source().Audit().ReadAsync(0, 10, cancellationToken: Ct));
-        Assert.Equal("hook", record.Record.Channel); Assert.Equal("qian.sample.crm/customer.list", record.Record.CapabilityId);
+        Assert.Equal("hook", record.Record.Channel); Assert.Equal("kun.sample.crm/customer.list", record.Record.CapabilityId);
     }
 }

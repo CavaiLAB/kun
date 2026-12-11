@@ -20,21 +20,21 @@ public sealed partial class PermissionCatalogPersistenceTests
         using var current = tenant.BeginScope(Tenants.A);
         await roles.EnsureBuiltinsAsync("operator", Ct); await roles.AssignAsync("tenant.owner", "user", "owner", "operator", Ct);
         await roles.AssignAsync("tenant.user", "user", "reader", "operator", Ct); await roles.InstallDefaultsAsync(catalog.PluginId, catalog.Version, null, "operator", Ct);
-        var allowed = await checker.ExplainDetailedAsync(new PermissionRequest(owner, "qian.sample.crm:customer:write"), Ct);
+        var allowed = await checker.ExplainDetailedAsync(new PermissionRequest(owner, "kun.sample.crm:customer:write"), Ct);
         Assert.True(allowed.Decision.Allow); Assert.Equal("role_grant", allowed.Decision.Reason); Assert.Equal(["tenant.owner"], allowed.MatchedRoles);
         Assert.Single(allowed.MatchedGrants); Assert.StartsWith("grant:", allowed.MatchedGrants[0], StringComparison.Ordinal); Assert.Empty(allowed.Missing);
-        var denied = await checker.ExplainDetailedAsync(new PermissionRequest(reader, "qian.sample.crm:customer:write"), Ct);
-        Assert.False(denied.Decision.Allow); Assert.Equal(["tenant.user"], denied.MatchedRoles); Assert.Equal(["qian.sample.crm:customer:write"], denied.Missing);
+        var denied = await checker.ExplainDetailedAsync(new PermissionRequest(reader, "kun.sample.crm:customer:write"), Ct);
+        Assert.False(denied.Decision.Allow); Assert.Equal(["tenant.user"], denied.MatchedRoles); Assert.Equal(["kun.sample.crm:customer:write"], denied.Missing);
         var requests = new[]
         {
-            new PermissionRequest(owner, "qian.sample.crm:customer:read"), new PermissionRequest(reader, "qian.sample.crm:customer:write"),
-            new PermissionRequest(owner, "qian.sample.crm:customer:delete"), new PermissionRequest(new AuthorizationSubject("owner", Tenants.BText), "qian.sample.crm:customer:read")
+            new PermissionRequest(owner, "kun.sample.crm:customer:read"), new PermissionRequest(reader, "kun.sample.crm:customer:write"),
+            new PermissionRequest(owner, "kun.sample.crm:customer:delete"), new PermissionRequest(new AuthorizationSubject("owner", Tenants.BText), "kun.sample.crm:customer:read")
         };
         var batch = await checker.BatchCheckAsync(requests, Ct);
         for (var index = 0; index < requests.Length; index++) Assert.Equal(JsonSerializer.Serialize(await checker.CheckAsync(requests[index], Ct)), JsonSerializer.Serialize(batch[index]));
         Assert.True(batch[0].Allow); Assert.All(batch.Skip(1), decision => Assert.False(decision.Allow));
-        Assert.Equal(["qian.sample.crm:customer:read"], await checker.ListPermissionsAsync(reader, Ct));
-        Assert.Equal(["read"], await checker.ListAllowedActionsAsync(reader, "qian.sample.crm:customer", cancellationToken: Ct));
+        Assert.Equal(["kun.sample.crm:customer:read"], await checker.ListPermissionsAsync(reader, Ct));
+        Assert.Equal(["read"], await checker.ListAllowedActionsAsync(reader, "kun.sample.crm:customer", cancellationToken: Ct));
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public sealed partial class PermissionCatalogPersistenceTests
         var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant); await Prepare(host); await host.StartAsync(Ct);
         var catalog = Catalog(); await Store(host).PutAsync(catalog, Ct); var data = host.Services.GetRequiredService<IDataService>();
         var roles = new PostgresTenantRoleStore(data, tenant); var registry = new PermissionRegistry(); using var lease = registry.Register(catalog.Version, catalog.Permissions);
-        var checker = new RbacPermissionChecker(data, tenant, registry); var request = new PermissionRequest(new AuthorizationSubject("owner", Tenants.AText), "qian.sample.crm:customer:read");
+        var checker = new RbacPermissionChecker(data, tenant, registry); var request = new PermissionRequest(new AuthorizationSubject("owner", Tenants.AText), "kun.sample.crm:customer:read");
         var missing = await checker.ExplainDetailedAsync(request, Ct); Assert.False(missing.Decision.Allow); Assert.Empty(missing.MatchedRoles);
         using (tenant.BeginScope(Tenants.A))
         {
@@ -68,7 +68,7 @@ public sealed partial class PermissionCatalogPersistenceTests
         using var scope = tenant.BeginScope(Tenants.A); await roles.EnsureBuiltinsAsync("operator", Ct); await roles.AssignAsync("tenant.owner", "user", "owner", "operator", Ct);
         await roles.InstallDefaultsAsync(catalog.PluginId, catalog.Version, null, "operator", Ct);
         var checker = new RbacPermissionChecker(data, tenant, registry);
-        var result = await checker.ExplainDetailedAsync(new PermissionRequest(new AuthorizationSubject("owner", Tenants.AText), "qian.sample.crm:customer:export"), Ct);
+        var result = await checker.ExplainDetailedAsync(new PermissionRequest(new AuthorizationSubject("owner", Tenants.AText), "kun.sample.crm:customer:export"), Ct);
         Assert.False(result.Decision.Allow); Assert.Equal("step_up_required", result.Decision.Reason);
         Assert.Equal(["tenant.owner"], result.MatchedRoles); Assert.Single(result.MatchedGrants); Assert.Empty(result.Missing);
     }

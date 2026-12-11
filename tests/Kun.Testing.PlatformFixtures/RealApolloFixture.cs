@@ -34,7 +34,7 @@ public class RealApolloFixture : ContainerFixture<IContainer>
     {
         _network = new NetworkBuilder().Build();
         await _network.CreateAsync(cancellationToken).ConfigureAwait(false);
-        var mysql = new ContainerBuilder(Image("QIAN_TEST_IMAGE_APOLLO_MYSQL", "mysql:8.0.43"))
+        var mysql = new ContainerBuilder(Image("KUN_TEST_IMAGE_APOLLO_MYSQL", "mysql:8.0.43"))
             .WithNetwork(_network).WithNetworkAliases("apollo-mysql")
             .WithEnvironment("MYSQL_ROOT_PASSWORD", _rootPassword)
             .WithEnvironment("MYSQL_DATABASE", "ApolloConfigDB")
@@ -48,7 +48,7 @@ public class RealApolloFixture : ContainerFixture<IContainer>
                 "/docker-entrypoint-initdb.d/30-portal-seed.sql");
         _mysql = mysql.Build();
         await _mysql.StartAsync(cancellationToken).ConfigureAwait(false);
-        _admin = Service(Image("QIAN_TEST_IMAGE_APOLLO_ADMIN", "apolloconfig/apollo-adminservice:2.5.2"), 8090, "apollo-admin").Build();
+        _admin = Service(Image("KUN_TEST_IMAGE_APOLLO_ADMIN", "apolloconfig/apollo-adminservice:2.5.2"), 8090, "apollo-admin").Build();
     }
 
     /// <inheritdoc />
@@ -57,7 +57,7 @@ public class RealApolloFixture : ContainerFixture<IContainer>
 
     /// <inheritdoc />
     protected override IContainer CreateContainer() =>
-        Service(Image("QIAN_TEST_IMAGE_APOLLO_CONFIG", "apolloconfig/apollo-configservice:2.5.2"), 8080, "apollo-config").Build();
+        Service(Image("KUN_TEST_IMAGE_APOLLO_CONFIG", "apolloconfig/apollo-configservice:2.5.2"), 8080, "apollo-config").Build();
 
     private ContainerBuilder Service(string image, ushort port, string alias)
     {
@@ -91,12 +91,12 @@ public class RealApolloFixture : ContainerFixture<IContainer>
         var deadline = DateTimeOffset.UtcNow.AddSeconds(90);
         while (true)
         {
-            using var response = await meta.GetAsync("services/admin?appId=qian-flags-fixture", cancellationToken).ConfigureAwait(false);
+            using var response = await meta.GetAsync("services/admin?appId=kun-flags-fixture", cancellationToken).ConfigureAwait(false);
             if (response.IsSuccessStatusCode && (await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false)).Contains("apollo-admin", StringComparison.Ordinal)) break;
             if (DateTimeOffset.UtcNow > deadline) throw new InvalidOperationException("真实 Apollo AdminService 未出现在 Meta 服务发现中。");
             await Task.Delay(500, cancellationToken).ConfigureAwait(false);
         }
-        _portal = new ContainerBuilder(Image("QIAN_TEST_IMAGE_APOLLO_PORTAL", "apolloconfig/apollo-portal:2.5.2"))
+        _portal = new ContainerBuilder(Image("KUN_TEST_IMAGE_APOLLO_PORTAL", "apolloconfig/apollo-portal:2.5.2"))
             .WithNetwork(_network!).WithNetworkAliases("apollo-portal")
             .WithEnvironment("SPRING_DATASOURCE_URL", "jdbc:mysql://apollo-mysql:3306/ApolloPortalDB?characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC")
             .WithEnvironment("SPRING_DATASOURCE_USERNAME", "apollo").WithEnvironment("SPRING_DATASOURCE_PASSWORD", _databasePassword)
@@ -115,12 +115,12 @@ public class RealApolloFixture : ContainerFixture<IContainer>
         {
             appId,
             name = appId,
-            orgId = "qian",
-            orgName = "Qian",
-            ownerName = "qian-tests",
+            orgId = "kun",
+            orgName = "Kun",
+            ownerName = "kun-tests",
             ownerEmail = "tests@example.invalid",
-            dataChangeCreatedBy = "qian-tests",
-            dataChangeLastModifiedBy = "qian-tests"
+            dataChangeCreatedBy = "kun-tests",
+            dataChangeLastModifiedBy = "kun-tests"
         }, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
     }
@@ -134,9 +134,9 @@ public class RealApolloFixture : ContainerFixture<IContainer>
             name = namespaceName,
             format = "properties",
             isPublic,
-            comment = "Qian acceptance",
-            dataChangeCreatedBy = "qian-tests",
-            dataChangeLastModifiedBy = "qian-tests"
+            comment = "Kun acceptance",
+            dataChangeCreatedBy = "kun-tests",
+            dataChangeLastModifiedBy = "kun-tests"
         }, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
     }
@@ -149,8 +149,8 @@ public class RealApolloFixture : ContainerFixture<IContainer>
             appId,
             clusterName = "default",
             namespaceName,
-            dataChangeCreatedBy = "qian-tests",
-            dataChangeLastModifiedBy = "qian-tests"
+            dataChangeCreatedBy = "kun-tests",
+            dataChangeLastModifiedBy = "kun-tests"
         }, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
     }
@@ -181,17 +181,17 @@ public class RealApolloFixture : ContainerFixture<IContainer>
             namespaceId,
             key,
             value,
-            comment = "Qian acceptance",
+            comment = "Kun acceptance",
             lineNum = 1,
-            dataChangeCreatedBy = "qian-tests",
-            dataChangeLastModifiedBy = "qian-tests"
+            dataChangeCreatedBy = "kun-tests",
+            dataChangeLastModifiedBy = "kun-tests"
         };
         using var update = id is null
             ? await Control.PostAsJsonAsync(root + "items", item, cancellationToken).ConfigureAwait(false)
             : await Control.PutAsJsonAsync(root + "items/" + id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), item, cancellationToken).ConfigureAwait(false);
         if (!update.IsSuccessStatusCode)
             throw new InvalidOperationException("Apollo 配置项更新失败：" + await update.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
-        using var release = await Control.PostAsync(root + "releases?name=qian-" + Guid.NewGuid().ToString("N") + "&operator=qian-tests", null, cancellationToken).ConfigureAwait(false);
+        using var release = await Control.PostAsync(root + "releases?name=kun-" + Guid.NewGuid().ToString("N") + "&operator=kun-tests", null, cancellationToken).ConfigureAwait(false);
         if (!release.IsSuccessStatusCode)
             throw new InvalidOperationException("Apollo 发布失败：" + await release.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
     }

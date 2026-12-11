@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Kun.Identity.Client;
 
 /// <summary>
-/// 当前请求的主体。规范快照只来自 qian.session 或 S2S 方案验证后放进请求项的 <see cref="Principal"/>，不读请求头或参数；
+/// 当前请求的主体。规范快照只来自 kun.session 或 S2S 方案验证后放进请求项的 <see cref="Principal"/>，不读请求头或参数；
 /// 未配置 Resource 的会话（任意 OIDC 发行方）没有规范身份，只给出会话主体，<see cref="Principal"/> 为空，授权 PEP 因此一律拒绝。
 /// </summary>
 internal sealed class IdentityClientCurrentUser(IHttpContextAccessor accessor, IServiceProvider services) : ICurrentUser

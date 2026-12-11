@@ -1,0 +1,20 @@
+[
+  {
+    "role": "tenant.owner",
+    "grant": [
+      "kun.identity.server:member:create",
+      "kun.identity.server:member:disable",
+      "kun.identity.server:connection:read",
+      "kun.identity.server:connection:manage"
+    ]
+  },
+  {
+    "role": "tenant.admin",
+    "grant": [
+      "kun.identity.server:member:create",
+      "kun.identity.server:member:disable",
+      "kun.identity.server:connection:read",
+      "kun.identity.server:connection:manage"
+    ]
+  }
+]

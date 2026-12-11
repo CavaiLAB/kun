@@ -4,8 +4,8 @@ using StackExchange.Redis;
 namespace Kun.Identity.Server;
 
 /// <summary>
-/// 会话中心的 Redis 索引（<c>qian:identity:sessions:{person}</c>，有序集合，分值为会话绝对到期的 Unix 秒）
-/// 与吊销墓碑（<c>qian:identity:revoked:{sid}</c>，TTL 到会话自然到期）。
+/// 会话中心的 Redis 索引（<c>kun:identity:sessions:{person}</c>，有序集合，分值为会话绝对到期的 Unix 秒）
+/// 与吊销墓碑（<c>kun:identity:revoked:{sid}</c>，TTL 到会话自然到期）。
 /// PostgreSQL 的 <c>sessions</c> 表是唯一事实来源，索引只是派生数据：缺失、过期或 Redis 不可用时一切行为退回 PG，
 /// 绝不据索引放行。墓碑只在 PG 已提交吊销之后写入，所以「有墓碑 ⇒ 已吊销」恒成立，会话校验可以先看墓碑省一次库查询。
 /// 键里是 <c>N</c> 格式的会话标识（Redis 键不进日志）；日志只记错误类型。
@@ -48,9 +48,9 @@ internal sealed partial class RedisSessionIndex(IConnectionMultiplexer redis, IL
     private static readonly TimeSpan TombstoneSkew = TimeSpan.FromMinutes(5);
     private long _retryAt;
 
-    internal static string PersonKey(Guid personId) => "qian:identity:sessions:" + personId.ToString("N");
+    internal static string PersonKey(Guid personId) => "kun:identity:sessions:" + personId.ToString("N");
 
-    internal static string TombstoneKey(Guid sessionId) => "qian:identity:revoked:" + sessionId.ToString("N");
+    internal static string TombstoneKey(Guid sessionId) => "kun:identity:revoked:" + sessionId.ToString("N");
 
     public async ValueTask TrackAsync(Guid personId, Guid sessionId, DateTimeOffset expiresAt, CancellationToken ct) =>
         await Run(async db =>

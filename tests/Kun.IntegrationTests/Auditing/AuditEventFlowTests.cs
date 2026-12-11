@@ -153,7 +153,7 @@ public sealed class AuditEventFlowTests : IAsyncLifetime
         auditRows[0].EventTypeId.Should().Be("kun.audit.event.v1");
         var envelope = KunEventEnvelope.Parse(auditRows[0].Payload);
         Assert.Equal(auditRows[0].Id, envelope.EventId);
-        Assert.Equal("qian.audit", envelope.Producer);
+        Assert.Equal("kun.audit", envelope.Producer);
         Assert.Equal(correlation, envelope.CorrelationId);
         Assert.Equal(causation, envelope.CausationId);
         Assert.Equal("audit-flow", envelope.Actor.Id);
@@ -194,7 +194,7 @@ public sealed class AuditEventFlowTests : IAsyncLifetime
         Assert.Equal("kun.audit.event.v1", audit.EventTypeId);
         var envelope = KunEventEnvelope.Parse(audit.Payload);
         Assert.Equal(audit.Id, envelope.EventId);
-        Assert.Equal("qian.audit", envelope.Producer);
+        Assert.Equal("kun.audit", envelope.Producer);
     }
 
 }

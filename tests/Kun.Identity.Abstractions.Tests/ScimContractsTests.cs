@@ -109,8 +109,8 @@ public sealed class ScimContractsTests
     {
         var user = Read("user.schema.json");
         var group = Read("group.schema.json");
-        Assert.Equal("https://qian.dev/contracts/scim/v2/user.schema.json", user["$id"]!.GetValue<string>());
-        Assert.Equal("https://qian.dev/contracts/scim/v2/group.schema.json", group["$id"]!.GetValue<string>());
+        Assert.Equal("https://kun.dev/contracts/scim/v2/user.schema.json", user["$id"]!.GetValue<string>());
+        Assert.Equal("https://kun.dev/contracts/scim/v2/group.schema.json", group["$id"]!.GetValue<string>());
         var userAttributes = Read("user.scim-schema.json")["attributes"]!.AsArray();
         var enterprise = Read("enterprise-user.scim-schema.json")["attributes"]!.AsArray();
         Assert.Equal(Common.Concat(UserAttributes).Append(Enterprise).Order(StringComparer.Ordinal), user["properties"]!.AsObject().Select(property => property.Key).Order(StringComparer.Ordinal));
@@ -181,18 +181,18 @@ public sealed class ScimContractsTests
             return result.IsValid ? [] : [.. (result.Details ?? []).Where(detail => detail.Errors is { Count: > 0 }).Select(detail => detail.InstanceLocation + ": " + string.Join("; ", detail.Errors!.Values)).DefaultIfEmpty("invalid")];
         }
         JsonObject Fixture(string name) => Read("fixtures/" + name);
-        foreach (var name in new[] { "user.qian.json", "user.full.json" })
+        foreach (var name in new[] { "user.kun.json", "user.full.json" })
             Assert.True(Errors(user, Fixture(name)) is [], name + "：" + string.Join(" | ", Errors(user, Fixture(name))));
-        Assert.True(Errors(group, Fixture("group.qian.json")) is [], string.Join(" | ", Errors(group, Fixture("group.qian.json"))));
+        Assert.True(Errors(group, Fixture("group.kun.json")) is [], string.Join(" | ", Errors(group, Fixture("group.kun.json"))));
         // 完整样例用到了每个核心属性与企业扩展属性。
         var full = Fixture("user.full.json");
         Assert.Equal(Common.Concat(UserAttributes).Append(Enterprise).Where(key => key != "password").Order(StringComparer.Ordinal), full.Select(property => property.Key).Order(StringComparer.Ordinal));
         Assert.Equal(EnterpriseAttributes.Order(StringComparer.Ordinal), full[Enterprise]!.AsObject().Select(property => property.Key).Order(StringComparer.Ordinal));
         // 映射样例：User id 是目录成员 id，部门与主管放在企业扩展里；样例不带口令。
-        var mapped = Fixture("user.qian.json");
+        var mapped = Fixture("user.kun.json");
         Assert.Equal(("zhaoliu", "前端组", "李四"), (mapped["userName"]!.GetValue<string>(), mapped[Enterprise]!["department"]!.GetValue<string>(), mapped[Enterprise]!["manager"]!["displayName"]!.GetValue<string>()));
         Assert.Null(mapped["password"]);
-        Assert.Equal(mapped["id"]!.GetValue<string>(), Fixture("group.qian.json")["members"]![0]!["value"]!.GetValue<string>());
+        Assert.Equal(mapped["id"]!.GetValue<string>(), Fixture("group.kun.json")["members"]![0]!["value"]!.GetValue<string>());
 
         Assert.NotEmpty(Errors(user, Mutate(mapped, node => node.Remove("userName"))));
         Assert.NotEmpty(Errors(user, Mutate(mapped, node => node["schemas"] = new JsonArray(CoreUser))));
@@ -206,7 +206,7 @@ public sealed class ScimContractsTests
         Assert.NotEmpty(Errors(user, Mutate(mapped, node => node[Enterprise]!["manager"]!["$ref"] = "not a uri")));
         Assert.NotEmpty(Errors(user, Mutate(mapped, node => node[Enterprise]!["boss"] = "李四")));
         Assert.NotEmpty(Errors(user, Mutate(mapped, node => node["meta"]!["created"] = "昨天")));
-        var groupFixture = Fixture("group.qian.json");
+        var groupFixture = Fixture("group.kun.json");
         Assert.NotEmpty(Errors(group, Mutate(groupFixture, node => node.Remove("displayName"))));
         Assert.NotEmpty(Errors(group, Mutate(groupFixture, node => node["schemas"] = new JsonArray(CoreUser))));
         Assert.NotEmpty(Errors(group, Mutate(groupFixture, node => node["members"]![0]!["id"] = "x")));

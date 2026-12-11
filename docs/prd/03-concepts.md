@@ -54,7 +54,7 @@
 
 ## 3.3 应用（App）
 
-**定义。** 面向租户用户交付的一组功能、菜单、权限模板、数据模型与流程的集合；技术上应用 = 组合包 + marketplace 条目（原称 bundle，ADR-020 D20.8）：package 元数据 + ui + 可选 function / service + 种子数据 + 迁移脚本 + 依赖清单 + id 重映射表（ADR-014）。S1 起由 `qian.capabilities`（原 `qian.kernel`） 预留 App 实体契约——App 是 bundle 在租户内的安装记录，持有默认首页、菜单根与权限点归属；S2 升为一等元数据对象（R26）。应用有自己的生命周期（设计中 / 已发布 / 已停用）与成员授权。
+**定义。** 面向租户用户交付的一组功能、菜单、权限模板、数据模型与流程的集合；技术上应用 = 组合包 + marketplace 条目（原称 bundle，ADR-020 D20.8）：package 元数据 + ui + 可选 function / service + 种子数据 + 迁移脚本 + 依赖清单 + id 重映射表（ADR-014）。S1 起由 `kun.capabilities`（原 `kun.kernel`） 预留 App 实体契约——App 是 bundle 在租户内的安装记录，持有默认首页、菜单根与权限点归属；S2 升为一等元数据对象（R26）。应用有自己的生命周期（设计中 / 已发布 / 已停用）与成员授权。
 
 **例子。** 「采购审批」应用包含采购单实体、申请表单、审批流程、我的申请 / 待我审批两个列表、一套默认角色。它可以由开发者用 SDK 写成，也可以由业务搭建者在设计器里搭成；两种方式产出的都是同一格式的包。
 
@@ -68,20 +68,20 @@
 
 ## 3.4 插件（Plugin）／组件（Component）
 
-**定义。** 平台能力的交付与运行单元。组件模型 v2（ADR-020，Accepted）下，**组件 = 文件夹 + 清单（`.qian-plugin/plugin.json`）+ 声明式表面 + 可选代码**；装进 `Kun.Runtime` 的插件树后它就是一个插件（最小接口 `Inject` + `Apply`，所有注册为可逆副作用）。本 PRD 中「插件」与「组件」同义：前者强调运行时身份，后者强调交付形态。无代码的组件（只有 skill、只有配置）是常态而非例外。清单字段族：`id`（反向域名，发布后不可改）、`version`（SemVer）、`interface`（展示信息）、各表面指针、`runtime`（`nuget[]` / `npm[]`、`form`）、`inject[]` / `provides[]`（服务键）、`policy`（`tier`、`sandbox`、`authentication`、`profiles[]`）、`scopes[]`。原 ADR-002 的四个维度按下表映射，其中 `kind` 不再是顶层分类（顶层分类改为「表面」，见 3.4a）：
+**定义。** 平台能力的交付与运行单元。组件模型 v2（ADR-020，Accepted）下，**组件 = 文件夹 + 清单（`.kun-plugin/plugin.json`）+ 声明式表面 + 可选代码**；装进 `Kun.Runtime` 的插件树后它就是一个插件（最小接口 `Inject` + `Apply`，所有注册为可逆副作用）。本 PRD 中「插件」与「组件」同义：前者强调运行时身份，后者强调交付形态。无代码的组件（只有 skill、只有配置）是常态而非例外。清单字段族：`id`（反向域名，发布后不可改）、`version`（SemVer）、`interface`（展示信息）、各表面指针、`runtime`（`nuget[]` / `npm[]`、`form`）、`inject[]` / `provides[]`（服务键）、`policy`（`tier`、`sandbox`、`authentication`、`profiles[]`）、`scopes[]`。原 ADR-002 的四个维度按下表映射，其中 `kind` 不再是顶层分类（顶层分类改为「表面」，见 3.4a）：
 
 | 维度 | 取值 | 含义 |
 |---|---|---|
-| `runtime.form` 形态（原顶层 `kind`，v2 退为代码部分的实现细节） | `module` 进程内编译期并入 · `service` 独立工作负载 · `package` 纯元数据 · `function` Wasm 沙箱 · `ui` 前端微应用（ADR-020 D20.6 列出的五值）；原 `connector` 与 `bundle` 不再是形态（R28）：连接器 = 为某个 seam 提供 Provider 的组件，清单上 `provides[]` 写服务键 + `policy.egress` 声明出网目标，`runtime.form` 按实现取 `module` 或 `service`；`bundle` = 组合包（有 `config/qian.patch.yml`，可携带多个组件），应用 = 组合包 + marketplace 条目（字段细节以 specs/component-model.md 为准） | 代码部分跑在哪、怎么装载；无代码组件不填 |
+| `runtime.form` 形态（原顶层 `kind`，v2 退为代码部分的实现细节） | `module` 进程内编译期并入 · `service` 独立工作负载 · `package` 纯元数据 · `function` Wasm 沙箱 · `ui` 前端微应用（ADR-020 D20.6 列出的五值）；原 `connector` 与 `bundle` 不再是形态（R28）：连接器 = 为某个 seam 提供 Provider 的组件，清单上 `provides[]` 写服务键 + `policy.egress` 声明出网目标，`runtime.form` 按实现取 `module` 或 `service`；`bundle` = 组合包（有 `config/kun.patch.yml`，可携带多个组件），应用 = 组合包 + marketplace 条目（字段细节以 specs/component-model.md 为准） | 代码部分跑在哪、怎么装载；无代码组件不填 |
 | `role` 角色 | `provider` 提供基础设施实现 · `capability` 提供业务能力 · `extension` 扩展已有能力 · `app` 面向租户的应用 · `theme` 外观 · `agent` Agent 侧资产（S1 起即为表面，ADR-020 D20.9） | 它在平台里扮演什么 |
 | `distribution` 分发 | `template` 拷贝即拥有 · `managed` 托管锁定可升级 | 装进租户后归谁、怎么升级 |
 | `policy.tier` 信任（原 `tier`） | `system` · `official` · `partner` · `private` · `community` | 决定允许的 `runtime.form` 与 `policy.sandbox`（声明式表面对所有 tier 开放；原「`bundle` 对所有 tier 开放」R22 据此改读）、UI 沙箱策略与审核强度 |
 
-**例子。** `qian.tenancy` 是 `platform` profile 的 base 组合包里的一个插件（`runtime.form: module`、`role: provider`、`policy.tier: system`，提供 `ctx.Tenancy`）；一个 ISV 的「合同管理」应用 = 组合包（`config/qian.patch.yml` 携带 `forms/ lists/ flows/ pages/` 与 `ui/` 等组件，S2）+ marketplace 条目，`role: app, distribution: managed, policy.tier: partner`（R28）；一个企业微信登录连接器是为 `ctx.Identity` seam 提供 Provider 的组件（`provides: [ctx.Identity]`、`policy.egress` 声明企业微信域名、`runtime.form` 按实现取 `module`；`role: extension, policy.tier: official`）；一个只含 `skills/` 的组件没有代码部分，`runtime` 为空，也不需要 TCK 之外的任何构建步骤。
+**例子。** `kun.tenancy` 是 `platform` profile 的 base 组合包里的一个插件（`runtime.form: module`、`role: provider`、`policy.tier: system`，提供 `ctx.Tenancy`）；一个 ISV 的「合同管理」应用 = 组合包（`config/kun.patch.yml` 携带 `forms/ lists/ flows/ pages/` 与 `ui/` 等组件，S2）+ marketplace 条目，`role: app, distribution: managed, policy.tier: partner`（R28）；一个企业微信登录连接器是为 `ctx.Identity` seam 提供 Provider 的组件（`provides: [ctx.Identity]`、`policy.egress` 声明企业微信域名、`runtime.form` 按实现取 `module`；`role: extension, policy.tier: official`）；一个只含 `skills/` 的组件没有代码部分，`runtime` 为空，也不需要 TCK 之外的任何构建步骤。
 
 **承诺。**
 - ✅ 清单只有一份（`plugin.json`）；代码部分的字段由源生成器派生并合并进同一份清单；宿主不执行插件代码即可解析表面、生成路由、权限点、菜单、配置命名空间、OpenAPI 聚合与 MCP 工具描述。
-- ✅ 组件使用自己的 SemVer。`engines.kun` 声明后端版本范围，`engines.qian` 声明 Qian 前端框架版本范围。
+- ✅ 组件使用自己的 SemVer。`engines.kun` 声明后端版本范围，`engines.kun` 声明 Kun 前端框架版本范围。
 - ✅ 平台级生命周期（制品 → 修订 → 激活，可回切）保留；租户级「开没开」由租户 scope 的 patch 表达，授权状态机只管「买没买」（ADR-020 D20.5；取代 ADR-002 D2.9）。
 - ✅ 声明式表面（skills、commands、hooks、MCP、元数据、patch）S1 支持运行中重载。
 - ⚠️ S1：`platform` profile 的默认组合包预装官方插件，租户启用 = scope patch（取代「预装 + 数据库开关」）；代码插件的热装卸 S1 不承诺，默认进程重启（collectible `AssemblyLoadContext` 为 S2 可选，ADR-020 §7）。
@@ -96,17 +96,17 @@
 
 **能力 seam。** 一项能力 = Service Definition（拥有 `ctx.<key>` 与词汇类型，放在 `Kun.<X>.Abstractions`）+ 一个或多个 Service Provider（`Kun.<X>.<Provider>`）+ 一个或多个 Consumer（含面向模型的工具）。扩展插件只依赖 Definition，绝不依赖具体 Provider；换一个 Provider 就改变整个产品。例：`ctx.Files` 的 Provider 从本地盘换成 OSS，所有消费者不变；`ctx.Identity` 的 Provider 从嵌入式 OpenIddict 换成外部 IdP 连接器，登录页与会话中心不变。✅ seam 图由代码生成并设 CI 新鲜度门禁；ADR-019 的 Abstractions / 实现分层据此落位。
 
-**profile 与组合包。** 运行中的平台是一棵插件树，由启动时按序叠加的层组成：**profile**（具名组装；S1 随发行版交付 `platform`、`gateway`、`identity`、`standalone`、`minimal`）→ profile 列出的**组合包**（配置条目 + 挂载代码的分发格式；有 `config/qian.patch.yml`，可携带多个组件；原 `kind: bundle` 即组合包，应用 = 组合包 + marketplace 条目，R28）→ profile 自己的 `qian.patch.yml` → home 级 patch → 命令行 `--patch` overlay。`qian --profile platform --dump-config` 打印整棵树。✅ 可部署单元 = profile，新增一个可部署单元只是新增一个 profile 文件（取代 ADR-003 固定 5 个可部署单元）；✅ 平台插件（规范术语，R30；「系统插件」为别名）= `platform` profile 的 base 组合包内容，数量由组合包定义而不是决策（取代「18 个系统插件」）；原可部署单元 ↔ profile / 组合包的 S1 默认映射见 ROADMAP S1 核心交付（R31）。
+**profile 与组合包。** 运行中的平台是一棵插件树，由启动时按序叠加的层组成：**profile**（具名组装；S1 随发行版交付 `platform`、`gateway`、`identity`、`standalone`、`minimal`）→ profile 列出的**组合包**（配置条目 + 挂载代码的分发格式；有 `config/kun.patch.yml`，可携带多个组件；原 `kind: bundle` 即组合包，应用 = 组合包 + marketplace 条目，R28）→ profile 自己的 `kun.patch.yml` → home 级 patch → 命令行 `--patch` overlay。`kun --profile platform --dump-config` 打印整棵树。✅ 可部署单元 = profile，新增一个可部署单元只是新增一个 profile 文件（取代 ADR-003 固定 5 个可部署单元）；✅ 平台插件（规范术语，R30；「系统插件」为别名）= `platform` profile 的 base 组合包内容，数量由组合包定义而不是决策（取代「18 个系统插件」）；原可部署单元 ↔ profile / 组合包的 S1 默认映射见 ROADMAP S1 核心交付（R31）。
 
-**patch。** 一条 patch 按 id 定位插件树中的某个条目并替换其整个 config，或插入新条目；`dump-config` 打印出的任何条目都可被 patch 替换。租户层是租户 scope 的 patch 层：存放在数据库，但与文件 patch 同一格式、同一校验器。例：租户启用 `qian.files` = 在租户 scope 插入它的配置条目；运维把 `ctx.Files` 的 Provider 从本地盘换成 OSS = 一条替换该条目 config 的 profile patch。✅ patch 是热重载的声明式表面之一；🔒 patch 不能移除 profile 标记为不可移除的强制执行点（租户、鉴权、审计监听器）。
+**patch。** 一条 patch 按 id 定位插件树中的某个条目并替换其整个 config，或插入新条目；`dump-config` 打印出的任何条目都可被 patch 替换。租户层是租户 scope 的 patch 层：存放在数据库，但与文件 patch 同一格式、同一校验器。例：租户启用 `kun.files` = 在租户 scope 插入它的配置条目；运维把 `ctx.Files` 的 Provider 从本地盘换成 OSS = 一条替换该条目 config 的 profile patch。✅ patch 是热重载的声明式表面之一；🔒 patch 不能移除 profile 标记为不可移除的强制执行点（租户、鉴权、审计监听器）。
 
-**市场条目。** 目录市场是 git 仓库里的一份 `.qian/marketplace.json`：`name`、`interface.displayName`、`plugins[]`；每个条目只有 `name`、`source`（`local` 路径 / `url` / `git-subdir`）、`policy`（`installation`、`authentication: ON_INSTALL | ON_USE`、`profiles`）、`category`、`interface`。条目只写来源与策略，不复制组件内容；多市场并存（官方市场仓库、租户私有市场、社区市场）；目录网站由 marketplace.json 生成。安装入口是 `qian add <component>[@version]`：复制声明式表面进项目 `.qian/`、把代码部分加为 NuGet / npm 依赖、把配置条目写进当前 profile 的 patch；配套 `qian remove / list / doctor / dump-config / init --template <stack>`。✅ S3 的商业市场（授权、计费、审核）叠在同一格式之上，不另起格式（ADR-014 经 ADR-020 修订）。
+**市场条目。** 目录市场是 git 仓库里的一份 `.kun/marketplace.json`：`name`、`interface.displayName`、`plugins[]`；每个条目只有 `name`、`source`（`local` 路径 / `url` / `git-subdir`）、`policy`（`installation`、`authentication: ON_INSTALL | ON_USE`、`profiles`）、`category`、`interface`。条目只写来源与策略，不复制组件内容；多市场并存（官方市场仓库、租户私有市场、社区市场）；目录网站由 marketplace.json 生成。安装入口是 `kun add <component>[@version]`：复制声明式表面进项目 `.kun/`、把代码部分加为 NuGet / npm 依赖、把配置条目写进当前 profile 的 patch；配套 `kun remove / list / doctor / dump-config / init --template <stack>`。✅ S3 的商业市场（授权、计费、审核）叠在同一格式之上，不另起格式（ADR-014 经 ADR-020 修订）。
 
 ## 3.5 能力（Capability）
 
 **定义。** 插件对外暴露的可被发现、可被调用的最小单元，分四类注册：命令（写）、查询（读）、事件（发布）、实体（资源）。每条能力有名称、意图式描述、输入 / 输出 JSON Schema 2020-12、`sideEffect`（`read | write | external | destructive`）、`policyHint`、`requiredScopes`、`schemaSha256`、错误码与示例（ADR-016）。能力目录是鉴权后按权限过滤的注册表，同时服务 UI、OpenAPI、MCP 三种消费。
 
-**例子。** `purchase.CreateOrder`（命令，`sideEffect: write`，需 `purchase:write`）；`purchase.QueryOrders`（查询）；`qian.record.changed.v1`（事件）；`purchase.Order`（实体）。新建一个动态实体后，能力目录自动出现其增删改查能力。
+**例子。** `purchase.CreateOrder`（命令，`sideEffect: write`，需 `purchase:write`）；`purchase.QueryOrders`（查询）；`kun.record.changed.v1`（事件）；`purchase.Order`（实体）。新建一个动态实体后，能力目录自动出现其增删改查能力。
 
 **承诺。**
 - ✅ 能力由清单声明、由契约生成 OpenAPI / MCP 工具 / 权限点 / SDK；一份契约多处生成。
@@ -158,7 +158,7 @@
 
 **定义。** 平台内发生的事实的不可变记录，经 Outbox 以至少一次语义发布到消息总线；统一信封 `version / event_id / subject / occurred_at / tenant_id / payload`；每种事件有稳定 ID 与 JSON Schema，登记在能力目录中（ADR-008）。
 
-**例子。** `qian.tenant.suspended.v1` 触发会话吊销与通知；`qian.record.changed.v1` 是动态数据的通用信封事件；审批 `workitem.completed.v1` 供自动化与 Agent 触发器订阅。
+**例子。** `kun.tenant.suspended.v1` 触发会话吊销与通知；`kun.record.changed.v1` 是动态数据的通用信封事件；审批 `workitem.completed.v1` 供自动化与 Agent 触发器订阅。
 
 **承诺。**
 - ✅ 消费端「处理成功后标记」、Redis 幂等、退避重试、死信；广播与竞争两种订阅。
@@ -222,7 +222,7 @@ template vs managed（分发模式）
 插件（Plugin） vs 组件（Component） vs 组合包（ADR-020）
   插件  ：挂进 `Kun.Runtime` 插件树的运行时单元，最小接口 Inject + Apply；本 PRD 中与「组件」同义，强调运行时身份。
   组件  ：交付与安装的单元 = 文件夹 + 清单 + 声明式表面 + 可选代码；一个组件装载后就是一个插件；无代码组件是常态。
-  组合包：profile 列出的分发单位——一组配置条目 + 挂载代码的分发格式，有 config/qian.patch.yml、可携带多个组件；
+  组合包：profile 列出的分发单位——一组配置条目 + 挂载代码的分发格式，有 config/kun.patch.yml、可携带多个组件；
           原 `kind: bundle` 即组合包，应用 = 组合包 + marketplace 条目（ADR-014 经 ADR-020 修订，R28）；原 18 个系统插件
           （规范术语「平台插件」，R30）是 `platform` profile 的 base 组合包。组合包不是第三种运行时单元；字段细节以
           specs/component-model.md 为准。
@@ -230,7 +230,7 @@ template vs managed（分发模式）
 租户启用（scope patch） vs 授权（Entitlement）（ADR-020）
   租户启用：「这个插件在这个租户开没开」= 在租户 scope 挂载它的配置条目（patch，存数据库、与文件 patch 同格式同校验器）；
             取消 = 移除该条目。取代原「租户级生命周期状态机」中的 Enabled ⇄ Disabled。
-  授权    ：「这个租户有没有买 / 被授予这个插件（版本、席位、期限）」；仍是 qian.entitlement 的状态机与商业事实。
+  授权    ：「这个租户有没有买 / 被授予这个插件（版本、席位、期限）」；仍是 kun.entitlement 的状态机与商业事实。
   关系    ：授权是启用的前提；启用 patch 的校验器拒绝未授权的条目；二者仍分开存储、分开审计（与上文「授权 vs 特性开关」一致，
             特性开关只管灰度）。
 ```

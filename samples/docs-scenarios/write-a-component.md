@@ -9,7 +9,7 @@ updated: 2026-12-02
 
 # 写一个组件
 
-组件是 Kun 分发与安装的单位：一个文件夹，里面一份清单 `.qian-plugin/plugin.json`，加上声明式的内容（工具描述、权限点、角色、事件、技能等），可以带 .NET 代码，也可以一行代码都没有。租户、身份、权限这些平台能力本身也是这样的组件。概念见[组件](/start/concepts/component)。
+组件是 Kun 分发与安装的单位：一个文件夹，里面一份清单 `.kun-plugin/plugin.json`，加上声明式的内容（工具描述、权限点、角色、事件、技能等），可以带 .NET 代码，也可以一行代码都没有。租户、身份、权限这些平台能力本身也是这样的组件。概念见[组件](/start/concepts/component)。
 
 这一页做一个带代码的组件 `com.example.notes`：它提供一个笔记服务，声明一项「新建笔记」的能力；清单里能从代码推出来的字段交给清单工具派生；最后写一个小宿主把它装上。末尾另讲[无代码的组件](#no-code)怎么起步。
 
@@ -17,7 +17,7 @@ updated: 2026-12-02
 
 这一页让你写进文件的代码，在 Kun 仓库的 [samples/docs/write-a-component](https://github.com/CavaiLAB/kun/tree/main/samples/docs/write-a-component) 里有一份。仓库的 CI 照第 1 至 5 步做一遍：平时用当前源码打的包和当前源码构建的清单工具，每次发版用刚发布的包和发布标签，清单工具的输出与宿主的输出都要和页面上的对得上。
 
-名字里带 `qian` 的地方（清单目录 `.qian-plugin/`、命令行 `qian`、平台组件 id 的前缀 `qian.`）是保留下来的运行期字面，不表示产品名。
+名字里带 `kun` 的地方（清单目录 `.kun-plugin/`、命令行 `kun`、平台组件 id 的前缀 `kun.`）是保留下来的运行期字面，不表示产品名。
 
 ## 先准备
 
@@ -109,10 +109,10 @@ public sealed partial class NotesJson : JsonSerializerContext;
 在类库旁边建组件文件夹 `notes/`：
 
 ```bash
-mkdir -p notes/.qian-plugin notes/tools
+mkdir -p notes/.kun-plugin notes/tools
 ```
 
-新建 `notes/.qian-plugin/plugin.json`：
+新建 `notes/.kun-plugin/plugin.json`：
 
 ```json
 {
@@ -132,7 +132,7 @@ mkdir -p notes/.qian-plugin notes/tools
 
 这些字段是清单的必填项。能从代码推出来的（`inject`、`provides`、`runtime`、工具描述）先留空，下一步由工具补上；组件 id、版本、展示、策略、scope 一直是手写的。
 
-信任等级（`policy.tier`）要留意：带进程内代码的组件（派生出来的 `runtime.form` 是 `module`），等级只能是 `system` 或 `official`，写成别的，清单工具的校验就不过（报 `.qian-plugin/plugin.json#/runtime/form`）。平台的规则是只有平台自己的和官方的组件，代码可以进平台的共享进程；别的来源的代码要隔离着跑，那条路是规划，见[组件模型规格](/design/prd/specs/component-model)第 11 节。没有代码的组件，各个等级都可以发布。
+信任等级（`policy.tier`）要留意：带进程内代码的组件（派生出来的 `runtime.form` 是 `module`），等级只能是 `system` 或 `official`，写成别的，清单工具的校验就不过（报 `.kun-plugin/plugin.json#/runtime/form`）。平台的规则是只有平台自己的和官方的组件，代码可以进平台的共享进程；别的来源的代码要隔离着跑，那条路是规划，见[组件模型规格](/design/prd/specs/component-model)第 11 节。没有代码的组件，各个等级都可以发布。
 
 ## 4 用清单工具派生
 
@@ -157,7 +157,7 @@ dotnet "${TOOL}" check "${DLL}" notes
 退出码是 1，列出清单与代码的差异：
 
 ```json
-{"changed":[{"file":"tools/note.create.json","pointer":""},{"file":".qian-plugin/plugin.json","pointer":"/provides"},{"file":".qian-plugin/plugin.json","pointer":"/runtime"},{"file":".qian-plugin/plugin.json","pointer":"/x-qian-generated"}],"applied":false}
+{"changed":[{"file":"tools/note.create.json","pointer":""},{"file":".kun-plugin/plugin.json","pointer":"/provides"},{"file":".kun-plugin/plugin.json","pointer":"/runtime"},{"file":".kun-plugin/plugin.json","pointer":"/x-kun-generated"}],"applied":false}
 ```
 
 同步，再比对一次：
@@ -173,7 +173,7 @@ dotnet "${TOOL}" check "${DLL}" notes
 {
   "provides": ["ExampleNotes"],
   "runtime": { "form": "module", "entry": "Acme.Notes.NotesPlugin, Acme.Notes" },
-  "x-qian-generated": {
+  "x-kun-generated": {
     "$generated": true,
     "fields": ["/inject", "/provides", "/runtime/form", "/runtime/entry"],
     "tools": ["tools/note.create.json"],
@@ -202,7 +202,7 @@ dotnet "${TOOL}" check "${DLL}" notes
 几条规矩：
 
 - `check` 只读：有差异退出 1，输入不对（比如上面的信任等级）退出 2，错误写成一行 ErrorDetail。
-- 代码里删掉一项 `[Capability]`、重新构建以后，`check` 会报出旧的 `tools/note.create.json` 与 `/x-qian-generated/tools`，`sync` 时把那个文件撤下。
+- 代码里删掉一项 `[Capability]`、重新构建以后，`check` 会报出旧的 `tools/note.create.json` 与 `/x-kun-generated/tools`，`sync` 时把那个文件撤下。
 - 改了代码就重新构建、重新 `sync`；放进持续集成时跑 `check`，有差异就失败。Kun 仓库对自己的全部组件就是这样做的。
 - 工具要加载你的程序集来读生成的元数据，只对自己信得过的本地构建用，不能拿它校验来路不明的组件包。
 
@@ -243,7 +243,7 @@ Console.WriteLine($"卸载后挂载树里的条目数：{runtime.DumpConfig().Co
 ```
 
 ```bash
-dotnet run -- ../notes/.qian-plugin/plugin.json
+dotnet run -- ../notes/.kun-plugin/plugin.json
 ```
 
 ```text
@@ -262,8 +262,8 @@ dotnet run -- ../notes/.qian-plugin/plugin.json
 
 | 想做的 | 现状 |
 |---|---|
-| 用 `qian add` 把这个组件装进别的宿主 | 命令行没有发布成包，要从仓库构建。安装经目录市场，按信任等级验签，带代码的组件还要把 NuGet 包发到包源；`qian add identity authz files` 这样的整组安装还没有收口。命令见 [CLI 与规格](/cli/commands) |
-| 平台的能力目录收录这项能力、经通用入口执行 | 能力目录的代码已有，在平台档的 `Kun.Capabilities` 等包里（装包要包源令牌，见[上手](/start/getting-started#packages)）。平台宿主调用 `AddKunCapabilities()` 装配；单独的宿主没有通用执行入口，要自己装配。规则与接口见[能力与函数](/sdk/dotnet/capabilities)，组件页 [qian.capabilities](/components/platform/qian.capabilities) 还是占位页 |
+| 用 `kun add` 把这个组件装进别的宿主 | 命令行没有发布成包，要从仓库构建。安装经目录市场，按信任等级验签，带代码的组件还要把 NuGet 包发到包源；`kun add identity authz files` 这样的整组安装还没有收口。命令见 [CLI 与规格](/cli/commands) |
+| 平台的能力目录收录这项能力、经通用入口执行 | 能力目录的代码已有，在平台档的 `Kun.Capabilities` 等包里（装包要包源令牌，见[上手](/start/getting-started#packages)）。平台宿主调用 `AddKunCapabilities()` 装配；单独的宿主没有通用执行入口，要自己装配。规则与接口见[能力与函数](/sdk/dotnet/capabilities)，组件页 [kun.capabilities](/components/platform/kun.capabilities) 还是占位页 |
 | 把目录里的能力交给 Agent 当工具 | `[Capability]` 上可以先写 `AgentExpose`、`RequiresConfirmation`，清单工具把它们写进工具描述的 `agent` 字段（上面的 `tools/note.create.json` 里就有）；把能力交给 Agent 的那一端是规划 |
 | 代码热装卸 | 没有承诺，更新代码靠重启进程 |
 | 插件基类、客户端门面、依赖注入登记的代码生成 | 推迟到 S2，现在用接口加 `ctx.Inject` |
@@ -274,12 +274,12 @@ dotnet run -- ../notes/.qian-plugin/plugin.json
 只有技能、命令、工具描述这类声明式内容、没有 .NET 代码的组件，用命令行生成骨架：
 
 ```bash
-pnpm exec qian init --template skill-only --id com.example.guide --name 使用指引 --cwd ./guide
+pnpm exec kun init --template skill-only --id com.example.guide --name 使用指引 --cwd ./guide
 ```
 
-会生成 `README.md`、`AGENTS.md`、`.qian-plugin/plugin.json`、`.qian/config.yml`、`profiles/minimal/qian.profile.yml`、`profiles/minimal/qian.patch.yml` 与 `skills/guide/SKILL.md`。清单里没有 `runtime`，信任等级是 `private`。README 的「模型体验」「已知限制与延期项」两节要照实填写。
+会生成 `README.md`、`AGENTS.md`、`.kun-plugin/plugin.json`、`.kun/config.yml`、`profiles/minimal/kun.profile.yml`、`profiles/minimal/kun.patch.yml` 与 `skills/guide/SKILL.md`。清单里没有 `runtime`，信任等级是 `private`。README 的「模型体验」「已知限制与延期项」两节要照实填写。
 
-命令行现在要从 Kun 仓库构建：在仓库根运行 `pnpm install`（前端依赖里的 `@cavailab/qian-*` 在 GitHub Packages，要带 `read:packages` 权限的令牌，配置见仓库 [README](https://github.com/CavaiLAB/kun/blob/main/README.md) 的「前端依赖与包源」），再运行 `pnpm --filter "qian..." build`。无代码组件装进 minimal profile、在两个租户之间隔离与卸载的过程，仓库里有一组语言无关的验收场景：[tck/runtime/skill-only.json](https://github.com/CavaiLAB/kun/blob/main/tck/runtime/skill-only.json)。
+命令行现在要从 Kun 仓库构建：在仓库根运行 `pnpm install`（前端依赖里的 `@cavailab/kun-*` 在 GitHub Packages，要带 `read:packages` 权限的令牌，配置见仓库 [README](https://github.com/CavaiLAB/kun/blob/main/README.md) 的「前端依赖与包源」），再运行 `pnpm --filter "kun..." build`。无代码组件装进 minimal profile、在两个租户之间隔离与卸载的过程，仓库里有一组语言无关的验收场景：[tck/runtime/skill-only.json](https://github.com/CavaiLAB/kun/blob/main/tck/runtime/skill-only.json)。
 
 ## 再往后
 

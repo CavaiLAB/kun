@@ -16,6 +16,6 @@ internal static class SchedulerScenario
 {
     internal static readonly string TenantA = Guid.NewGuid().ToString("D"), TenantB = Guid.NewGuid().ToString("D");
     internal static readonly JsonElement Parameters = JsonSerializer.SerializeToElement(new { mode = "normal", delayMs = 0 });
-    internal const string Target = "qian.scheduler.probe/run";
+    internal const string Target = "kun.scheduler.probe/run";
     internal static CancellationToken Ct => TestContext.Current.CancellationToken;
 }

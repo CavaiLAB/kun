@@ -11,7 +11,7 @@ namespace Kun.Data.AspNetCore.Tests;
 /// </summary>
 internal static class DataOwner
 {
-    public const string RoleName = "qian_owner";
+    public const string RoleName = "kun_owner";
     private static readonly ConcurrentDictionary<PostgresFixture, Lazy<Task<string>>> Created = new();
 
     public static Task<string> ConnectionStringAsync(PostgresFixture postgres) =>

@@ -23,7 +23,7 @@ public sealed partial class IdentityAuthzTests(PostgresFixture postgres) : CrmHo
         Guid[] customersA = [Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7()], customersB = [Guid.CreateVersion7(), Guid.CreateVersion7()];
         foreach (var (tenant, ids) in new[] { (A, customersA), (B, customersB) })
             foreach (var id in ids)
-                await Admin($"INSERT INTO plugin_qian_sample_crm.customers (id, tenant_id, name, created_at, is_deleted) VALUES ('{id}', '{tenant}', 'customer-{id:N}', now(), false);");
+                await Admin($"INSERT INTO plugin_kun_sample_crm.customers (id, tenant_id, name, created_at, is_deleted) VALUES ('{id}', '{tenant}', 'customer-{id:N}', now(), false);");
         var (personA, phoneA) = await NewPerson(host, "管理员甲"); var memberA = await Join(host, A, personA.Id, "管理员甲", administrator: true);
         var (personB, phoneB) = await NewPerson(host, "管理员乙"); var memberB = await Join(host, B, personB.Id, "管理员乙", administrator: true);
 
@@ -70,7 +70,7 @@ public sealed partial class IdentityAuthzTests(PostgresFixture postgres) : CrmHo
     public async Task 用户配额为5时第6个成员创建被真实配额端口拒绝_租户管理员计入_平台超管不计入_并发创建不越过上限()
     {
         await using var host = await Start(identity: true);
-        await Admin($"UPDATE plugin_qian_tenancy.tenants SET quotas = '{{\"users\":5}}' WHERE id = '{A}'::uuid;");
+        await Admin($"UPDATE plugin_kun_tenancy.tenants SET quotas = '{{\"users\":5}}' WHERE id = '{A}'::uuid;");
         var tenant = host.App.Services.GetRequiredService<ITenantContext>();
         var counter = host.Identity.Loader!.GetContext("identity", ScopeKey.Global).Inject<ITenantUserCounter>(TenantSettings.UserCounterKey);
         async Task<int> Users() { using var scope = tenant.BeginScope(Guid.ParseExact(A, "D")); return await counter.CountUsersAsync(Ct); }

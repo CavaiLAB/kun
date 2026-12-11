@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/schemas/ui/v2",
+  "$id": "https://kun.dev/schemas/ui/v2",
   "title": "Qian 组件 UI 表面",
   "description": "静态 UI 描述；桥接授权为显式可选扩展，contributions 必须声明 bridge。浏览器运行时可进一步拒绝尚未实现的表面。",
   "type": "object",
@@ -12,7 +12,7 @@
   ],
   "properties": {
     "$schema": {
-      "const": "https://qian.dev/schemas/ui/v2"
+      "const": "https://kun.dev/schemas/ui/v2"
     },
     "federation": {
       "type": "object",
@@ -41,10 +41,10 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "qian"
+        "jiangxin"
       ],
       "properties": {
-        "qian": {
+        "jiangxin": {
           "$ref": "#/$defs/text"
         }
       }
@@ -155,12 +155,12 @@
     },
     "slotId": {
       "enum": [
-        "qian.shell.nav/v1",
-        "qian.shell.settings/v1",
-        "qian.shell.user-menu/v1",
-        "qian.shell.command/v1",
-        "qian.shell.preview/v1",
-        "qian.shell.client-action/v1"
+        "kun.shell.nav/v1",
+        "kun.shell.settings/v1",
+        "kun.shell.user-menu/v1",
+        "kun.shell.command/v1",
+        "kun.shell.preview/v1",
+        "kun.shell.client-action/v1"
       ]
     },
     "contribution": {
@@ -206,7 +206,7 @@
           "if": {
             "properties": {
               "slot": {
-                "const": "qian.shell.nav/v1"
+                "const": "kun.shell.nav/v1"
               }
             },
             "required": [
@@ -226,7 +226,7 @@
           "if": {
             "properties": {
               "slot": {
-                "const": "qian.shell.client-action/v1"
+                "const": "kun.shell.client-action/v1"
               }
             },
             "required": [

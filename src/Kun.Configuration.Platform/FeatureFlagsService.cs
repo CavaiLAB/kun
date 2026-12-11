@@ -54,11 +54,11 @@ internal sealed partial class FeatureFlagsService : IFeatureFlags, IDisposable
             catch (InvalidDataException) { }
         }
         ConfigTelemetry.ReloadFailed.Add(1, new KeyValuePair<string, object?>("options.type", typeof(IFeatureFlags).FullName),
-            new KeyValuePair<string, object?>("options.name", ""), new KeyValuePair<string, object?>("plugin", "qian.config"));
+            new KeyValuePair<string, object?>("options.name", ""), new KeyValuePair<string, object?>("plugin", "kun.config"));
         LogRejected(_logger);
         _notifier.Publish(new ConfigReloadFailed(typeof(IFeatureFlags).FullName!, "", FeatureFlagRules.Namespace, 1,
             ConfigErrors.ReloadRejected.Code)
-        { Plugin = "qian.config" }, _logger);
+        { Plugin = "kun.config" }, _logger);
     }
 
     public void Dispose()

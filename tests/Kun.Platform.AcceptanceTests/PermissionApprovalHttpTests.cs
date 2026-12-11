@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Kun.Platform.AcceptanceTests;
 
 // S1-AGT-002 验收 3：安装时由租户管理员批准反向权限的 HTTP API（S1 只有 API，S2 才有 UI），经参考宿主的真实 JWT、租户边界与 RBAC
-// （仓库 metadata 的角色模板：tenant.owner / tenant.admin 持 qian.lifecycle:install:approve）。A 的调用者是 Owner，B 的调用者只是使用者。
+// （仓库 metadata 的角色模板：tenant.owner / tenant.admin 持 kun.lifecycle:install:approve）。A 的调用者是 Owner，B 的调用者只是使用者。
 // S1-AGT-006 补：批准经真实路径写入该租户审计链；tenant.admin 只凭仓库角色模板即可批准，同租户的普通使用者 404。
 public sealed partial class LifecycleProfileTests
 {
@@ -104,7 +104,7 @@ public sealed partial class LifecycleProfileTests
         var data = host.App.Services.GetRequiredService<IDataService>(); var tenant = host.App.Services.GetRequiredService<ITenantContext>();
         using (tenant.BeginScope(Guid.ParseExact(A, "D")))
         {
-            // 只授角色、不另授权限点：管理员能否批准完全取决于仓库 plugins/qian.lifecycle/metadata/roles.json（宿主按它把角色模板装进 A）。
+            // 只授角色、不另授权限点：管理员能否批准完全取决于仓库 plugins/kun.lifecycle/metadata/roles.json（宿主按它把角色模板装进 A）。
             // 参考宿主只收机器主体，两者都是 A 的服务主体；用户主体的批准人与主体类型见 Kun.Lifecycle.Tests。
             var roles = new PostgresTenantRoleStore(data, tenant);
             await roles.AssignAsync("tenant.admin", "service", ApprovalAdmin, "test-bootstrap", Ct);

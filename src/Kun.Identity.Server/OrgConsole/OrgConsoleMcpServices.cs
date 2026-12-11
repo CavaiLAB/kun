@@ -608,7 +608,7 @@ internal sealed partial class OrgConsoleService
                     ? (input.DeploymentMode == "warm" ? "warm" : "on_demand")
                     : "direct";
                 resourceUrl = installKind is "npx" or "uvx"
-                    ? $"https://stdio-runner.qian.internal/{finalId}"
+                    ? $"https://stdio-runner.kun.internal/{finalId}"
                     : parsed.ResourceUrl;
 
                 if (!ConnectorRegistry.TryValidateManagedUrl(resourceUrl, ConnectorReg.AllowLoopbackHttp, addressPolicy, out _))
@@ -1458,7 +1458,7 @@ internal sealed partial class OrgConsoleService
         var hasRelease = await db.Set<MarketplaceReleaseRow>().AnyAsync(r => r.PackageId == connector.Id, ct).ConfigureAwait(false);
         if (!hasRelease)
         {
-            var egressList = Uri.TryCreate(connector.ResourceUrl, UriKind.Absolute, out var u) && !u.IdnHost.EndsWith(".qian.internal", StringComparison.Ordinal)
+            var egressList = Uri.TryCreate(connector.ResourceUrl, UriKind.Absolute, out var u) && !u.IdnHost.EndsWith(".kun.internal", StringComparison.Ordinal)
                 ? new[] { u.IdnHost.ToLowerInvariant() }
                 : Array.Empty<string>();
             var surfaces = new MarketplacePackageSurfacesView([], [connector.Id], [], ["mcp:outbound"], egressList, false);

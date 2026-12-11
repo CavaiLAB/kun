@@ -17,8 +17,8 @@ namespace Kun.Platform.Host;
 /// 同进程身份分支（S1-DEP-011，R143 的 staging 过渡形状，装配方式按 R150 ①）：身份服务与开通申请组件进平台宿主的同一插件树，身份请求走自己的分支；
 /// 网关仍是独立进程。只在配置 <c>Identity:InProcess=true</c> 时启用，否则宿主保持 S1-DEP-009 的形状（身份不在进程内）。
 /// <list type="bullet">
-/// <item><see cref="Extend"/>：登记 <c>qian.identity.server</c> 与 <c>qian.tenancy.signup</c> 的目录项与数据上下文，内置扩展 overlay（<see cref="OverlayFile"/>）把 platform profile 的
-/// <c>identity</c> 条目换成身份服务并加 <c>tenancy.signup</c>；身份事件并进同一次事件与中介者登记；开通申请的运营接口挂进运营端点组（受众 <c>qian-operations</c>）。</item>
+/// <item><see cref="Extend"/>：登记 <c>kun.identity.server</c> 与 <c>kun.tenancy.signup</c> 的目录项与数据上下文，内置扩展 overlay（<see cref="OverlayFile"/>）把 platform profile 的
+/// <c>identity</c> 条目换成身份服务并加 <c>tenancy.signup</c>；身份事件并进同一次事件与中介者登记；开通申请的运营接口挂进运营端点组（受众 <c>jiangxin-operations</c>）。</item>
 /// <item><see cref="Configure"/>：身份分支的中间件与端点：OIDC 协议面、账号接口、认证页族、申请人接口与公开页，不经平台管线（网关 S2S 认证、租户 scope、授权 PEP）。</item>
 /// </list>
 /// 同进程后经本宿主做的授权变更由 Authz 经进程内的身份账号端口递增身份修订并抬高 PEP 下限（S1-DEC-027 / S1-AZ-009），本宿主不登记身份侧的授权事件订阅（避免双递增）。
@@ -52,9 +52,9 @@ public static class PlatformIdentity
         var environment = composition.Builder.Environment;
         composition
             .AddPatch(configuration["Identity:Overlay"] is { Length: > 0 } overlay ? overlay : Path.Combine(AppContext.BaseDirectory, OverlayFile))
-            .AddComponent(new PlatformComponent("qian.identity.server", "Kun.Identity.Server.IdentityServerComponent, Kun.Identity.Server", activation => PlatformConnectionVault.Component(configuration, environment, activation.Runtime),
+            .AddComponent(new PlatformComponent("kun.identity.server", "Kun.Identity.Server.IdentityServerComponent, Kun.Identity.Server", activation => PlatformConnectionVault.Component(configuration, environment, activation.Runtime),
                 services => RegisterIdentity(services, environment)))
-            .AddComponent(new PlatformComponent("qian.tenancy.signup", "Kun.Tenancy.Signup.TenancySignupComponent, Kun.Tenancy.Signup", _ => new TenancySignupComponent(),
+            .AddComponent(new PlatformComponent("kun.tenancy.signup", "Kun.Tenancy.Signup.TenancySignupComponent, Kun.Tenancy.Signup", _ => new TenancySignupComponent(),
                 services => services.AddAppData<TenancySignupDbContext>(TenancySignupDbContext.Schema)))
             .AddEvents(registrar => registrar.RegisterIdentityEvents())
             .AddMediator(mediator => mediator.AddKunIdentityEvents())
@@ -118,11 +118,11 @@ public static class PlatformIdentity
         }
         var issuer = services.ConfigString("issuer") is { } value && Uri.TryCreate(value, UriKind.Absolute, out var parsed) ? parsed
             : throw new InvalidOperationException("identity 条目的配置缺少合法的 issuer（环境 overlay 给出身份发行方地址）。");
-        var protection = services.Services.AddDataProtection().SetApplicationName("qian.identity");
+        var protection = services.Services.AddDataProtection().SetApplicationName(LegacyNamingMigration.ApplicationName);
         // 认证页族的账号 Cookie 与防伪令牌靠数据保护密钥解密；只读根文件系统下缺省位置不可写，staging 挂 emptyDir（重启即需重新登录），多副本时须共享目录。
         if (configuration["Identity:DataProtectionKeysDirectory"] is { Length: > 0 } keys) protection.PersistKeysToFileSystem(new DirectoryInfo(Path.GetFullPath(keys)));
         // 账号 Cookie scheme：未登录的授权请求挑战到同源认证页族 /login?ReturnUrl=…（页面登录后回到授权请求签发授权码）。
-        services.Services.AddAuthentication().AddCookie("qian.identity.signin", cookie => cookie.LoginPath = IdentityPagesHosting.PagesPath);
+        services.Services.AddAuthentication().AddCookie("kun.identity.signin", cookie => cookie.LoginPath = IdentityPagesHosting.PagesPath);
         services.Services.AddHttpClient();
         services.Services.AddKunIdentityServer(new IdentityServerOptions
         {
@@ -147,7 +147,7 @@ public static class PlatformIdentity
             ConsentType = ConsentTypes.Implicit
         };
         descriptor.Permissions.UnionWith([Permissions.Endpoints.Token, Permissions.GrantTypes.ClientCredentials,
-            Permissions.Prefixes.Scope + "qian.api"]);
+            Permissions.Prefixes.Scope + "kun.api"]);
         return new IdentityClientRegistration { Application = descriptor, TenantId = tenantId, Resources = [Required(section, "Resource")] };
     }
 
@@ -187,7 +187,7 @@ public static class PlatformIdentity
         if (section["PostLogoutRedirectUri"] is { Length: > 0 } postLogout)
             descriptor.PostLogoutRedirectUris.Add(new Uri(postLogout, UriKind.Absolute));
         descriptor.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.Endpoints.EndSession, Permissions.Endpoints.Revocation,
-            Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "qian.api",
+            Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "kun.api",
             .. section.GetSection("Scopes").GetChildren().Select(scope => scope.Value).OfType<string>().Select(scope => Permissions.Prefixes.Scope + scope)]);
         // 端类型（会话列表、单端模式按它算）：可选。公开客户端登录后有自己的一份账号会话，不写时缺省 desktop；带密钥的客户端（网关 BFF）缺省仍是 pc。
         var deviceType = section["DeviceType"] is { Length: > 0 } device ? device : publicClient ? "desktop" : "pc";

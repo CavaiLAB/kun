@@ -29,7 +29,7 @@ public sealed partial class TenantOperationsTests
         Assert.Equal([TenancyEvents.Created], await EventTypes(TenancyDbContext.Schema, id));
         var lifecycle = LifecyclePlatform.Lifecycle(business);
         var crm = await lifecycle.InstallAsync(platform.Artifacts["1.0.0"], "root", Ct); await lifecycle.ActivateAsync(crm.PluginId, crm.Revision, "root", Ct);
-        await lifecycle.EntitleAsync(id, "qian.sample.crm", "root", Ct); await lifecycle.ProvisionAsync(id, "qian.sample.crm", "root", Ct);
+        await lifecycle.EntitleAsync(id, "kun.sample.crm", "root", Ct); await lifecycle.ProvisionAsync(id, "kun.sample.crm", "root", Ct);
         await lifecycle.MountAsync(new ScopeKey("tenant", id), Entry("1.0.0"), "root", Ct);
         using (business.App.Services.GetRequiredService<ITenantContext>().BeginScope(Guid.ParseExact(id, "D")))
             await source.Inject<ITenantRoleGrant>(TenantRoleGrant.Key).AssignAsync("tenant.owner", "service", Writer, "root", Ct);
@@ -47,8 +47,8 @@ public sealed partial class TenantOperationsTests
         { using var response = await Manage(HttpMethod.Post, path + ":" + action); Assert.Equal(HttpStatusCode.OK, response.StatusCode); }
         using (var allowed = await business.Get(id, "/api/customers")) Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
         // 固定扫描前置的数据库时间，不以等待真实调度器冒充本任务范围。
-        await Admin($"UPDATE plugin_qian_tenancy.tenants SET valid_until=now()-interval '1 second' WHERE id='{id}'::uuid;");
-        var scan = source.Inject<IExecutableCapability>(CapabilityBindingRegistration.Key, "qian.tenancy/tenant.scan-expired");
+        await Admin($"UPDATE plugin_kun_tenancy.tenants SET valid_until=now()-interval '1 second' WHERE id='{id}'::uuid;");
+        var scan = source.Inject<IExecutableCapability>(CapabilityBindingRegistration.Key, "kun.tenancy/tenant.scan-expired");
         var input = JsonSerializer.SerializeToElement(new { idempotencyKey = Guid.CreateVersion7(), limit = 100 });
         Assert.Equal(1, (await scan.InvokeAsync(source, input, Ct)).GetProperty("expired").GetInt32());
         Assert.Equal(0, (await scan.InvokeAsync(source, input, Ct)).GetProperty("expired").GetInt32());

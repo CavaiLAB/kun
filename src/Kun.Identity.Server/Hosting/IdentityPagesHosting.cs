@@ -5,7 +5,7 @@ using Microsoft.Extensions.FileProviders;
 
 namespace Kun.Identity.Server;
 
-/// <summary>认证页族（packages/qian-identity-ui 的构建产物）与身份服务同源的静态托管（S1-YUE-012）。</summary>
+/// <summary>认证页族（packages/kun-identity-ui 的构建产物）与身份服务同源的静态托管（S1-YUE-012）。</summary>
 public static class IdentityPagesHosting
 {
     /// <summary>认证页族的托管路径（构建产物的 Vite base 为 <c>/login/</c>）；账号 Cookie scheme 的 LoginPath 应指向它。</summary>

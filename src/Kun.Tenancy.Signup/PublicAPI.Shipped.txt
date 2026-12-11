@@ -11,8 +11,8 @@ Kun.Tenancy.Signup.TenancySignupPlugin
 Kun.Tenancy.Signup.TenancySignupPlugin.ApplyAsync(Kun.Runtime.IPluginContext! ctx, System.Text.Json.JsonElement config, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
 Kun.Tenancy.Signup.TenancySignupPlugin.Inject.get -> System.Collections.Generic.IReadOnlyList<Kun.Runtime.ServiceKey>!
 Kun.Tenancy.Signup.TenancySignupPlugin.TenancySignupPlugin() -> void
-const Kun.Tenancy.Signup.TenancySignupDbContext.Schema = "plugin_qian_tenancy_signup" -> string!
-const Kun.Tenancy.Signup.TenancySignupEndpoints.CookieName = "qian.signup" -> string!
+const Kun.Tenancy.Signup.TenancySignupDbContext.Schema = "plugin_kun_tenancy_signup" -> string!
+const Kun.Tenancy.Signup.TenancySignupEndpoints.CookieName = "kun.signup" -> string!
 const Kun.Tenancy.Signup.TenancySignupEndpoints.CookiePath = "/api/signup" -> string!
 const Kun.Tenancy.Signup.TenancySignupPagesHosting.PagesPath = "/signup" -> string!
 static Kun.Tenancy.Signup.TenancySignupComponent.OptionalInject.get -> System.Collections.Generic.IReadOnlyList<Kun.Runtime.ServiceKey>!

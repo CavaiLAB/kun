@@ -25,10 +25,10 @@ public static class AuditPlatformAccess
         if (writerRole == producerRole || writerRole == platformRole || producerRole == platformRole)
             throw new ArgumentException("平台审计登录、函数所有者与生产方角色必须两两分离。", nameof(producerRole));
         return $"""
-            DO $qian_audit$
+            DO $kun_audit$
             BEGIN
             {AuditTransactionAccess.RoleGuards(writerRole, producerRole)}
-            END $qian_audit$;
+            END $kun_audit$;
 
             """ + PolicySql(platformRole, writerRole) + FunctionSql(platformRole, writerRole, producerRole);
     }
@@ -49,7 +49,7 @@ public static class AuditPlatformAccess
     {
         var predicate = Predicate(platformRole, writerRole);
         return $"""
-            DO $qian_audit$
+            DO $kun_audit$
             BEGIN
               IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname = '{platformRole}'
                 AND r.rolcanlogin AND NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcreatedb
@@ -57,18 +57,18 @@ public static class AuditPlatformAccess
                 AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m WHERE m.roleid = r.oid OR m.member = r.oid))
               THEN RAISE EXCEPTION 'audit platform role must be a dedicated restricted login'; END IF;
               IF (SELECT count(*) FROM pg_catalog.pg_policy p JOIN pg_catalog.pg_class c ON c.oid = p.polrelid
-                JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'plugin_qian_audit'
-                AND c.relname IN ('audit_entries', 'audit_chain_state') AND p.polname = 'qian_tenant_guard'
+                JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'plugin_kun_audit'
+                AND c.relname IN ('audit_entries', 'audit_chain_state') AND p.polname = 'kun_tenant_guard'
                 AND NOT p.polpermissive AND c.relrowsecurity AND c.relforcerowsecurity) <> 2
               THEN RAISE EXCEPTION 'audit tenant guards must already exist'; END IF;
-            END $qian_audit$;
-            ALTER POLICY qian_tenant_guard ON plugin_qian_audit.audit_entries USING ({predicate}) WITH CHECK ({predicate});
-            ALTER POLICY qian_tenant_guard ON plugin_qian_audit.audit_chain_state USING ({predicate}) WITH CHECK ({predicate});
-            GRANT USAGE ON SCHEMA plugin_qian_audit TO "{platformRole}";
-            GRANT SELECT, INSERT ON plugin_qian_audit.audit_entries TO "{platformRole}";
-            GRANT SELECT, INSERT, UPDATE ON plugin_qian_audit.audit_chain_state TO "{platformRole}";
-            REVOKE UPDATE, DELETE, TRUNCATE ON plugin_qian_audit.audit_entries FROM "{platformRole}";
-            REVOKE DELETE, TRUNCATE ON plugin_qian_audit.audit_chain_state FROM "{platformRole}";
+            END $kun_audit$;
+            ALTER POLICY kun_tenant_guard ON plugin_kun_audit.audit_entries USING ({predicate}) WITH CHECK ({predicate});
+            ALTER POLICY kun_tenant_guard ON plugin_kun_audit.audit_chain_state USING ({predicate}) WITH CHECK ({predicate});
+            GRANT USAGE ON SCHEMA plugin_kun_audit TO "{platformRole}";
+            GRANT SELECT, INSERT ON plugin_kun_audit.audit_entries TO "{platformRole}";
+            GRANT SELECT, INSERT, UPDATE ON plugin_kun_audit.audit_chain_state TO "{platformRole}";
+            REVOKE UPDATE, DELETE, TRUNCATE ON plugin_kun_audit.audit_entries FROM "{platformRole}";
+            REVOKE DELETE, TRUNCATE ON plugin_kun_audit.audit_chain_state FROM "{platformRole}";
 
             """;
     }
@@ -81,7 +81,7 @@ public static class AuditPlatformAccess
           IF session_user::text = '{platformRole}'
             OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname = session_user AND r.rolcanlogin AND NOT r.rolsuper AND NOT r.rolbypassrls)
             OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_proc p CROSS JOIN LATERAL pg_catalog.aclexplode(p.proacl) a
-              WHERE p.oid = 'plugin_qian_audit.{function}'::pg_catalog.regprocedure AND a.privilege_type = 'EXECUTE'
+              WHERE p.oid = 'plugin_kun_audit.{function}'::pg_catalog.regprocedure AND a.privilege_type = 'EXECUTE'
                 AND a.grantee = (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = session_user))
             OR EXISTS (SELECT 1 FROM pg_catalog.pg_roles r JOIN pg_catalog.pg_auth_members m ON (m.roleid = r.oid OR m.member = r.oid) WHERE r.rolname = '{writerRole}')
           THEN RAISE EXCEPTION 'platform audit caller refused' USING ERRCODE = '42501'; END IF;
@@ -92,27 +92,27 @@ public static class AuditPlatformAccess
     private static string FunctionSql(string platformRole, string writerRole, string producerRole) => $$"""
         {{AuditTransactionAccess.WriterGrants(writerRole)}}
 
-        CREATE OR REPLACE FUNCTION plugin_qian_audit.platform_tip(p_id uuid)
+        CREATE OR REPLACE FUNCTION plugin_kun_audit.platform_tip(p_id uuid)
         RETURNS TABLE(next_seq bigint, previous_hash text, existing_seq bigint, existing_previous text, existing_hash text)
-        LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $qian_audit$
+        LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $kun_audit$
         DECLARE n bigint; h text;
         BEGIN
         {{CallerGuard(platformRole, writerRole, "platform_tip(uuid)")}}
-          PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('qian.audit:platform', 0));
+          PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('kun.audit:platform', 0));
           RETURN QUERY SELECT NULL::bigint, NULL::text, e.seq, e.prev_hash::text, e.content_hash::text
-            FROM plugin_qian_audit.audit_entries e WHERE e.id = p_id AND e.tenant_id IS NULL;
+            FROM plugin_kun_audit.audit_entries e WHERE e.id = p_id AND e.tenant_id IS NULL;
           IF FOUND THEN RETURN; END IF;
-          SELECT c.tip_seq, c.tip_hash INTO n, h FROM plugin_qian_audit.audit_chain_state c WHERE c.chain_key = 'platform' AND c.tenant_id IS NULL FOR UPDATE;
+          SELECT c.tip_seq, c.tip_hash INTO n, h FROM plugin_kun_audit.audit_chain_state c WHERE c.chain_key = 'platform' AND c.tenant_id IS NULL FOR UPDATE;
           IF NOT FOUND THEN n := 0; h := NULL; END IF;
           IF n < 0 OR n = 9223372036854775807 OR (n = 0 AND h IS NOT NULL)
-            OR (n > 0 AND NOT EXISTS (SELECT 1 FROM plugin_qian_audit.audit_entries e
+            OR (n > 0 AND NOT EXISTS (SELECT 1 FROM plugin_kun_audit.audit_entries e
               WHERE e.chain_key = 'platform' AND e.seq = n AND e.content_hash = h AND e.tenant_id IS NULL))
           THEN RAISE EXCEPTION 'invalid audit chain tip' USING ERRCODE = '23514'; END IF;
           RETURN QUERY SELECT n + 1, h, NULL::bigint, NULL::text, NULL::text;
-        END $qian_audit$;
+        END $kun_audit$;
 
-        CREATE OR REPLACE FUNCTION plugin_qian_audit.platform_append(p_body text, p_previous text, p_hash text)
-        RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $qian_audit$
+        CREATE OR REPLACE FUNCTION plugin_kun_audit.platform_append(p_body text, p_previous text, p_hash text)
+        RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $kun_audit$
         DECLARE b jsonb; n bigint; h text; event_id uuid;
         BEGIN
         {{CallerGuard(platformRole, writerRole, "platform_append(text,text,text)")}}
@@ -124,29 +124,29 @@ public static class AuditPlatformAccess
           IF event_id = '00000000-0000-0000-0000-000000000000'::uuid
             OR p_hash IS DISTINCT FROM pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(COALESCE(p_previous, '') || p_body, 'UTF8')), 'hex')
           THEN RAISE EXCEPTION 'invalid audit digest' USING ERRCODE = '23514'; END IF;
-          PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('qian.audit:platform', 0));
-          SELECT c.tip_seq, c.tip_hash INTO n, h FROM plugin_qian_audit.audit_chain_state c WHERE c.chain_key = 'platform' AND c.tenant_id IS NULL FOR UPDATE;
+          PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('kun.audit:platform', 0));
+          SELECT c.tip_seq, c.tip_hash INTO n, h FROM plugin_kun_audit.audit_chain_state c WHERE c.chain_key = 'platform' AND c.tenant_id IS NULL FOR UPDATE;
           IF NOT FOUND THEN n := 0; h := NULL; END IF;
           IF (b->>'seq')::bigint <> n + 1 OR p_previous IS DISTINCT FROM h
           THEN RAISE EXCEPTION 'audit chain changed' USING ERRCODE = '40001'; END IF;
-          INSERT INTO plugin_qian_audit.audit_chain_state(chain_key, tenant_id, tip_seq, tip_hash)
+          INSERT INTO plugin_kun_audit.audit_chain_state(chain_key, tenant_id, tip_seq, tip_hash)
             VALUES ('platform', NULL, 0, NULL) ON CONFLICT (chain_key) DO NOTHING;
-          INSERT INTO plugin_qian_audit.audit_entries
+          INSERT INTO plugin_kun_audit.audit_entries
             (id,tenant_id,chain_key,seq,prev_hash,content_hash,actor_type,actor_id,on_behalf_of,capability_id,contract_version,input_hash,channel,resource,result,trace_id,occurred_at,payload)
           VALUES (event_id,NULL,'platform',(b->>'seq')::bigint,p_previous,p_hash,b->>'actor_type',b->>'actor_id',b->>'on_behalf_of',
             b->>'capability_id',b->>'contract_version',b->>'input_hash',b->>'channel',b->>'resource',b->>'result',b->>'trace_id',
             (b->>'occurred_at')::timestamptz,b->'payload');
-          UPDATE plugin_qian_audit.audit_chain_state SET tip_seq = (b->>'seq')::bigint, tip_hash = p_hash WHERE chain_key = 'platform' AND tenant_id IS NULL;
-        END $qian_audit$;
+          UPDATE plugin_kun_audit.audit_chain_state SET tip_seq = (b->>'seq')::bigint, tip_hash = p_hash WHERE chain_key = 'platform' AND tenant_id IS NULL;
+        END $kun_audit$;
 
-        ALTER FUNCTION plugin_qian_audit.platform_tip(uuid) OWNER TO "{{writerRole}}";
-        ALTER FUNCTION plugin_qian_audit.platform_append(text,text,text) OWNER TO "{{writerRole}}";
-        REVOKE CREATE ON SCHEMA plugin_qian_audit FROM "{{writerRole}}";
-        REVOKE ALL ON FUNCTION plugin_qian_audit.platform_tip(uuid) FROM PUBLIC;
-        REVOKE ALL ON FUNCTION plugin_qian_audit.platform_append(text,text,text) FROM PUBLIC;
-        GRANT USAGE ON SCHEMA plugin_qian_audit TO "{{producerRole}}";
-        GRANT EXECUTE ON FUNCTION plugin_qian_audit.platform_tip(uuid) TO "{{producerRole}}";
-        GRANT EXECUTE ON FUNCTION plugin_qian_audit.platform_append(text,text,text) TO "{{producerRole}}";
+        ALTER FUNCTION plugin_kun_audit.platform_tip(uuid) OWNER TO "{{writerRole}}";
+        ALTER FUNCTION plugin_kun_audit.platform_append(text,text,text) OWNER TO "{{writerRole}}";
+        REVOKE CREATE ON SCHEMA plugin_kun_audit FROM "{{writerRole}}";
+        REVOKE ALL ON FUNCTION plugin_kun_audit.platform_tip(uuid) FROM PUBLIC;
+        REVOKE ALL ON FUNCTION plugin_kun_audit.platform_append(text,text,text) FROM PUBLIC;
+        GRANT USAGE ON SCHEMA plugin_kun_audit TO "{{producerRole}}";
+        GRANT EXECUTE ON FUNCTION plugin_kun_audit.platform_tip(uuid) TO "{{producerRole}}";
+        GRANT EXECUTE ON FUNCTION plugin_kun_audit.platform_append(text,text,text) TO "{{producerRole}}";
 
         """;
 
@@ -160,15 +160,15 @@ public static class AuditPlatformAccess
               AND r.rolcanlogin AND NOT r.rolsuper AND NOT r.rolbypassrls AND NOT r.rolcreatedb
               AND NOT r.rolcreaterole AND NOT r.rolreplication AND NOT r.rolinherit
               AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m WHERE m.roleid = r.oid OR m.member = r.oid))
-              AND pg_catalog.has_schema_privilege(@role, 'plugin_qian_audit', 'USAGE')
-              AND pg_catalog.has_table_privilege(@role, 'plugin_qian_audit.audit_entries', 'SELECT')
-              AND pg_catalog.has_table_privilege(@role, 'plugin_qian_audit.audit_entries', 'INSERT')
-              AND NOT pg_catalog.has_table_privilege(@role, 'plugin_qian_audit.audit_entries', 'UPDATE')
-              AND NOT pg_catalog.has_table_privilege(@role, 'plugin_qian_audit.audit_entries', 'DELETE')
-              AND NOT pg_catalog.has_table_privilege(@role, 'plugin_qian_audit.audit_entries', 'TRUNCATE')
-              AND pg_catalog.has_table_privilege(@role, 'plugin_qian_audit.audit_chain_state', 'SELECT')
-              AND pg_catalog.has_table_privilege(@role, 'plugin_qian_audit.audit_chain_state', 'INSERT')
-              AND pg_catalog.has_table_privilege(@role, 'plugin_qian_audit.audit_chain_state', 'UPDATE')
+              AND pg_catalog.has_schema_privilege(@role, 'plugin_kun_audit', 'USAGE')
+              AND pg_catalog.has_table_privilege(@role, 'plugin_kun_audit.audit_entries', 'SELECT')
+              AND pg_catalog.has_table_privilege(@role, 'plugin_kun_audit.audit_entries', 'INSERT')
+              AND NOT pg_catalog.has_table_privilege(@role, 'plugin_kun_audit.audit_entries', 'UPDATE')
+              AND NOT pg_catalog.has_table_privilege(@role, 'plugin_kun_audit.audit_entries', 'DELETE')
+              AND NOT pg_catalog.has_table_privilege(@role, 'plugin_kun_audit.audit_entries', 'TRUNCATE')
+              AND pg_catalog.has_table_privilege(@role, 'plugin_kun_audit.audit_chain_state', 'SELECT')
+              AND pg_catalog.has_table_privilege(@role, 'plugin_kun_audit.audit_chain_state', 'INSERT')
+              AND pg_catalog.has_table_privilege(@role, 'plugin_kun_audit.audit_chain_state', 'UPDATE')
             """;
         var parameter = command.CreateParameter(); parameter.ParameterName = "role"; parameter.Value = role; command.Parameters.Add(parameter);
         if (await command.ExecuteScalarAsync(ct).ConfigureAwait(false) is not true)

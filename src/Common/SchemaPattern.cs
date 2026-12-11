@@ -18,7 +18,7 @@ internal static class SchemaPattern
     internal const int CacheSize = 128;
     internal static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
     // 展开量词后字符、类、. 与锚点的总数上限，量词的每个边界也不能超过它。NonBacktracking 按展开后的规模估算自动机，含锚点时约为该数的 5 倍，
-    // 超过 10000 即拒绝构造；先按这条确定的规则拒绝，接受与否不再取决于 .NET 的估算，TS 移植（packages/qian-surfaces/src/schema-pattern.ts）才能逐例一致。
+    // 超过 10000 即拒绝构造；先按这条确定的规则拒绝，接受与否不再取决于 .NET 的估算，TS 移植（packages/kun-surfaces/src/schema-pattern.ts）才能逐例一致。
     internal const int MaxSize = 1000;
     private const int Universe = char.MaxValue + 1;
     private static readonly ConcurrentDictionary<(string Pattern, bool FoldCase), Regex> Cache = new();

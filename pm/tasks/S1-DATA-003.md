@@ -18,7 +18,7 @@ updated: 2026-10-14
 
 ## 背景
 
-`BaseDataType`（int / bigint / decimal / float / datetime / varchar / text / bool / json / uuid，系统类不可删）、`DbDialect`（postgres）、`DialectTypeMapping`（长度 / 精度 / 区间校验）作为种子数据与 `GET /api/data/meta/types`；方言为独立组件 `Qian.Data.Dialect.Pg`（数据包，`qian.data.dialect/v1` SPI）；`DataConnection`（凭证只存 secretRef、`POST /connections/{id}:test`、详情不回传密钥）；`StandardField` 由基类固化。MySQL 方言本期不做。
+`BaseDataType`（int / bigint / decimal / float / datetime / varchar / text / bool / json / uuid，系统类不可删）、`DbDialect`（postgres）、`DialectTypeMapping`（长度 / 精度 / 区间校验）作为种子数据与 `GET /api/data/meta/types`；方言为独立组件 `Kun.Data.Dialect.Pg`（数据包，`kun.data.dialect/v1` SPI）；`DataConnection`（凭证只存 secretRef、`POST /connections/{id}:test`、详情不回传密钥）；`StandardField` 由基类固化。MySQL 方言本期不做。
 
 ## 验收
 
@@ -30,5 +30,5 @@ updated: 2026-10-14
 
 - 2026-10-06 planner：创建任务
 - 2026-10-14 claude：开始
-- 2026-10-14 claude：实现 10 个系统基准类型种子与目录（IDataTypeCatalog）、方言 SPI qian.data.dialect/v1 与 Data.Dialects 注册表、PostgreSQL 方言包 Qian.Data.Dialect.Pg（映射数据 + Npgsql 探测）、按租户隔离的 IDataConnectionRegistry（data_connections 迁移、口令只存租户 secretRef、使用点解析）与 Qian.Data.AspNetCore 端点。验收证据：MetaTypesEndpointTests 返回 10 个类型与 pg 方言映射并通过目录 Schema、删除 int/varchar/uuid 均 409 DATA_TYPE_PROTECTED；ConnectionEndpointTests 在真实 PostgreSQL 上可达库 200、端口关闭 422 UNREACHABLE、错误口令/缺失库/缺失 schema 422 REJECTED、越权密钥 403，详情与列表不含口令且无 password 成员；DataTypeContractTests 与 PG 映射用例拒绝超出长度/精度/小数位/取值区间的字段定义
-- 2026-10-14 claude：完成：随 idadawn/qian#79 合并完成（合并前提是 PR 全部检查通过）
+- 2026-10-14 claude：实现 10 个系统基准类型种子与目录（IDataTypeCatalog）、方言 SPI kun.data.dialect/v1 与 Data.Dialects 注册表、PostgreSQL 方言包 Kun.Data.Dialect.Pg（映射数据 + Npgsql 探测）、按租户隔离的 IDataConnectionRegistry（data_connections 迁移、口令只存租户 secretRef、使用点解析）与 Kun.Data.AspNetCore 端点。验收证据：MetaTypesEndpointTests 返回 10 个类型与 pg 方言映射并通过目录 Schema、删除 int/varchar/uuid 均 409 DATA_TYPE_PROTECTED；ConnectionEndpointTests 在真实 PostgreSQL 上可达库 200、端口关闭 422 UNREACHABLE、错误口令/缺失库/缺失 schema 422 REJECTED、越权密钥 403，详情与列表不含口令且无 password 成员；DataTypeContractTests 与 PG 映射用例拒绝超出长度/精度/小数位/取值区间的字段定义
+- 2026-10-14 claude：完成：随 idadawn/kun#79 合并完成（合并前提是 PR 全部检查通过）

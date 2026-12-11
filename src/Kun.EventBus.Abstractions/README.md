@@ -26,11 +26,11 @@
 
 `Parse` 拒绝未知字段，并做 Schema 表达不了的语义校验：type 与 subject 一致、tenant_id 不是空串、producer 是组件 id、traceparent 格式正确、payload 是对象。任何一项不满足都抛 EVENTS_PUBLISH_REJECTED。UUID 一律写成小写规范格式，同一条信封往返后逐字段不变。
 
-`IntegrationEventTypes` 解析事件类型：subject 至少两段、全小写，版本号从 1 开始。`KunEventTopology` 给出 topic exchange `qian.events`、死信 exchange `qian.dlx`、路由键（等于 subject），以及队列名：
+`IntegrationEventTypes` 解析事件类型：subject 至少两段、全小写，版本号从 1 开始。`KunEventTopology` 给出 topic exchange `kun.events`、死信 exchange `kun.dlx`、路由键（等于 subject），以及队列名：
 
 - `q.<service>.<subscription>`：竞争消费；
 - `q.<service>.<instance>`：广播；
-- `DeadLetterQueue`：`q.<service>.<subscription>-dlq`，每订阅一个，也是发往 `qian.dlx` 的路由键；
+- `DeadLetterQueue`：`q.<service>.<subscription>-dlq`，每订阅一个，也是发往 `kun.dlx` 的路由键；
 - `RetryQueue`：`<主队列>-retry-<n>-<毫秒>`，第 n 次失败后的退避队列。
 
 `-dlq` 与 `-retry-<n>-<毫秒>` 两种后缀保留给消费端，订阅名、实例名以它们结尾即被拒绝，免得与别的订阅的死信或重试队列同名。

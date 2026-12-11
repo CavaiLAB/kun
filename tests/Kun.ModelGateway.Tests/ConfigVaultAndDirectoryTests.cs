@@ -187,7 +187,7 @@ public sealed class ConfigVaultAndDirectoryTests(PostgresFixture postgres) : ICl
             await using (var dbConn = new NpgsqlConnection(postgres.AppConnectionString))
             {
                 await dbConn.OpenAsync(Ct);
-                await using var checkCmd = new NpgsqlCommand("SELECT provider_count FROM plugin_qian_model_gateway.provider_directory_snapshots WHERE source_key = 'models.dev'", dbConn);
+                await using var checkCmd = new NpgsqlCommand("SELECT provider_count FROM plugin_kun_model_gateway.provider_directory_snapshots WHERE source_key = 'models.dev'", dbConn);
                 Assert.Equal(3, Convert.ToInt32(await checkCmd.ExecuteScalarAsync(Ct), CultureInfo.InvariantCulture));
             }
 
@@ -244,7 +244,7 @@ public sealed class ConfigVaultAndDirectoryTests(PostgresFixture postgres) : ICl
             await using (var dbConn = new NpgsqlConnection(postgres.AppConnectionString))
             {
                 await dbConn.OpenAsync(Ct);
-                await using var rawCmd = new NpgsqlCommand("SELECT entries::text FROM plugin_qian_model_gateway.vault_items WHERE id = 'deepseek-prod'", dbConn);
+                await using var rawCmd = new NpgsqlCommand("SELECT entries::text FROM plugin_kun_model_gateway.vault_items WHERE id = 'deepseek-prod'", dbConn);
                 var rawEntriesText = (string)(await rawCmd.ExecuteScalarAsync(Ct))!;
                 Assert.DoesNotContain(SecretKey1, rawEntriesText, StringComparison.Ordinal);
                 Assert.DoesNotContain(SecretKey2, rawEntriesText, StringComparison.Ordinal);

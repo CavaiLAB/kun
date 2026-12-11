@@ -36,43 +36,43 @@ public sealed class S2sTests : IDisposable
     [Fact]
     public async Task 网关为本服务签发的用户与服务令牌通过_快照与载荷一致()
     {
-        await using var platform = await Downstream.Start(_gateway, "qian-platform");
+        await using var platform = await Downstream.Start(_gateway, "jiangxin-platform");
         using var issuer = _gateway.Issuer(new HostingEnvironment { EnvironmentName = "Production" });
-        var user = await platform.WhoAmI(await issuer.IssueForAudienceAsync(User(Tenant), "qian-platform", Ct));
+        var user = await platform.WhoAmI(await issuer.IssueForAudienceAsync(User(Tenant), "jiangxin-platform", Ct));
         Assert.Equal("person-1", user.GetProperty("subject").GetString()); Assert.Equal("User", user.GetProperty("kind").GetString());
         Assert.Equal(Tenant, user.GetProperty("tenant").GetString()); Assert.Equal(Membership, user.GetProperty("membership").GetString());
         Assert.Equal(7, user.GetProperty("revision").GetInt64()); Assert.Equal(Session, user.GetProperty("session").GetString());
         Assert.Equal("crm.read", user.GetProperty("scope").GetString()); Assert.Equal("person-1", user.GetProperty("userId").GetString());
-        var platformUser = await platform.WhoAmI(await issuer.IssueForAudienceAsync(User(null), "qian-platform", Ct));
+        var platformUser = await platform.WhoAmI(await issuer.IssueForAudienceAsync(User(null), "jiangxin-platform", Ct));
         Assert.Equal(JsonValueKind.Null, platformUser.GetProperty("tenant").ValueKind); Assert.Equal(JsonValueKind.Null, platformUser.GetProperty("membership").ValueKind);
         var service = await platform.WhoAmI(await issuer.IssueForAudienceAsync(new ClaimsPrincipal(new ClaimsIdentity(
-            [new Claim("sub", "machine"), new Claim("principal_kind", "service"), new Claim("tenant_id", Tenant), new Claim("scope", "crm.write")], "external")), "qian-platform", Ct));
+            [new Claim("sub", "machine"), new Claim("principal_kind", "service"), new Claim("tenant_id", Tenant), new Claim("scope", "crm.write")], "external")), "jiangxin-platform", Ct));
         Assert.Equal("Service", service.GetProperty("kind").GetString()); Assert.Equal(service.GetProperty("session").GetString(), service.GetProperty("tokenId").GetString());
     }
 
     [Fact]
     public async Task aud不匹配或上一跳透传_下游拒绝()
     {
-        await using var platform = await Downstream.Start(_gateway, "qian-platform");
-        await using var identity = await Downstream.Start(_gateway, "qian-identity");
+        await using var platform = await Downstream.Start(_gateway, "jiangxin-platform");
+        await using var identity = await Downstream.Start(_gateway, "kun-identity");
         using var issuer = _gateway.Issuer(new HostingEnvironment { EnvironmentName = "Production" });
-        var forIdentity = await issuer.IssueForAudienceAsync(User(Tenant), "qian-identity", Ct);
+        var forIdentity = await issuer.IssueForAudienceAsync(User(Tenant), "kun-identity", Ct);
         await platform.AssertRejected(forIdentity);
-        // 第一跳 qian-identity 接受；它把入站 Authorization 原样转给 qian-platform，后者拒绝。
+        // 第一跳 kun-identity 接受；它把入站 Authorization 原样转给 jiangxin-platform，后者拒绝。
         Assert.Equal(Session, (await identity.WhoAmI(forIdentity)).GetProperty("session").GetString());
         Assert.Equal(HttpStatusCode.Unauthorized, await identity.Forward(forIdentity, platform));
         // 同时写了两个受众的令牌也不行：每跳一个受众。
-        await platform.AssertRejected(_gateway.Mint(Payload(aud: new JsonArray("qian-platform", "qian-identity"))));
+        await platform.AssertRejected(_gateway.Mint(Payload(aud: new JsonArray("jiangxin-platform", "kun-identity"))));
         Assert.Equal("person-1", (await platform.WhoAmI(_gateway.Mint(Payload()))).GetProperty("subject").GetString());
     }
 
     [Fact]
     public async Task 用户访问令牌与其他发行方的令牌直接打下游_拒绝()
     {
-        await using var platform = await Downstream.Start(_gateway, "qian-platform");
+        await using var platform = await Downstream.Start(_gateway, "jiangxin-platform");
         // 身份服务签发的访问令牌：typ at+jwt、发行方与密钥都不是网关签发器。
         using var identityKey = RSA.Create(2048);
-        var access = Payload(); access["iss"] = "https://id.qian.test/"; access["client_id"] = "qian-web";
+        var access = Payload(); access["iss"] = "https://id.kun.test/"; access["client_id"] = "kun-web";
         await platform.AssertRejected(Sign(access, new RsaSecurityKey(identityKey) { KeyId = "identity" }, "at+jwt"));
         // 即使是网关的密钥与 issuer，at+jwt 类型也不是 S2S 令牌。
         await platform.AssertRejected(_gateway.Mint(Payload(), "at+jwt"));
@@ -98,7 +98,7 @@ public sealed class S2sTests : IDisposable
     [InlineData("roles")]
     public async Task 载荷违反冻结契约_下游拒绝(string violation)
     {
-        await using var platform = await Downstream.Start(_gateway, "qian-platform");
+        await using var platform = await Downstream.Start(_gateway, "jiangxin-platform");
         var payload = Payload();
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         string token;
@@ -116,7 +116,7 @@ public sealed class S2sTests : IDisposable
             case "act": payload["act"] = new JsonObject { ["sub"] = "agent-1", ["principal_kind"] = "agent" }; break;
             case "agent": payload["principal_kind"] = "agent"; break;
             case "session": payload["session_id"] = "not-a-uuid"; break;
-            case "aud-string": payload["aud"] = "qian-platform"; break;
+            case "aud-string": payload["aud"] = "jiangxin-platform"; break;
             case "roles": payload["roles"] = new JsonArray("admin", "admin"); break;
         }
         if (violation == "duplicate")
@@ -147,7 +147,7 @@ public sealed class S2sTests : IDisposable
         return new JsonObject
         {
             ["iss"] = GatewayKeys.IssuerName,
-            ["aud"] = aud ?? new JsonArray("qian-platform"),
+            ["aud"] = aud ?? new JsonArray("jiangxin-platform"),
             ["sub"] = "person-1",
             ["principal_kind"] = "user",
             ["tenant_id"] = Tenant,
@@ -174,9 +174,9 @@ public sealed class S2sTests : IDisposable
 /// <summary>网关签发器的真实密钥材料（PEM 文件，同 Kun.Gateway 部署形态），以及下游用来验签的静态 JWKS。</summary>
 internal sealed class GatewayKeys : IDisposable
 {
-    internal const string IssuerName = "https://gateway.qian.test/s2s";
+    internal const string IssuerName = "https://gateway.kun.test/s2s";
     private readonly RSA _rsa = RSA.Create(2048);
-    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("qian-gateway-s2s-");
+    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("jiangxin-gateway-s2s-");
     private string? _kid;
 
     internal GatewayKeys()
@@ -192,11 +192,11 @@ internal sealed class GatewayKeys : IDisposable
 
     internal S2sTokenIssuer Issuer(IHostEnvironment environment) => new(Options.Create(new GatewayConfiguration
     {
-        IdentityIssuer = "https://id.qian.test/",
+        IdentityIssuer = "https://id.kun.test/",
         IdentityAudience = IdentityServerHost.Resource,
-        ExternalJwksUri = "https://id.qian.test/.well-known/jwks",
+        ExternalJwksUri = "https://id.kun.test/.well-known/jwks",
         Issuer = IssuerName,
-        InternalAudience = "qian-platform",
+        InternalAudience = "jiangxin-platform",
         SigningKeyPath = PrivateKey,
         PublicKeyPath = PublicKey,
         InternalTokenLifetime = TimeSpan.FromSeconds(60)

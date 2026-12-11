@@ -13,7 +13,7 @@ public sealed class DeadLetterTopologyTests(RabbitMqFixture rabbit) : IClassFixt
     [Fact]
     public async Task 竞争队列被反复放回达到投递上限后_broker只把消息转入本订阅的死信队列()
     {
-        var service = "qian.events-tests.d" + Guid.NewGuid().ToString("N")[..8];
+        var service = "kun.events-tests.d" + Guid.NewGuid().ToString("N")[..8];
         await using var connection = await new ConnectionFactory { Uri = new Uri(rabbit.ConnectionString) }.CreateConnectionAsync(Ct);
         await using var channel = await connection.CreateChannelAsync(new CreateChannelOptions(true, true), Ct);
         var crashing = await RabbitTopology.DeclareSubscriptionAsync(channel, service, "crashing", ["tests.ping.sent"], Ct);
@@ -44,7 +44,7 @@ public sealed class DeadLetterTopologyTests(RabbitMqFixture rabbit) : IClassFixt
     public async Task 竞争队列的nack放回不计入投递上限_放回投递上限三倍次数后消息仍在源队列_死信队列为空()
     {
         // 这是消费端要自己给「转发失败 → 放回」加上界的依据（S1-EVT-004）：broker 的 x-delivery-limit 兜不住 nack 放回的循环。
-        var service = "qian.events-tests.n" + Guid.NewGuid().ToString("N")[..8];
+        var service = "kun.events-tests.n" + Guid.NewGuid().ToString("N")[..8];
         await using var connection = await new ConnectionFactory { Uri = new Uri(rabbit.ConnectionString) }.CreateConnectionAsync(Ct);
         await using var channel = await connection.CreateChannelAsync(new CreateChannelOptions(true, true), Ct);
         var queue = await RabbitTopology.DeclareSubscriptionAsync(channel, service, "requeue", ["tests.ping.sent"], Ct);
@@ -78,7 +78,7 @@ public sealed class DeadLetterTopologyTests(RabbitMqFixture rabbit) : IClassFixt
     [Fact]
     public async Task at_least_once死信目标没有绑定队列时_消息滞留在源队列而不是丢失_所以死信队列先于主队列声明()
     {
-        var service = "qian.events-tests.o" + Guid.NewGuid().ToString("N")[..8];
+        var service = "kun.events-tests.o" + Guid.NewGuid().ToString("N")[..8];
         var queue = KunEventTopology.SubscriptionQueue(service, "orphan");
         await using var connection = await new ConnectionFactory { Uri = new Uri(rabbit.ConnectionString) }.CreateConnectionAsync(Ct);
         await using var channel = await connection.CreateChannelAsync(new CreateChannelOptions(true, true), Ct);

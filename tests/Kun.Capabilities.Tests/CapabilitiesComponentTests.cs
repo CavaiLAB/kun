@@ -16,7 +16,7 @@ public sealed class CapabilitiesComponentTests
         await loader.MountAsync([
             new(new PluginEntry("prerequisites", "test.prerequisites", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
                 new Prerequisites(component.Inject), component.Inject),
-            new(new PluginEntry("capabilities", "qian.capabilities", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
+            new(new PluginEntry("capabilities", "kun.capabilities", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
                 component, [CapabilitiesDefinition.Key])], TestContext.Current.CancellationToken);
         Assert.Equal(PluginState.Failed, loader.GetState("capabilities", ScopeKey.Global));
         Assert.Contains("AddKunCapabilities()", Assert.IsType<InvalidOperationException>(loader.GetFailure("capabilities", ScopeKey.Global)).Message, StringComparison.Ordinal);
@@ -26,7 +26,7 @@ public sealed class CapabilitiesComponentTests
     [Fact]
     public void 清单的optionalInject与入口代码一致_Authz超管只读判定是可选依赖_不与必需依赖和提供项相交()
     {
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/qian.capabilities/.qian-plugin/plugin.json")));
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/kun.capabilities/.kun-plugin/plugin.json")));
         var optional = manifest.RootElement.GetProperty("optionalInject").EnumerateArray().Select(key => key.GetString()!).ToArray();
         var inject = manifest.RootElement.GetProperty("inject").EnumerateArray().Select(key => key.GetString()!).ToArray();
         var provides = manifest.RootElement.GetProperty("provides").EnumerateArray().Select(key => key.GetString()!).ToArray();

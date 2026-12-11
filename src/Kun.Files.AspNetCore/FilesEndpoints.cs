@@ -18,13 +18,13 @@ public sealed class FilesEndpointOptions
     public string EntryId { get; init; } = "files";
     /// <summary>平台模式：再加 <c>RequireKunPlugin</c>，要求条目在请求租户 scope 已挂载（宿主须 AddKunPluginEndpoints + UseKunPluginEndpoints）。</summary>
     public bool RequirePlugin { get; init; }
-    /// <summary>local 后端直传 / 直下端点解析 Files 的上下文（通常是 qian.files 的 global 上下文）；为 null 时不登记这两个端点。</summary>
+    /// <summary>local 后端直传 / 直下端点解析 Files 的上下文（通常是 kun.files 的 global 上下文）；为 null 时不登记这两个端点。</summary>
     public Func<HttpContext, IPluginContext>? TransferSource { get; init; }
     /// <summary>直传 / 直下端点的路径前缀，须与组件配置 storage.endpoint 的路径一致；不要放在租户解析或强制认证的路径下。</summary>
     public string TransferPath { get; init; } = "/files/blobs";
 }
 
-/// <summary>qian.files 的 HTTP 表面：每个端点调用 <see cref="IFileService"/> 的能力门面，错误一律 ErrorDetail。</summary>
+/// <summary>kun.files 的 HTTP 表面：每个端点调用 <see cref="IFileService"/> 的能力门面，错误一律 ErrorDetail。</summary>
 public static class FilesEndpoints
 {
     private const int MaxRequestBytes = 16 * 1024;
@@ -81,7 +81,7 @@ public static class FilesEndpoints
 
         RouteHandlerBuilder Bind(RouteHandlerBuilder route, string permission, string capability)
         {
-            var binding = new PluginEndpointBinding(options.EntryId, "qian.files", CapabilityBindingRegistration.Key, capability);
+            var binding = new PluginEndpointBinding(options.EntryId, "kun.files", CapabilityBindingRegistration.Key, capability);
             if (options.RequirePlugin) route.RequireKunPlugin(binding); else route.WithMetadata(binding);
             route.Produces<ErrorDetail>(StatusCodes.Status400BadRequest, ErrorDetailJson.MediaType).Produces<ErrorDetail>(StatusCodes.Status404NotFound, ErrorDetailJson.MediaType);
             return route.RequirePluginPermission(permission, requirePermission);
@@ -93,7 +93,7 @@ public static class FilesEndpoints
     private static void MapTransfer(IEndpointRouteBuilder endpoints, Func<HttpContext, IPluginContext> source, string prefix)
     {
         if (string.IsNullOrWhiteSpace(prefix) || !prefix.StartsWith('/') || prefix.EndsWith('/')) throw new ArgumentException("直传路径前缀须以 / 开头且不以 / 结尾。", nameof(prefix));
-        const string Reason = "local 后端的直传 / 直下地址由 qian.files 预签名能力签发：能力调用已经过 PEP，端点只校验 HMAC 签名与过期，签名覆盖方法、对象键与全部查询参数。";
+        const string Reason = "local 后端的直传 / 直下地址由 kun.files 预签名能力签发：能力调用已经过 PEP，端点只校验 HMAC 签名与过期，签名覆盖方法、对象键与全部查询参数。";
         endpoints.MapPut(prefix + "/{**key}", async (HttpContext http, string key) =>
         {
             var result = await Gateway(http, source).ReceiveAsync(Request(http, key), http.Request.Body, http.RequestAborted).ConfigureAwait(false);

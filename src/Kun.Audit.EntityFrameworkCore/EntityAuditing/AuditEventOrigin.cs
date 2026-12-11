@@ -7,7 +7,7 @@ internal static class AuditEventOrigin
 {
     internal static EventOrigin Resolve(string actorType, string? actorId)
     {
-        if (EventEnvelopeScope.Current is { } command) return command with { Producer = "qian.audit" };
+        if (EventEnvelopeScope.Current is { } command) return command with { Producer = "kun.audit" };
         if (string.IsNullOrWhiteSpace(actorId))
             throw new KunEventsException(EventsErrors.PublishRejected, "实体审计需要已认证主体，后台保存请通过 EventEnvelopeScope 指定服务主体。");
 
@@ -18,6 +18,6 @@ internal static class AuditEventOrigin
             AuditActorType.System or AuditActorType.Service => EventActor.Service(actorId),
             _ => throw new KunEventsException(EventsErrors.PublishRejected, "实体审计主体类型未登记。"),
         };
-        return new EventOrigin("qian.audit", actor);
+        return new EventOrigin("kun.audit", actor);
     }
 }

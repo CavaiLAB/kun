@@ -15,7 +15,7 @@ namespace Kun.Identity.Connector.Oidc.Tests;
 internal sealed class FakeOpenIdProvider : HttpMessageHandler
 {
     internal const string Issuer = "https://idp.example.test/realms/corp";
-    internal const string ClientId = "qian-identity";
+    internal const string ClientId = "kun-identity";
     // 含需要表单编码的字符，验证 Basic 认证先编码再拼接；长度够做 HS256 密钥（模拟用客户端密钥伪签的攻击）。
     internal const string ClientSecret = "test-client-secret:with/&+=chars-0123456789";
     internal const string SecretRef = "secretRef://platform/identity/connector-oidc/client-secret";

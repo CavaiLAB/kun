@@ -7,7 +7,7 @@ using Kun.Runtime;
 namespace Kun.Authorization.Rbac;
 
 /// <summary>清单分发的稳定入口；程序化适配模式由 AuthzPlugin 保留。</summary>
-[KunPlugin("qian.authz", MetadataTypes = [typeof(AuthzRuntimeEvents)])]
+[KunPlugin("kun.authz", MetadataTypes = [typeof(AuthzRuntimeEvents)])]
 [KunConfigSchema(ComponentConfiguration.Schema)]
 [DelegatePlugin(typeof(AuthzPlugin))]
 [Provides(typeof(AuthzDefinition), nameof(AuthzDefinition.Key))]

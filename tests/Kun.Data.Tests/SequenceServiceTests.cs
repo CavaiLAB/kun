@@ -57,8 +57,8 @@ public sealed class SequenceServiceTests(PostgresFixture postgres) : IClassFixtu
             Assert.Equal("B0001", await host.Sequences.NextAsync("order", "default", Ct));
         }
         // 计数器表受 RLS 约束：应用角色在租户 B 的会话里只看得到 B 的行。
-        Assert.Equal(1L, await AppCountAsync(TenantB, "SELECT count(*) FROM plugin_qian_data.sequence_counters"));
-        Assert.Equal(4L, await AppCountAsync(TenantA, "SELECT count(*) FROM plugin_qian_data.sequence_counters"));
+        Assert.Equal(1L, await AppCountAsync(TenantB, "SELECT count(*) FROM plugin_kun_data.sequence_counters"));
+        Assert.Equal(4L, await AppCountAsync(TenantA, "SELECT count(*) FROM plugin_kun_data.sequence_counters"));
     }
 
     [Fact]

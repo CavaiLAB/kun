@@ -4,7 +4,7 @@
 
 | 内容 | 说明 |
 |---|---|
-| `TenancySignupDefinition` | 组件 ID `qian.tenancy.signup`；服务键 `TenancySignup`（`ITenantSignup`）与 `TenancySignupMessenger`（`ISignupMessenger`）；`ctx.TenancySignup()` |
+| `TenancySignupDefinition` | 组件 ID `kun.tenancy.signup`；服务键 `TenancySignup`（`ITenantSignup`）与 `TenancySignupMessenger`（`ISignupMessenger`）；`ctx.TenancySignup()` |
 | `ITenantSignup` | 申请人一侧（发码、核验并建立会话、租户号可用性、本人的申请、提交、撤回）与运营一侧（列表与计数、详情、通过、驳回、重试） |
 | DTO | 申请人：`StartSignupVerification`、`OpenSignupSession`、`SubmitSignupApplication`、`SignupApplicant`、`SignupApplicantApplication` 等；运营：`SignupApplicationQuery`、`SignupApplicationList`、`SignupApplicationDetail`、`ApproveSignupApplication`、`RejectSignupApplication`；状态机 `SignupStateMachine.Current` |
 | `TenancySignupErrors` | `SIGNUP_UNAVAILABLE`（503）、`SIGNUP_CODE_INVALID` / `SIGNUP_CODE_EXPIRED`（400）、`SIGNUP_ACCOUNT_UNAVAILABLE`（403）、`SIGNUP_APPLICATION_OPEN` / `SIGNUP_CODE_TAKEN` / `SIGNUP_STATE_CONFLICT`（409）；限流复用 `RATE_LIMITED`，等待秒数经 `RetryAfterDataKey` 交给宿主写 `Retry-After` |

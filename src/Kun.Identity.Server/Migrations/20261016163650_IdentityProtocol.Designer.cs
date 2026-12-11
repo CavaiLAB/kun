@@ -20,7 +20,7 @@ namespace Kun.Identity.Server.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasDefaultSchema("plugin_qian_identity")
+                .HasDefaultSchema("plugin_kun_identity")
                 .HasAnnotation("ProductVersion", "10.0.11")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
@@ -90,7 +90,7 @@ namespace Kun.Identity.Server.Migrations
                     b.HasIndex("Status", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_status_occurred_at");
 
-                    b.ToTable("outbox_messages", "plugin_qian_identity");
+                    b.ToTable("outbox_messages", "plugin_kun_identity");
                 });
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreApplication", b =>
@@ -173,7 +173,7 @@ namespace Kun.Identity.Server.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_open_iddict_applications_client_id");
 
-                    b.ToTable("open_iddict_applications", "plugin_qian_identity");
+                    b.ToTable("open_iddict_applications", "plugin_kun_identity");
                 });
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreAuthorization", b =>
@@ -226,7 +226,7 @@ namespace Kun.Identity.Server.Migrations
                     b.HasIndex("ApplicationId", "Status", "Subject", "Type")
                         .HasDatabaseName("ix_open_iddict_authorizations_application_id_status_subject_ty~");
 
-                    b.ToTable("open_iddict_authorizations", "plugin_qian_identity");
+                    b.ToTable("open_iddict_authorizations", "plugin_kun_identity");
                 });
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreScope", b =>
@@ -278,7 +278,7 @@ namespace Kun.Identity.Server.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_open_iddict_scopes_name");
 
-                    b.ToTable("open_iddict_scopes", "plugin_qian_identity");
+                    b.ToTable("open_iddict_scopes", "plugin_kun_identity");
                 });
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreToken", b =>
@@ -355,7 +355,7 @@ namespace Kun.Identity.Server.Migrations
                     b.HasIndex("ApplicationId", "Status", "Subject", "Type")
                         .HasDatabaseName("ix_open_iddict_tokens_application_id_status_subject_type");
 
-                    b.ToTable("open_iddict_tokens", "plugin_qian_identity");
+                    b.ToTable("open_iddict_tokens", "plugin_kun_identity");
                 });
 
             modelBuilder.Entity("Kun.Identity.Server.LogoutDelivery", b =>
@@ -406,7 +406,7 @@ namespace Kun.Identity.Server.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_logout_deliveries_client_id_session_id");
 
-                    b.ToTable("logout_deliveries", "plugin_qian_identity");
+                    b.ToTable("logout_deliveries", "plugin_kun_identity");
                 });
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreAuthorization", b =>

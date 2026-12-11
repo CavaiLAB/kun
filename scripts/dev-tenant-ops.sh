@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # 本机租户运营手测环境（S1-QA-012；CI 冒烟 S1-QA-013）。说明见 tools/Kun.Dev.TenantOps/README.md。
-# 这是开发机上的手测环境：不替代 qian dev（S1-RT-013），也不替代 K3s 部署（S1-DEP-002）。
+# 这是开发机上的手测环境：不替代 kun dev（S1-RT-013），也不替代 K3s 部署（S1-DEP-002）。
 # 兼容 macOS 自带的 bash 3.2：不用关联数组，也不在 set -u 下展开空数组。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-STATE="${QIAN_DEV_STATE:-$ROOT/.qian-dev/tenant-ops}"
-CONTAINER="${QIAN_DEV_PG_CONTAINER:-qian-dev-tenant-ops-pg}"
-PG_PORT="${QIAN_DEV_PG_PORT:-55432}"
-PG_IMAGE="${QIAN_DEV_PG_IMAGE:-${QIAN_TEST_IMAGE_POSTGRES:-postgres:16-alpine}}"
-OPS_URL="${QIAN_DEV_OPS_URL:-http://127.0.0.1:5080}"
-# 真实 qian.identity 的发行方（S1-TEN-010）：业务宿主监听此地址，账号接口 /api/identity、目录 /api/directory。
-IDENTITY_URL="${QIAN_DEV_IDENTITY_URL:-http://127.0.0.1:5081}"
+STATE="${KUN_DEV_STATE:-$ROOT/.kun-dev/tenant-ops}"
+CONTAINER="${KUN_DEV_PG_CONTAINER:-kun-dev-tenant-ops-pg}"
+PG_PORT="${KUN_DEV_PG_PORT:-55432}"
+PG_IMAGE="${KUN_DEV_PG_IMAGE:-${KUN_TEST_IMAGE_POSTGRES:-postgres:16-alpine}}"
+OPS_URL="${KUN_DEV_OPS_URL:-http://127.0.0.1:5080}"
+# 真实 kun.identity 的发行方（S1-TEN-010）：业务宿主监听此地址，账号接口 /api/identity、目录 /api/directory。
+IDENTITY_URL="${KUN_DEV_IDENTITY_URL:-http://127.0.0.1:5081}"
 PROJECT="$ROOT/tools/Kun.Dev.TenantOps"
 DLL="$PROJECT/bin/Debug/net10.0/Kun.Dev.TenantOps.dll"
 PASSWORD_FILE="$STATE/pg-admin-password"
@@ -64,14 +64,14 @@ start_postgres() {
     (umask 077; python3 -c 'import secrets; print(secrets.token_hex(24))' > "$PASSWORD_FILE")
     echo "创建 PostgreSQL 容器 ${CONTAINER}（${PG_IMAGE}，127.0.0.1:${PG_PORT}）"
     docker run -d --name "$CONTAINER" -p "127.0.0.1:$PG_PORT:5432" \
-      -e POSTGRES_USER=qian -e POSTGRES_DB=postgres -e "POSTGRES_PASSWORD=$(cat "$PASSWORD_FILE")" \
-      --label qian.dev=tenant-ops "$PG_IMAGE" >/dev/null
+      -e POSTGRES_USER=kun -e POSTGRES_DB=postgres -e "POSTGRES_PASSWORD=$(cat "$PASSWORD_FILE")" \
+      --label kun.dev=tenant-ops "$PG_IMAGE" >/dev/null
   elif [ "$state" != running ]; then
     docker start "$CONTAINER" >/dev/null
   fi
   local i
   for i in $(seq 1 60); do
-    if docker exec "$CONTAINER" pg_isready -U qian -d postgres -h 127.0.0.1 >/dev/null 2>&1; then return 0; fi
+    if docker exec "$CONTAINER" pg_isready -U kun -d postgres -h 127.0.0.1 >/dev/null 2>&1; then return 0; fi
     sleep 1
   done
   echo "PostgreSQL 60 秒内没有就绪，查看：docker logs $CONTAINER" >&2; exit 1
@@ -80,14 +80,14 @@ start_postgres() {
 cmd_up() {
   need python3 "macOS 自带 /usr/bin/python3"
   if [ "$(ops_probe)" != 000 ]; then
-    echo "$OPS_URL 已有服务在监听；先停掉它（或设 QIAN_DEV_OPS_URL 换端口）。" >&2; exit 1
+    echo "$OPS_URL 已有服务在监听；先停掉它（或设 KUN_DEV_OPS_URL 换端口）。" >&2; exit 1
   fi
   if [ "$(identity_probe)" != 000 ]; then
-    echo "$IDENTITY_URL 已有服务在监听；先停掉它（或设 QIAN_DEV_IDENTITY_URL 换端口）。" >&2; exit 1
+    echo "$IDENTITY_URL 已有服务在监听；先停掉它（或设 KUN_DEV_IDENTITY_URL 换端口）。" >&2; exit 1
   fi
   start_postgres
   build
-  QIAN_DEV_PG_ADMIN="Host=127.0.0.1;Port=$PG_PORT;Username=qian;Password=$(cat "$PASSWORD_FILE");Database=postgres" \
+  KUN_DEV_PG_ADMIN="Host=127.0.0.1;Port=$PG_PORT;Username=kun;Password=$(cat "$PASSWORD_FILE");Database=postgres" \
     exec dotnet "$DLL" serve --urls "$OPS_URL" --identity-urls "$IDENTITY_URL" --state "$STATE"
 }
 
@@ -151,9 +151,9 @@ stop_host() {
 # CI 冒烟（S1-QA-013）：后台起环境，等运营宿主就绪，跑一遍走查，再停宿主。退出码即走查结果，失败时打印宿主日志。
 # CI 工作流与本机执行的是同一条命令；结束后容器保留，用 down 删除。
 cmd_smoke() {
-  local log="${QIAN_DEV_SMOKE_LOG:-$STATE/smoke-up.log}" timeout="${QIAN_DEV_SMOKE_TIMEOUT:-600}" waited=0 code=0 pid
+  local log="${KUN_DEV_SMOKE_LOG:-$STATE/smoke-up.log}" timeout="${KUN_DEV_SMOKE_TIMEOUT:-600}" waited=0 code=0 pid
   if [ "$(ops_probe)" != 000 ] || [ "$(identity_probe)" != 000 ]; then
-    echo "$OPS_URL 或 $IDENTITY_URL 已有服务在监听；冒烟要自己起宿主，先停掉它（或设 QIAN_DEV_OPS_URL / QIAN_DEV_IDENTITY_URL 换端口）。" >&2; exit 1
+    echo "$OPS_URL 或 $IDENTITY_URL 已有服务在监听；冒烟要自己起宿主，先停掉它（或设 KUN_DEV_OPS_URL / KUN_DEV_IDENTITY_URL 换端口）。" >&2; exit 1
   fi
   mkdir -p "$(dirname "$log")"
   bash "$ROOT/scripts/dev-tenant-ops.sh" up > "$log" 2>&1 &
@@ -167,7 +167,7 @@ cmd_smoke() {
     sleep 2; waited=$((waited + 2))
   done
   echo "运营宿主已就绪（约 $waited 秒），开始走查。"
-  QIAN_DEV_VALID_SECONDS="${QIAN_DEV_VALID_SECONDS:-5}" QIAN_DEV_OPS_URL="$OPS_URL" QIAN_DEV_IDENTITY_URL="$IDENTITY_URL" QIAN_DEV_STATE="$STATE" \
+  KUN_DEV_VALID_SECONDS="${KUN_DEV_VALID_SECONDS:-5}" KUN_DEV_OPS_URL="$OPS_URL" KUN_DEV_IDENTITY_URL="$IDENTITY_URL" KUN_DEV_STATE="$STATE" \
     bash "$PROJECT/walkthrough.sh" --yes || code=$?
   stop_host "$pid"
   if [ "$code" != 0 ]; then printf '\n--- 宿主日志（%s）---\n' "$log"; cat "$log"; fi
@@ -180,7 +180,7 @@ case "$command" in
   down) cmd_down "$@" ;;
   token) cmd_token "$@" ;;
   api) cmd_api "$@" ;;
-  walkthrough) ensure_built; QIAN_DEV_OPS_URL="$OPS_URL" QIAN_DEV_IDENTITY_URL="$IDENTITY_URL" QIAN_DEV_STATE="$STATE" exec bash "$PROJECT/walkthrough.sh" "$@" ;;
+  walkthrough) ensure_built; KUN_DEV_OPS_URL="$OPS_URL" KUN_DEV_IDENTITY_URL="$IDENTITY_URL" KUN_DEV_STATE="$STATE" exec bash "$PROJECT/walkthrough.sh" "$@" ;;
   status) cmd_status ;;
   smoke) cmd_smoke ;;
   *) usage; [ -z "$command" ] || exit 2 ;;

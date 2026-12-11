@@ -6,7 +6,7 @@ namespace Kun.Capabilities.Tests;
 public sealed class ProtoCompatibilityTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private static BufProtoCompatibilityProbe Probe() => new(Environment.GetEnvironmentVariable("QIAN_BUF_PATH")
+    private static BufProtoCompatibilityProbe Probe() => new(Environment.GetEnvironmentVariable("KUN_BUF_PATH")
         ?? throw new InvalidOperationException("必须预装固定版本 Buf，不能跳过 proto 检测。"));
     [Fact]
     public async Task 真实proto编译保留依赖_兼容新增字段通过_改字段类型拒绝()

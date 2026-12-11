@@ -8,7 +8,7 @@
 
 **平台运营（Platform Operator）。** 本团队中负责运行平台本身的人：建租户、授权插件、审核市场商品、处理挂起与注销、看集群与计量。他们在「平台控制台」工作，对租户数据不可见（审计可见），所有操作进审计。关心的是：一个租户出问题时能否不影响其他租户；一个插件升级失败时能否回切。
 
-**平台开发者（Platform Developer）。** 开发 `Kun.Runtime`、`qian` CLI 与平台插件（原称系统插件）的人，以及开发官方 `module` 组件与 seam Provider 组件（原 connector）的人。他们用 Kun 与 SDK 写 .NET 代码，受 TCK 与清单校验器约束，产出 `policy.tier: system / official` 的组件。关心的是：契约改动是否破坏兼容；修订能否逐租户迁移与回切。
+**平台开发者（Platform Developer）。** 开发 `Kun.Runtime`、`kun` CLI 与平台插件（原称系统插件）的人，以及开发官方 `module` 组件与 seam Provider 组件（原 connector）的人。他们用 Kun 与 SDK 写 .NET 代码，受 TCK 与清单校验器约束，产出 `policy.tier: system / official` 的组件。关心的是：契约改动是否破坏兼容；修订能否逐租户迁移与回切。
 
 **ISV 开发者 / 实施伙伴（ISV Developer）。** 用 SDK 与设计器为多个租户交付应用的外部团队。S1 他们用 SDK 写声明式表面、`package` / `ui` / `function` 与 seam Provider 组件（原 connector）；S2 用设计器搭应用并打包（组合包 + marketplace 条目）；S3 在市场上架、定价、升级。他们只能产出 `policy.tier: partner / private / community` 的组件，代码不进共享进程。关心的是：包能否在不同租户独立升级；租户定制与新版本冲突时如何处理；收入与安装分析。
 
@@ -28,14 +28,14 @@
 > 「用 Kun SDK 建一个『设备台账』应用：一张设备表、一个录入表单、一个列表，带附件上传；开通给租户 A 和租户 B，两个租户各自的管理员登录后只能看到自己的设备。」
 
 **编号执行流。**
-1. 开发者运行 `qian init --template component-dotnet --id com.example.asset`，得到带 `.qian-plugin/plugin.json`（代码部分字段由源生成器派生并合并）、契约目录、`MapCommand` 端点骨架、`skills/` 示例与测试工程的仓库；再 `qian add files` 把文件组件装进项目（表面复制进 `.qian/`，`Kun.Files` 包加为依赖，配置条目写进当前 profile 的 patch）。
-2. 开发者定义 `Asset` 实体与 `CreateAsset / UpdateAsset / QueryAssets` 命令 / 查询契约（含输入输出 Schema、`sideEffect`、`requiredScopes`），并声明权限点 `asset:read / asset:write` 与默认角色模板「设备管理员」。附件字段使用 `qian.files` 的文件引用类型。
-3. 运行 `qian doctor`：源生成器派生清单的代码部分字段与 JSON Schema，校验器检查「inputSchema 不含租户字段」「所有写命令有 Schema 与副作用等级」；运行 TCK（组件一致性套件）：多租户隔离、权限强制、审计完整、事件至少一次用例通过。
-4. 运行 `qian pack && qian sign && qian publish`：代码部分产出 OCI artifact（按 digest）并签名、推送制品库，marketplace 条目同步更新；声明式表面不进 OCI，随 git / 市场分发；GitOps 执行器把修订激活到开发集群。
+1. 开发者运行 `kun init --template component-dotnet --id com.example.asset`，得到带 `.kun-plugin/plugin.json`（代码部分字段由源生成器派生并合并）、契约目录、`MapCommand` 端点骨架、`skills/` 示例与测试工程的仓库；再 `kun add files` 把文件组件装进项目（表面复制进 `.kun/`，`Kun.Files` 包加为依赖，配置条目写进当前 profile 的 patch）。
+2. 开发者定义 `Asset` 实体与 `CreateAsset / UpdateAsset / QueryAssets` 命令 / 查询契约（含输入输出 Schema、`sideEffect`、`requiredScopes`），并声明权限点 `asset:read / asset:write` 与默认角色模板「设备管理员」。附件字段使用 `kun.files` 的文件引用类型。
+3. 运行 `kun doctor`：源生成器派生清单的代码部分字段与 JSON Schema，校验器检查「inputSchema 不含租户字段」「所有写命令有 Schema 与副作用等级」；运行 TCK（组件一致性套件）：多租户隔离、权限强制、审计完整、事件至少一次用例通过。
+4. 运行 `kun pack && kun sign && kun publish`：代码部分产出 OCI artifact（按 digest）并签名、推送制品库，marketplace 条目同步更新；声明式表面不进 OCI，随 git / 市场分发；GitOps 执行器把修订激活到开发集群。
 5. 平台运营在控制台为租户 A、B 授予 `com.example.asset`（授权 v0，手工授予）并挂载——即在两个租户的 scope 各插入它的配置条目（租户 scope patch，取代数据库开关），触发逐租户开通钩子：建表（RLS 策略自动挂上）、种子默认角色、注册菜单。两个租户的开通各自幂等、互不阻塞。
 6. 租户 A 管理员通过平台登录页（或已配置的通用 OIDC 连接器）登录，令牌内含 `tenant_id = A`；外壳按清单渲染「设备台账」菜单，列表与表单由前端框架的 SchemaForm / DataTable 依契约生成。
 7. 租户 A 管理员录入三台设备并上传铭牌照片；租户 B 管理员登录后列表为空；两边的操作都在审计中可查到主体链与能力 ID。
-8. 开发者发布 v1.1（新增字段 `location`）：`qian publish` 出新修订；运营对租户 A 先升级，租户 B 保持 v1.0；验证 A 看到新字段、B 不受影响；再对 A 回切到 v1.0 验证可回滚。
+8. 开发者发布 v1.1（新增字段 `location`）：`kun publish` 出新修订；运营对租户 A 先升级，租户 B 保持 v1.0；验证 A 看到新字段、B 不受影响；再对 A 回切到 v1.0 验证可回滚。
 
 **体验要点。**
 - 开发者没有写任何租户过滤、权限判断、审计或 Outbox 代码；这些由 SDK 与 `platform` profile base 组合包里的强制执行点（waterfall 监听器）装配。
@@ -44,22 +44,22 @@
 - 升级是逐租户的：一个租户升级失败不会让另一个租户处于半升级态；回切是切回旧 digest。
 - 退出标准对照：登录 / SSO、鉴权、数据存储、文件上传、配置、网关、事件、审计全部由平台提供；一个官方 module 插件独立出修订、逐租户迁移、回切（ADR-018）。
 
-## 6.2a S1 Demo（独立模式）：在空白项目里 `qian add identity authz files`，30 分钟跑通
+## 6.2a S1 Demo（独立模式）：在空白项目里 `kun add identity authz files`，30 分钟跑通
 
 **指令原文 / 操作。**
 > 「我有一个现成的 ASP.NET Core 项目，不想部署平台。给它加上登录、权限检查和文件上传，半小时内能跑。」
 
 **编号执行流。**
-1. 开发者在空白（或既有）项目里运行 `qian add identity authz files`：CLI 从官方市场（`.qian/marketplace.json`）解析三个条目，过校验器与验签，把各组件的声明式表面（`skills/`、`commands/`、`hooks/`）复制进项目 `.qian/`，把 `Kun.Identity.Client` / `Kun.Authorization.Rbac` / `Kun.Files` 加为 NuGet 依赖，把配置条目写进 `standalone` profile 的 patch。
+1. 开发者在空白（或既有）项目里运行 `kun add identity authz files`：CLI 从官方市场（`.kun/marketplace.json`）解析三个条目，过校验器与验签，把各组件的声明式表面（`skills/`、`commands/`、`hooks/`）复制进项目 `.kun/`，把 `Kun.Identity.Client` / `Kun.Authorization.Rbac` / `Kun.Files` 加为 NuGet 依赖，把配置条目写进 `standalone` profile 的 patch。
 2. 开发者在组合根装配 `Kun.Runtime` 并选择 `standalone` profile；未选 `SingleTenant` 且宿主没有 `ITenantContext` 时应用拒绝启动，开发者按 README 显式选择单租户。
-3. 照各包 README 的「模型体验」节与示例，为一个端点加 `[Permission("asset:read")]`、为一个字段用文件引用类型；`qian doctor` 报告依赖图与配置就绪。
-4. `qian dev` 拉起本地依赖与宿主；浏览器打开登录页登录，调用受保护端点得到 403 / 200 两种结果，上传一份文件并取回预览票据。
-5. 事后 `qian dump-config` 打印这棵最小插件树：`Kun.Runtime` + 三个组件及其 Provider，不含 `qian.registry` / `qian.lifecycle` / `qian.capabilities`。
+3. 照各包 README 的「模型体验」节与示例，为一个端点加 `[Permission("asset:read")]`、为一个字段用文件引用类型；`kun doctor` 报告依赖图与配置就绪。
+4. `kun dev` 拉起本地依赖与宿主；浏览器打开登录页登录，调用受保护端点得到 403 / 200 两种结果，上传一份文件并取回预览票据。
+5. 事后 `kun dump-config` 打印这棵最小插件树：`Kun.Runtime` + 三个组件及其 Provider，不含 `kun.registry` / `kun.lifecycle` / `kun.capabilities`。
 
 **体验要点。**
 - 没有 Helm values、DI 扩展方法与 Apollo namespace；安装入口是一条命令，组件库唯一必需的运行时依赖是 `Kun.Runtime`（ADR-020 D20.10）。
 - 同一组包在 `standalone` 与 `platform` 两种模式下过同一套 TCK；日后接入平台只是换 profile。
-- 退出标准对照：空白项目 `qian add identity authz files` 后 30 分钟内跑通登录、权限检查与上传，不部署平台（ADR-020 §6）。
+- 退出标准对照：空白项目 `kun add identity authz files` 后 30 分钟内跑通登录、权限检查与上传，不部署平台（ADR-020 §6）。
 
 ## 6.3 S2 Demo：业务搭建者建表单与审批并授权
 
@@ -74,7 +74,7 @@
 5. 在列表设计器中配置「我的申请」「待我审批」两张列表（一份语义 + 端覆盖），并勾选可授权的按钮与列。
 6. 发布向导：展示 diff（新增实体 `ScrapRequest`、新增权限资源、菜单变化）→ 迁移计划（新建物理主表、系统列、RLS）→ `dryRun` 通过 → 执行「编译 → 迁移 → 切流 → 挂载」→ 发布日志；流程版本从「设计中」变为「启用中」。
 7. 租户管理员在授权界面：给「采购部员工」角色授予功能 `ScrapRequest.发起 / 查看`，数据范围「本部门及下级」；字段 `评估金额` 对该角色设为不可见；给「设备管理员」角色授予审批权限。
-8. 终端用户发起一笔申请：表单按字段权限裁剪（看不到金额）；提交后生成 Operation（`input_required`）出现在主管的「待我审批」；主管同意 → 设备管理员同意 → 自动动作执行 → 设备状态变更 → 事件 `qian.record.changed.v1` 发出 → 申请人收到站内信。
+8. 终端用户发起一笔申请：表单按字段权限裁剪（看不到金额）；提交后生成 Operation（`input_required`）出现在主管的「待我审批」；主管同意 → 设备管理员同意 → 自动动作执行 → 设备状态变更 → 事件 `kun.record.changed.v1` 发出 → 申请人收到站内信。
 9. 把同一应用包导出，安装到租户 B；租户 B 的搭建者把审批阈值改成另一数值（租户层定制）；之后把应用升级到 v2.0，三方比较显示阈值为冲突项，B 选择「保留我的」，其余自动合并。
 
 **体验要点。**
@@ -136,4 +136,4 @@
 ## 修订历史
 
 - 2026-10-06：草案 v1。
-- 2026-10-06：组件模型 v2 回填（ADR-020）——角色与 S1 Demo 改 `Qian.Runtime` / 平台插件 / `plugin.json` / `qian doctor` 口径；新增 6.2a 独立模式 Demo（空白项目 `qian add identity authz files` 30 分钟跑通）；S1 / S3 场景中「启用」改为租户 scope 挂载；S4 生成物改为草稿组件文件夹。
+- 2026-10-06：组件模型 v2 回填（ADR-020）——角色与 S1 Demo 改 `Kun.Runtime` / 平台插件 / `plugin.json` / `kun doctor` 口径；新增 6.2a 独立模式 Demo（空白项目 `kun add identity authz files` 30 分钟跑通）；S1 / S3 场景中「启用」改为租户 scope 挂载；S4 生成物改为草稿组件文件夹。

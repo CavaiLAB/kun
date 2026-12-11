@@ -16,8 +16,8 @@ public sealed class ClientManifestTests
     {
         var metadata = GeneratedMetadata.For<IdentityClientComponent>();
         var root = RepositoryRoot();
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "plugins/qian.identity.client/.qian-plugin/plugin.json")));
-        Assert.Equal("qian.identity.client", metadata.ComponentId);
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "plugins/kun.identity.client/.kun-plugin/plugin.json")));
+        Assert.Equal("kun.identity.client", metadata.ComponentId);
         Assert.Empty(metadata.Inject);
         Assert.Equal(IdentityDefinition.Key.Name, Assert.Single(metadata.Provides));
         Assert.Equal(metadata.RuntimeEntry, manifest.RootElement.GetProperty("runtime").GetProperty("entry").GetString());
@@ -29,14 +29,14 @@ public sealed class ClientManifestTests
         // x-aot 以 tools/Kun.Identity.Client.AotSmoke 的 CI NativeAOT 冒烟为据（S1-IDP-014）。
         Assert.True(manifest.RootElement.GetProperty("x-aot").GetBoolean());
         var schemaPath = manifest.RootElement.GetProperty("runtime").GetProperty("configSchema").GetString()![2..];
-        using var schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "plugins/qian.identity.client", schemaPath)));
+        using var schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "plugins/kun.identity.client", schemaPath)));
         Assert.True(JsonElement.DeepEquals(metadata.ConfigSchema!.Value, schema.RootElement));
         Assert.Empty(metadata.Capabilities);
 
         await using var services = new ServiceCollection().AddLogging().AddKunIdentityClient(new IdentityClientOptions
         {
-            Authority = new Uri("https://id.qian.test/"),
-            ClientId = "qian-public",
+            Authority = new Uri("https://id.kun.test/"),
+            ClientId = "kun-public",
             UseInMemorySessionStore = true
         }).BuildServiceProvider();
         await using var loader = new PluginLoader(services);
@@ -44,7 +44,7 @@ public sealed class ClientManifestTests
         var plugin = Assert.IsAssignableFrom<IKunPlugin>(Activator.CreateInstance(entryType));
         Assert.Empty(plugin.Inject);
         await loader.MountAsync([new(new PluginEntry("identity", metadata.ComponentId, "1.0.0", ScopeKey.Global, 0,
-            JsonSerializer.SerializeToElement(new { issuer = "https://id.qian.test/", clientId = "qian-public" })), plugin,
+            JsonSerializer.SerializeToElement(new { issuer = "https://id.kun.test/", clientId = "kun-public" })), plugin,
             metadata.Provides.Select(name => new ServiceKey(name)).ToArray())], Ct);
         Assert.Equal(PluginState.Ready, loader.GetState("identity", ScopeKey.Global));
         Assert.NotNull(loader.GetContext("identity", ScopeKey.Global).Inject<IIdentityService>(IdentityDefinition.Key));
@@ -63,7 +63,7 @@ public sealed class ClientManifestTests
     {
         var metadata = GeneratedMetadata.For<IdentityClientComponent>();
         var schema = JsonSchema.FromText(metadata.ConfigSchema!.Value.GetRawText());
-        var configuration = JsonSerializer.SerializeToElement(new { issuer = "https://id.qian.test/", clientId = "qian-web", clientSecret = reference });
+        var configuration = JsonSerializer.SerializeToElement(new { issuer = "https://id.kun.test/", clientId = "kun-web", clientSecret = reference });
         Assert.Equal(valid, schema.Evaluate(configuration).IsValid);
     }
 

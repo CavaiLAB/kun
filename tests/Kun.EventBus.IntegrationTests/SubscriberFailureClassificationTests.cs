@@ -22,7 +22,7 @@ public sealed class SubscriberFailureClassificationTests
     public static TheoryData<string, Exception> Deterministic() => new()
     {
         { "契约错误", new KunEventsException(EventsErrors.ConsumeRejected, "重试也不会成功") },
-        { "派生失败（无内层）", new InvalidOperationException("信封不是 qian.record.changed.v1 事件。") },
+        { "派生失败（无内层）", new InvalidOperationException("信封不是 kun.record.changed.v1 事件。") },
         { "派生失败（包着载荷解析错误）", new InvalidOperationException("记录事件载荷不符合 RecordChangedPayload 契约。", new JsonException("bad")) },
         { "派生失败（包着信封校验错误）", new InvalidOperationException("外层", new KunEventsException(EventsErrors.ConsumeRejected, "内层")) },
         { "参数非法", new ArgumentException("租户不是 UUID") },

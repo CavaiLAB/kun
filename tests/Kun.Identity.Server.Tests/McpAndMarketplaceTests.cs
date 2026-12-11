@@ -42,7 +42,7 @@ public sealed class McpAndMarketplaceTests(PostgresFixture postgres) : IClassFix
     {
         var validFiles = new[]
         {
-            new MarketplaceImportFile(".qian-plugin/plugin.json", """
+            new MarketplaceImportFile(".kun-plugin/plugin.json", """
                 {
                   "name": "quality-sop-pack",
                   "displayName": "质检规程包",
@@ -790,7 +790,7 @@ public sealed class McpAndMarketplaceTests(PostgresFixture postgres) : IClassFix
             });
 
         await host.Loader.MountAsync(
-            [new(new PluginEntry("audit", "qian.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
+            [new(new PluginEntry("audit", "kun.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
                 new AuditComponent(), [AuditDefinition.Key, CommandPolicies.AuditKey])],
             Ct);
         await host.Loader.WhenIdleAsync(Ct);

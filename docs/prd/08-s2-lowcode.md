@@ -2,13 +2,13 @@
 
 > 本章粒度：范围清楚、关键模型与契约定型，比 §07（S1 技术底座）粗一级，但功能清单必须完整。决策引用写 `ADR-0xx`（ADR-011 元数据与动态数据、ADR-012 流程、ADR-013 前端与前端框架、ADR-014 市场、ADR-006 鉴权、ADR-002 插件模型、ADR-018 阶段），基线与参考平台只作依据不作规范。决策清单主表的待拍板问题写 `Q1–Q18`，补充裁决（基线汇编编号）写 `补充裁决 Qxx`，两套编号互不混用。被借鉴的商业低代码产品一律称「参考平台」。
 >
-本章是 S2 设计。元数据、动态数据、表单、流程、设计器及其示意包名是待交付能力。现有基础库为 `Kun.Data.Abstractions`、`Kun.Authorization.Rbac.Abstractions` 和 Qian 已发布的组件，见[前端包范围](specs/frontend.md)。
+本章是 S2 设计。元数据、动态数据、表单、流程、设计器及其示意包名是待交付能力。现有基础库为 `Kun.Data.Abstractions`、`Kun.Authorization.Rbac.Abstractions` 和 Kun 已发布的组件，见[前端包范围](specs/frontend.md)。
 
 > 优先级口径：**P0** = S2 退出标准关键路径，不做则 S2 不能验收；**P1** = S2 必做但不在关键路径，可在 S2 内后置；**P2** = S2 可选，可滑到 S3。阶段归属以 ADR-018 与补充裁决为准，与基线冲突处在 8.16 注明。
 >
 > 功能项固定小节：设计理念 / 范围与边界 / 技术落点 / 插件化定位 / Agent 契约 / 验收标准。验收标准写可观察行为与测法，供 TCK 与验收脚本直接引用。
 
-> 修订（2026-11-24，[S1-DEC-038](../../pm/tasks/S1-DEC-038.md) D24、D31）：2026-11-19 平台级裁定 P32 定拖拽设计器缓做，先让 Agent 写，设计器以后作为第二种编写方式。8.0.4 表里列为 P0 的 `qian.designer`（表单、列表、审批流三大设计器），以及 8.5、8.6、8.8、8.13 里依赖设计器的部分怎么调整，产品负责人 2026-11-24 说这一问先移除；本章原文不改。8.9 数据权限编译器所依赖的端口与契约，现状见该节的注（D31）。
+> 修订（2026-11-24，[S1-DEC-038](../../pm/tasks/S1-DEC-038.md) D24、D31）：2026-11-19 平台级裁定 P32 定拖拽设计器缓做，先让 Agent 写，设计器以后作为第二种编写方式。8.0.4 表里列为 P0 的 `kun.designer`（表单、列表、审批流三大设计器），以及 8.5、8.6、8.8、8.13 里依赖设计器的部分怎么调整，产品负责人 2026-11-24 说这一问先移除；本章原文不改。8.9 数据权限编译器所依赖的端口与契约，现状见该节的注（D31）。
 
 > 修订（2026-11-25，[S1-DEC-041](../../pm/tasks/S1-DEC-041.md) D8、D7）：产品负责人 2026-11-25 定：等人点头的任务上的动作缺省只能人做；Agent 代办不是缺省，以后要用再单独放开，怎么放开没有定（D8，见 ADR-012 §9）。8.8 节「Agent 契约」里 Agent 代办的一条与验收的末一条、8.12 节的「Agent 契约」受影响。同一天还定了：能力条目上标了要人确认的能力，调用方不是人本人时，平台自己不执行，生成一条等人输入的任务（D7，见 ADR-016 §9）；这类任务也是 8.12 节的 Operation。两条都还没有实现。本章原文不改，受影响的条目前加了标注。
 
@@ -18,7 +18,7 @@
 
 把 S1 交付给开发人员的技术底座，变成**不写代码的搭建者**也能用的低代码构建能力：元数据驱动运行时为主轨（ADR-011），搭建产物是可打包、可安装到多个租户、可独立升级的应用包（ADR-014，经 ADR-020 修订）。
 
-**组件模型 v2 口径（ADR-020）**。表单 / 列表 / 流程 / 页面是声明式表面（组件文件夹里的 `forms/`、`lists/`、`flows/`、`pages/`，与 S1 的 `skills/` `commands/` `hooks/` `.mcp.json` 同级，§07 7.2.2）：设计器保存即产出组件文件夹（`.qian-plugin/plugin.json` + 上述目录），可进 git、进市场（marketplace 条目）、被 patch；元数据注册表（8.1）是这些表面的运行态真相源与版本仓，文件夹是分发形态、git 修订是分发版本，二者由同一校验器守门，8.1 的 Release / Pointer 不改（R35）。可部署单元 = profile：`lowcode`、`workflow`（镜像 `qian-lowcode`、`qian-workflow`）以 profile 形式新增，`file-preview` 作为组合包挂在 `lowcode`（8.0.3，R31），每个 profile 只是一个 profile 文件 + 组合包。元数据的「包层 / 租户层」分层与 ADR-020 的 scope 模型是同一件事的两种说法：包层 = 组合包装载的全局注册，租户层 = 租户 scope 的遮蔽注册（8.1）。官方代码插件在 `platform` / `lowcode` 等 JIT profile 内的热装卸不进 S2 核心交付（S2 内 RT 领域 5 天 spike）、生产默认滚动重启，第三方代码与可 AOT 的边缘 profile 永不热插（R27；8.0.4，ADR-020 §7 第 5 条已拍板）。
+**组件模型 v2 口径（ADR-020）**。表单 / 列表 / 流程 / 页面是声明式表面（组件文件夹里的 `forms/`、`lists/`、`flows/`、`pages/`，与 S1 的 `skills/` `commands/` `hooks/` `.mcp.json` 同级，§07 7.2.2）：设计器保存即产出组件文件夹（`.kun-plugin/plugin.json` + 上述目录），可进 git、进市场（marketplace 条目）、被 patch；元数据注册表（8.1）是这些表面的运行态真相源与版本仓，文件夹是分发形态、git 修订是分发版本，二者由同一校验器守门，8.1 的 Release / Pointer 不改（R35）。可部署单元 = profile：`lowcode`、`workflow`（镜像 `kun-lowcode`、`kun-workflow`）以 profile 形式新增，`file-preview` 作为组合包挂在 `lowcode`（8.0.3，R31），每个 profile 只是一个 profile 文件 + 组合包。元数据的「包层 / 租户层」分层与 ADR-020 的 scope 模型是同一件事的两种说法：包层 = 组合包装载的全局注册，租户层 = 租户 scope 的遮蔽注册（8.1）。官方代码插件在 `platform` / `lowcode` 等 JIT profile 内的热装卸不进 S2 核心交付（S2 内 RT 领域 5 天 spike）、生产默认滚动重启，第三方代码与可 AOT 的边缘 profile 永不热插（R27；8.0.4，ADR-020 §7 第 5 条已拍板）。
 
 #### 8.0.2 退出标准（ADR-018）
 
@@ -31,54 +31,54 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 
 #### 8.0.3 S2 新增 profile（可部署单元）
 
-按 ADR-020 D20.7，可部署单元 = profile（§07 7.0.4）。S1 的 profile（`platform`、`gateway`、`identity`、`standalone`、`minimal`）与 `shell` / `model-gateway` 组合包不变（R31）。S2 新增 2 个必做 profile（`lowcode`、`workflow`）、1 个挂在 `lowcode` 的组合包（`file-preview`）与 1 个可选 profile（`wasm-runtime`）——每个 profile 只是一个 profile 文件 + 组合包，不需改 ADR；profile 可被 patch 合并或拆分，表中为 S2 默认——仍遵守 ADR-017 的 K3s/ArgoCD/Kustomize 约定与「每服务 `/healthz` `/readyz`、default-deny NetworkPolicy、ResourceQuota」。表中 `qian-xxx` 为镜像名。
+按 ADR-020 D20.7，可部署单元 = profile（§07 7.0.4）。S1 的 profile（`platform`、`gateway`、`identity`、`standalone`、`minimal`）与 `shell` / `model-gateway` 组合包不变（R31）。S2 新增 2 个必做 profile（`lowcode`、`workflow`）、1 个挂在 `lowcode` 的组合包（`file-preview`）与 1 个可选 profile（`wasm-runtime`）——每个 profile 只是一个 profile 文件 + 组合包，不需改 ADR；profile 可被 patch 合并或拆分，表中为 S2 默认——仍遵守 ADR-017 的 K3s/ArgoCD/Kustomize 约定与「每服务 `/healthz` `/readyz`、default-deny NetworkPolicy、ResourceQuota」。表中 `kun-xxx` 为镜像名。
 
 | profile（镜像） | 形态 | 承载的组件（组合包） | 为什么单独成 profile | 级别 |
 |---|---|---|---|---|
-| `lowcode`（`qian-lowcode`） | service，JIT 宿主（Kun 允许的「非 AOT 孤岛」） | `qian.metadata`、`qian.dynamic-data`、`qian.schema-migrator`、`qian.expression`、`qian.forms`（服务端部分）、`qian.lists`（服务端部分）、`qian.widgets`（Field Type Provider 部分）、`qian.data-model`、`qian.data-api`、`qian.print`（服务端数据组装） | 动态 SQL 生成、反射式 JSON、运行时元数据编译都不能进 `qian-platform` 的 AOT 边界；低代码查询是热点，需要独立水平扩展与故障域 | P0 |
-| `workflow`（`qian-workflow`） | service | `qian.workflow` 全部（定义、引擎、运行态、解析器、通知绑定、SLA、子流程） | 审批域体量大（基线估 12–15k 行）、计时器与令牌推进有自己的伸缩曲线；与表单运行时解耦便于单独回滚 | P0 |
-| `file-preview` 组合包（挂在 `lowcode`，非 profile；预览进程镜像 `qian-file-preview`） | service（第三方预览进程 + 平台薄插件） | `qian.file-preview` 的提供者实现 | 预览后端是可替换的外部进程，Helm 子 chart 钉版本随组件安装（补充裁决 Q34）；平台侧薄插件随 `lowcode` 装载（R31） | P1 |
-| `wasm-runtime`（`qian-wasm-runtime`） | service（可选） | `runtime.form: function` 组件宿主 | ABI（Extism 或 WIT 组件）在 S2 中期拍板，之前公式与规则先用 JSON AST 解释器（补充裁决「Wasm function 运行时」） | P2 |
+| `lowcode`（`kun-lowcode`） | service，JIT 宿主（Kun 允许的「非 AOT 孤岛」） | `kun.metadata`、`kun.dynamic-data`、`kun.schema-migrator`、`kun.expression`、`kun.forms`（服务端部分）、`kun.lists`（服务端部分）、`kun.widgets`（Field Type Provider 部分）、`kun.data-model`、`kun.data-api`、`kun.print`（服务端数据组装） | 动态 SQL 生成、反射式 JSON、运行时元数据编译都不能进 `jiangxin-platform` 的 AOT 边界；低代码查询是热点，需要独立水平扩展与故障域 | P0 |
+| `workflow`（`kun-workflow`） | service | `kun.workflow` 全部（定义、引擎、运行态、解析器、通知绑定、SLA、子流程） | 审批域体量大（基线估 12–15k 行）、计时器与令牌推进有自己的伸缩曲线；与表单运行时解耦便于单独回滚 | P0 |
+| `file-preview` 组合包（挂在 `lowcode`，非 profile；预览进程镜像 `kun-file-preview`） | service（第三方预览进程 + 平台薄插件） | `kun.file-preview` 的提供者实现 | 预览后端是可替换的外部进程，Helm 子 chart 钉版本随组件安装（补充裁决 Q34）；平台侧薄插件随 `lowcode` 装载（R31） | P1 |
+| `wasm-runtime`（`kun-wasm-runtime`） | service（可选） | `runtime.form: function` 组件宿主 | ABI（Extism 或 WIT 组件）在 S2 中期拍板，之前公式与规则先用 JSON AST 解释器（补充裁决「Wasm function 运行时」） | P2 |
 
-前端不新增 profile：`shell` 组合包（`platform` 的静态前端制品，`@cavailab/qian-runtime` 上的 TS 插件树，经 `gateway` 提供）以 Module Federation 2 远程模块形式新增 `@qian/designer`（三大设计器）、`@qian/lowcode-runtime`（表单/列表渲染器与控件集）、`@qian/workflow-ui`（工作台与审批详情），静态制品随 `platform` 的 `shell` 组合包发布（R31）。
+前端不新增 profile：`shell` 组合包（`platform` 的静态前端制品，`@cavailab/kun-runtime` 上的 TS 插件树，经 `gateway` 提供）以 Module Federation 2 远程模块形式新增 `@kun/designer`（三大设计器）、`@kun/lowcode-runtime`（表单/列表渲染器与控件集）、`@kun/workflow-ui`（工作台与审批详情），静态制品随 `platform` 的 `shell` 组合包发布（R31）。
 
 #### 8.0.4 S2 新增与升级的插件
 
-命名以 ADR-003 的 `qian.` 前缀与决策清单用名为准（决策写 `qian.dynamic-data`，P 基线附录 B 中的 `qian.data-engine` 视为同一插件的别名）。全部 `policy.tier: system`；表中「形态」为 `runtime.form`（ADR-020 后 `kind` 退为实现细节），`module@<镜像>` 读作「默认进该 profile 的组合包」；每个有代码的组件按 ADR-019 拆 `Kun.<X>.Abstractions`（服务键 `ctx.<X>`）+ Provider 包（`Qian.Metadata`、`Qian.DynamicData`、`Qian.Forms`、`Qian.Workflow` 等），可独立安装但设计器与低代码运行时需要 `lowcode` profile（ADR-019 D19.9）；清单统一为 `.qian-plugin/plugin.json`。
+命名以 ADR-003 的 `kun.` 前缀与决策清单用名为准（决策写 `kun.dynamic-data`，P 基线附录 B 中的 `kun.data-engine` 视为同一插件的别名）。全部 `policy.tier: system`；表中「形态」为 `runtime.form`（ADR-020 后 `kind` 退为实现细节），`module@<镜像>` 读作「默认进该 profile 的组合包」；每个有代码的组件按 ADR-019 拆 `Kun.<X>.Abstractions`（服务键 `ctx.<X>`）+ Provider 包（`Kun.Metadata`、`Kun.DynamicData`、`Kun.Forms`、`Kun.Workflow` 等），可独立安装但设计器与低代码运行时需要 `lowcode` profile（ADR-019 D19.9）；清单统一为 `.kun-plugin/plugin.json`。
 
 | 插件 | 形态 | S2 职责一句话 | 级别 | 详见 |
 |---|---|---|---|---|
-| `qian.metadata` | module@`qian-lowcode` | 元数据注册表：每类元数据的 JSON Schema、语义校验、草稿/发布/版本/回滚、patch/diff、包层/租户层分层与 manageability、template/managed、发布编排、字段敏感度 | P0 | 8.1、8.7、8.10 |
-| `qian.dynamic-data` | module@`qian-lowcode` | 动态数据引擎：Records API、Filter AST → SQL、唯一入口三段式鉴权、混合存储、系统列、乐观锁、服务端 Hook、信封事件、导入导出接入、批量 Resolver | P0 | 8.2 |
-| `qian.schema-migrator` | module@`qian-lowcode` | 元数据 diff → 迁移计划 → 审核 → 逐租户分批执行 → 记录；表名规范校验；dry-run | P0 | 8.3 |
-| `qian.widgets` | ui + module | 控件注册表（单一事实源）、S2 控件集、每控件配对的 Field Type Provider | P0 | 8.4 |
-| `qian.expression` | module@`qian-lowcode` | 表达式/公式 JSON AST 解释器、函数注册表、运算符矩阵、系统变量目录、试算端点、执行预算 | P0 | 8.5、8.8 |
-| `qian.forms` | module + ui | 表单引擎：四段 Schema、校验器（前后端共用）、三态渲染器、子表、联动三层策略、声明式规则、引用关系图、从表生成 | P0 | 8.5 |
-| `qian.lists` | module + ui | 列表引擎：布局提供者、查询/列表字段、动作编排、标准操作集、权限四开关产出可授权项、一份语义 + 端覆盖 | P0 | 8.6 |
-| `qian.designer` | ui（MF2 远程） | 【经 S1-DEC-038 D24 修订：缓做；S2 的安排，产品负责人 2026-11-24 说这一问先移除】表单、列表、审批流三大设计器与设计器基础设施（嵌套拖拽、撤销重做、Schema 驱动属性面板、校验定位） | P0 | 8.5、8.6、8.8、8.13 |
-| `qian.workflow` | service@`qian-workflow` | 自研 .NET 轻量审批内核 + 审批域最小集（含子流程、超时催办） | P0 | 8.8 |
-| `qian.authz`（S2 增量） | module@`qian-platform` | 数据权限编译器、字段权限、授权界面（含字段/数据维度）、创建者自动 Owner、数据权限方案自动生成 | P0 | 8.9 |
-| `qian.navigation`（S2 增量；S1 为 `qian.capabilities` 内「菜单由清单贡献 + URN 目录 + 用户偏好」的逻辑名，S2 允许拆出，R26） | module + ui | 应用菜单管理界面、多端维度、菜单类型扩展点接入低代码功能、跨应用引用挂菜单 | P0 | 8.10 |
-| `qian.identity` 组织目录子模块（S2 增量；§07 7.4.3 把组织目录最小集放在 `qian.identity`，若独立为 `qian.directory` 本章随之改名） | module | 责任岗位/责任人/主管解析契约与「第 N 级责任人」查询；导入向导接入 | P0 | 8.8 |
-| `qian.operations` | module@`qian-platform` | Operation/Task 资源：长任务与人工步骤资源化，`input_required`，对齐 MCP Tasks | P0 | 8.12 |
-| `qian.entitlement`（S2 增量） | module | 应用包安装到租户时的权益检查、升级同意规则（新增反向权限需重批） | P1 | 8.10 |
-| `qian.print` | module + ui | 打印模板实体、版本、组件 Schema、数据绑定、挂载到列表按钮与流程节点、浏览器打印；打印设计器 S2 后期 | P1 | 8.11 |
-| `qian.file-preview` | module + service | 预览票据、提供者接口、格式清单、来源白名单 | P1 | 8.11 |
-| `qian.data-model` | module + ui | 数据建模器：可视化建表/字段/主键、浏览数据、控件映射与基准字段 UI、模型导入导出序列化器 | P1 | 8.11 |
-| `qian.data-api` | module + ui | 接口设计器：SQL（高级权限）/API/静态三类执行器、参数与返回字段、分页、值翻译、执行日志；S1 契约见 §07 | P1 | 8.11 |
-| `qian.notify`（S2 增量） | module + ui | 短信通道 UI、群机器人（出站 Webhook）、第三方模板同步、监控 UI | P1 | 8.11 |
-| `qian.scheduler`（S2 增量） | module + ui | 数据接口型任务、任务管理 UI、作业定义与触发器状态拆分 | P1 | 8.11 |
-| `qian.realtime`（S2 增量） | module | Redis/MQ 背板替代进程内连接池；在线状态；事件类型目录 | P1 | 8.11 |
-| `qian.identity.connector.dingtalk` / `.feishu` / `.wechat-web` | 为 `ctx.Identity` seam 提供 Provider 的组件（`provides[]` + `policy.egress`；`connector` 非 `runtime.form`，R31） | 钉钉、飞书扫码与工作台免登（S2 P0）；微信网站扫码（S2 P1，R4） | P0 / P1 | §07 连接器 SPI |
-| `qian.model-gateway`（S2 增量） | service adapter | 模型目录与按用途路由的**契约**（逻辑模型名、能力标签、用途槽位），为 §10.5 预留；租户可见在 S3 | P2 | §10.5 |
-| `qian.wasm-runtime` | service | `function` 型 Wasm 运行时 | P2 | 8.5、8.15 |
-| `qian.automation` | module@`qian-workflow` | 任务流程（事件/定时/WebHook 触发 + 数据四动作 + 接口 + 消息 + 发起审批）| P2（S3 必做，补充裁决 Q28） | 8.8 |
-| `qian.portal`（配置路径型） / `qian.report`（子集） | module + ui | 固定模板 + 配置的应用首页；列表 + 分组汇总 + 导出 XLSX | P2（补充裁决 Q29） | 8.11 |
-| `qian.codegen` | 开发者工具 | 调用运行时 SDK 的薄壳脚手架导出 | P2，不早于 S2 后期（Q11） | 8.15 |
-| `qian.script-runtime` | ui | QuickJS 前端沙箱（白名单 API、超时、内存上限、不暴露令牌） | P2（补充裁决 Q18） | 8.5 |
+| `kun.metadata` | module@`kun-lowcode` | 元数据注册表：每类元数据的 JSON Schema、语义校验、草稿/发布/版本/回滚、patch/diff、包层/租户层分层与 manageability、template/managed、发布编排、字段敏感度 | P0 | 8.1、8.7、8.10 |
+| `kun.dynamic-data` | module@`kun-lowcode` | 动态数据引擎：Records API、Filter AST → SQL、唯一入口三段式鉴权、混合存储、系统列、乐观锁、服务端 Hook、信封事件、导入导出接入、批量 Resolver | P0 | 8.2 |
+| `kun.schema-migrator` | module@`kun-lowcode` | 元数据 diff → 迁移计划 → 审核 → 逐租户分批执行 → 记录；表名规范校验；dry-run | P0 | 8.3 |
+| `kun.widgets` | ui + module | 控件注册表（单一事实源）、S2 控件集、每控件配对的 Field Type Provider | P0 | 8.4 |
+| `kun.expression` | module@`kun-lowcode` | 表达式/公式 JSON AST 解释器、函数注册表、运算符矩阵、系统变量目录、试算端点、执行预算 | P0 | 8.5、8.8 |
+| `kun.forms` | module + ui | 表单引擎：四段 Schema、校验器（前后端共用）、三态渲染器、子表、联动三层策略、声明式规则、引用关系图、从表生成 | P0 | 8.5 |
+| `kun.lists` | module + ui | 列表引擎：布局提供者、查询/列表字段、动作编排、标准操作集、权限四开关产出可授权项、一份语义 + 端覆盖 | P0 | 8.6 |
+| `kun.designer` | ui（MF2 远程） | 【经 S1-DEC-038 D24 修订：缓做；S2 的安排，产品负责人 2026-11-24 说这一问先移除】表单、列表、审批流三大设计器与设计器基础设施（嵌套拖拽、撤销重做、Schema 驱动属性面板、校验定位） | P0 | 8.5、8.6、8.8、8.13 |
+| `kun.workflow` | service@`kun-workflow` | 自研 .NET 轻量审批内核 + 审批域最小集（含子流程、超时催办） | P0 | 8.8 |
+| `kun.authz`（S2 增量） | module@`jiangxin-platform` | 数据权限编译器、字段权限、授权界面（含字段/数据维度）、创建者自动 Owner、数据权限方案自动生成 | P0 | 8.9 |
+| `kun.navigation`（S2 增量；S1 为 `kun.capabilities` 内「菜单由清单贡献 + URN 目录 + 用户偏好」的逻辑名，S2 允许拆出，R26） | module + ui | 应用菜单管理界面、多端维度、菜单类型扩展点接入低代码功能、跨应用引用挂菜单 | P0 | 8.10 |
+| `kun.identity` 组织目录子模块（S2 增量；§07 7.4.3 把组织目录最小集放在 `kun.identity`，若独立为 `kun.directory` 本章随之改名） | module | 责任岗位/责任人/主管解析契约与「第 N 级责任人」查询；导入向导接入 | P0 | 8.8 |
+| `kun.operations` | module@`jiangxin-platform` | Operation/Task 资源：长任务与人工步骤资源化，`input_required`，对齐 MCP Tasks | P0 | 8.12 |
+| `kun.entitlement`（S2 增量） | module | 应用包安装到租户时的权益检查、升级同意规则（新增反向权限需重批） | P1 | 8.10 |
+| `kun.print` | module + ui | 打印模板实体、版本、组件 Schema、数据绑定、挂载到列表按钮与流程节点、浏览器打印；打印设计器 S2 后期 | P1 | 8.11 |
+| `kun.file-preview` | module + service | 预览票据、提供者接口、格式清单、来源白名单 | P1 | 8.11 |
+| `kun.data-model` | module + ui | 数据建模器：可视化建表/字段/主键、浏览数据、控件映射与基准字段 UI、模型导入导出序列化器 | P1 | 8.11 |
+| `kun.data-api` | module + ui | 接口设计器：SQL（高级权限）/API/静态三类执行器、参数与返回字段、分页、值翻译、执行日志；S1 契约见 §07 | P1 | 8.11 |
+| `kun.notify`（S2 增量） | module + ui | 短信通道 UI、群机器人（出站 Webhook）、第三方模板同步、监控 UI | P1 | 8.11 |
+| `kun.scheduler`（S2 增量） | module + ui | 数据接口型任务、任务管理 UI、作业定义与触发器状态拆分 | P1 | 8.11 |
+| `kun.realtime`（S2 增量） | module | Redis/MQ 背板替代进程内连接池；在线状态；事件类型目录 | P1 | 8.11 |
+| `kun.identity.connector.dingtalk` / `.feishu` / `.wechat-web` | 为 `ctx.Identity` seam 提供 Provider 的组件（`provides[]` + `policy.egress`；`connector` 非 `runtime.form`，R31） | 钉钉、飞书扫码与工作台免登（S2 P0）；微信网站扫码（S2 P1，R4） | P0 / P1 | §07 连接器 SPI |
+| `kun.model-gateway`（S2 增量） | service adapter | 模型目录与按用途路由的**契约**（逻辑模型名、能力标签、用途槽位），为 §10.5 预留；租户可见在 S3 | P2 | §10.5 |
+| `kun.wasm-runtime` | service | `function` 型 Wasm 运行时 | P2 | 8.5、8.15 |
+| `kun.automation` | module@`kun-workflow` | 任务流程（事件/定时/WebHook 触发 + 数据四动作 + 接口 + 消息 + 发起审批）| P2（S3 必做，补充裁决 Q28） | 8.8 |
+| `kun.portal`（配置路径型） / `kun.report`（子集） | module + ui | 固定模板 + 配置的应用首页；列表 + 分组汇总 + 导出 XLSX | P2（补充裁决 Q29） | 8.11 |
+| `kun.codegen` | 开发者工具 | 调用运行时 SDK 的薄壳脚手架导出 | P2，不早于 S2 后期（Q11） | 8.15 |
+| `kun.script-runtime` | ui | QuickJS 前端沙箱（白名单 API、超时、内存上限、不暴露令牌） | P2（补充裁决 Q18） | 8.5 |
 | `Kun.Runtime` 官方代码插件热装卸（S2 可选） | 运行时 | 仅限 `platform` / `lowcode` 等 JIT profile 内的官方代码插件，collectible `AssemblyLoadContext` 装卸，默认仍走进程重启；第三方代码与可 AOT 的边缘 profile 永不热插（R27）；S1 只对声明式表面承诺热重载；不进 S2 核心交付，S2 内由 RT 领域做 5 天时间盒 spike 验证与 Kun 约束的兼容、结论写回 ADR-020（ADR-020 §7 第 5 条已拍板） | P2 | §07 7.2.1 |
 
-同期交付、但不属于低代码域的 S2 增量（归 §07 各插件，本章只列不展开）：`qian.gateway` 多 Pod 共享限流计数与密钥热轮换（P 基线 B.2 标 S2 必做）；`qian.files` 分片上传与用途目录；`qian.identity` 个人中心扩展（我的组织/身份/偏好/消息接收）；`qian.i18n` 在线翻译管理（可选）；`qian` CLI / `Kun.Plugin.Sdk` 开发者租户与远程调试通道（可选）；`qian init --template package` 模板与 `forms/` `lists/` `flows/` `pages/` 四种表面的校验器接入 `qian doctor`（必做，随 8.1 / 8.5 / 8.6 / 8.8 交付）。
+同期交付、但不属于低代码域的 S2 增量（归 §07 各插件，本章只列不展开）：`kun.gateway` 多 Pod 共享限流计数与密钥热轮换（P 基线 B.2 标 S2 必做）；`kun.files` 分片上传与用途目录；`kun.identity` 个人中心扩展（我的组织/身份/偏好/消息接收）；`kun.i18n` 在线翻译管理（可选）；`kun` CLI / `Kun.Plugin.Sdk` 开发者租户与远程调试通道（可选）；`kun init --template package` 模板与 `forms/` `lists/` `flows/` `pages/` 四种表面的校验器接入 `kun doctor`（必做，随 8.1 / 8.5 / 8.6 / 8.8 交付）。
 
 #### 8.0.5 S2 的横切约束（从 S1 继承、在 S2 首次被低代码运行时大规模消费）
 
@@ -96,11 +96,11 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 
 #### 范围与边界
 
-- ✅ **元数据类型注册**：每类元数据（`FormSchema`、`ListSchema`、`DataModel`、`FlowDefinition`、`PrintTemplate`、`MenuSet`、`RoleTemplate`、`App`、`CapabilityManifest`）在 `qian.capabilities`（§07 7.2.1）登记一份带 `$schema` 与 `schemaVersion` 的 JSON Schema 2020-12，加一个语义校验器（引用存在性、命名规范、依赖闭包）。保存时服务端校验，拒绝一切不过校验的写入。
+- ✅ **元数据类型注册**：每类元数据（`FormSchema`、`ListSchema`、`DataModel`、`FlowDefinition`、`PrintTemplate`、`MenuSet`、`RoleTemplate`、`App`、`CapabilityManifest`）在 `kun.capabilities`（§07 7.2.1）登记一份带 `$schema` 与 `schemaVersion` 的 JSON Schema 2020-12，加一个语义校验器（引用存在性、命名规范、依赖闭包）。保存时服务端校验，拒绝一切不过校验的写入。
 - ✅ **三态 + 不可变快照**：保留参考平台「未发布 / 已发布 / 已修改」的用户心智，底层升级为每次发布一条不可变 `Release` 快照、版本号递增、变更摘要、发布人、发布日志；运行时除设计器预览外一律读当前生效版本（F 基线裁决 C-5）。
 - ✅ **回滚到任意版本并可 diff**：两个版本间输出结构化 JSON Patch（RFC 6902）与人读摘要；回滚 = 把生效指针指回旧快照 + 触发 8.3 的前向兼容迁移评估，不做自动数据回滚。
 - ✅ **patch 式写入**：设计器与 Agent 都以 JSON Patch 提交增量；每个 patch 记来源（人 / Agent / 导入）、时间、审批记录（S2 人用即「保存人」，S4 扩为审批链）。
-- ✅ **依赖图与删除保护**：引用登记（表单引用数据接口、流程引用表单、菜单引用功能、打印引用表单）由 `qian.capabilities` 的引用登记契约统一查询；被引用对象不可删，提示解除路径。
+- ✅ **依赖图与删除保护**：引用登记（表单引用数据接口、流程引用表单、菜单引用功能、打印引用表单）由 `kun.capabilities` 的引用登记契约统一查询；被引用对象不可删，提示解除路径。
 - ✅ **分层与 manageability**：有效元数据 = 系统基础层 → 按依赖拓扑排序的包层 → 租户定制层；每个组件与属性带 `manageability: locked | developerEditable | tenantEditable | protected`，由 bundle 清单声明、平台强制；容器型组件（表单、列表、菜单）做结构化合并（以子元素稳定 ID 为键），其余上层优先。与 ADR-020 scope 模型的关系：包层 = 组合包装载的全局注册（表单 / 列表 / 流程 / 页面以 `forms/` `lists/` `flows/` `pages/` 文件夹进入组件），租户层 = 租户 scope 的遮蔽注册（带作用域的 patch，存 `scope_patches`，与文件 patch 同格式、同校验器，§07 7.2.1）；`manageability` 决定租户 scope 允许遮蔽哪些属性——`locked` 即「该属性不可被 scope 遮蔽」，`tenantEditable` 即「允许租户 scope 遮蔽」；scope 不继承，应用 scope 与租户 scope 之间的关系用 lineage 数据表达。
 - ✅ **template / managed 两种分发**（ADR-014，默认 `managed`，`template` 可选）：`template` 拷贝即拥有，升级只能同源导入（合并或覆盖）；`managed` 锁定命名空间、可升级、租户只能改 `tenantEditable` 项。
 - ✅ **字段敏感度标签**：`dataClassification: public | internal | pii | finance | secret` 进入字段元数据，供 8.9 脱敏与导出策略消费。
@@ -113,11 +113,11 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 - 核心对象：`MetadataType`（类型注册）、`Asset`（稳定 ID、命名空间化编码 `tenant.app.local`、类型、所属应用、层级、manageability）、`Draft`、`Release`（不可变快照、版本号、`compiledModelRef`）、`ActivePointer`、`Patch`（JSON Patch + 来源 + 审批）、`Reference`（依赖边）、`Layer`（系统 / 包 / 租户）。
 - **编译产物（Compiled Model）**：发布时把 FormSchema/ListSchema/DataModel 编译成运行时直接消费的紧凑模型（字段投影、标识符白名单、规则表、权限资源清单），按「租户 + 版本指纹」缓存；8.2 的 SQL 生成只信任编译产物中的标识符。
 - 编码规则：名称应用内唯一、编码全局唯一；未填编码时自动「前缀 + YYYYMMDD + 六位序列」（序号服务见 §07）；复制加「.副本 + 五位随机」且默认未发布；跨应用导入用命名空间化稳定编码 + id 重映射表（补充裁决 Q20）。
-- 事件：`qian.metadata.released.v1`、`qian.metadata.rolledback.v1`、`qian.metadata.patched.v1`，信封对齐 ADR-008。
+- 事件：`kun.metadata.released.v1`、`kun.metadata.rolledback.v1`、`kun.metadata.patched.v1`，信封对齐 ADR-008。
 
 #### 插件化定位
 
-`qian.metadata`（Definition `Qian.Metadata.Abstractions`，服务键 `ctx.Metadata` + Provider `Qian.Metadata`）是 `lowcode` profile 组合包的成员，`policy.tier: system`。`qian.capabilities`（§07 7.2.1）只保留契约（类型注册接口、校验器接口、Release/Pointer 语义、引用登记）；各低代码组件通过 SPI 贡献自己的元数据类型与序列化器；`runtime.form: package` 组件安装 = 把包内 `forms/` `lists/` `flows/` `pages/` 表面实例化为该租户的包层记录（全局注册），租户定制写为租户 scope 的遮蔽注册；元数据类型的校验器同时是 `qian doctor` 对这四种表面的校验器。
+`kun.metadata`（Definition `Kun.Metadata.Abstractions`，服务键 `ctx.Metadata` + Provider `Kun.Metadata`）是 `lowcode` profile 组合包的成员，`policy.tier: system`。`kun.capabilities`（§07 7.2.1）只保留契约（类型注册接口、校验器接口、Release/Pointer 语义、引用登记）；各低代码组件通过 SPI 贡献自己的元数据类型与序列化器；`runtime.form: package` 组件安装 = 把包内 `forms/` `lists/` `flows/` `pages/` 表面实例化为该租户的包层记录（全局注册），租户定制写为租户 scope 的遮蔽注册；元数据类型的校验器同时是 `kun doctor` 对这四种表面的校验器。
 
 #### Agent 契约
 
@@ -149,9 +149,9 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 - ✅ **混合存储模型**：每个实体一张物理主表（副表一对一、子表一对多各自成表，外键 `f_foreign_id`）；多值字段（多选、人员多选、文件列表）用原生 `jsonb` 列并建 GIN 索引，或在 Field Type Provider 声明 `multiValueStrategy: relationTable` 时走关联表。
 - ✅ **系统列约定**：`id`、`tenant_id`（联合主键）、`created_at/by`、`updated_at/by`、`is_deleted/deleted_at/deleted_by`（按开关）、`row_version`（乐观锁，整型自增）、`flow_task_id/flow_id/flow_state`（主表、流程表单）、`org_snapshot_id/position_snapshot_id`（新建时快照）。列名沿用 Kun 约定，RLS 策略随建表写入。
 - ✅ **乐观锁**：原子 `UPDATE … WHERE id=@id AND row_version=@v`，影响行数为 0 返回 `RECORD_CONFLICT`，不做「先查后改」。
-- ✅ **记录生命周期**（F 基线 §3.3 升级）：新建 = 字段权限裁剪 → 必填 → 唯一/业务主键 → 系统字段填充（单据号、创建人、快照、租户、版本=0、雪花 id）→ 主副子表同事务写入 → `before` Hook → 提交 → `qian.record.changed.v1`；编辑 = 乐观锁 → 子表按 id 比对增删改（删除策略 cascade / restrict / keep）→ 字段级数据日志 → 事件；删除 = 有在途流程则拒绝 → 逻辑或物理删除 → 事件。
+- ✅ **记录生命周期**（F 基线 §3.3 升级）：新建 = 字段权限裁剪 → 必填 → 唯一/业务主键 → 系统字段填充（单据号、创建人、快照、租户、版本=0、雪花 id）→ 主副子表同事务写入 → `before` Hook → 提交 → `kun.record.changed.v1`；编辑 = 乐观锁 → 子表按 id 比对增删改（删除策略 cascade / restrict / keep）→ 字段级数据日志 → 事件；删除 = 有在途流程则拒绝 → 逻辑或物理删除 → 事件。
 - ✅ **服务端 Hook**：`before.create/update/delete`（可拒绝、可改写载荷，同事务）与 `after.*`（事务提交后经 Outbox 异步）；Hook 实现只能是：声明式规则、已注册的平台能力（如调用数据接口、发起流程）、S2 可选的 `function` Wasm；不允许进程内任意脚本。
-- ✅ **信封事件** `qian.record.changed.v1`：`{entityCode, recordId, op: created|updated|deleted|imported, tenantId, actor, before?, after?, changedFields[]}`，静态注册一次，Outbox 同事务投递（需要面向 `NpgsqlTransaction` 的 `IOutboxWriter` 实现）。
+- ✅ **信封事件** `kun.record.changed.v1`：`{entityCode, recordId, op: created|updated|deleted|imported, tenantId, actor, before?, after?, changedFields[]}`，静态注册一次，Outbox 同事务投递（需要面向 `NpgsqlTransaction` 的 `IOutboxWriter` 实现）。
 - ✅ **按需批量 Resolver**：字典、组织、用户、关联表单、数据集的 id→名称翻译按请求批量解析、租户维度分布式缓存，不做全量预热。
 - ✅ **导入导出接入**：复用 §07 的导入导出引擎——模板派生（必填强制勾选、不可导入控件黑名单）、名称→存储值转义、预览 dry-run、错误报告与模板同构、仅新增/更新或新增（先判业务主键再判唯一）、流程表单导入后待提交；导出当前页/全部/当前选择 + 字段勾选，分批流式生成不先取全量。
 - ✅ **数据日志**：字段级差异（新建/编辑/删除/导入都覆盖），走 ADR-009 实体级审计同事务写入。
@@ -167,14 +167,14 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 
 #### 插件化定位
 
-`qian.dynamic-data`（module@`qian-lowcode`，`tier: system`）。扩展点：Field Type Provider（8.4）、Hook 实现（能力引用）、数据源提供者（静态/字典/数据集/组织树）。Definition 层（`Kun.Data.Abstractions` / `Kun.Authorization.Rbac.Abstractions`，§07 7.5、7.6）只持有 Filter AST Schema、运算符矩阵、系统变量目录与鉴权判定端口，实现全部在本组件。
+`kun.dynamic-data`（module@`kun-lowcode`，`tier: system`）。扩展点：Field Type Provider（8.4）、Hook 实现（能力引用）、数据源提供者（静态/字典/数据集/组织树）。Definition 层（`Kun.Data.Abstractions` / `Kun.Authorization.Rbac.Abstractions`，§07 7.5、7.6）只持有 Filter AST Schema、运算符矩阵、系统变量目录与鉴权判定端口，实现全部在本组件。
 
 #### Agent 契约
 
 - 每个已发布功能自动产出：JSON Schema（字段、类型、枚举/字典、必填、唯一、关联、敏感度）+ OpenAPI 3.1（`records.*` 端点，查询参数 = Filter AST Schema）+ 语义描述（label、描述、示例）。
 - `records.*` 的 `inputSchema` 不含租户字段；`create/update/delete` 带 `idempotencyKey` 与 `dryRun`；`sideEffect` 分别为 `write / write / destructive`，`delete` 默认 `policyHint: confirm`。
 - 错误枚举化：`RECORD_CONFLICT`、`RECORD_REFERENCED_BY_FLOW`、`BUSINESS_KEY_DUPLICATE`、`SUBTABLE_ROW_LIMIT`、`FIELD_FORBIDDEN`、`ROW_SCOPE_DENIED`，附字段 JSON Pointer。
-- `qian.record.changed.v1` 可被 Agent 订阅；Hook 可注册为「调用能力」，S4 时能力可以是 Agent 工具。
+- `kun.record.changed.v1` 可被 Agent 订阅；Hook 可注册为「调用能力」，S4 时能力可以是 Agent 工具。
 
 #### 验收标准
 
@@ -182,7 +182,7 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 - [ ] 以租户 A 的令牌访问租户 B 的记录 id：`get/update/delete` 均 404/403，且即使绕过应用层谓词，RLS 仍阻断。**测法**：跨租户越权探测（TCK 内置）+ 直接 SQL 旁路验证。
 - [ ] 不带 `menuId` 的请求、移动端通道、流程回调通道对同一记录的读写结果与 PC 通道一致（都受行级与字段权限约束）。**测法**：同一用户四通道回归。
 - [ ] 两客户端并发更新同一记录，后提交者收到 `RECORD_CONFLICT`，数据库 `row_version` 只递增一次。**测法**：并发测试 100 轮。
-- [ ] 新建含 50 行子表的记录后，`qian.record.changed.v1` 恰好一条进入 Outbox 并被消费一次；消费端故障重启后不丢不重（至少一次 + 幂等）。**测法**：注入消费端崩溃。
+- [ ] 新建含 50 行子表的记录后，`kun.record.changed.v1` 恰好一条进入 Outbox 并被消费一次；消费端故障重启后不丢不重（至少一次 + 幂等）。**测法**：注入消费端崩溃。
 - [ ] 10 万行主表、列表页含 5 个 id→名称字段时，一次 `list` 对翻译源的查询次数 ≤ 5（无 N+1）。**测法**：SQL 计数断言。
 - [ ] 导入 1 万行，其中 100 行违反业务主键：返回与模板同构的错误报告，成功行可见，失败行可修正重导。**测法**：导入脚本。
 
@@ -211,7 +211,7 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 
 #### 插件化定位
 
-`qian.schema-migrator`（module@`qian-lowcode`，`tier: system`），被 `qian.metadata` 的发布编排调用（8.7），也被 `qian.data-model` 的建模器调用；对 `qian.lifecycle`（§07 7.2.1）暴露「逐租户批量迁移」执行器，供 `runtime.form: package` 组件的租户级钩子复用。
+`kun.schema-migrator`（module@`kun-lowcode`，`tier: system`），被 `kun.metadata` 的发布编排调用（8.7），也被 `kun.data-model` 的建模器调用；对 `kun.lifecycle`（§07 7.2.1）暴露「逐租户批量迁移」执行器，供 `runtime.form: package` 组件的租户级钩子复用。
 
 #### Agent 契约
 
@@ -233,7 +233,7 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 
 #### 范围与边界
 
-- ✅ **Field Type Catalog**（S1 契约，S2 全量）：条目 `{key, displayName, dbType, defaultLength, defaultPrecision, indexable, multiValueStrategy: json|relationTable|none, provider: {toStorage, fromStorage, toQuery, toDisplay, validate}}`；控件 → 字段类型映射只在此一处声明，无代码 switch 兜底；基准类型集（int/float/decimal/datetime/varchar/text/bigint/jsonb/bool/uuid）与 PostgreSQL 方言映射归 `qian.data`（§07）。
+- ✅ **Field Type Catalog**（S1 契约，S2 全量）：条目 `{key, displayName, dbType, defaultLength, defaultPrecision, indexable, multiValueStrategy: json|relationTable|none, provider: {toStorage, fromStorage, toQuery, toDisplay, validate}}`；控件 → 字段类型映射只在此一处声明，无代码 switch 兜底；基准类型集（int/float/decimal/datetime/varchar/text/bigint/jsonb/bool/uuid）与 PostgreSQL 方言映射归 `kun.data`（§07）。
 - ✅ **控件注册表** `registerWidget(type, {meta, Runtime, Designer, toSearchControl, toCellRenderer})`，`meta = {type, name, category, description(一句话用途与场景), props: JSONSchema(默认值与枚举), valueType, events, devices[], supports: {pc, mobile, subtable, listColumn, query, group, condition, linkage, import, export, inlineEdit, anonymous}, acceptsDataSources[], defaultOperators, authAware, i18nKeys, compatWith[]}`。能力矩阵由引擎与 Agent 机器判定，不写在文档里。
 - ✅ **三态渲染一次声明**：`edit / readonly / cell`，不再出现独立的详情渲染器。
 - ✅ **查询用控件**：日期区间、时间区间、关键词属于列表引擎的查询控件，不是表单控件。
@@ -247,7 +247,7 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 | 基础 · 输入 | 单行输入、多行输入、数字输入、开关 | — | — |
 | 基础 · 选择 | 单选框组、多选框组、下拉选择 | 级联选择 | — |
 | 基础 · 日期时间 | 日期选择、时间选择 | — | — |
-| 基础 · 上传 | 文件上传、图片上传（策略对象归 `qian.files`） | — | — |
+| 基础 · 上传 | 文件上传、图片上传（策略对象归 `kun.files`） | — | — |
 | 基础 · 杂项 | — | — | 颜色选择、评分、滑块、富文本（选型调研后，补充裁决 Q39） |
 | 基础 · 展示 | 文本、提示 | 链接 | 按钮（优先挂声明式动作）、轮播图 |
 | 基础 · 码类 | — | — | 二维码、条形码（不建列） |
@@ -266,13 +266,13 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 
 #### 技术落点
 
-- 控件包目录结构与 `qian pack` 的 TCK 检查：meta 必须有 props Schema、三态实现、Field Type Provider 同名；`supports` 与实际实现一致性由 TCK 渲染探针验证。
+- 控件包目录结构与 `kun pack` 的 TCK 检查：meta 必须有 props Schema、三态实现、Field Type Provider 同名；`supports` 与实际实现一致性由 TCK 渲染探针验证。
 - 注册表持久化为数据（含版本），设计器与 `GET /registry/widgets` 都读它；平台升级新增控件 = 发布新控件包，不改引擎。
 - 第三方控件（S3，`partner/private` tier）只允许 `ui` 形态走 Worker 远程渲染白名单；服务端 Field Type Provider 只能由 `system/official` 提供，第三方控件复用已有 Field Type。
 
 #### 插件化定位
 
-`qian.widgets`（`ui + module`，`tier: system`）持有注册表与官方控件集；每个控件分组是一个子包（`widgets-input/choice/datetime/upload/display/org/subtable/datasource/relation/formula/system/layout`）。扩展点 `qian.form.field-type/v1` 面向第三方。
+`kun.widgets`（`ui + module`，`tier: system`）持有注册表与官方控件集；每个控件分组是一个子包（`widgets-input/choice/datetime/upload/display/org/subtable/datasource/relation/formula/system/layout`）。扩展点 `kun.form.field-type/v1` 面向第三方。
 
 #### Agent 契约
 
@@ -285,7 +285,7 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 - [ ] 注册表中每个控件都能在设计器左栏出现、能被拖入画布、能以 edit/readonly/cell 三态渲染，且与 `GET /registry/widgets` 返回一致。**测法**：TCK 渲染探针遍历全部控件。
 - [ ] 声明 `supports.query=false` 的控件不出现在查询字段候选；`supports.subtable=false` 的控件拖入子表被拒绝并提示。**测法**：UI 自动化。
 - [ ] 数字控件精度 4 建表得到 `numeric(?,4)`；多选控件默认建 `jsonb` 列并有 GIN 索引；Catalog 改映射后新建表随之变化而旧表不变。**测法**：表结构断言。
-- [ ] 新增一个官方控件包并发布，不重启 `qian-lowcode` 即可在设计器使用（控件包是 `ui` + Field Type 数据，不是进程内代码热插）。**测法**：发布控件包后刷新设计器。
+- [ ] 新增一个官方控件包并发布，不重启 `kun-lowcode` 即可在设计器使用（控件包是 `ui` + Field Type 数据，不是进程内代码热插）。**测法**：发布控件包后刷新设计器。
 
 ### 8.5 表单引擎与设计器（P0 · S2）
 
@@ -317,13 +317,13 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 
 #### 技术落点
 
-- 前端：`@cavailab/qian-form`（react-hook-form + 解释型 JSON Schema 校验）为底座，`@qian/lowcode-runtime` 的表单渲染器只做叶子与容器编排，不新建引擎；设计器基于 dnd-kit 嵌套拖拽，撤销栈以 JSON Patch 记录。
-- 后端：`qian.forms` 在 `qian-lowcode` 提供校验器（与前端共用同一 Schema 包 `@qian/metadata-contracts` 生成 TS 与 C# 类型）、规则编译（声明式规则编译进 Compiled Model）、公式服务端复算、引用图维护、`generateFromTable`。
+- 前端：`@cavailab/kun-form`（react-hook-form + 解释型 JSON Schema 校验）为底座，`@kun/lowcode-runtime` 的表单渲染器只做叶子与容器编排，不新建引擎；设计器基于 dnd-kit 嵌套拖拽，撤销栈以 JSON Patch 记录。
+- 后端：`kun.forms` 在 `kun-lowcode` 提供校验器（与前端共用同一 Schema 包 `@kun/metadata-contracts` 生成 TS 与 C# 类型）、规则编译（声明式规则编译进 Compiled Model）、公式服务端复算、引用图维护、`generateFromTable`。
 - 服务端 Hook 与前端联动的边界：校验与计算以服务端为准，前端只做体验。
 
 #### 插件化定位
 
-`qian.forms`（module + ui）+ `qian.designer`（ui）。扩展点：控件类型（8.4）、动作类型（8.6）、数据源提供者、公式函数包。模板套件、数据浏览器、脚本沙箱为可选子插件。
+`kun.forms`（module + ui）+ `kun.designer`（ui）。扩展点：控件类型（8.4）、动作类型（8.6）、数据源提供者、公式函数包。模板套件、数据浏览器、脚本沙箱为可选子插件。
 
 #### Agent 契约
 
@@ -364,11 +364,11 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 
 #### 技术落点
 
-`@cavailab/qian-data` DataTable（TanStack Table v9 + Virtual）进阶：树表、列权限、行内编辑、复杂表头为 S2 必做；`SuperQuery`、`ConditionBuilder`、`ImportWizard`、`ExportDialog` 为公共交互组件（8.13）。服务端 `qian.lists` 把 ListSchema 编译为查询计划（投影、过滤、排序、分页、合计），交 8.2 执行；动作执行器 `IActionExecutor` 按 `type` 分派到表单、数据接口、流程。
+`@cavailab/kun-data` DataTable（TanStack Table v9 + Virtual）进阶：树表、列权限、行内编辑、复杂表头为 S2 必做；`SuperQuery`、`ConditionBuilder`、`ImportWizard`、`ExportDialog` 为公共交互组件（8.13）。服务端 `kun.lists` 把 ListSchema 编译为查询计划（投影、过滤、排序、分页、合计），交 8.2 执行；动作执行器 `IActionExecutor` 按 `type` 分派到表单、数据接口、流程。
 
 #### 插件化定位
 
-`qian.lists`（module + ui）+ `qian.designer`。扩展点：`layouts.register`（布局提供者）、动作类型、数据源提供者、权限资源类型。
+`kun.lists`（module + ui）+ `kun.designer`。扩展点：`layouts.register`（布局提供者）、动作类型、数据源提供者、权限资源类型。
 
 #### Agent 契约
 
@@ -399,7 +399,7 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 
 #### 技术落点 / 插件化定位
 
-`qian.metadata` 的发布编排器调用 `qian.schema-migrator`、`qian.navigation`、`qian.authz`；以 Saga 风格的 Operation 记录步骤，Outbox 发 `qian.function.published.v1`。发布的 Release 同时写回所属应用的组件文件夹（`forms/` `lists/` `flows/` `pages/`，ADR-020 D20.6），使设计器的产出可进 git、进市场、被 patch；文件夹与注册表的一致性由同一校验器保证。
+`kun.metadata` 的发布编排器调用 `kun.schema-migrator`、`kun.navigation`、`kun.authz`；以 Saga 风格的 Operation 记录步骤，Outbox 发 `kun.function.published.v1`。发布的 Release 同时写回所属应用的组件文件夹（`forms/` `lists/` `flows/` `pages/`，ADR-020 D20.6），使设计器的产出可进 git、进市场、被 patch；文件夹与注册表的一致性由同一校验器保证。
 
 #### Agent 契约
 
@@ -424,7 +424,7 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 - ✅ **节点类型注册表** `NodeType{type, title, description, configSchema, uiMeta, constraints, executor}`：S2 内置 `start / approval / gateway(exclusive|inclusive|parallel) / subflow / end`；抄送是节点属性不单设节点；`task(办理)`、`choosePath`、`external`、`trigger`、`decision-call`、`free` 为扩展点预留（P2/S3）。每种节点类型发布 JSON Schema + `uiMeta`，属性面板按 Schema 生成，`:validate` 把全部拓扑约束（默认分支仅一条、并行连线不可配条件、选择分支前后不可加网关等）变成结构化错误。
 - ✅ 版本三态**后端强制**：只有 `designing` 可写，对其他状态写入返回 `FLOW_VERSION_READONLY`；新增版本 = 复制为草稿、版本号递增；在途实例绑定发起时版本；有实例引用的版本不可删。
 - ✅ 启用/停用（替代「上架/下架」，补充裁决 Q27）：停用最小语义 = 不能新发起，在途照常；「隐藏审批数据」模式 P2。
-- ✅ 发布范围：公开 / 授权，授权走统一鉴权权限点 `qian.workflow:flow:launch`（按 §07 7.5 命名规范 `<plugin-id>:<resource>:<action>`，由 `qian.workflow` 清单声明；具体流程以资源引用 `flow/{code}` 传入 `Check`，R9）。
+- ✅ 发布范围：公开 / 授权，授权走统一鉴权权限点 `kun.workflow:flow:launch`（按 §07 7.5 命名规范 `<plugin-id>:<resource>:<action>`，由 `kun.workflow` 清单声明；具体流程以资源引用 `flow/{code}` 传入 `Check`，R9）。
 - ✅ 纵向节点树设计器：节点「+」只列合法后续节点类型；点空白进全局属性、点节点进多页签配置（基础/审批人/审批方式/表单权限/通知/超时/子流程）；保存/发布即校验并可定位；版本下拉驱动按钮；基础缩放/撤销重做。
 
 **人员解析**
@@ -437,7 +437,7 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 - ✅ 或签（任一人**首个终结动作**结束本节点，其余作废）、会签（人数或百分比，实时计算；两阈值都不可达时发 `node.stalled` 并按租户策略转人工队列或自动判定，不得静默停滞）、依次（仅全为具体用户时可排序）。
 - ✅ 动作最小集（`IWorkItemAction{id, label, inputSchema, preconditions, sideEffects, humanOnly, recordType}`）：同意、拒绝（`terminate` 策略；`continue` 枚举预留 S3）、退回（「重新审批」模式，目标发起/上一节点/指定节点；「从当前节点审批」模式 P2 需路径快照）、转审（单人、不可转本人、接收人不可再转；记录**只追加不改写**）、暂存、撤回（发起节点；下一节点发生任何动作即不可撤回）、管理员终止、管理员指派；审批意见（不启用/非必填/必填）；按钮由动作注册表 + 前置条件计算，可改显示名。
 - ✅ 节点字段权限矩阵（查看/编辑/必填，一键全选）后端强制：审批保存时只写有编辑权限的字段。
-- ✅ 实例标题模板（`{发起人}的{流程名}` + 字段）；全局变量 + 节点参数赋值；条件组（组间/组内 且/或；左值字段/公式；右值自定义/字段/系统变量/全局变量）复用 [Filter AST 契约](specs/data-contracts.md) 与 `qian.expression`。
+- ✅ 实例标题模板（`{发起人}的{流程名}` + 字段）；全局变量 + 节点参数赋值；条件组（组间/组内 且/或；左值字段/公式；右值自定义/字段/系统变量/全局变量）复用 [Filter AST 契约](specs/data-contracts.md) 与 `kun.expression`。
 - ❌ P2：会签延后计算、不同意规则、系统审批、自动审批去重、节点独立表单与数据传递、汇合归并、加签/减签（决策：保持可选）、自选抄送人、审批附件、拓展字段、评论；S3：协办、签收、撤销申请、暂停/恢复/复活、批量审批、签名、归档、节点打印、拒绝后继续、自由流程、决策。
 
 **子流程（P0，按决策升为必做）**
@@ -461,14 +461,14 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 
 #### 技术落点
 
-- `qian-workflow` 独立 service；引擎：令牌 + 持久化，节点级版本号做乐观并发替代「正在审批中」缓存锁；条件判定 = Filter AST + `qian.expression` 内存求值（执行预算）；表 7–8 张（借鉴开源轻量审批流表模型，不引入其代码）。
-- 表单 × 流程接缝：流程绑定「数据模型」而非具体表单版本（可换表单视图）；字段元数据与类型族由 `qian.forms` 提供；流程状态回写记录的 `flow_*` 系统列经 8.2 的服务身份调用。
+- `kun-workflow` 独立 service；引擎：令牌 + 持久化，节点级版本号做乐观并发替代「正在审批中」缓存锁；条件判定 = Filter AST + `kun.expression` 内存求值（执行预算）；表 7–8 张（借鉴开源轻量审批流表模型，不引入其代码）。
+- 表单 × 流程接缝：流程绑定「数据模型」而非具体表单版本（可换表单视图）；字段元数据与类型族由 `kun.forms` 提供；流程状态回写记录的 `flow_*` 系统列经 8.2 的服务身份调用。
 - Elsa 3 PoC 对照在 S1 末完成（§07），结论进 ADR-012；Flowable 只作「BPMN 合规」可选适配器，BPMN 导出不早于 S3。
 - 逆向操作交叉语义（退回 × 子流程 × 计时重置）需场景回归集与属性测试。
 
 #### 插件化定位
 
-`qian.workflow` 内含 `workflow-core / designer / workbench / admin / assignee / notify / sla / node-subflow` 子模块（S2 必做），`data-mapping / actions-advanced / integration / automation` 为可选子模块。内核不内置通知、打印、归档、签名逻辑，只提供扩展点：`NodeType`、`IAssigneeResolver`、`IAssigneeFallbackPolicy`、`ICompletionPolicy`、`IAutoCompletePolicy`、`IWorkItemAction`、`GatewayStrategy`、`VariableSource`、`TimeoutHandler`、事件消费者、函数注册表。
+`kun.workflow` 内含 `workflow-core / designer / workbench / admin / assignee / notify / sla / node-subflow` 子模块（S2 必做），`data-mapping / actions-advanced / integration / automation` 为可选子模块。内核不内置通知、打印、归档、签名逻辑，只提供扩展点：`NodeType`、`IAssigneeResolver`、`IAssigneeFallbackPolicy`、`ICompletionPolicy`、`IAutoCompletePolicy`、`IWorkItemAction`、`GatewayStrategy`、`VariableSource`、`TimeoutHandler`、事件消费者、函数注册表。
 
 #### Agent 契约
 
@@ -485,7 +485,7 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 - [ ] 上级责任人节点：发起人岗位无上级责任岗位时按兜底链走到租户管理员；租户管理员角色为空时发起返回 `FLOW_ASSIGNEE_UNRESOLVED`，不落到任何全局账号。**测法**：组织数据三组用例。
 - [ ] 会签 2/3，三人中两人拒绝：节点以拒绝结束；配置「3/3 同意且 1 人拒绝」不可达时发 `node.stalled` 并进入人工队列。**测法**：接口模拟。
 - [ ] 转审后流转记录保留原处理人与接收人两条，原记录不被改写。**测法**：记录比对。
-- [ ] 节点限时 10 分钟、提醒 5 分钟：到点收到提醒与超时站内信各一次；多副本（3 个 `qian-workflow` 实例）下不重复发送；发起人催办后审批人收到催办站内信。**测法**：时钟注入 + 多副本。
+- [ ] 节点限时 10 分钟、提醒 5 分钟：到点收到提醒与超时站内信各一次；多副本（3 个 `kun-workflow` 实例）下不重复发送；发起人催办后审批人收到催办站内信。**测法**：时钟注入 + 多副本。
 - [ ] 子流程结束后父流程自动推进；子流程被停用时父流程上节点提交被拒并提示。**测法**：接口测试。
 - [ ] 【经 S1-DEC-041 D8 修订：按 2026-11-25 的裁定，Agent 代办不是缺省。本条前半句在 Agent 代办单独放开以后才适用；放开以前，这个动作只能人做】以 Agent 主体（委托某用户）调用 `actions/approve` 成功且记录 `actor=agent, onBehalfOf=user`；调用 `transfer` 返回 `ACTION_HUMAN_ONLY`。**测法**：S2S 令牌模拟。
 
@@ -501,7 +501,7 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 - ✅ 编译器 `IDataPermissionFilter`：主体有效角色 → 每角色的方案 AND → 角色间 OR → 任一 `allData` 放开 → 输出谓词 AST 并合入 8.2 查询；无方案 = 查不到数据；覆盖 list/get/update/delete/export/import 全部路径（参考平台只管列表是反例）。
 - ✅ 字段权限 `FieldPolicy{resource, field, read: visible|masked|hidden, write: allow|deny}`：读时投影或按敏感度脱敏规则，写时白名单；前端框架按元数据渲染但以服务端为准。
 - ✅ 授权界面（多步向导：菜单 → 按钮 → 列表 → 表单字段 → 数据方案；大树勾选；授权人只能授出自己拥有的，其余置灰不隐藏）；资源管理页按菜单类型给出可配项与类型化空态。
-- ✅ 创建者自动成为应用 Owner（资源实例级 ACL 简版：所有者 + 共享，`qian.authz` 平台库表实现）。
+- ✅ 创建者自动成为应用 Owner（资源实例级 ACL 简版：所有者 + 共享，`kun.authz` 平台库表实现）。
 - ✅ 数据权限方案自动生成（8.7 挂载步骤）；手删后再发布补全。
 - ✅ 字段敏感度驱动默认脱敏（`pii` 字段对无读权限者返回掩码而非空）；导出遵守同一策略。
 - ✅ 决策审计：每次 `Check` 记录命中规则，接入 ADR-009 哈希链。
@@ -509,7 +509,7 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 
 #### 技术落点 / 插件化定位
 
-`qian.authz` S2 增量，住 `qian-platform`；编译器输出与 ORM 无关的谓词 AST，由 `qian.dynamic-data` 翻译为 SQL；主体权限按 `identity_revision` 缓存。
+`kun.authz` S2 增量，住 `jiangxin-platform`；编译器输出与 ORM 无关的谓词 AST，由 `kun.dynamic-data` 翻译为 SQL；主体权限按 `identity_revision` 缓存。
 
 > 修订（2026-11-24，S1-DEC-038 D31）：S1 的端口 `IDataPermissionFilter` 只给进程内过滤表达式（`GetExpressionAsync<T>`），在 S2 编译器交付之前恒拒绝。数据范围规则的过滤条件是数据契约的 Filter AST（`contracts/data/v1`）；权限一侧按「同角色 AND、不同角色 OR、任一全部数据只放开该资源」把规则合成结构化计划（`Kun.Authorization.Rbac` 的 `DataScopeComposition`，契约见 `contracts/authz/v1`），计划保留每份 Filter AST 的边界，不展平、不生成 SQL、不解析变量。S2 编译器以这份计划为输入，用数据契约与可信字段目录校验字段及变量后再翻译。上面「范围与边界」里编译器「输出谓词 AST」一条与本段的「谓词 AST」照此读。
 
@@ -541,28 +541,28 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 - ❌ 应用中心入口体验（置顶/筛选/排序，S3）；应用级多身份切换（S3 可选）。
 
 **系统表单式清单接入（代码页面）**
-- ✅ 开发者用 SDK 注解在代码中声明 `CapabilityManifest{code, kind: page|api|action, routes{pc?, mobile?}, api?: OpenAPIRef, buttons[], formFields[], listFields[], flowForm, anonymous, permissionKinds[], dependsOn[]}`，由 `qian pack` 生成清单片段并在部署时注册（§07 能力目录）；S2 增加：清单登记的页面可生成菜单、生成按钮/列/字段权限项、被流程作为流程表单引用、被打印引用。
+- ✅ 开发者用 SDK 注解在代码中声明 `CapabilityManifest{code, kind: page|api|action, routes{pc?, mobile?}, api?: OpenAPIRef, buttons[], formFields[], listFields[], flowForm, anonymous, permissionKinds[], dependsOn[]}`，由 `kun pack` 生成清单片段并在部署时注册（§07 能力目录）；S2 增加：清单登记的页面可生成菜单、生成按钮/列/字段权限项、被流程作为流程表单引用、被打印引用。
 - ✅ 数据权限对代码页面同样在数据引擎入口统一执行（代码页面通过运行时 SDK 访问数据，不自带 CRUD）。
 - ❌ 手工填写的登记界面（清单只从代码派生）。
 
 **应用包 bundle v1 与安装到租户**
-- ✅ bundle = 组件文件夹（`.qian-plugin/plugin.json`，`runtime.form: package`；v1 `qian-plugin.yaml` 的 `kind: bundle` 仅作字段对照）+ `forms/` `lists/` `flows/` `pages/` 等声明式表面（数据模型、表单、列表、流程、菜单、角色模板、打印模板、数据接口、字典引用、种子数据）+ `ui/`（可选 MF 远程）+ 可选 `function` + 迁移脚本 + 依赖清单 + **id 重映射表** + marketplace 条目（ADR-020 D20.8 对 ADR-014 的修订：应用包格式 = 组件文件夹 + marketplace 条目）。S1 的 v0 格式在 S2 定稿为 v1：补 `distribution`、`components.packages`、`marketplace.manageability`、`provides.resources`、`lifecycle.migrations.tenant`（字段落位以 specs/component-model.md 为准）。
+- ✅ bundle = 组件文件夹（`.kun-plugin/plugin.json`，`runtime.form: package`；v1 `kun-plugin.yaml` 的 `kind: bundle` 仅作字段对照）+ `forms/` `lists/` `flows/` `pages/` 等声明式表面（数据模型、表单、列表、流程、菜单、角色模板、打印模板、数据接口、字典引用、种子数据）+ `ui/`（可选 MF 远程）+ 可选 `function` + 迁移脚本 + 依赖清单 + **id 重映射表** + marketplace 条目（ADR-020 D20.8 对 ADR-014 的修订：应用包格式 = 组件文件夹 + marketplace 条目）。S1 的 v0 格式在 S2 定稿为 v1：补 `distribution`、`components.packages`、`marketplace.manageability`、`provides.resources`、`lifecycle.migrations.tenant`（字段落位以 specs/component-model.md 为准）。
 - ✅ 导出：从应用导出 bundle（含菜单、权限模板、字典引用、数据接口、表结构 DDL 计划——参考平台不含这些是反例）；复制「.副本 + 五位随机」默认未发布。
 - ✅ 导入/安装到租户：解析依赖图（检测环与冲突）→ 展示所需反向权限（`permissions.platform/data/egress/secrets`）由租户管理员批准 → 8.3 逐租户迁移 → 实例化包层元数据 → 挂菜单与默认角色模板 → 写租户 scope 挂载 patch 并发 `registry.scope.mounted.v1`（原 `tenant.plugin.enabled`，§07 7.2.1）。导入策略「跳过 / 追加」，跨应用导入重生 id 并输出「待重连依赖清单」。
 - ✅ `template` 与 `managed` 两种分发（默认 `managed`，补充裁决 Q10）；`managed` 包升级：平台级激活新修订 → 逐租户 `tenantUpgrade(fromVersion)` → 包层替换、租户层保留（8.1 分层）→ 可回切；无新增反向权限可自动推送，新增则需租户管理员重批（升级同意规则）。`template` 升级 = 同源导入合并/覆盖，可选升级前快照。
-- ✅ 权益检查：安装前查询 `qian.entitlement`（S1 授权 v0：`tenant × plugin × plan` 手工授予）；Entitled（授权，`qian.entitlement`）与 Enabled（租户 scope 是否挂载，scope patch，ADR-020 D20.5）分开存，「未挂载」在网关路由、SDK 入口、前端外壳三处拦截。
+- ✅ 权益检查：安装前查询 `kun.entitlement`（S1 授权 v0：`tenant × plugin × plan` 手工授予）；Entitled（授权，`kun.entitlement`）与 Enabled（租户 scope 是否挂载，scope patch，ADR-020 D20.5）分开存，「未挂载」在网关路由、SDK 入口、前端外壳三处拦截。
 - ✅ 平台自营应用吃自己的狗粮：S2 至少一个官方业务应用（如「请假与考勤」示例应用）以 bundle 交付并走同一安装链路。
 - ❌ 三方合并冲突预检报告（S3）；市场目录与安装向导 UI（S3，§09）；禁止导出 managed 应用（S3 可选）；用户个性化层（S3 可选）。
 
 #### 技术落点
 
 - 包内全部引用用命名空间化稳定编码，安装时经 id 重映射表落为租户内 id；`manageability` 由 8.1 强制。
-- 安装编排走 `qian.lifecycle` 的租户级状态机 `Available → Entitled → Provisioning → Installed → Upgrading → Installed / Uninstalled → Purged`（§07 7.2.1；`Enabled ⇄ Disabled` 已从表中删除，由租户 scope patch 的挂载 / 卸载表达，R34），底层 `ITenantProvisioner` 钩子幂等。
+- 安装编排走 `kun.lifecycle` 的租户级状态机 `Available → Entitled → Provisioning → Installed → Upgrading → Installed / Uninstalled → Purged`（§07 7.2.1；`Enabled ⇄ Disabled` 已从表中删除，由租户 scope patch 的挂载 / 卸载表达，R34），底层 `ITenantProvisioner` 钩子幂等。
 - 制品：bundle 的代码部分（`ui/`、`function`、迁移脚本）作 OCI artifact 推 Harbor（ADR-017），按 `@sha256:` 引用，强制验签；声明式表面随 git / marketplace 分发并以「文件 URI + SHA-256 + 字节数」清单 + Ed25519 签名验签（ADR-020 D20.8：OCI 制品只用于代码部分）。
 
 #### 插件化定位
 
-`qian.metadata`（分层、manageability、安装实例化、同源导入）+ `qian.registry` / `qian.lifecycle`（注册表、状态机、scope patch、重映射，§07 7.2.1）+ `qian.navigation`（菜单）+ `qian.entitlement`（权益）+ `qian.schema-migrator`（租户迁移）。
+`kun.metadata`（分层、manageability、安装实例化、同源导入）+ `kun.registry` / `kun.lifecycle`（注册表、状态机、scope patch、重映射，§07 7.2.1）+ `kun.navigation`（菜单）+ `kun.entitlement`（权益）+ `kun.schema-migrator`（租户迁移）。
 
 #### Agent 契约
 
@@ -578,7 +578,7 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 
 ### 8.11 打印、文件预览、数据建模与接口设计器、消息模板与渠道 UI、任务管理 UI（P1 · S2）
 
-> 本节六个功能项共用小节结构，各自给出范围与验收；横切规则（编码生成、唯一性、复制命名、导入策略、被引用保护、可发布元数据三态）全部复用 8.1 与 §07 7.2.1 `qian.capabilities` 的可发布元数据 / 导入导出框架契约，只实现一次。
+> 本节六个功能项共用小节结构，各自给出范围与验收；横切规则（编码生成、唯一性、复制命名、导入策略、被引用保护、可发布元数据三态）全部复用 8.1 与 §07 7.2.1 `kun.capabilities` 的可发布元数据 / 导入导出框架契约，只实现一次。
 
 #### 8.11.1 打印（P1，模板与浏览器打印；打印设计器 S2 后期）
 
@@ -589,7 +589,7 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 
 #### 8.11.2 文件预览（P1）
 
-- **范围** ✅ 预览票据（`qian.file-preview` 的平台侧薄插件签发：单文件、单用户、短时效、签名；预览服务验签或经网关校验；禁止 URL 带登录令牌）、提供者接口（自建开源预览服务 / 文档服务器 / 商业云预览三选一可替换；首选 .NET 生态，Java 进程只作可选 sidecar——补充裁决 Q34）、`qian-file-preview` Helm 子 chart 随插件安装、配置入 Apollo、钉版本跟随上游、来源主机白名单、支持格式清单机器可读、按许可裁剪（关闭 CAD 与可能含 GPL 组件的视频转码）。❌ 在线编辑（本期不做）。
+- **范围** ✅ 预览票据（`kun.file-preview` 的平台侧薄插件签发：单文件、单用户、短时效、签名；预览服务验签或经网关校验；禁止 URL 带登录令牌）、提供者接口（自建开源预览服务 / 文档服务器 / 商业云预览三选一可替换；首选 .NET 生态，Java 进程只作可选 sidecar——补充裁决 Q34）、`kun-file-preview` Helm 子 chart 随插件安装、配置入 Apollo、钉版本跟随上游、来源主机白名单、支持格式清单机器可读、按许可裁剪（关闭 CAD 与可能含 GPL 组件的视频转码）。❌ 在线编辑（本期不做）。
 - **验收** - [ ] 上传控件的文件在详情页可预览，预览 URL 中无登录令牌，票据过期后 401。**测法**：抓包 + 时钟。 - [ ] 替换提供者实现（配置切换）后预览功能不变。**测法**：两提供者回归。
 
 #### 8.11.3 数据建模（P1）
@@ -599,7 +599,7 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 
 #### 8.11.4 接口设计器（数据接口，P1）
 
-- **范围** ✅ 三类执行器：配置式查询（实体 + Filter AST，默认开放）、SQL 文本（**高级权限**：独立权限点 `qian.data-api:sql:author`，默认不在开发者角色内、由租户管理员显式授予具体人员；只读数据库账号由平台供给——平台 PG 中为每租户绑定 RLS 的只读角色、运行时按租户切换，租户自带连接的只读账号 S3 随 D4 评估；超时与行数上限、参数化 `${参数}`、审计、发布需租户管理员批准——补充裁决 Q32 / R11 / R25）、API（相对/绝对地址、Header/Query/Body 参数来源、返回字段与总数字段、异常验证、处理脚本需沙箱 P2）、静态/Mock（P2）；写接口（P2，叠加鉴权/审计/事务/危险级别/「需人工确认」）；参数（类型、默认值、必填、来源：自定义/系统变量/服务出参）、分页开关自动加入参、返回字段语义类型驱动值翻译、「服务出参」保存后不可改、启用/禁用、复制/导入导出、执行日志。消费侧统一叫「数据绑定」。❌ 任意 URL 代理携带用户令牌；匿名执行。
+- **范围** ✅ 三类执行器：配置式查询（实体 + Filter AST，默认开放）、SQL 文本（**高级权限**：独立权限点 `kun.data-api:sql:author`，默认不在开发者角色内、由租户管理员显式授予具体人员；只读数据库账号由平台供给——平台 PG 中为每租户绑定 RLS 的只读角色、运行时按租户切换，租户自带连接的只读账号 S3 随 D4 评估；超时与行数上限、参数化 `${参数}`、审计、发布需租户管理员批准——补充裁决 Q32 / R11 / R25）、API（相对/绝对地址、Header/Query/Body 参数来源、返回字段与总数字段、异常验证、处理脚本需沙箱 P2）、静态/Mock（P2）；写接口（P2，叠加鉴权/审计/事务/危险级别/「需人工确认」）；参数（类型、默认值、必填、来源：自定义/系统变量/服务出参）、分页开关自动加入参、返回字段语义类型驱动值翻译、「服务出参」保存后不可改、启用/禁用、复制/导入导出、执行日志。消费侧统一叫「数据绑定」。❌ 任意 URL 代理携带用户令牌；匿名执行。
 - **Agent 契约** 每个接口 `Describe(id) → JSON Schema`、`Query(id, params)`、`Execute(id, params)`，元数据含用途说明、读写与危险级别、幂等性、scope、限速——「数据接口 = 工具」，自动生成 OpenAPI，S4 映射为 MCP 工具。
 - **验收** - [ ] 无 SQL 高级权限的开发者只能建配置式接口；有权限者建 SQL 接口，执行超过行数上限返回截断提示并记审计。**测法**：权限 + 接口。 - [ ] 下拉树形控件绑定一个数据集接口，参数来自表单字段，联动刷新。**测法**：UI。
 
@@ -630,13 +630,13 @@ S2 结束时，以下两条必须在预发环境被第三方按脚本复现：
 
 - ✅ `Operation{id, kind, status, progress{percent, message}, inputRequest?{schema, prompt, actions[]}, result?, error?, startedBy(actor 三类), tenantId, idempotencyKey, cancelable}`；`GET /operations/{id}`、`:cancel`、`:provideInput`；列表按租户/发起人过滤。
 - ✅ 接入点：8.7 发布向导、8.3 批量迁移、8.2 导入导出、8.10 安装/升级、8.8 工作项（`WorkItem` 投影为 `input_required` 的 Operation，`actions` 即允许的输入动作）。
-- ✅ 进度推送经 `qian.realtime`；完成/失败发事件。
+- ✅ 进度推送经 `kun.realtime`；完成/失败发事件。
 - ✅ SDK：`StartOperation / ReportProgress / RequireInput / Complete`。
 - ❌ MCP Tasks（`tasks/get/update/cancel`）与 A2A Task 的协议映射实现（S4，S2 只保证状态机字段对齐）。
 
 #### 技术落点 / 插件化定位
 
-`qian.operations`（module@`qian-platform`，`policy.tier: system`），契约由 `qian.capabilities` 在 S1 预留（§07 7.2.1）；持久化在平台库；长任务执行体在各自插件，Operation 只做状态与输入请求的权威记录。
+`kun.operations`（module@`jiangxin-platform`，`policy.tier: system`），契约由 `kun.capabilities` 在 S1 预留（§07 7.2.1）；持久化在平台库；长任务执行体在各自插件，Operation 只做状态与输入请求的权威记录。
 
 #### Agent 契约
 
@@ -662,10 +662,10 @@ Operation 是 Agent 感知长任务与审批中断的唯一方式：`async: task
 - ✅ **渲染器**：表单渲染器三态、子表（InputTable）、三层联动、公式控件；列表渲染器（普通表格 P0；左树/树形/行内编辑/分组 P2）、动作执行器；流程表单宿主（按节点字段权限渲染）；审批中心基础（四列表 + 详情页）。
 - ✅ **三大设计器**：表单、列表、审批流（纵向节点树），共用设计器基础设施（dnd-kit 嵌套拖拽、撤销重做、Schema 驱动属性面板、校验浮层与定位、版本下拉、预览矩阵）。
 - ✅ **通用交互组件**：`ConditionBuilder`（条件组构造器，被数据过滤/高级查询/数据权限/启用规则/流程条件五处复用）、`ParamBinding`（参数绑定表格，来源五选一）、`SuperQuery`、`ImportWizard` / `ExportDialog`、`PopupSelect` 族、`RelationForm`、`InterfaceSelect`、`PosSelect / GroupSelect / UsersSelect`、授权树族（菜单/按钮/列/字段/数据权限页签）、字段权限矩阵、人员选择器 + 范围过滤、「只列已发布资源」选择弹窗、字段映射表格、弹窗三件套。
-- ✅ **`@cavailab/qian-data` 进阶**：树表、列级权限、行内编辑、复杂表头、列宽拖拽与列序、虚拟滚动；合计与个人视图 P2。
-- ✅ **`@cavailab/qian-core` 补充**：Steps、Descriptions、Timeline 必做；Slider/Rate/ColorPicker/Watermark/Transfer/Command Palette 可选。
+- ✅ **`@cavailab/kun-data` 进阶**：树表、列级权限、行内编辑、复杂表头、列宽拖拽与列序、虚拟滚动；合计与个人视图 P2。
+- ✅ **`@cavailab/kun-core` 补充**：Steps、Descriptions、Timeline 必做；Slider/Rate/ColorPicker/Watermark/Transfer/Command Palette 可选。
 - ✅ **`代码编辑组件`**：Monaco（桌面，SQL/表达式带白名单 `.d.ts` 补全）+ CodeMirror 6（轻量）、Cron 可视化；富文本/Markdown 选型调研后决定（补充裁决 Q39）。
-- ✅ **元数据契约包** `@qian/metadata-contracts`：FormSchema / ListSchema / FlowDefinition / PrintTemplate 的 JSON Schema 定稿（S1 草案 → S2 定稿），生成 TS 与 C# 类型，校验器前后端共用。
+- ✅ **元数据契约包** `@kun/metadata-contracts`：FormSchema / ListSchema / FlowDefinition / PrintTemplate 的 JSON Schema 定稿（S1 草案 → S2 定稿），生成 TS 与 C# 类型，校验器前后端共用。
 - ✅ **组件 manifest 全量**：前端框架组件目录（组件、props JSON Schema）机器可读，发布到私有 npm；应用切换器；视觉回归进 CI。
 - ❌ `移动端组件` H5 渲染器（Q13）；`图表组件` 完整版（S2 可选，门户/报表 S3 必做）；门户/报表/打印/大屏设计器（S3）；不可信 UI 沙箱（S3）；bpmn-js（许可证要求水印可见）、Formily/amis 等自带体系的低代码引擎。
 
@@ -682,16 +682,16 @@ S2 不做任何 Agent 功能（§10），但以下四项必须在 S2 做对，�
 
 | 项 | S2 交付（人用版） | S4 复用方式 | 归属 |
 |---|---|---|---|
-| **元数据生成闭环（人用版）** | patch → 校验 → 预览 → 人工批准 → 发布 → 可回滚（8.1、8.7）；设计器与导入都走它 | Agent 提交 patch 走同一门禁；生成产物记 `generatedBy / promptHash / 审核人` | `qian.metadata` |
-| **字段敏感度标签** | `dataClassification` 进字段元数据，驱动 8.9 脱敏与导出策略 | 工具返回按敏感度脱敏；对外发送类工具默认需确认 | `qian.metadata` + `qian.authz` |
-| **工作流即能力** | 已发布流程自动登记为意图级能力；`actions` 契约带 `inputSchema / preconditions / humanOnly`；待办 = Operation `input_required`（8.8、8.12） | 流程发起与审批动作直接成为 MCP 工具；人工节点映射 MCP Tasks | `qian.workflow` + `qian.operations` |
+| **元数据生成闭环（人用版）** | patch → 校验 → 预览 → 人工批准 → 发布 → 可回滚（8.1、8.7）；设计器与导入都走它 | Agent 提交 patch 走同一门禁；生成产物记 `generatedBy / promptHash / 审核人` | `kun.metadata` |
+| **字段敏感度标签** | `dataClassification` 进字段元数据，驱动 8.9 脱敏与导出策略 | 工具返回按敏感度脱敏；对外发送类工具默认需确认 | `kun.metadata` + `kun.authz` |
+| **工作流即能力** | 已发布流程自动登记为意图级能力；`actions` 契约带 `inputSchema / preconditions / humanOnly`；待办 = Operation `input_required`（8.8、8.12） | 流程发起与审批动作直接成为 MCP 工具；人工节点映射 MCP Tasks | `kun.workflow` + `kun.operations` |
 | **出网 SSRF 基线** | §13.8 已把平台自有出网点（OIDC 发现、企业微信、SMTP、短信、Apollo、对象存储）的出口代理与 SSRF 基线定为 S1 必做（R10）；S2 把低代码新增的出网点（数据接口 API 执行器、群机器人 Webhook、流程外部节点、第三方 `connector`）全部接入同一出口代理：私网与云元数据地址默认阻断、按插件清单 `permissions.egress` 白名单放行、不携带用户令牌外发、出网审计 | 连接器与 Agent 工具的出网走同一基线 | `Kun.Runtime` 装载器对 `plugin.json` `permissions.egress` 的校验 + K3s 基础设施（NetworkPolicy / 出口网关），规范见 §13.8 |
 
 此外 S2 继续遵守 S1 起生效的防返工清单（8.0.5），并把控件目录、Field Type Catalog、运算符矩阵、系统变量目录、流程节点 Schema、布局能力矩阵全部以元数据接口发布（「目录是数据不是代码」）。
 
 **验收标准**
 - [ ] 任一出网点请求 `169.254.169.254`、`10.0.0.0/8` 或未在白名单的域名被阻断并记审计。**测法**：SSRF 探测用例。
-- [ ] 发布一个流程后 `GET /capabilities` 出现 `workflow.<code>.launch` 能力（能力 ID 保持插件内短名，URN `qian.workflow/workflow.<code>.launch`；其权限点为 `qian.workflow:flow:launch`，R23）且带 `inputSchema`（= 发起表单 Schema）。**测法**：接口测试。
+- [ ] 发布一个流程后 `GET /capabilities` 出现 `workflow.<code>.launch` 能力（能力 ID 保持插件内短名，URN `kun.workflow/workflow.<code>.launch`；其权限点为 `kun.workflow:flow:launch`，R23）且带 `inputSchema`（= 发起表单 Schema）。**测法**：接口测试。
 - [ ] 以非设计器通道提交 patch 的全部流程产物带 `source` 与审批记录。**测法**：审计查询。
 
 ### 8.15 S2 明确不做与理由
@@ -715,12 +715,12 @@ S2 不做任何 Agent 功能（§10），但以下四项必须在 S2 做对，�
 
 ### 8.16 待确认
 
-1. **`function` Wasm 运行时的阶段**：已裁决（R2）——统一为 S2 可选（P2），不计入 S2 核心交付，ABI 在 S2 中期拍板；本章 8.0.3 的 `qian-wasm-runtime` 可选单元与 8.2 / 8.5 的落点不变，服务端公式与规则先用 JSON AST 解释器。
-2. **模型目录与按用途路由的阶段**：D 基线把「模型目录 / 上游凭证 / 按用途路由 / 默认参数 / 租户配额计量」标 S2 必做；P 基线与 ADR-015/018 把 `qian.model-gateway` 定为 S1 可选接线、S3 必做租户可见。本章按决策列 P2（只定契约），实现细节以 §10.5 为准。
-3. **插件命名与 App / 导航归属**：已裁决（R18 / R1 / R26）——统一用 `qian.dynamic-data` 与 `qian.plugin-sdk`（P 基线别名说明仅保留在 8.0.4 一处）；组织目录作为 `qian.identity` 子模块、不独立成插件；App 实体契约由 `qian.capabilities`（原 `qian.kernel`，ADR-020）在 S1 预留（`runtime.form: package` 组件的租户内安装记录，持有默认首页、菜单根与权限点归属），本章 8.10 在 `qian.metadata` 升为一等元数据对象；`qian.navigation` 在 S1 是 `qian.capabilities` 内「菜单由清单贡献 + URN 目录 + 用户偏好」的逻辑名（S1 菜单贡献走 `qian.shell.nav` 插槽、权限资源注册走 `qian.authz`），S2 允许拆出为独立插件。
-4. **权限点命名**：已裁决（R9）——统一为 `<plugin-id>:<resource>:<action>`（§07 7.5）；本章 8.8 的流程发起权限点已改为 `qian.workflow:flow:launch`。
-5. **数据接口 SQL 文本模式**：已裁决（R11 / R25）——高级权限为独立权限点 `qian.data-api:sql:author`，默认不在开发者角色内，由租户管理员显式授予具体人员；只读数据库账号由平台供给（平台 PG 中每租户绑定 RLS 的只读角色，运行时按租户切换），租户自带连接的只读账号 S3 随 D4 评估；发布需租户管理员批准。
+1. **`function` Wasm 运行时的阶段**：已裁决（R2）——统一为 S2 可选（P2），不计入 S2 核心交付，ABI 在 S2 中期拍板；本章 8.0.3 的 `kun-wasm-runtime` 可选单元与 8.2 / 8.5 的落点不变，服务端公式与规则先用 JSON AST 解释器。
+2. **模型目录与按用途路由的阶段**：D 基线把「模型目录 / 上游凭证 / 按用途路由 / 默认参数 / 租户配额计量」标 S2 必做；P 基线与 ADR-015/018 把 `kun.model-gateway` 定为 S1 可选接线、S3 必做租户可见。本章按决策列 P2（只定契约），实现细节以 §10.5 为准。
+3. **插件命名与 App / 导航归属**：已裁决（R18 / R1 / R26）——统一用 `kun.dynamic-data` 与 `kun.plugin-sdk`（P 基线别名说明仅保留在 8.0.4 一处）；组织目录作为 `kun.identity` 子模块、不独立成插件；App 实体契约由 `kun.capabilities`（原 `kun.kernel`，ADR-020）在 S1 预留（`runtime.form: package` 组件的租户内安装记录，持有默认首页、菜单根与权限点归属），本章 8.10 在 `kun.metadata` 升为一等元数据对象；`kun.navigation` 在 S1 是 `kun.capabilities` 内「菜单由清单贡献 + URN 目录 + 用户偏好」的逻辑名（S1 菜单贡献走 `kun.shell.nav` 插槽、权限资源注册走 `kun.authz`），S2 允许拆出为独立插件。
+4. **权限点命名**：已裁决（R9）——统一为 `<plugin-id>:<resource>:<action>`（§07 7.5）；本章 8.8 的流程发起权限点已改为 `kun.workflow:flow:launch`。
+5. **数据接口 SQL 文本模式**：已裁决（R11 / R25）——高级权限为独立权限点 `kun.data-api:sql:author`，默认不在开发者角色内，由租户管理员显式授予具体人员；只读数据库账号由平台供给（平台 PG 中每租户绑定 RLS 的只读角色，运行时按租户切换），租户自带连接的只读账号 S3 随 D4 评估；发布需租户管理员批准。
 6. **门户配置路径型与报表子集**：已裁决（R16）——保持 S2 可选（P2）；S2 验收演示的「可用首页」由应用默认首页（菜单 + 功能列表）满足，不依赖门户；`图表组件` 维持 S2 可选。
 7. **富文本 / Markdown 编辑器选型**（补充裁决 Q39）：S2 前补选型调研，结论决定 8.4 富文本控件能否进 P1。
 8. **S2 示例自营应用的选题**（本章假定「请假与考勤」）与其是否随 S2 对外交付，待产品负责人确认。
-9. **组件模型 v2 对本章的影响（ADR-020）**：(a) 已裁决（R35）——`forms/` `lists/` `flows/` `pages/` 组件文件夹是分发形态、注册表是运行态真相源、同一校验器；git 修订是分发版本，8.1 的 Release / Pointer 不改；(b) `lowcode` / `workflow` profile 的组合包边界与是否允许租户私有市场分发 `package` 组件（S3）；(c) 已拍板（ADR-020 §7 第 5 条）：官方代码插件热装卸不进 S2 核心交付，S2 内由 RT 领域做 5 天时间盒 spike 验证 collectible `AssemblyLoadContext` 与 Kun 约束、结论写回 ADR-020，生产默认滚动重启（R27；8.0.4 列为 P2 spike）；(d) 已拍板（ADR-020 §7 第 2 条）：清单为 `.qian-plugin/plugin.json`（JSON），8.10 bundle 定义的字段按此落位；(e) 已拍板（ADR-020 §7 第 1 条）：TS 侧公共 API 为 `@cavailab/qian-runtime`、S1 内部 vendor Cordis 实现，`@qian/designer` 与 `@qian/lowcode-runtime` 作为 `@cavailab/qian-runtime` 插件树成员交付，不依赖实现选择。
+9. **组件模型 v2 对本章的影响（ADR-020）**：(a) 已裁决（R35）——`forms/` `lists/` `flows/` `pages/` 组件文件夹是分发形态、注册表是运行态真相源、同一校验器；git 修订是分发版本，8.1 的 Release / Pointer 不改；(b) `lowcode` / `workflow` profile 的组合包边界与是否允许租户私有市场分发 `package` 组件（S3）；(c) 已拍板（ADR-020 §7 第 5 条）：官方代码插件热装卸不进 S2 核心交付，S2 内由 RT 领域做 5 天时间盒 spike 验证 collectible `AssemblyLoadContext` 与 Kun 约束、结论写回 ADR-020，生产默认滚动重启（R27；8.0.4 列为 P2 spike）；(d) 已拍板（ADR-020 §7 第 2 条）：清单为 `.kun-plugin/plugin.json`（JSON），8.10 bundle 定义的字段按此落位；(e) 已拍板（ADR-020 §7 第 1 条）：TS 侧公共 API 为 `@cavailab/kun-runtime`、S1 内部 vendor Cordis 实现，`@kun/designer` 与 `@kun/lowcode-runtime` 作为 `@cavailab/kun-runtime` 插件树成员交付，不依赖实现选择。

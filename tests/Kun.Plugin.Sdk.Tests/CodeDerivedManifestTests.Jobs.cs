@@ -23,7 +23,7 @@ public sealed partial class CodeDerivedManifestTests
         using var jobs = JsonDocument.Parse(File.ReadAllText(Path.Combine(component, "metadata/jobs.json")));
         var job = Assert.Single(jobs.RootElement.EnumerateArray());
         Assert.Equal("create-note", job.GetProperty("code").GetString());
-        Assert.Equal("qian.sdk-manifest/note.create", job.GetProperty("target").GetString());
+        Assert.Equal("kun.sdk-manifest/note.create", job.GetProperty("target").GetString());
         Assert.Equal(0, (await Tool("check", assembly, component)).ExitCode);
     }
 
@@ -36,7 +36,7 @@ public sealed partial class CodeDerivedManifestTests
         using (var document = JsonDocument.Parse(text))
         {
             var job = Assert.Single(document.RootElement.EnumerateArray());
-            Assert.Equal("create-note", job.GetProperty("code").GetString()); Assert.Equal("qian.sdk-manifest/note.create", job.GetProperty("target").GetString());
+            Assert.Equal("create-note", job.GetProperty("code").GetString()); Assert.Equal("kun.sdk-manifest/note.create", job.GetProperty("target").GetString());
             Assert.Equal("local", job.GetProperty("type").GetString()); Assert.True(job.GetProperty("inputSchema").TryGetProperty("properties", out _));
         }
         var before = WorkDirectory.Snapshot(component);
@@ -50,29 +50,29 @@ public sealed partial class CodeDerivedManifestTests
         Assert.NotEqual(0, (await Tool("check", without, component)).ExitCode);
         Assert.Equal(0, (await Tool("sync", without, component)).ExitCode); Assert.False(File.Exists(file));
         var manifest = JsonNode.Parse(File.ReadAllText(Path.Combine(component, ManifestPlan.ManifestFile)))!;
-        Assert.Null(manifest["x-qian-generated"]!["metadata"]!["metadata/jobs.json"]);
+        Assert.Null(manifest["x-kun-generated"]!["metadata"]!["metadata/jobs.json"]);
         Assert.Equal(0, (await Tool("check", without, component)).ExitCode);
     }
 
     [Fact]
     public async Task 同程序集两组件的相同jobCode各归其能力_清单按ID隔离()
     {
-        var source = WithJob.Replace("Description = ", "ComponentId = \"qian.sdk-manifest\", Description = ", StringComparison.Ordinal)
+        var source = WithJob.Replace("Description = ", "ComponentId = \"kun.sdk-manifest\", Description = ", StringComparison.Ordinal)
             .Replace("[JsonSerializable(typeof(NoteResponse))]", "[JsonSerializable(typeof(NoteResponse))]\n[JsonSerializable(typeof(OtherJob))]", StringComparison.Ordinal) + """
 
-            [KunPlugin("qian.other")]
+            [KunPlugin("kun.other")]
             public sealed class OtherPlugin : IKunPlugin {
                 public IReadOnlyList<ServiceKey> Inject => [];
                 public ValueTask ApplyAsync(IPluginContext ctx, JsonElement config, CancellationToken ct) => ValueTask.CompletedTask;
             }
             [KunJob("create-note")]
-            [Capability("other", typeof(NoteResponse), typeof(NotesJson), ComponentId = "qian.other", Description = "第二组件的独立作业声明，不能混入第一个组件。", SideEffect = "write", Idempotent = true)]
+            [Capability("other", typeof(NoteResponse), typeof(NotesJson), ComponentId = "kun.other", Description = "第二组件的独立作业声明，不能混入第一个组件。", SideEffect = "write", Idempotent = true)]
             public sealed partial record OtherJob(Guid IdempotencyKey);
             """;
         using var work = new WorkDirectory(); using var other = new WorkDirectory();
         var assembly = work.Compile("two", source); var one = work.Component(); var two = other.Component();
-        var manifest = Path.Combine(two, ManifestPlan.ManifestFile); File.WriteAllText(manifest, File.ReadAllText(manifest).Replace(Component, "qian.other", StringComparison.Ordinal));
-        foreach (var (directory, target) in new[] { (one, "qian.sdk-manifest/note.create"), (two, "qian.other/other") })
+        var manifest = Path.Combine(two, ManifestPlan.ManifestFile); File.WriteAllText(manifest, File.ReadAllText(manifest).Replace(Component, "kun.other", StringComparison.Ordinal));
+        foreach (var (directory, target) in new[] { (one, "kun.sdk-manifest/note.create"), (two, "kun.other/other") })
         {
             var sync = await Tool("sync", assembly, directory); Assert.True(sync.ExitCode == 0, sync.Error);
             using var jobs = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "metadata/jobs.json")));

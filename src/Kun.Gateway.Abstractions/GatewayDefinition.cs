@@ -53,7 +53,7 @@ public sealed record GatewayRoute(string Id, string Path, string Cluster)
 public sealed record GatewayRateLimits
 {
     /// <summary>Redis 键前缀；环境或独立网关可显式隔离，键还包含规范 issuer、路由与主体的摘要。</summary>
-    public string KeyPrefix { get; init; } = "qian:gateway:rate";
+    public string KeyPrefix { get; init; } = "kun:gateway:rate";
     /// <summary>窗口秒数，1–86400，默认 60。</summary>
     public int WindowSeconds { get; init; } = 60;
     /// <summary>每个 IP 的窗口请求数，1–1000000，默认 100；缺少规范身份时也使用此限额。</summary>

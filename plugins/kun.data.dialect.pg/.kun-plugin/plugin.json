@@ -1,0 +1,57 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.data.dialect.pg",
+  "version": "1.0.1",
+  "description": "提供 PostgreSQL 类型映射与连接探测；具名方言贡献随组件挂载和卸载生效。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "PostgreSQL 方言",
+    "category": "data"
+  },
+  "inject": [
+    "Data"
+  ],
+  "provides": [
+    "Data.Dialects:pg"
+  ],
+  "policy": {
+    "tier": "official",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false
+  },
+  "scopes": [
+    "global"
+  ],
+  "x-skeleton": true,
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.Data.Dialect.Pg.PgDialectPlugin, Kun.Data.Dialect.Pg",
+    "configSchema": "./schemas/config.schema.json"
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [],
+    "metadata": {
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "kun.data.dialect.pg",
+        "source": "Kun.Data.Dialect.Pg.PgDialectPlugin, Kun.Data.Dialect.Pg",
+        "sha256": "24dc3e25230eda824a1af2819b7fc263a39cc3d19c735bab027064acb585ccec",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
+}

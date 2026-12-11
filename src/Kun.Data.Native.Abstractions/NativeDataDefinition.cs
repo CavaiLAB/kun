@@ -48,7 +48,7 @@ public interface INativeDataSession : IAsyncDisposable
 public static class NativeDataErrors
 {
     /// <summary>连接绑定、受限角色、表或 RLS 保护不符合要求。</summary>
-    public static readonly ErrorCode Misconfigured = ErrorCode.Protocol("NATIVE_DATA_MISCONFIGURED", 500, "qian.data.native",
+    public static readonly ErrorCode Misconfigured = ErrorCode.Protocol("NATIVE_DATA_MISCONFIGURED", 500, "kun.data.native",
         new Dictionary<string, string> { ["zh-CN"] = "原生数据装配无效", ["en"] = "Invalid native data configuration" },
         new Dictionary<string, string> { ["zh-CN"] = "原生数据的连接绑定、角色或租户隔离不满足要求。", ["en"] = "The native data binding, role or tenant isolation does not meet its requirements." });
 }

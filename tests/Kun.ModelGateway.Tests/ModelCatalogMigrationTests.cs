@@ -27,36 +27,36 @@ public sealed class ModelCatalogMigrationTests(PostgresFixture postgres) : IClas
             var oldInstaller = db.Database.GenerateCreateScript();
             foreach (var version in new[] { 1, 2, 3 })
             {
-                await Install("DROP SCHEMA IF EXISTS plugin_qian_model_gateway CASCADE", ct);
+                await Install("DROP SCHEMA IF EXISTS plugin_kun_model_gateway CASCADE", ct);
                 await Install(oldInstaller, ct);
-                await Install("DROP TABLE plugin_qian_model_gateway.gpuworks_usage", ct);
-                await Install("ALTER TABLE plugin_qian_model_gateway.upstreams DROP COLUMN vault_item_id", ct);
+                await Install("DROP TABLE plugin_kun_model_gateway.gpuworks_usage", ct);
+                await Install("ALTER TABLE plugin_kun_model_gateway.upstreams DROP COLUMN vault_item_id", ct);
                 await Install("""
-                    DROP TABLE plugin_qian_model_gateway.model_limits,
-                        plugin_qian_model_gateway.meter_events,
-                        plugin_qian_model_gateway.model_usage_reservations,
-                        plugin_qian_model_gateway.quota_tiers,
-                        plugin_qian_model_gateway.tenant_quota_policies,
-                        plugin_qian_model_gateway.user_quotas,
-                        plugin_qian_model_gateway.model_usage_daily,
-                        plugin_qian_model_gateway.model_usage_events,
-                        plugin_qian_model_gateway.dsh_runtime_policies,
-                        plugin_qian_model_gateway.provider_directory_snapshots,
-                        plugin_qian_model_gateway.vault_versions,
-                        plugin_qian_model_gateway.vault_items
+                    DROP TABLE plugin_kun_model_gateway.model_limits,
+                        plugin_kun_model_gateway.meter_events,
+                        plugin_kun_model_gateway.model_usage_reservations,
+                        plugin_kun_model_gateway.quota_tiers,
+                        plugin_kun_model_gateway.tenant_quota_policies,
+                        plugin_kun_model_gateway.user_quotas,
+                        plugin_kun_model_gateway.model_usage_daily,
+                        plugin_kun_model_gateway.model_usage_events,
+                        plugin_kun_model_gateway.dsh_runtime_policies,
+                        plugin_kun_model_gateway.provider_directory_snapshots,
+                        plugin_kun_model_gateway.vault_versions,
+                        plugin_kun_model_gateway.vault_items
                     """, ct);
-                await Install("ALTER TABLE plugin_qian_model_gateway.upstreams DROP COLUMN deployment_sources, DROP COLUMN management", ct);
-                await Install("ALTER TABLE plugin_qian_model_gateway.upstreams DROP COLUMN connection_mode, DROP COLUMN api_keys", ct);
+                await Install("ALTER TABLE plugin_kun_model_gateway.upstreams DROP COLUMN deployment_sources, DROP COLUMN management", ct);
+                await Install("ALTER TABLE plugin_kun_model_gateway.upstreams DROP COLUMN connection_mode, DROP COLUMN api_keys", ct);
                 await Install("""
-                    INSERT INTO plugin_qian_model_gateway.upstreams(id,label,provider,base_url,revision,health,discovered)
+                    INSERT INTO plugin_kun_model_gateway.upstreams(id,label,provider,base_url,revision,health,discovered)
                     VALUES ('existing','原有上游','gpustack','http://localhost',7,'healthy',ARRAY['remote'])
                     """, ct);
                 if (version < 3)
-                    await Install("ALTER TABLE plugin_qian_model_gateway.upstreams DROP COLUMN candidate_models", ct);
+                    await Install("ALTER TABLE plugin_kun_model_gateway.upstreams DROP COLUMN candidate_models", ct);
                 if (version == 1)
                     await Install("""
-                        ALTER TABLE plugin_qian_model_gateway.upstreams DROP COLUMN catalog_id, DROP COLUMN probe, DROP COLUMN probe_binding;
-                        ALTER TABLE plugin_qian_model_gateway.models DROP COLUMN capabilities;
+                        ALTER TABLE plugin_kun_model_gateway.upstreams DROP COLUMN catalog_id, DROP COLUMN probe, DROP COLUMN probe_binding;
+                        ALTER TABLE plugin_kun_model_gateway.models DROP COLUMN capabilities;
                         """, ct);
                 Assert.Equal(0, await fixture.MigrateAsync());
                 Assert.Equal(0, await fixture.MigrateAsync());
@@ -68,12 +68,12 @@ public sealed class ModelCatalogMigrationTests(PostgresFixture postgres) : IClas
                 await using var app = new NpgsqlConnection(postgres.AppConnectionString);
                 await app.OpenAsync(ct);
                 await using var privilege = new NpgsqlCommand("""
-                    SELECT has_table_privilege(current_user,'plugin_qian_model_gateway.upstreams','UPDATE')
-                        AND NOT has_table_privilege(current_user,'plugin_qian_model_gateway."__EFMigrationsHistory"','INSERT')
+                    SELECT has_table_privilege(current_user,'plugin_kun_model_gateway.upstreams','UPDATE')
+                        AND NOT has_table_privilege(current_user,'plugin_kun_model_gateway."__EFMigrationsHistory"','INSERT')
                     """, app);
                 Assert.Equal(true, await privilege.ExecuteScalarAsync(ct));
             }
-            await Install("""DROP TABLE plugin_qian_model_gateway."__EFMigrationsHistory"; ALTER TABLE plugin_qian_model_gateway.models DROP CONSTRAINT pk_models""", ct);
+            await Install("""DROP TABLE plugin_kun_model_gateway."__EFMigrationsHistory"; ALTER TABLE plugin_kun_model_gateway.models DROP CONSTRAINT pk_models""", ct);
             Assert.Equal(1, await fixture.MigrateAsync());
             Assert.Empty(await db.Database.GetAppliedMigrationsAsync(ct));
         }

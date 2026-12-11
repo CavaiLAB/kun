@@ -60,10 +60,10 @@ public sealed class TenantFieldInstallTests(PostgresFixture postgres) : IClassFi
         }
         Assert.Equal(TenantCases.Length - 1, rejected.Count);
         Assert.NotNull(accepted);
-        // 失败的安装不登记修订，也不在注册表留下候选制品；只有对照正例成为 qian.fixture 的修订 1。
-        Assert.Equal(1, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_qian_lifecycle.plugin_revisions WHERE plugin_id = 'qian.fixture'", Ct));
+        // 失败的安装不登记修订，也不在注册表留下候选制品；只有对照正例成为 kun.fixture 的修订 1。
+        Assert.Equal(1, await LifecycleHost.CountAsync(postgres, "SELECT count(*) FROM plugin_kun_lifecycle.plugin_revisions WHERE plugin_id = 'kun.fixture'", Ct));
         Assert.Equal(0, await LifecycleHost.CountAsync(postgres,
-            $"SELECT count(*) FROM plugin_qian_registry.plugin_artifacts WHERE digest IN ({string.Join(", ", rejected.Select(digest => "'" + digest + "'"))})", Ct));
-        Assert.Equal(1, await LifecycleHost.CountAsync(postgres, $"SELECT count(*) FROM plugin_qian_registry.plugin_artifacts WHERE digest = '{accepted}'", Ct));
+            $"SELECT count(*) FROM plugin_kun_registry.plugin_artifacts WHERE digest IN ({string.Join(", ", rejected.Select(digest => "'" + digest + "'"))})", Ct));
+        Assert.Equal(1, await LifecycleHost.CountAsync(postgres, $"SELECT count(*) FROM plugin_kun_registry.plugin_artifacts WHERE digest = '{accepted}'", Ct));
     }
 }

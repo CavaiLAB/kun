@@ -22,8 +22,8 @@ namespace Kun.Testing.CrmHost;
 
 public abstract partial class CrmHostFixture
 {
-    private protected const string ListId = "qian.sample.crm/customer.list";
-    private protected const string GetId = "qian.sample.crm/customer.get";
+    private protected const string ListId = "kun.sample.crm/customer.list";
+    private protected const string GetId = "kun.sample.crm/customer.get";
     private protected const string AgentId = "crm-agent-preview";
     private protected const string Deprecation = "@1791331200";
     private protected static readonly Lazy<(JsonSchema Catalog, JsonSchema Error)> ContractSchemas = new(LoadContractSchemas);
@@ -59,7 +59,7 @@ public abstract partial class CrmHostFixture
     private protected static async Task<long> BusinessCount(RunningApp host, string? tenant)
     {
         // 独立连接池，会话变量不会回到应用的连接池。
-        var probe = new NpgsqlConnectionStringBuilder(host.BusinessConnection) { ApplicationName = "qian-rls-probe", Pooling = false }.ConnectionString;
+        var probe = new NpgsqlConnectionStringBuilder(host.BusinessConnection) { ApplicationName = "kun-rls-probe", Pooling = false }.ConnectionString;
         await using var connection = new NpgsqlConnection(probe); await connection.OpenAsync(Ct);
         if (tenant is not null)
         {
@@ -100,7 +100,7 @@ public abstract partial class CrmHostFixture
     private protected static async Task AssertAgentNotFound(RunningApp host, string id)
     {
         using var hidden = await AgentRequest(host, HttpMethod.Post, "/api/capabilities/" + id + "/invoke", "{\"skip\":0,\"take\":10}");
-        using var unknown = await AgentRequest(host, HttpMethod.Post, "/api/capabilities/qian.sample.crm/customer.unknown/invoke", "{\"skip\":0,\"take\":10}");
+        using var unknown = await AgentRequest(host, HttpMethod.Post, "/api/capabilities/kun.sample.crm/customer.unknown/invoke", "{\"skip\":0,\"take\":10}");
         await ErrorDetail(hidden, HttpStatusCode.NotFound, "NOT_FOUND");
         Assert.True(JsonNode.DeepEquals(Normalize(await hidden.Content.ReadAsStringAsync(Ct)), Normalize(await unknown.Content.ReadAsStringAsync(Ct))), id);
     }
@@ -233,11 +233,11 @@ public abstract partial class CrmHostFixture
     // 只在 humanOnlyProbe 宿主里随 crm 条目登记的人工专用能力（agent.expose = false）；CRM 的三个能力都对 Agent 开放，需要它才能观察过滤。
     internal sealed class HumanOnlyProbe : IExecutableCapability
     {
-        internal const string Id = "qian.sample.crm/customer.review";
+        internal const string Id = "kun.sample.crm/customer.review";
         private int _calls;
         internal int Calls => Volatile.Read(ref _calls);
-        public CapabilityContract Contract { get; } = new("qian.sample.crm",
-            """{"name":"customer.review","description":"人工复核当前租户的客户列表；只开放给人和服务主体，不派生为模型可见工具。","sideEffect":"read","policyHint":"allow","idempotent":false,"async":"none","requiredScopes":["crm.read"],"requiredSecrets":[],"dataClassification":"internal","costTier":"low","contractVersion":"crm-v1","audit":false,"agent":{"expose":false,"requiresConfirmation":false},"binding":{"kind":"command","id":"qian.sample.crm/customer.review"},"requiredPermission":"qian.sample.crm:customer:read"}""",
+        public CapabilityContract Contract { get; } = new("kun.sample.crm",
+            """{"name":"customer.review","description":"人工复核当前租户的客户列表；只开放给人和服务主体，不派生为模型可见工具。","sideEffect":"read","policyHint":"allow","idempotent":false,"async":"none","requiredScopes":["crm.read"],"requiredSecrets":[],"dataClassification":"internal","costTier":"low","contractVersion":"crm-v1","audit":false,"agent":{"expose":false,"requiresConfirmation":false},"binding":{"kind":"command","id":"kun.sample.crm/customer.review"},"requiredPermission":"kun.sample.crm:customer:read"}""",
             CrmCommandJson.Default.ListCustomersQuery, CrmCommandJson.Default.CustomerPage);
         public ValueTask<JsonElement> InvokeAsync(IPluginContext caller, JsonElement input, CancellationToken cancellationToken = default)
         {
@@ -252,11 +252,11 @@ public abstract partial class CrmHostFixture
         private int _calls;
         internal string Id => Contract.Id;
         internal int Calls => Volatile.Read(ref _calls);
-        public CapabilityContract Contract { get; } = new("qian.sample.crm",
+        public CapabilityContract Contract { get; } = new("kun.sample.crm",
             "{\"name\":\"" + name + "\",\"description\":\"导出当前租户的客户资料；用于验证幂等回执按数据分级与大小决定是否保存响应体。\",\"sideEffect\":\"write\"," +
             "\"policyHint\":\"allow\",\"idempotent\":true,\"async\":\"none\",\"requiredScopes\":[\"crm.write\"],\"requiredSecrets\":[],\"dataClassification\":\"" + classification + "\"," +
             "\"costTier\":\"low\",\"contractVersion\":\"crm-v1\",\"audit\":false,\"agent\":{\"expose\":false,\"requiresConfirmation\":false}," +
-            "\"binding\":{\"kind\":\"command\",\"id\":\"qian.sample.crm/" + name + "\"},\"requiredPermission\":\"qian.sample.crm:customer:write\"}",
+            "\"binding\":{\"kind\":\"command\",\"id\":\"kun.sample.crm/" + name + "\"},\"requiredPermission\":\"kun.sample.crm:customer:write\"}",
             CrmCommandJson.Default.CreateCustomerCommand, CrmCommandJson.Default.CustomerItem);
         public ValueTask<JsonElement> InvokeAsync(IPluginContext caller, JsonElement input, CancellationToken cancellationToken = default)
         {

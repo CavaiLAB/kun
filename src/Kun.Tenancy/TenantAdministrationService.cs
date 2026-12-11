@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kun.Tenancy;
 
-// 管理员维护（S1-TEN-010）：账号、成员与凭据都经 qian.identity 的端口读写，tenant_admins 只存成员指针。
+// 管理员维护（S1-TEN-010）：账号、成员与凭据都经 kun.identity 的端口读写，tenant_admins 只存成员指针。
 // 替换按「新管理员成员 → 新 tenant.owner → 撤销原管理员 → 改指针 → 补审计」的顺序：每步幂等、指针最后才改，
 // 中途失败用同一请求重试即可收敛；与开通续跑共用同一把租户锁，开通第 05–07 步全部成功之前不接受替换。
 internal sealed class TenantAdministrationService(IPluginContext context, PostgresTenantDirectory directory) : ITenantAdministration
@@ -104,7 +104,7 @@ internal sealed class TenantAdministrationService(IPluginContext context, Postgr
             if (previous != membership.Id)
             {
                 await SetPointerAsync(membership.Id, actor, cancellationToken).ConfigureAwait(false);
-                await AuditAsync(id, actor, "qian.tenancy/admin.assign", subject, JsonSerializer.SerializeToElement(new { membershipId = membership.Id, previousMembershipId = previous })).ConfigureAwait(false);
+                await AuditAsync(id, actor, "kun.tenancy/admin.assign", subject, JsonSerializer.SerializeToElement(new { membershipId = membership.Id, previousMembershipId = previous })).ConfigureAwait(false);
             }
             return new TenantAdminList([await DescribeAsync(membership.Id, cancellationToken).ConfigureAwait(false) ?? throw Error(PlatformErrors.Conflict)]);
         }, cancellationToken).ConfigureAwait(false);
@@ -128,7 +128,7 @@ internal sealed class TenantAdministrationService(IPluginContext context, Postgr
             try { await Accounts.ResetPasswordAsync(person.Id, new PasswordReset(proof, "tenant_admin_reset"), cancellationToken).ConfigureAwait(false); }
             catch (ErrorException error) { throw Remap(error, PasswordPointers); }
         }
-        await AuditAsync(id, actor, "qian.tenancy/admin.reset-password", membershipId.ToString("D"), JsonSerializer.SerializeToElement(new { membershipId })).ConfigureAwait(false);
+        await AuditAsync(id, actor, "kun.tenancy/admin.reset-password", membershipId.ToString("D"), JsonSerializer.SerializeToElement(new { membershipId })).ConfigureAwait(false);
     }
 
     public async ValueTask PrepareAdministratorAsync(CreateTenant request, string actor, CancellationToken cancellationToken = default)
@@ -182,7 +182,7 @@ internal sealed class TenantAdministrationService(IPluginContext context, Postgr
         return TenantAuditCompletion.AppendAsync(context, record, (entry, token) => context.Audit().AppendPlatformAsync(context, entry, token));
     }
 
-    private const string ResetPasswordCapability = "qian.tenancy/admin.reset-password";
+    private const string ResetPasswordCapability = "kun.tenancy/admin.reset-password";
 
     private static ErrorException Field(ErrorCode code, string pointer) =>
         new(new Error(PlatformErrors.InputInvalid) { Errors = [new FieldError(code, pointer)] });

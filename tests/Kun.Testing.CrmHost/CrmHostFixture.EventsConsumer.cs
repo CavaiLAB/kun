@@ -24,9 +24,9 @@ namespace Kun.Testing.CrmHost;
 
 public abstract partial class CrmHostFixture
 {
-    private protected static readonly string CustomerCreatedQueue = KunEventTopology.SubscriptionQueue("qian.sample.crm", "customer-created");
-    private protected static readonly string TenantProbeQueue = KunEventTopology.SubscriptionQueue("qian.sample.crm", "tenant-probe");
-    private protected static readonly string TenantPeerQueue = KunEventTopology.SubscriptionQueue("qian.sample.crm", "tenant-peer");
+    private protected static readonly string CustomerCreatedQueue = KunEventTopology.SubscriptionQueue("kun.sample.crm", "customer-created");
+    private protected static readonly string TenantProbeQueue = KunEventTopology.SubscriptionQueue("kun.sample.crm", "tenant-probe");
+    private protected static readonly string TenantPeerQueue = KunEventTopology.SubscriptionQueue("kun.sample.crm", "tenant-peer");
     private protected static readonly string[] ProbedSubscriptions = ["tenant-probe", "tenant-peer", "customer-created"];
 }
 
@@ -38,7 +38,7 @@ public abstract partial class CrmHostFixture
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Redis"] = redis.ConnectionString });
         builder.Services.AddSingleton(probe);
         builder.Services.AddSingleton<ITenantContextPropagator>(sp => new RecordingPropagator(new TenantContextPropagator(sp.GetRequiredService<ITenantContext>()), probe));
-        builder.Services.AddKunEventsSubscriber("qian.sample.crm", subscriber =>
+        builder.Services.AddKunEventsSubscriber("kun.sample.crm", subscriber =>
         {
             subscriber.Subscribe<CrmCustomerCreated, TenantProbeHandler>("tenant-probe");
             if (peer) subscriber.Subscribe<CrmCustomerCreated, TenantPeerHandler>("tenant-peer");
@@ -73,7 +73,7 @@ public abstract partial class CrmHostFixture
             Type = CrmEvents.CustomerCreated,
             OccurredAt = occurredAt,
             TenantId = tenant is null ? null : Guid.Parse(tenant),
-            Producer = "qian.sample.crm",
+            Producer = "kun.sample.crm",
             Actor = EventActor.Service(Writer),
             TraceParent = "00-" + ActivityTraceId.CreateRandom().ToHexString() + "-" + ActivitySpanId.CreateRandom().ToHexString() + "-01",
             Payload = JsonSerializer.SerializeToElement(new CrmCustomerCreated(customerId), CrmCommandJson.Default.CrmCustomerCreated),

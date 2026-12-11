@@ -190,15 +190,15 @@ public sealed partial class AccountRulesTests
     public async Task JIT租户策略_只有显式开启才放行_未装租户设置_未配置与读失败一律关闭()
     {
         var ct = TestContext.Current.CancellationToken;
-        Assert.False(await ConnectorFlowService.JitEnabledAsync(null, "qian.identity.server", ct));
-        Assert.True(await ConnectorFlowService.JitEnabledAsync(new JitSetting(() => true), "qian.identity.server", ct));
+        Assert.False(await ConnectorFlowService.JitEnabledAsync(null, "kun.identity.server", ct));
+        Assert.True(await ConnectorFlowService.JitEnabledAsync(new JitSetting(() => true), "kun.identity.server", ct));
         // 读失败也含租户设置服务解析组件清单时的 InvalidOperationException（本组件直接挂载、没有已安装组件记录的宿主）。
         foreach (var value in new Func<bool?>[] { () => null, () => false, () => throw new Kun.Errors.ErrorException(new Kun.Errors.Error(Kun.Errors.PlatformErrors.Unavailable)),
             () => throw new System.Text.Json.JsonException(), () => throw new InvalidOperationException("Sequence contains no matching element") })
-            Assert.False(await ConnectorFlowService.JitEnabledAsync(new JitSetting(value), "qian.identity.server", ct));
+            Assert.False(await ConnectorFlowService.JitEnabledAsync(new JitSetting(value), "kun.identity.server", ct));
         var asked = new JitSetting(() => true);
-        await ConnectorFlowService.JitEnabledAsync(asked, "qian.identity.server", ct);
-        Assert.Equal(("qian.identity.server", "connectors:jitProvisioning"), asked.Asked);
+        await ConnectorFlowService.JitEnabledAsync(asked, "kun.identity.server", ct);
+        Assert.Equal(("kun.identity.server", "connectors:jitProvisioning"), asked.Asked);
     }
 
     private sealed class JitSetting(Func<bool?> value) : Kun.Tenancy.ITenantSettings

@@ -99,10 +99,10 @@ public sealed class FilesUnitTests
         });
         var runtime = new FilesRuntime(TimeProvider.System, new UploadPolicyRegistry(), 100, () => settings);
         Assert.Equal(42L, await runtime.QuotaLimitAsync(Ct));
-        Assert.Equal(("qian.files", "quota.perTenantBytes"), Assert.Single(reads));
+        Assert.Equal(("kun.files", "quota.perTenantBytes"), Assert.Single(reads));
         value = null;
         Assert.Equal(100L, await runtime.QuotaLimitAsync(Ct));
-        // 宿主没有 Registry（参考宿主、独立模式）或 Registry 里没有 qian.files 条目：回退组件配置，而不是让上传失败。
+        // 宿主没有 Registry（参考宿主、独立模式）或 Registry 里没有 kun.files 条目：回退组件配置，而不是让上传失败。
         foreach (var unavailable in new Exception[] { new ServiceNotReadyException(), new KeyNotFoundException(), new ErrorException(new Error(PlatformErrors.NotFound)) })
         {
             failure = unavailable;
@@ -123,7 +123,7 @@ public sealed class FilesUnitTests
         var lease = policies.Register(policy);
         var conflict = Assert.Throws<ErrorException>(() => policies.Register(policy with { MaxSize = 20 }));
         Assert.Equal(PlatformErrors.RegistrationConflict, conflict.Error.Code);
-        Assert.Equal(new Dictionary<string, string> { ["key"] = "Files.Policies:acme.crm/attachment", ["owner"] = "qian.files" }, conflict.Error.Args);
+        Assert.Equal(new Dictionary<string, string> { ["key"] = "Files.Policies:acme.crm/attachment", ["owner"] = "kun.files" }, conflict.Error.Args);
         Assert.Equal("#/purpose", Assert.Throws<ErrorException>(() => policies.Register(policy with { Purpose = "acme/other" })).Error.Pointer);
         lease.Dispose(); lease.Dispose();
         Assert.Null(policies.Find(policy.Purpose));
@@ -136,7 +136,7 @@ public sealed class FilesUnitTests
     public async Task local直传网关_签名覆盖键与参数_过期越界与暂存键下载一律拒绝()
     {
         var clock = new ManualClock(DateTimeOffset.UtcNow);
-        var root = Directory.CreateTempSubdirectory("qian-files-unit-").FullName;
+        var root = Directory.CreateTempSubdirectory("kun-files-unit-").FullName;
         try
         {
             using var storage = JsonDocument.Parse(JsonSerializer.Serialize(new { kind = "local", root, endpoint = "http://127.0.0.1:5000/files/blobs" }));

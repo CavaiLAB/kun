@@ -18,7 +18,7 @@ public sealed partial class AuditStoreTests
 {
     private const string PlatformCallerRefused = "platform audit caller refused";
     private const string PlatformContextRefused = "platform audit requires a serializable transaction without tenant";
-    private const string PlatformFunctions = "plugin_qian_audit.platform_tip(uuid), plugin_qian_audit.platform_append(text,text,text)";
+    private const string PlatformFunctions = "plugin_kun_audit.platform_tip(uuid), plugin_kun_audit.platform_append(text,text,text)";
 
     [Fact]
     public async Task 平台记录经同事务入口与业务写入同提交同回滚_与独立追加共用一条平台链_幂等重试不重写_不同内容与损坏链头拒绝()
@@ -45,8 +45,8 @@ public sealed partial class AuditStoreTests
             Assert.Equal(3, (await audit.AppendPlatformEnlistedAsync(platform.Producer, PlatformRecord(), transaction, Ct)).Sequence);
             await transaction.RollbackAsync(Ct);
         }
-        await Admin("CREATE FUNCTION plugin_qian_audit.reject_platform() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.tenant_id IS NULL THEN RAISE EXCEPTION 'test platform failure'; END IF; RETURN NEW; END $$; " +
-            "CREATE TRIGGER reject_platform BEFORE INSERT ON plugin_qian_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_qian_audit.reject_platform();");
+        await Admin("CREATE FUNCTION plugin_kun_audit.reject_platform() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.tenant_id IS NULL THEN RAISE EXCEPTION 'test platform failure'; END IF; RETURN NEW; END $$; " +
+            "CREATE TRIGGER reject_platform BEFORE INSERT ON plugin_kun_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_kun_audit.reject_platform();");
         await using (var connection = await platform.OpenProducer())
         {
             // 平台条目写不进去：已写入的业务行随外层事务一起回滚。
@@ -55,7 +55,7 @@ public sealed partial class AuditStoreTests
             Assert.Equal(PostgresErrorCodes.RaiseException, (await Assert.ThrowsAsync<PostgresException>(() => audit.AppendPlatformEnlistedAsync(platform.Producer, PlatformRecord(), transaction, Ct))).SqlState);
             await transaction.RollbackAsync(Ct);
         }
-        await Admin("DROP TRIGGER reject_platform ON plugin_qian_audit.audit_entries;");
+        await Admin("DROP TRIGGER reject_platform ON plugin_kun_audit.audit_entries;");
         Assert.Equal([kept], await Operations());
         Assert.Equal([first.Record.Id, committed.Id], (await audit.ReadPlatformAsync(platform.Producer, 0, 10, cancellationToken: Ct)).Select(entry => entry.Record.Id));
         // 独立追加接在同一条链上，序号不跳。
@@ -71,7 +71,7 @@ public sealed partial class AuditStoreTests
         }
         Assert.Equal(new AuditChainVerification(true, 3, null, null), await audit.VerifyPlatformAsync(platform.Producer, Ct));
         // 链头被改到不存在的序号：函数核对链头不一致，写入器转成 CONFLICT。
-        await Admin("UPDATE plugin_qian_audit.audit_chain_state SET tip_seq = 8 WHERE chain_key = 'platform';");
+        await Admin("UPDATE plugin_kun_audit.audit_chain_state SET tip_seq = 8 WHERE chain_key = 'platform';");
         await using (var connection = await platform.OpenProducer())
         {
             await using var transaction = await connection.BeginTransactionAsync(IsolationLevel.Serializable, Ct);
@@ -108,9 +108,9 @@ public sealed partial class AuditStoreTests
             await transaction.RollbackAsync(Ct);
         }
         // 连接切换了角色（current_user 不是登录本身）：即使切换到的角色也有执行权，入口照样拒绝。
-        var switched = "qian_platform_switch_" + suffix;
+        var switched = "kun_platform_switch_" + suffix;
         await Admin($"CREATE ROLE \"{switched}\" NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS; GRANT \"{switched}\" TO \"{platform.ProducerRole}\"; " +
-            $"GRANT USAGE ON SCHEMA plugin_qian_audit TO \"{switched}\"; GRANT EXECUTE ON FUNCTION {PlatformFunctions} TO \"{switched}\";");
+            $"GRANT USAGE ON SCHEMA plugin_kun_audit TO \"{switched}\"; GRANT EXECUTE ON FUNCTION {PlatformFunctions} TO \"{switched}\";");
         await using (var connection = await platform.OpenProducer())
         {
             await Execute(connection, $"SET ROLE \"{switched}\"");
@@ -120,11 +120,11 @@ public sealed partial class AuditStoreTests
         }
         // 执行权须直接授予受限登录本身：借成员关系继承生产方执行权的登录、没有执行权的登录（宿主漏了三参迁移）、被误授执行权的平台登录、
         // 被直接授予执行权的 BYPASSRLS 登录都在调用函数之前拒绝。
-        var member = "qian_platform_member_" + suffix;
+        var member = "kun_platform_member_" + suffix;
         var memberConnection = await CreateLogin(member, "INHERIT NOSUPERUSER NOBYPASSRLS");
-        var bypass = "qian_platform_bypass_" + suffix; var bypassConnection = await CreateLogin(bypass, "NOINHERIT NOSUPERUSER BYPASSRLS");
+        var bypass = "kun_platform_bypass_" + suffix; var bypassConnection = await CreateLogin(bypass, "NOINHERIT NOSUPERUSER BYPASSRLS");
         await Admin($"GRANT \"{platform.ProducerRole}\" TO \"{member}\"; GRANT EXECUTE ON FUNCTION {PlatformFunctions} TO \"{platform.PlatformRole}\"; " +
-            $"GRANT USAGE ON SCHEMA plugin_qian_audit TO \"{bypass}\"; GRANT EXECUTE ON FUNCTION {PlatformFunctions} TO \"{bypass}\";");
+            $"GRANT USAGE ON SCHEMA plugin_kun_audit TO \"{bypass}\"; GRANT EXECUTE ON FUNCTION {PlatformFunctions} TO \"{bypass}\";");
         foreach (var login in new[] { memberConnection, postgres.AppConnectionString, platform.PlatformConnection, bypassConnection })
         {
             await using var connection = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(login) { Pooling = false }.ConnectionString); await connection.OpenAsync(Ct);
@@ -143,7 +143,7 @@ public sealed partial class AuditStoreTests
             await AssertDenied(() => ordinary.Audit().AppendPlatformEnlistedAsync(ordinary, PlatformRecord(), transaction, Ct));
             await transaction.RollbackAsync(Ct);
         }
-        Assert.Equal(0L, Convert.ToInt64(await AdminScalar("SELECT count(*) FROM plugin_qian_audit.audit_entries"), System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(0L, Convert.ToInt64(await AdminScalar("SELECT count(*) FROM plugin_kun_audit.audit_entries"), System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -156,11 +156,11 @@ public sealed partial class AuditStoreTests
         // 被误授执行权的平台登录、借成员关系继承执行权的登录、被直接授予执行权的 BYPASSRLS 登录：函数拒绝调用方。
         await Admin($"GRANT EXECUTE ON FUNCTION {PlatformFunctions} TO \"{platform.PlatformRole}\";");
         await DirectCall(platform.PlatformConnection, PlatformRecord(), PostgresErrorCodes.InsufficientPrivilege, PlatformCallerRefused);
-        var member = "qian_platform_member_" + suffix; var memberConnection = await CreateLogin(member, "INHERIT NOSUPERUSER NOBYPASSRLS");
+        var member = "kun_platform_member_" + suffix; var memberConnection = await CreateLogin(member, "INHERIT NOSUPERUSER NOBYPASSRLS");
         await Admin($"GRANT \"{platform.ProducerRole}\" TO \"{member}\";");
         await DirectCall(memberConnection, PlatformRecord(), PostgresErrorCodes.InsufficientPrivilege, PlatformCallerRefused);
-        var bypass = "qian_platform_bypass_" + suffix; var bypassConnection = await CreateLogin(bypass, "NOINHERIT NOSUPERUSER BYPASSRLS");
-        await Admin($"GRANT USAGE ON SCHEMA plugin_qian_audit TO \"{bypass}\"; GRANT EXECUTE ON FUNCTION {PlatformFunctions} TO \"{bypass}\";");
+        var bypass = "kun_platform_bypass_" + suffix; var bypassConnection = await CreateLogin(bypass, "NOINHERIT NOSUPERUSER BYPASSRLS");
+        await Admin($"GRANT USAGE ON SCHEMA plugin_kun_audit TO \"{bypass}\"; GRANT EXECUTE ON FUNCTION {PlatformFunctions} TO \"{bypass}\";");
         await DirectCall(bypassConnection, PlatformRecord(), PostgresErrorCodes.InsufficientPrivilege, PlatformCallerRefused);
         // 生产方本身：非可串行化事务、带租户 GUC、正文带租户都拒绝；摘要不符、序号或前序哈希不接链头同租户链函数。
         await DirectCall(platform.ProducerConnection, PlatformRecord(), PostgresErrorCodes.InsufficientPrivilege, PlatformContextRefused, IsolationLevel.ReadCommitted);
@@ -169,21 +169,21 @@ public sealed partial class AuditStoreTests
         await DirectCall(platform.ProducerConnection, PlatformRecord(), PostgresErrorCodes.CheckViolation, "invalid audit digest", forgeHash: true);
         await DirectCall(platform.ProducerConnection, PlatformRecord(), PostgresErrorCodes.SerializationFailure, "audit chain changed", skipSequence: true);
         await DirectCall(platform.ProducerConnection, PlatformRecord(), PostgresErrorCodes.SerializationFailure, "audit chain changed", forgePrevious: true);
-        // 两个函数都先取 qian.audit:platform 事务锁（独立追加的 session 锁用同一个键）、再读写链头行，与独立追加同一锁序，锁持有到事务结束：
+        // 两个函数都先取 kun.audit:platform 事务锁（独立追加的 session 锁用同一个键）、再读写链头行，与独立追加同一锁序，锁持有到事务结束：
         // 单独调用 platform_tip 或 platform_append 之后，另一会话都取不到这把锁，回滚后即可取到。此时平台链为空，下一个序号是 1、没有前序。
         await using (var connection = await OpenLogin(platform.ProducerConnection))
         {
             var record = PlatformRecord();
             await using (var transaction = await connection.BeginTransactionAsync(IsolationLevel.Serializable, Ct))
             {
-                await Scalar(connection, $"SELECT count(*) FROM plugin_qian_audit.platform_tip('{record.Id}')", transaction);
+                await Scalar(connection, $"SELECT count(*) FROM plugin_kun_audit.platform_tip('{record.Id}')", transaction);
                 Assert.False(await PlatformLockFree());
                 await transaction.RollbackAsync(Ct);
             }
             Assert.True(await PlatformLockFree());
             await using (var transaction = await connection.BeginTransactionAsync(IsolationLevel.Serializable, Ct))
             {
-                await using (var append = new NpgsqlCommand("SELECT plugin_qian_audit.platform_append(@body, NULL, @hash)", connection, transaction))
+                await using (var append = new NpgsqlCommand("SELECT plugin_kun_audit.platform_append(@body, NULL, @hash)", connection, transaction))
                 {
                     append.Parameters.AddWithValue("body", AuditCanonicalizer.Content(record, 1));
                     append.Parameters.AddWithValue("hash", AuditCanonicalizer.Hash(record, 1, null));
@@ -195,9 +195,9 @@ public sealed partial class AuditStoreTests
             Assert.True(await PlatformLockFree());
         }
         // 函数属主被授予成员关系：函数拒绝所有调用方（属主分支同时关闭）。
-        await Admin($"GRANT \"{platform.Writer}\" TO qian_app;");
+        await Admin($"GRANT \"{platform.Writer}\" TO kun_app;");
         try { await DirectCall(platform.ProducerConnection, PlatformRecord(), PostgresErrorCodes.InsufficientPrivilege, PlatformCallerRefused); }
-        finally { await Admin($"REVOKE \"{platform.Writer}\" FROM qian_app;"); }
+        finally { await Admin($"REVOKE \"{platform.Writer}\" FROM kun_app;"); }
         Assert.Equal(new AuditChainVerification(true, 0, null, null), await platform.Producer.Audit().VerifyPlatformAsync(platform.Producer, Ct));
         // 被直接授予执行权的生产方在可串行化、无租户的事务里可以直接调用函数追加平台记录。
         await DirectCall(platform.ProducerConnection, PlatformRecord(), null, null);
@@ -217,24 +217,24 @@ public sealed partial class AuditStoreTests
             await transaction.CommitAsync(Ct);
         }
         using (platform.Tenant.BeginScope(Guid.ParseExact(A, "D"))) await audit.AppendAsync(CanonicalizerTests.Record(), Ct);
-        // qian_app 持有审计表的 DML 授权（租户审计凭据），但 RLS 不放行平台行：读不到、插不进、改不了也删不掉。
+        // kun_app 持有审计表的 DML 授权（租户审计凭据），但 RLS 不放行平台行：读不到、插不进、改不了也删不掉。
         await using (var app = await OpenLogin(postgres.AppConnectionString))
         {
-            Assert.Equal(0L, await Scalar(app, "SELECT count(*) FROM plugin_qian_audit.audit_entries"));
-            Assert.Equal(0L, await Scalar(app, "SELECT count(*) FROM plugin_qian_audit.audit_chain_state"));
+            Assert.Equal(0L, await Scalar(app, "SELECT count(*) FROM plugin_kun_audit.audit_entries"));
+            Assert.Equal(0L, await Scalar(app, "SELECT count(*) FROM plugin_kun_audit.audit_chain_state"));
             await AssertRowSecurity(() => Execute(app, ForgedPlatformEntry));
-            Assert.Equal(0, await Execute(app, "UPDATE plugin_qian_audit.audit_chain_state SET tip_seq = 0 WHERE chain_key = 'platform'"));
-            Assert.Equal(0, await Execute(app, "DELETE FROM plugin_qian_audit.audit_entries WHERE tenant_id IS NULL"));
+            Assert.Equal(0, await Execute(app, "UPDATE plugin_kun_audit.audit_chain_state SET tip_seq = 0 WHERE chain_key = 'platform'"));
+            Assert.Equal(0, await Execute(app, "DELETE FROM plugin_kun_audit.audit_entries WHERE tenant_id IS NULL"));
         }
         // 生产方只有函数执行权，没有审计表权限。
         await using (var producer = await platform.OpenProducer())
-            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => Scalar(producer, "SELECT count(*) FROM plugin_qian_audit.audit_entries"))).SqlState);
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => Scalar(producer, "SELECT count(*) FROM plugin_kun_audit.audit_entries"))).SqlState);
         // 属主分支逐条核对：另建一个属主拥有的 SECURITY DEFINER 探针，绕开平台函数自己的调用方检查，直接看属主身份下 RLS 放行哪些行。
         // 生产方调用且无租户 GUC：只见平台行，见不到租户行；带租户 GUC：属主分支关闭，只剩租户分支放行的该租户行；平台登录调用（session_user 是平台登录）：一行都见不到。
-        await Admin("CREATE FUNCTION qian_platform_ops.owner_view(OUT platform_rows bigint, OUT tenant_rows bigint) LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog " +
-            "AS 'SELECT count(*) FILTER (WHERE tenant_id IS NULL), count(*) FILTER (WHERE tenant_id IS NOT NULL) FROM plugin_qian_audit.audit_entries'; " +
-            $"ALTER FUNCTION qian_platform_ops.owner_view() OWNER TO \"{platform.Writer}\"; REVOKE ALL ON FUNCTION qian_platform_ops.owner_view() FROM PUBLIC; " +
-            $"GRANT USAGE ON SCHEMA qian_platform_ops TO \"{platform.PlatformRole}\"; GRANT EXECUTE ON FUNCTION qian_platform_ops.owner_view() TO \"{platform.ProducerRole}\", \"{platform.PlatformRole}\";");
+        await Admin("CREATE FUNCTION kun_platform_ops.owner_view(OUT platform_rows bigint, OUT tenant_rows bigint) LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog " +
+            "AS 'SELECT count(*) FILTER (WHERE tenant_id IS NULL), count(*) FILTER (WHERE tenant_id IS NOT NULL) FROM plugin_kun_audit.audit_entries'; " +
+            $"ALTER FUNCTION kun_platform_ops.owner_view() OWNER TO \"{platform.Writer}\"; REVOKE ALL ON FUNCTION kun_platform_ops.owner_view() FROM PUBLIC; " +
+            $"GRANT USAGE ON SCHEMA kun_platform_ops TO \"{platform.PlatformRole}\"; GRANT EXECUTE ON FUNCTION kun_platform_ops.owner_view() TO \"{platform.ProducerRole}\", \"{platform.PlatformRole}\";");
         await using (var producer = await platform.OpenProducer())
         {
             Assert.Equal((2L, 0L), await OwnerView(producer));
@@ -242,33 +242,33 @@ public sealed partial class AuditStoreTests
             Assert.Equal((0L, 1L), await OwnerView(producer));
         }
         await using (var login = await OpenLogin(platform.PlatformConnection)) Assert.Equal((0L, 0L), await OwnerView(login));
-        // 把函数属主授给 qian_app：SET ROLE 成属主后属主分支随之关闭，读不到、写不进、改不了平台行；属主有成员关系时迁移也拒绝重跑。
-        await Admin($"GRANT \"{platform.Writer}\" TO qian_app;");
+        // 把函数属主授给 kun_app：SET ROLE 成属主后属主分支随之关闭，读不到、写不进、改不了平台行；属主有成员关系时迁移也拒绝重跑。
+        await Admin($"GRANT \"{platform.Writer}\" TO kun_app;");
         try
         {
             await using var app = await OpenLogin(postgres.AppConnectionString);
             await Execute(app, $"SET ROLE \"{platform.Writer}\"");
-            Assert.Equal(0L, await Scalar(app, "SELECT count(*) FROM plugin_qian_audit.audit_entries WHERE tenant_id IS NULL"));
+            Assert.Equal(0L, await Scalar(app, "SELECT count(*) FROM plugin_kun_audit.audit_entries WHERE tenant_id IS NULL"));
             await AssertRowSecurity(() => Execute(app, ForgedPlatformEntry));
-            Assert.Equal(0, await Execute(app, "UPDATE plugin_qian_audit.audit_chain_state SET tip_seq = 0 WHERE chain_key = 'platform'"));
+            Assert.Equal(0, await Execute(app, "UPDATE plugin_kun_audit.audit_chain_state SET tip_seq = 0 WHERE chain_key = 'platform'"));
             await Assert.ThrowsAsync<PostgresException>(() => Admin("BEGIN;" + AuditPlatformAccess.CreateMigrationSql(platform.PlatformRole, platform.Writer, platform.ProducerRole) + "COMMIT;"));
         }
-        finally { await Admin($"REVOKE \"{platform.Writer}\" FROM qian_app;"); }
+        finally { await Admin($"REVOKE \"{platform.Writer}\" FROM kun_app;"); }
         // 平台登录：读、验平台链照常（只见平台行，租户行不可见），不能改写或删除历史，设置租户 GUC 后读不到平台行。
         Assert.Equal(new AuditChainVerification(true, 2, null, null), await audit.VerifyPlatformAsync(platform.Producer, Ct));
         await using (var login = await OpenLogin(platform.PlatformConnection))
         {
-            Assert.Equal(2L, await Scalar(login, "SELECT count(*) FROM plugin_qian_audit.audit_entries"));
-            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => Execute(login, "UPDATE plugin_qian_audit.audit_entries SET result = 'forged'"))).SqlState);
-            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => Execute(login, "DELETE FROM plugin_qian_audit.audit_entries"))).SqlState);
+            Assert.Equal(2L, await Scalar(login, "SELECT count(*) FROM plugin_kun_audit.audit_entries"));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => Execute(login, "UPDATE plugin_kun_audit.audit_entries SET result = 'forged'"))).SqlState);
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => Execute(login, "DELETE FROM plugin_kun_audit.audit_entries"))).SqlState);
             await Execute(login, $"SELECT set_config('app.current_tenant_id', '{A}', false)");
-            Assert.Equal(0L, await Scalar(login, "SELECT count(*) FROM plugin_qian_audit.audit_entries"));
+            Assert.Equal(0L, await Scalar(login, "SELECT count(*) FROM plugin_kun_audit.audit_entries"));
         }
         // 迁移参数：三个角色两两分离，函数属主须是 NOLOGIN。
         foreach (var (platformRole, writer, producer) in new[] { ("role_a", "role_a", "role_b"), ("role_a", "role_b", "role_a"), ("role_a", "role_b", "role_b") })
             Assert.Throws<ArgumentException>(() => AuditPlatformAccess.CreateMigrationSql(platformRole, writer, producer));
         Assert.Throws<ErrorException>(() => AuditPlatformAccess.CreateMigrationSql("role_a", "Bad", "role_c"));
-        await Assert.ThrowsAsync<PostgresException>(() => Admin("BEGIN;" + AuditPlatformAccess.CreateMigrationSql(platform.PlatformRole, platform.ProducerRole, "qian_app") + "COMMIT;"));
+        await Assert.ThrowsAsync<PostgresException>(() => Admin("BEGIN;" + AuditPlatformAccess.CreateMigrationSql(platform.PlatformRole, platform.ProducerRole, "kun_app") + "COMMIT;"));
     }
 
     [Fact]
@@ -294,21 +294,21 @@ public sealed partial class AuditStoreTests
         Assert.Equal(new AuditChainVerification(true, 3, null, null), await audit.VerifyPlatformAsync(platform.Producer, Ct));
     }
 
-    // 平台链同事务入口的宿主：审计租户凭据 qian_app、独立平台审计登录、生产方（受限 NOINHERIT 登录，只获两条链同事务函数的执行权与一张平台业务表的写权）、
+    // 平台链同事务入口的宿主：审计租户凭据 kun_app、独立平台审计登录、生产方（受限 NOINHERIT 登录，只获两条链同事务函数的执行权与一张平台业务表的写权）、
     // 独立 NOLOGIN 函数属主；迁移按宿主约定在同一事务里应用租户链函数与平台链三参迁移，global 审计条目配置 chain.platformRole。
     private async Task<PlatformTransactionHost> StartPlatformTransaction()
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        var platformRole = "qian_audit_platform_" + suffix; var platformConnection = await CreatePlatformRole(platformRole);
-        var producerRole = "qian_platform_producer_" + suffix; var producerConnection = await CreatePlatformRole(producerRole);
-        var writer = "qian_audit_owner_" + suffix;
+        var platformRole = "kun_audit_platform_" + suffix; var platformConnection = await CreatePlatformRole(platformRole);
+        var producerRole = "kun_platform_producer_" + suffix; var producerConnection = await CreatePlatformRole(producerRole);
+        var writer = "kun_audit_owner_" + suffix;
         var tenant = new AsyncLocalTenantContext(); var host = PlatformHost(tenant, platformConnection);
         try
         {
             await Prepare(host); await host.StartAsync(Ct);
             await Admin($"CREATE ROLE \"{writer}\" NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION; " +
-                "DROP SCHEMA IF EXISTS qian_platform_ops CASCADE; CREATE SCHEMA qian_platform_ops; CREATE TABLE qian_platform_ops.operations(id uuid PRIMARY KEY); " +
-                $"GRANT USAGE ON SCHEMA qian_platform_ops TO \"{producerRole}\"; GRANT SELECT, INSERT ON qian_platform_ops.operations TO \"{producerRole}\";");
+                "DROP SCHEMA IF EXISTS kun_platform_ops CASCADE; CREATE SCHEMA kun_platform_ops; CREATE TABLE kun_platform_ops.operations(id uuid PRIMARY KEY); " +
+                $"GRANT USAGE ON SCHEMA kun_platform_ops TO \"{producerRole}\"; GRANT SELECT, INSERT ON kun_platform_ops.operations TO \"{producerRole}\";");
             await Admin("BEGIN;" + AuditTransactionAccess.CreateMigrationSql(writer, producerRole) + AuditPlatformAccess.CreateMigrationSql(platformRole, writer, producerRole) + "COMMIT;");
             var runtime = new PluginLoader(host.Services); var consumer = new AuditConsumer();
             await runtime.MountAsync([Define("data", new DataPlugin(), [DataDefinition.Key]),
@@ -348,7 +348,7 @@ public sealed partial class AuditStoreTests
         async Task Call()
         {
             long next; string? previous;
-            await using (var tip = new NpgsqlCommand("SELECT next_seq, previous_hash FROM plugin_qian_audit.platform_tip(@id)", connection, transaction))
+            await using (var tip = new NpgsqlCommand("SELECT next_seq, previous_hash FROM plugin_kun_audit.platform_tip(@id)", connection, transaction))
             {
                 tip.Parameters.AddWithValue("id", record.Id);
                 await using var reader = await tip.ExecuteReaderAsync(Ct);
@@ -357,7 +357,7 @@ public sealed partial class AuditStoreTests
             }
             var sequence = skipSequence ? next + 1 : next;
             if (forgePrevious) previous = new string('f', 64);
-            await using var append = new NpgsqlCommand("SELECT plugin_qian_audit.platform_append(@body, @previous, @hash)", connection, transaction);
+            await using var append = new NpgsqlCommand("SELECT plugin_kun_audit.platform_append(@body, @previous, @hash)", connection, transaction);
             append.Parameters.AddWithValue("body", AuditCanonicalizer.Content(record, sequence));
             append.Parameters.AddWithValue("previous", NpgsqlDbType.Text, (object?)previous ?? DBNull.Value);
             append.Parameters.AddWithValue("hash", forgeHash ? new string('0', 64) : AuditCanonicalizer.Hash(record, sequence, previous));
@@ -370,17 +370,17 @@ public sealed partial class AuditStoreTests
         await transaction.RollbackAsync(Ct);
     }
 
-    // 测试专用探针：以平台函数的属主身份统计审计表里 RLS 放行的平台行与租户行（属主分支的 RLS 用例在 qian_platform_ops 里建，随该 schema 每例重建）。
+    // 测试专用探针：以平台函数的属主身份统计审计表里 RLS 放行的平台行与租户行（属主分支的 RLS 用例在 kun_platform_ops 里建，随该 schema 每例重建）。
     private static async Task<(long Platform, long Tenant)> OwnerView(NpgsqlConnection connection)
     {
-        await using var command = new NpgsqlCommand("SELECT platform_rows, tenant_rows FROM qian_platform_ops.owner_view()", connection);
+        await using var command = new NpgsqlCommand("SELECT platform_rows, tenant_rows FROM kun_platform_ops.owner_view()", connection);
         await using var reader = await command.ExecuteReaderAsync(Ct);
         Assert.True(await reader.ReadAsync(Ct));
         return (reader.GetInt64(0), reader.GetInt64(1));
     }
 
     private const string ForgedPlatformEntry = """
-        INSERT INTO plugin_qian_audit.audit_entries
+        INSERT INTO plugin_kun_audit.audit_entries
           (id, tenant_id, chain_key, seq, prev_hash, content_hash, actor_type, actor_id, on_behalf_of, capability_id, contract_version, input_hash, channel, resource, result, trace_id, occurred_at, payload)
         VALUES (pg_catalog.gen_random_uuid(), NULL, 'platform', 99, NULL, md5(random()::text) || md5(random()::text), 'service', 'forged', NULL, 'forged.operation', '1.0.0',
           repeat('1', 64), 'api', NULL, 'success', repeat('2', 32), now(), '{}'::jsonb)
@@ -415,22 +415,22 @@ public sealed partial class AuditStoreTests
 
     private static async Task Operation(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid id)
     {
-        await using var insert = new NpgsqlCommand("INSERT INTO qian_platform_ops.operations(id) VALUES (@id)", connection, transaction);
+        await using var insert = new NpgsqlCommand("INSERT INTO kun_platform_ops.operations(id) VALUES (@id)", connection, transaction);
         insert.Parameters.AddWithValue("id", id); await insert.ExecuteNonQueryAsync(Ct);
     }
 
     private async Task<Guid[]> Operations()
     {
         await using var connection = new NpgsqlConnection(postgres.ConnectionString); await connection.OpenAsync(Ct);
-        await using var command = new NpgsqlCommand("SELECT id FROM qian_platform_ops.operations ORDER BY id", connection);
+        await using var command = new NpgsqlCommand("SELECT id FROM kun_platform_ops.operations ORDER BY id", connection);
         await using var reader = await command.ExecuteReaderAsync(Ct);
         var ids = new List<Guid>(); while (await reader.ReadAsync(Ct)) ids.Add(reader.GetGuid(0));
         return [.. ids];
     }
 
-    // 另开管理会话试取 qian.audit:platform 锁键（独立追加的 session 锁用同一个键），取到即刻释放；返回是否取到。
+    // 另开管理会话试取 kun.audit:platform 锁键（独立追加的 session 锁用同一个键），取到即刻释放；返回是否取到。
     private async Task<bool> PlatformLockFree() => await AdminScalar(
-        "SELECT CASE WHEN pg_try_advisory_lock(hashtextextended('qian.audit:platform', 0)) THEN pg_advisory_unlock(hashtextextended('qian.audit:platform', 0)) ELSE false END") is true;
+        "SELECT CASE WHEN pg_try_advisory_lock(hashtextextended('kun.audit:platform', 0)) THEN pg_advisory_unlock(hashtextextended('kun.audit:platform', 0)) ELSE false END") is true;
 
     private async Task<object?> AdminScalar(string sql)
     {

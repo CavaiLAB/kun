@@ -68,7 +68,7 @@ internal sealed class LifecycleHost : IAsyncDisposable
     internal static async Task<LifecycleHost> StartAsync(PostgresFixture postgres, object? lifecycleConfig = null,
         Func<string, string, IPluginLifecycleHooks?>? hooks = null, Action<IServiceCollection>? services = null, CancellationToken ct = default)
     {
-        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "qian-lifecycle-" + Guid.NewGuid().ToString("N"))).FullName;
+        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "kun-lifecycle-" + Guid.NewGuid().ToString("N"))).FullName;
         var tenant = new AsyncLocalTenantContext();
         var time = new ManualTime(DateTimeOffset.UtcNow);
         var settings = new MemoryConfigurationProvider(new MemoryConfigurationSource());
@@ -85,14 +85,14 @@ internal sealed class LifecycleHost : IAsyncDisposable
         builder.Services.AddKunData<AuditDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(AuditDbContext.Schema));
         // 生命周期上下文随包带迁移：与 --migrate-only 迁移任务同一入口。迁移属主与生产迁移任务一样是受限角色（NOSUPERUSER / NOBYPASSRLS），
         // 只多一项建 schema 的权限；在线连接是受 RLS 约束的应用角色。
-        var owner = "qian_lifecycle_owner_" + Guid.NewGuid().ToString("N")[..8];
+        var owner = "kun_lifecycle_owner_" + Guid.NewGuid().ToString("N")[..8];
         var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         await Admin(postgres, $"CREATE ROLE \"{owner}\" LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{password}'; " +
             $"GRANT CONNECT, CREATE ON DATABASE {PostgresFixture.DatabaseName} TO \"{owner}\";", ct);
         var migrations = new NpgsqlConnectionStringBuilder(postgres.ConnectionString) { Username = owner, Password = password }.ConnectionString;
         builder.Services.AddKunDataMigrations(options => options.ResolveConnection = (_, type) => type == typeof(LifecycleDbContext) ? migrations : null);
-        // 平台审计链：独立受限 LOGIN，不与租户审计（qian_app）共用凭据；只在 PlatformAuditDbContext 上绑定，global 审计条目以 chain.platformRole 引用它。
-        var auditRole = "qian_audit_platform_" + Guid.NewGuid().ToString("N")[..8];
+        // 平台审计链：独立受限 LOGIN，不与租户审计（kun_app）共用凭据；只在 PlatformAuditDbContext 上绑定，global 审计条目以 chain.platformRole 引用它。
+        var auditRole = "kun_audit_platform_" + Guid.NewGuid().ToString("N")[..8];
         var auditPassword = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         await Admin(postgres, $"CREATE ROLE \"{auditRole}\" LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{auditPassword}';", ct);
         var auditPlatform = new NpgsqlConnectionStringBuilder(postgres.AppConnectionString) { Username = auditRole, Password = auditPassword }.ConnectionString;
@@ -103,10 +103,10 @@ internal sealed class LifecycleHost : IAsyncDisposable
         builder.Services.AddKunSecrets(new SecretResolverOptions
         {
             MountRoot = Path.Combine(directory, "secrets"),
-            Bindings = [.. TrustKeys.Select(key => new SecretBinding("secretRef://platform/trust/" + key, new KubernetesSecretLocation("qian", "trust-" + key, "public-key"))),
-                new SecretBinding("secretRef://platform/lifecycle/k8s-token", new KubernetesSecretLocation("qian", "lifecycle-k8s", "token")),
-                new SecretBinding("secretRef://platform/lifecycle/k8s-ca", new KubernetesSecretLocation("qian", "lifecycle-k8s", "ca"))],
-            Policies = [new SecretAccessPolicy("qian.lifecycle", [new("trust/*", "platform"), new("lifecycle/*", "platform")], [new("trust/*", "platform"), new("lifecycle/*", "platform")])]
+            Bindings = [.. TrustKeys.Select(key => new SecretBinding("secretRef://platform/trust/" + key, new KubernetesSecretLocation("kun", "trust-" + key, "public-key"))),
+                new SecretBinding("secretRef://platform/lifecycle/k8s-token", new KubernetesSecretLocation("kun", "lifecycle-k8s", "token")),
+                new SecretBinding("secretRef://platform/lifecycle/k8s-ca", new KubernetesSecretLocation("kun", "lifecycle-k8s", "ca"))],
+            Policies = [new SecretAccessPolicy("kun.lifecycle", [new("trust/*", "platform"), new("lifecycle/*", "platform")], [new("trust/*", "platform"), new("lifecycle/*", "platform")])]
         });
         builder.Services.AddKunConfiguration(configuration);
         services?.Invoke(builder.Services);
@@ -125,7 +125,7 @@ internal sealed class LifecycleHost : IAsyncDisposable
         catch { await host.StopAsync(CancellationToken.None); host.Dispose(); Directory.Delete(directory, true); throw; }
     }
 
-    // 平台公钥：PEM 写进 K8s Secret 挂载，配置节 Trust:PlatformKeys:n 引用它并给出有效期（Apollo qian.common.trust 的形状）。
+    // 平台公钥：PEM 写进 K8s Secret 挂载，配置节 Trust:PlatformKeys:n 引用它并给出有效期（Apollo kun.common.trust 的形状）。
     internal void Trust(int index, string key, SigningKey signer, DateTimeOffset? notBefore = null, DateTimeOffset? notAfter = null)
     {
         WriteSecret("trust-" + key, "public-key", signer.Pem);
@@ -141,7 +141,7 @@ internal sealed class LifecycleHost : IAsyncDisposable
 
     internal void WriteSecret(string name, string key, string value)
     {
-        var target = Directory.CreateDirectory(Path.Combine(_directory, "secrets", "qian", name)).FullName;
+        var target = Directory.CreateDirectory(Path.Combine(_directory, "secrets", "kun", name)).FullName;
         File.WriteAllText(Path.Combine(target, key), value);
     }
 
@@ -160,7 +160,7 @@ internal sealed class LifecycleHost : IAsyncDisposable
     }
 
     // 重新装上审计组件用：与宿主启动时同一条目（带平台链），或只有租户链、没有 chain.platformRole 的条目。
-    internal PluginDefinition AuditEntry(bool platformChain = true) => new(new PluginEntry("audit", "qian.audit", "1.0.0", ScopeKey.Global, 0,
+    internal PluginDefinition AuditEntry(bool platformChain = true) => new(new PluginEntry("audit", "kun.audit", "1.0.0", ScopeKey.Global, 0,
         JsonSerializer.SerializeToElement(platformChain ? AuditConfig(AuditRole) : new { })), new AuditPlugin(), [AuditDefinition.Key, CommandPolicies.AuditKey]);
 
     private static object AuditConfig(string platformRole) => new { chain = new { platformRole } };
@@ -173,18 +173,18 @@ internal sealed class LifecycleHost : IAsyncDisposable
             registry = scope.ServiceProvider.GetRequiredService<RegistryDbContext>().GetService<IMigrator>().GenerateScript();
             audit = scope.ServiceProvider.GetRequiredService<AuditDbContext>().GetService<IMigrator>().GenerateScript();
         }
-        await Admin(postgres, "DROP SCHEMA IF EXISTS plugin_qian_registry CASCADE; DROP SCHEMA IF EXISTS plugin_qian_lifecycle CASCADE; DROP SCHEMA IF EXISTS plugin_qian_audit CASCADE;\n" +
-            registry + audit + "\nGRANT USAGE ON SCHEMA plugin_qian_registry, plugin_qian_audit TO qian_app; " +
-            "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_registry, plugin_qian_audit TO qian_app;", ct);
+        await Admin(postgres, "DROP SCHEMA IF EXISTS plugin_kun_registry CASCADE; DROP SCHEMA IF EXISTS plugin_kun_lifecycle CASCADE; DROP SCHEMA IF EXISTS plugin_kun_audit CASCADE;\n" +
+            registry + audit + "\nGRANT USAGE ON SCHEMA plugin_kun_registry, plugin_kun_audit TO kun_app; " +
+            "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_registry, plugin_kun_audit TO kun_app;", ct);
         // 审计的同事务入口：函数属主是独立受限的 NOLOGIN 角色，在线应用角色只获函数执行权（与生产迁移同一份 SQL）。
-        var writer = "qian_audit_owner_" + Guid.NewGuid().ToString("N")[..8];
+        var writer = "kun_audit_owner_" + Guid.NewGuid().ToString("N")[..8];
         await Admin(postgres, $"CREATE ROLE \"{writer}\" NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;", ct);
         // 平台链的 RLS 与授权只在租户守卫之后、同一迁移事务里应用（Audit README「受控平台链」）；三参重载另建平台链的同事务函数（属主同上），
-        // Lifecycle 的在线登录（qian_app）只获执行权，平台级操作与状态变更同一事务入平台链（S1-AUD-009）。
+        // Lifecycle 的在线登录（kun_app）只获执行权，平台级操作与状态变更同一事务入平台链（S1-AUD-009）。
         await Admin(postgres, "BEGIN;" + AuditTransactionAccess.CreateMigrationSql(writer, PostgresFixture.AppRoleName) + AuditPlatformAccess.CreateMigrationSql(auditRole, writer, PostgresFixture.AppRoleName) + "COMMIT;", ct);
         var reports = await host.Services.GetRequiredService<IDataMigrator>().MigrateAsync(ct);
         Assert.Equal(["20261015081937_LifecycleStateMachines", "20261021194607_PermissionApprovals"], Assert.Single(reports, report => report.ContextType == typeof(LifecycleDbContext)).Applied);
-        await Admin(postgres, "GRANT USAGE ON SCHEMA plugin_qian_lifecycle TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_lifecycle TO qian_app;", ct);
+        await Admin(postgres, "GRANT USAGE ON SCHEMA plugin_kun_lifecycle TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_lifecycle TO kun_app;", ct);
     }
 
     internal static async Task Admin(PostgresFixture postgres, string sql, CancellationToken ct)
@@ -199,8 +199,8 @@ internal sealed class LifecycleHost : IAsyncDisposable
         var installed = new List<RegistryComponentBinding>();
         var definitions = new Dictionary<string, PluginDefinition>(StringComparer.Ordinal);
         var options = new ProfileLoadOptions { WorkingDirectory = directory, Profile = "platform", IncludeHomePatch = false };
-        Add("data", "qian.data", new DataPlugin(), [DataDefinition.Key]);
-        Add("config", "qian.config", new ConfigurationPlugin(), [ConfigDefinition.Key]);
+        Add("data", "kun.data", new DataPlugin(), [DataDefinition.Key]);
+        Add("config", "kun.config", new ConfigurationPlugin(), [ConfigDefinition.Key]);
         var registry = new RegistryPlugin(new RegistryRuntimeOptions
         {
             InstalledComponents = installed,
@@ -210,14 +210,14 @@ internal sealed class LifecycleHost : IAsyncDisposable
             Surfaces = validator,
             Resolve = entry => definitions[entry.Id] with { Entry = new PluginEntry(entry.Id, entry.Plugin.Split('@')[0], entry.Plugin.Split('@')[1], ScopeKey.Global, entry.Layer, entry.Config) }
         });
-        Add("registry", "qian.registry", registry, [RegistryDefinition.Key], new { store = "pg" });
-        Add("audit", "qian.audit", new AuditPlugin(), [AuditDefinition.Key, CommandPolicies.AuditKey], AuditConfig(auditRole));
-        Add("lifecycle", "qian.lifecycle", new LifecyclePlugin(new LifecycleRuntimeOptions { Hooks = hooks }), [LifecycleDefinition.Key], lifecycleConfig);
+        Add("registry", "kun.registry", registry, [RegistryDefinition.Key], new { store = "pg" });
+        Add("audit", "kun.audit", new AuditPlugin(), [AuditDefinition.Key, CommandPolicies.AuditKey], AuditConfig(auditRole));
+        Add("lifecycle", "kun.lifecycle", new LifecyclePlugin(new LifecycleRuntimeOptions { Hooks = hooks }), [LifecycleDefinition.Key], lifecycleConfig);
         // 组件配置按仓库交付的 config.schema.json 校验（有配置的条目必须带 Schema，audit 条目带 chain.platformRole）。
         foreach (var id in new[] { "registry", "lifecycle", "audit" })
-            Write($"plugins/{id}/schemas/config.schema.json", File.ReadAllText(Path.Combine(RepositoryRoot(), $"plugins/qian.{id}/schemas/config.schema.json")));
-        Write("profiles/platform/qian.profile.yml", """{"name":"platform","bundles":[],"patch":"./qian.patch.yml","hmr":{"surfaces":true,"code":false},"build":{"aot":false},"hooks":{"allowCommand":false}}""");
-        Write("profiles/platform/qian.patch.yml", JsonSerializer.Serialize(definitions.Values.Select(item => new { id = item.Entry.Id, plugin = item.Entry.Plugin + "@" + item.Entry.Version, config = item.Entry.Config })));
+            Write($"plugins/{id}/schemas/config.schema.json", File.ReadAllText(Path.Combine(RepositoryRoot(), $"plugins/kun.{id}/schemas/config.schema.json")));
+        Write("profiles/platform/kun.profile.yml", """{"name":"platform","bundles":[],"patch":"./kun.patch.yml","hmr":{"surfaces":true,"code":false},"build":{"aot":false},"hooks":{"allowCommand":false}}""");
+        Write("profiles/platform/kun.patch.yml", JsonSerializer.Serialize(definitions.Values.Select(item => new { id = item.Entry.Id, plugin = item.Entry.Plugin + "@" + item.Entry.Version, config = item.Entry.Config })));
         foreach (var definition in definitions.Values)
         {
             var validation = validator.ValidateComponent(Path.Combine(directory, "plugins", definition.Entry.Id),
@@ -235,12 +235,12 @@ internal sealed class LifecycleHost : IAsyncDisposable
         {
             var definition = new PluginDefinition(new PluginEntry(id, component, "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(config ?? new { })), plugin, provides);
             definitions.Add(id, definition);
-            Write($"plugins/{id}/.qian-plugin/plugin.json", JsonSerializer.Serialize(new
+            Write($"plugins/{id}/.kun-plugin/plugin.json", JsonSerializer.Serialize(new
             {
                 id = component,
                 version = "1.0.0",
                 description = "生命周期集成验收使用实际 Provider 的平台组合。",
-                author = new { name = "Qian" },
+                author = new { name = "Kun" },
                 license = "Apache-2.0",
                 @interface = new { displayName = id, category = "testing" },
                 inject = plugin.Inject.Select(key => key.Name),
@@ -312,7 +312,7 @@ internal static class Artifacts
     {
         var manifest = new Dictionary<string, object?>
         {
-            ["$schema"] = "https://qian.dev/schemas/plugin/v2",
+            ["$schema"] = "https://kun.dev/schemas/plugin/v2",
             ["id"] = id,
             ["version"] = version,
             ["description"] = "生命周期集成验收使用的组件制品。",
@@ -325,7 +325,7 @@ internal static class Artifacts
             ["scopes"] = new[] { "tenant" }
         };
         if (runtime is not null) manifest["runtime"] = runtime;
-        return new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal) { [".qian-plugin/plugin.json"] = JsonSerializer.SerializeToUtf8Bytes(manifest) };
+        return new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal) { [".kun-plugin/plugin.json"] = JsonSerializer.SerializeToUtf8Bytes(manifest) };
     }
 
     // S1 的 service 组件必须是受信任工作负载（official / system + sandbox: workload）。

@@ -20,7 +20,7 @@ namespace Kun.Authorization.Rbac.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasDefaultSchema("plugin_qian_authz")
+                .HasDefaultSchema("plugin_kun_authz")
                 .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
@@ -62,9 +62,9 @@ namespace Kun.Authorization.Rbac.Migrations
 
                     NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("TenantId", "Code"), false);
 
-                    b.ToTable("roles", "plugin_qian_authz");
+                    b.ToTable("roles", "plugin_kun_authz");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Authorization.Rbac.PermissionCatalogRow", b =>
@@ -87,7 +87,7 @@ namespace Kun.Authorization.Rbac.Migrations
                     b.HasKey("PluginId", "Version")
                         .HasName("pk_permission_catalogs");
 
-                    b.ToTable("permission_catalogs", "plugin_qian_authz");
+                    b.ToTable("permission_catalogs", "plugin_kun_authz");
                 });
 
             modelBuilder.Entity("Kun.Authorization.Rbac.PermissionRow", b =>
@@ -137,7 +137,7 @@ namespace Kun.Authorization.Rbac.Migrations
                     b.HasKey("PluginId", "Version", "Code")
                         .HasName("pk_permission_definitions");
 
-                    b.ToTable("permission_definitions", "plugin_qian_authz");
+                    b.ToTable("permission_definitions", "plugin_kun_authz");
                 });
 
             modelBuilder.Entity("Kun.Authorization.Rbac.PolicyPackRow", b =>
@@ -170,7 +170,7 @@ namespace Kun.Authorization.Rbac.Migrations
                     b.HasKey("PluginId", "Version", "Role")
                         .HasName("pk_policy_packs");
 
-                    b.ToTable("policy_packs", "plugin_qian_authz");
+                    b.ToTable("policy_packs", "plugin_kun_authz");
                 });
 
             modelBuilder.Entity("Kun.Authorization.Rbac.ResourceTypeRow", b =>
@@ -199,7 +199,7 @@ namespace Kun.Authorization.Rbac.Migrations
                     b.HasKey("PluginId", "Version", "Code")
                         .HasName("pk_resource_types");
 
-                    b.ToTable("resource_types", "plugin_qian_authz");
+                    b.ToTable("resource_types", "plugin_kun_authz");
                 });
 
             modelBuilder.Entity("Kun.Authorization.Rbac.RoleAssignmentRow", b =>
@@ -256,9 +256,9 @@ namespace Kun.Authorization.Rbac.Migrations
 
                     NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("TenantId", "RoleId", "SubjectType", "SubjectId"), false);
 
-                    b.ToTable("role_assignments", "plugin_qian_authz");
+                    b.ToTable("role_assignments", "plugin_kun_authz");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Authorization.Rbac.RoleGrantRow", b =>
@@ -322,9 +322,9 @@ namespace Kun.Authorization.Rbac.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_grants_tenant_id_role_id_plugin_id_permission_code_source");
 
-                    b.ToTable("grants", "plugin_qian_authz");
+                    b.ToTable("grants", "plugin_kun_authz");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Authorization.Rbac.SubjectIdentityRevisionRow", b =>
@@ -359,9 +359,9 @@ namespace Kun.Authorization.Rbac.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_subject_identity_revisions_tenant_id");
 
-                    b.ToTable("subject_identity_revisions", "plugin_qian_authz");
+                    b.ToTable("subject_identity_revisions", "plugin_kun_authz");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Authorization.Rbac.TenantAuthzRevisionRow", b =>
@@ -387,9 +387,9 @@ namespace Kun.Authorization.Rbac.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_tenant_authz_revisions_tenant_id");
 
-                    b.ToTable("tenant_authz_revisions", "plugin_qian_authz");
+                    b.ToTable("tenant_authz_revisions", "plugin_kun_authz");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Authorization.Rbac.TenantPolicyInstallRow", b =>
@@ -427,9 +427,9 @@ namespace Kun.Authorization.Rbac.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_tenant_policy_installs_tenant_id");
 
-                    b.ToTable("tenant_policy_installs", "plugin_qian_authz");
+                    b.ToTable("tenant_policy_installs", "plugin_kun_authz");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.EventBus.Outbox.OutboxMessage", b =>
@@ -496,7 +496,7 @@ namespace Kun.Authorization.Rbac.Migrations
                     b.HasIndex("Status", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_status_occurred_at");
 
-                    b.ToTable("outbox_messages", "plugin_qian_authz");
+                    b.ToTable("outbox_messages", "plugin_kun_authz");
                 });
 
             modelBuilder.Entity("Kun.Authorization.Rbac.PermissionRow", b =>

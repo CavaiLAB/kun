@@ -19,13 +19,13 @@ internal sealed class KunTenantRlsMigrationsSqlGenerator(MigrationsSqlGeneratorD
     {
         var table = model?.GetRelationalModel().FindTable(operation.Name, operation.Schema);
         var mapped = table?.EntityTypeMappings.Select(mapping => mapping.TypeBase).OfType<IEntityType>().ToArray() ?? [];
-        var entities = mapped.Where(entity => entity.FindAnnotation("Qian:MultiTenant")?.Value is true).ToArray();
+        var entities = mapped.Where(entity => entity.FindAnnotation("Kun:MultiTenant")?.Value is true).ToArray();
         if (entities.Length == 0)
         {
             // 跨租户管理表的 tenant_id 是归属字段，读写由运营端授权。只有目标模型显式标记的实体才适用。
-            var crossTenant = mapped.Length > 0 && mapped.All(entity => entity.FindAnnotation("Qian:CrossTenantManagement")?.Value is true);
+            var crossTenant = mapped.Length > 0 && mapped.All(entity => entity.FindAnnotation("Kun:CrossTenantManagement")?.Value is true);
             if (table is null || !crossTenant && operation.Columns.Any(column => column.Name == "tenant_id" && !column.IsNullable))
-                throw new KunDataMisconfiguredException("生成租户表迁移时必须提供带 Qian 租户标记的目标模型。");
+                throw new KunDataMisconfiguredException("生成租户表迁移时必须提供带 Kun 租户标记的目标模型。");
             base.Generate(operation, model, builder, terminate);
             return;
         }
@@ -44,8 +44,8 @@ internal sealed class KunTenantRlsMigrationsSqlGenerator(MigrationsSqlGeneratorD
         // restrictive guard 防止后续 permissive policy 通过 OR 放宽租户边界。
         builder.AppendLine($"ALTER TABLE {name} ENABLE ROW LEVEL SECURITY;")
             .AppendLine($"ALTER TABLE {name} FORCE ROW LEVEL SECURITY;")
-            .AppendLine($"CREATE POLICY qian_tenant_access ON {name} FOR ALL USING (true) WITH CHECK (true);")
-            .AppendLine($"CREATE POLICY qian_tenant_guard ON {name} AS RESTRICTIVE FOR ALL USING ({predicate}) WITH CHECK ({predicate});");
+            .AppendLine($"CREATE POLICY kun_tenant_access ON {name} FOR ALL USING (true) WITH CHECK (true);")
+            .AppendLine($"CREATE POLICY kun_tenant_guard ON {name} AS RESTRICTIVE FOR ALL USING ({predicate}) WITH CHECK ({predicate});");
         if (terminate) builder.EndCommand();
     }
 }

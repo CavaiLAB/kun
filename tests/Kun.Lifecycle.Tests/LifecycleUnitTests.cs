@@ -20,12 +20,12 @@ public sealed class LifecycleUnitTests
         {
             var name = LifecycleDbContext.Schema + "." + table;
             Assert.Contains("ALTER TABLE " + name + " FORCE ROW LEVEL SECURITY;", script, StringComparison.Ordinal);
-            Assert.Contains("CREATE POLICY qian_tenant_guard ON " + name + " AS RESTRICTIVE FOR ALL", script, StringComparison.Ordinal);
+            Assert.Contains("CREATE POLICY kun_tenant_guard ON " + name + " AS RESTRICTIVE FOR ALL", script, StringComparison.Ordinal);
         }
         foreach (var table in new[] { "plugin_revisions", "outbox_messages" })
             Assert.DoesNotContain("ALTER TABLE " + LifecycleDbContext.Schema + "." + table + " ENABLE ROW LEVEL SECURITY", script, StringComparison.Ordinal);
         // 同一组件至多一个 Active 修订由部分唯一索引兜住。
-        Assert.Contains("CREATE UNIQUE INDEX ux_plugin_revisions_active ON plugin_qian_lifecycle.plugin_revisions (plugin_id) WHERE state = 'Active';", script, StringComparison.Ordinal);
+        Assert.Contains("CREATE UNIQUE INDEX ux_plugin_revisions_active ON plugin_kun_lifecycle.plugin_revisions (plugin_id) WHERE state = 'Active';", script, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -37,11 +37,11 @@ public sealed class LifecycleUnitTests
         Assert.True(longName.Length <= 63 && System.Text.RegularExpressions.Regex.IsMatch(longName, "^[a-z]([-a-z0-9]*[a-z0-9])?$"), longName);
         Assert.NotEqual(longName, KustomizeFragment.Workload("acme." + new string('x', 80), "1.0.1"));
         var request = new DeploymentRequest("acme.echo", "1.0.0", 3, "sha256:" + new string('a', 64), "ghcr.io/acme/echo@sha256:" + new string('b', 64), 9898, "/healthz");
-        var first = KustomizeFragment.Render(request, "acme-echo-1-0-0", "qian-plugins");
-        var second = KustomizeFragment.Render(request, "acme-echo-1-0-0", "qian-plugins");
+        var first = KustomizeFragment.Render(request, "acme-echo-1-0-0", "kun-plugins");
+        var second = KustomizeFragment.Render(request, "acme-echo-1-0-0", "kun-plugins");
         Assert.Equal(first, second);
         Assert.Equal(KustomizeFragment.Fingerprint(first), KustomizeFragment.Fingerprint(second));
-        Assert.Contains("qian.dev/revision: \"3\"", first["deployment.yaml"], StringComparison.Ordinal);
+        Assert.Contains("kun.dev/revision: \"3\"", first["deployment.yaml"], StringComparison.Ordinal);
         Assert.Contains("drop: [\"ALL\"]", first["deployment.yaml"], StringComparison.Ordinal);
         Assert.Equal(["acme-echo-1-0-0", "zeta-1-0-0"], KustomizeFragment.RootResources(KustomizeFragment.Root(["zeta-1-0-0", "acme-echo-1-0-0", "zeta-1-0-0"])));
     }
@@ -61,13 +61,13 @@ public sealed class LifecycleUnitTests
     {
         var error = Assert.Throws<ErrorException>(() => LifecycleSettings.Parse(JsonSerializer.Deserialize<JsonElement>(config)));
         Assert.Equal(PlatformErrors.InputInvalid.Code, error.Error.Code.Code);
-        Assert.Equal("plugins/qian.lifecycle/config" + location, Assert.Single(error.Error.Errors).Pointer);
+        Assert.Equal("plugins/kun.lifecycle/config" + location, Assert.Single(error.Error.Errors).Pointer);
     }
 
     [Fact]
     public void 清单的optionalInject与入口代码一致_Audit与Authz超管旁路都是可选依赖_不与必需依赖和提供项相交()
     {
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(LifecycleHost.RepositoryRoot(), "plugins/qian.lifecycle/.qian-plugin/plugin.json")));
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(LifecycleHost.RepositoryRoot(), "plugins/kun.lifecycle/.kun-plugin/plugin.json")));
         var optional = manifest.RootElement.GetProperty("optionalInject").EnumerateArray().Select(key => key.GetString()!).ToArray();
         var inject = manifest.RootElement.GetProperty("inject").EnumerateArray().Select(key => key.GetString()!).ToArray();
         var provides = manifest.RootElement.GetProperty("provides").EnumerateArray().Select(key => key.GetString()!).ToArray();
@@ -83,10 +83,10 @@ public sealed class LifecycleUnitTests
     public void 空配置不带执行器_钩子幂等键由租户组件钩子与目标版本确定且是第8版UUID()
     {
         Assert.Null(LifecycleSettings.Parse(JsonSerializer.Deserialize<JsonElement>("{}")).Executor);
-        var key = LifecycleController.IdempotencyKey("01900000-0000-7000-8000-000000000001", "qian.sample.crm", LifecycleHooks.TenantProvision, "1.0.0");
-        Assert.Equal(key, LifecycleController.IdempotencyKey("01900000-0000-7000-8000-000000000001", "qian.sample.crm", LifecycleHooks.TenantProvision, "1.0.0"));
-        Assert.NotEqual(key, LifecycleController.IdempotencyKey("01900000-0000-7000-8000-000000000001", "qian.sample.crm", LifecycleHooks.TenantProvision, "1.0.1"));
-        Assert.NotEqual(key, LifecycleController.IdempotencyKey("01900000-0000-7000-8000-000000000002", "qian.sample.crm", LifecycleHooks.TenantProvision, "1.0.0"));
+        var key = LifecycleController.IdempotencyKey("01900000-0000-7000-8000-000000000001", "kun.sample.crm", LifecycleHooks.TenantProvision, "1.0.0");
+        Assert.Equal(key, LifecycleController.IdempotencyKey("01900000-0000-7000-8000-000000000001", "kun.sample.crm", LifecycleHooks.TenantProvision, "1.0.0"));
+        Assert.NotEqual(key, LifecycleController.IdempotencyKey("01900000-0000-7000-8000-000000000001", "kun.sample.crm", LifecycleHooks.TenantProvision, "1.0.1"));
+        Assert.NotEqual(key, LifecycleController.IdempotencyKey("01900000-0000-7000-8000-000000000002", "kun.sample.crm", LifecycleHooks.TenantProvision, "1.0.0"));
         Assert.Equal(8, key.Version);
     }
 }

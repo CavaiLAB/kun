@@ -32,8 +32,8 @@ internal sealed partial class FlagDraftCapability : IExecutableCapability, IFeat
     { _owner = owner; _binding = binding; _stopped = _stop.Token; }
 
     public CapabilityContract Contract => Definition;
-    internal static CapabilityContract Definition { get; } = new("qian.config.flags", """
-        {"name":"flags.set","description":"确认后保存平台灰度规则草稿；不会发布，须由 Portal 操作员人工发布后才生效。","sideEffect":"write","policyHint":"confirm","idempotent":true,"async":"none","requiredScopes":[],"requiredSecrets":[],"dataClassification":"internal","costTier":"low","contractVersion":"v1","audit":true,"agent":{"expose":false,"requiresConfirmation":true},"binding":{"kind":"command","id":"qian.config.flags/flags.set"},"requiredPermission":"qian.config.flags:flag:set"}
+    internal static CapabilityContract Definition { get; } = new("kun.config.flags", """
+        {"name":"flags.set","description":"确认后保存平台灰度规则草稿；不会发布，须由 Portal 操作员人工发布后才生效。","sideEffect":"write","policyHint":"confirm","idempotent":true,"async":"none","requiredScopes":[],"requiredSecrets":[],"dataClassification":"internal","costTier":"low","contractVersion":"v1","audit":true,"agent":{"expose":false,"requiresConfirmation":true},"binding":{"kind":"command","id":"kun.config.flags/flags.set"},"requiredPermission":"kun.config.flags:flag:set"}
         """, FlagManagementJson.Default.FeatureFlagDraft, FlagManagementJson.Default.FeatureFlagDraftResult);
 
     public async ValueTask<JsonElement> InvokeAsync(IPluginContext caller, JsonElement input, CancellationToken cancellationToken = default)
@@ -135,12 +135,12 @@ internal sealed partial class FlagDraftCapability : IExecutableCapability, IFeat
         var token = secret.RevealUtf8();
         if (string.IsNullOrWhiteSpace(token) || token.Any(char.IsControl)) throw Error(SecretErrors.Unavailable);
         var path = "openapi/v1/envs/" + _binding.Environment + "/apps/" + Uri.EscapeDataString(_binding.AppId) +
-            "/clusters/" + Uri.EscapeDataString(_binding.Cluster) + "/namespaces/qian.common.flags/items/" +
+            "/clusters/" + Uri.EscapeDataString(_binding.Cluster) + "/namespaces/kun.common.flags/items/" +
             FeatureFlagRules.Prefix + name + "?createIfNotExists=true";
         using var message = new HttpRequestMessage(HttpMethod.Put, new Uri(_binding.Portal, path));
         message.Headers.TryAddWithoutValidation("Authorization", token);
         message.Content = new StringContent(JsonSerializer.Serialize(new PortalDraft(FeatureFlagRules.Prefix + name, rule,
-            "Qian flags.set draft", _binding.OperatorName, _binding.OperatorName), FlagManagementJson.Default.PortalDraft), Encoding.UTF8, "application/json");
+            "Kun flags.set draft", _binding.OperatorName, _binding.OperatorName), FlagManagementJson.Default.PortalDraft), Encoding.UTF8, "application/json");
         try
         {
             using var response = await _client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);

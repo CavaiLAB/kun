@@ -4,7 +4,7 @@ namespace Kun.Platform.Host;
 
 internal sealed class RegistryHostModule : IPlatformHostModule
 {
-    public PlatformComponent Component { get; } = new("qian.registry", "Kun.Registry.RegistryComponent, Kun.Registry", _ => new RegistryComponent(), services =>
+    public PlatformComponent Component { get; } = new("kun.registry", "Kun.Registry.RegistryComponent, Kun.Registry", _ => new RegistryComponent(), services =>
     {
         services.AddAppData<RegistryDbContext>(RegistryDbContext.Schema);
         services.Services.AddSingleton(sp => sp.GetRequiredService<PlatformRuntime>().RegistryOptions);

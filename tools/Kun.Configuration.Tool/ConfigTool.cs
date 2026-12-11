@@ -10,18 +10,18 @@ using Kun.Surfaces;
 namespace Kun.Configuration.Tool;
 
 // 由 profile 装配结果推导每个宿主的 Apollo namespace 骨架（PRD 7.8：插件 config.schema → namespace 骨架与校验器），可选写出骨架文件、
-// 与 ConfigService 上的线上键比对。global 条目里配置 Schema 有属性的组件各得一个 namespace qian.plugin.<组件 id>；
-// 配置组件自身（qian.config、qian.config.*）的条目是引导配置，不进 Apollo。输出只有键名、计数与 Schema 指针，不读取也不回显配置值。
+// 与 ConfigService 上的线上键比对。global 条目里配置 Schema 有属性的组件各得一个 namespace kun.plugin.<组件 id>；
+// 配置组件自身（kun.config、kun.config.*）的条目是引导配置，不进 Apollo。输出只有键名、计数与 Schema 指针，不读取也不回显配置值。
 internal static class ConfigTool
 {
     internal const string Usage = "用法：Kun.Configuration.Tool <仓库根> [--profile <名称>]... [--out <目录>]\n" +
         "      Kun.Configuration.Tool <仓库根> --compare <ConfigService 地址> [--profile <名称>]... [--app-id <AppId>] [--cluster <集群>] [--access-key-env <环境变量名>]\n" +
         "      Kun.Configuration.Tool <仓库根> --compare <导出的 JSON 文件> --profile <名称>";
-    internal const string NamespacePrefix = "qian.plugin.";
+    internal const string NamespacePrefix = "kun.plugin.";
     // ApolloConfigDB：AppNamespace.Name / Namespace.NamespaceName 为 varchar(32)，Item.Key 为 varchar(128)。
     internal const int NamespaceLimit = 32;
     internal const int KeyLimit = 128;
-    private const string ApolloPlugin = "qian.config.apollo";
+    private const string ApolloPlugin = "kun.config.apollo";
 
     internal static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken ct = default)
     {
@@ -85,7 +85,7 @@ internal static class ConfigTool
     {
         var root = Path.GetFullPath(options.Root);
         var names = options.Profiles.Count != 0 ? options.Profiles : Directory.EnumerateDirectories(Path.Combine(root, "profiles"))
-            .Where(directory => File.Exists(Path.Combine(directory, "qian.profile.yml")))
+            .Where(directory => File.Exists(Path.Combine(directory, "kun.profile.yml")))
             .Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal).ToArray();
         if (names.Count == 0) throw new ToolException("没有可推导的 profile。");
         var loader = new ProfileLoader(new SurfaceValidator());
@@ -125,7 +125,7 @@ internal static class ConfigTool
         return (profiles, diagnostics);
     }
 
-    private static bool IsConfigComponent(string id) => id == "qian.config" || id.StartsWith("qian.config.", StringComparison.Ordinal);
+    private static bool IsConfigComponent(string id) => id == "kun.config" || id.StartsWith("kun.config.", StringComparison.Ordinal);
     private static string Id(ResolvedProfileEntry entry) => entry.Manifest.GetProperty("id").GetString()!;
 
     private static string SchemaFile(ResolvedProfileEntry entry)

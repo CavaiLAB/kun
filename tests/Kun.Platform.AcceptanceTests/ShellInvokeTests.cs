@@ -17,8 +17,8 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Kun.Platform.AcceptanceTests;
 
-// 用户主体经外壳执行应用能力（S1-YUE-015，裁决 A1）：真实身份 → 网关 BFF 会话 → 网关按路由表换 S2S（受众 qian-platform）→ 平台表面参考宿主的通用执行入口 →
-// 参考应用的命令管道以调用者本人执行：命令 PEP 按该用户的角色判定，审计链记 actor_type = user；参考应用自己的受众（qian.sample.crm）仍只收机器主体。
+// 用户主体经外壳执行应用能力（S1-YUE-015，裁决 A1）：真实身份 → 网关 BFF 会话 → 网关按路由表换 S2S（受众 jiangxin-platform）→ 平台表面参考宿主的通用执行入口 →
+// 参考应用的命令管道以调用者本人执行：命令 PEP 按该用户的角色判定，审计链记 actor_type = user；参考应用自己的受众（kun.sample.crm）仍只收机器主体。
 // 平台表面同样把 service / agent 主体交给参考应用（R132 ② 维持，S1-YUE-016）：外部机器客户端带 Bearer 经网关同一路由，以服务主体本人执行、决策记 service，
 // 门禁仍是能力目录的 scope 与 RBAC 两道（与经参考应用自己受众的执行入口相同）；Agent 在 S1 的 RBAC 下与不存在一样 404。
 public sealed partial class ShellSurfaceTests
@@ -118,7 +118,7 @@ public sealed partial class ShellSurfaceTests
         using (var foreign = await ShellInvoke(outsiderBrowser, address, GetId, CustomerKey(customer)))
             await ErrorDetail(foreign, HttpStatusCode.NotFound, "NOT_FOUND");
 
-        // 四、照网关签发的形状（受众 qian-platform，主体、成员与修订取自所有者的会话快照）直调平台表面：不带 act 的新建照常执行（对照）；
+        // 四、照网关签发的形状（受众 jiangxin-platform，主体、成员与修订取自所有者的会话快照）直调平台表面：不带 act 的新建照常执行（对照）；
         //     同一请求只多一个 act（S1 不开放委托）时执行入口与不存在一样 404。
         var session = JsonNode.Parse(await SessionSnapshot(ownerBrowser, address))!;
         using var direct = new HttpClient { BaseAddress = new Uri(surface.Urls.Single()) };
@@ -135,7 +135,7 @@ public sealed partial class ShellSurfaceTests
             CustomerInput(delegatedKey, "委托客户"), delegatedKey), Ct))
             await ErrorDetail(delegated, HttpStatusCode.NotFound, "NOT_FOUND");
 
-        // 五、参考应用自己的受众（qian.sample.crm）仍只收机器主体：同一用户的 S2S 直调它的 REST（读与写）与能力执行入口都 401
+        // 五、参考应用自己的受众（kun.sample.crm）仍只收机器主体：同一用户的 S2S 直调它的 REST（读与写）与能力执行入口都 401
         // （本宿主验签不放行 user，身份适配器也只认平台表面交来的 user 快照，两道各自兜底，响应一样）。
         var revision = (long)session["identityRevision"]!;
         string UserToken() => business.Token(A, "crm.read crm.write", ownerId, "user", identityRevision: revision);
@@ -187,7 +187,7 @@ public sealed partial class ShellSurfaceTests
         Assert.All(ownerEvents, customerEvent => Assert.Equal((CrmEvents.CustomerCreated, "user", ownerId), (customerEvent.GetProperty("type").GetString(),
             customerEvent.GetProperty("actor").GetProperty("kind").GetString(), customerEvent.GetProperty("actor").GetProperty("id").GetString())));
         Assert.Equal(2, ownerEvents.Length);
-        var commands = ownerTrail.Where(record => record.CapabilityId.StartsWith("qian.sample.crm/", StringComparison.Ordinal)).ToArray();
+        var commands = ownerTrail.Where(record => record.CapabilityId.StartsWith("kun.sample.crm/", StringComparison.Ordinal)).ToArray();
         Assert.Equal([CreateId, GetId, CreateId], commands.Select(command => command.CapabilityId));
         Assert.All(commands, command => Assert.Equal(("user", ownerId, (string?)null, "api", "success"), (command.ActorType, command.ActorId, command.OnBehalfOf, command.Channel, command.Result)));
         Assert.Equal([Allowed(ownerId, ListId), Allowed(ownerId, CreateId), Allowed(ownerId, GetId), Allowed(ownerId, ListId), Allowed(memberId, ListId), Allowed(ownerId, CreateId),
@@ -196,7 +196,7 @@ public sealed partial class ShellSurfaceTests
             ownerTrail.Where(record => record.CapabilityId == AuthzEnforcement.DecisionCapabilityId).Select(record => (record.ActorId, record.ActorType)).Distinct());
         var (otherTrail, otherDecisions, otherEvents) = await TenantTrail(business, B, customers: 0);
         Assert.Empty(otherEvents);
-        Assert.DoesNotContain(otherTrail, record => record.CapabilityId.StartsWith("qian.sample.crm/", StringComparison.Ordinal));
+        Assert.DoesNotContain(otherTrail, record => record.CapabilityId.StartsWith("kun.sample.crm/", StringComparison.Ordinal));
         Assert.Equal([Allowed(memberId, ListId), Allowed(outsiderId, ListId)], otherDecisions);
         Assert.All(otherTrail.Where(record => record.CapabilityId == AuthzEnforcement.DecisionCapabilityId), record => Assert.Equal("user", record.ActorType));
 

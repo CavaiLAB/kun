@@ -1,0 +1,385 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "\u7EC4\u4EF6 HTTP \u63A5\u53E3",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/registry/tenants/{tenant}/patches/{scope}/{entry}": {
+      "put": {
+        "operationId": "H6dc84dca07d29da7e513f1eccc30232fe22bd8d216701ef3500070a032d36970",
+        "x-kun-plugin": "kun.registry",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-kun-permission": "kun.registry:scope:write",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/He1d8037e775caafca04e7dc260dbad22bdafb507641d4de0d32af75049e10ded"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Hba8ed31ba30bfe5db781f9f85c9a1ee21e2255dfc4b724c66edcea3582ad39be"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Hba8ed31ba30bfe5db781f9f85c9a1ee21e2255dfc4b724c66edcea3582ad39be"
+            }
+          },
+          {
+            "name": "entry",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Hba8ed31ba30bfe5db781f9f85c9a1ee21e2255dfc4b724c66edcea3582ad39be"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTTP 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/H0b818c40f1ce9319847c4d03fbc08fd19707892efc9cb84529b551113c14aaae"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTTP 400",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HTTP 401",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTP 403",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "HTTP 409",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/kernel/tenants/{tenant}/patches/{scope}/{entry}": {
+      "put": {
+        "operationId": "He3230073164da504dbf0eba1e3d225e24e57b6bfd105ad9bdbc15d847542d8ca",
+        "x-kun-plugin": "kun.registry",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-kun-permission": "kun.registry:scope:write",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/He1d8037e775caafca04e7dc260dbad22bdafb507641d4de0d32af75049e10ded"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Hba8ed31ba30bfe5db781f9f85c9a1ee21e2255dfc4b724c66edcea3582ad39be"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Hba8ed31ba30bfe5db781f9f85c9a1ee21e2255dfc4b724c66edcea3582ad39be"
+            }
+          },
+          {
+            "name": "entry",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Hba8ed31ba30bfe5db781f9f85c9a1ee21e2255dfc4b724c66edcea3582ad39be"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTTP 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/H0b818c40f1ce9319847c4d03fbc08fd19707892efc9cb84529b551113c14aaae"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTTP 400",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HTTP 401",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTTP 403",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "HTTP 404",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "HTTP 409",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Hba8ed31ba30bfe5db781f9f85c9a1ee21e2255dfc4b724c66edcea3582ad39be": {
+        "type": "string"
+      },
+      "He1d8037e775caafca04e7dc260dbad22bdafb507641d4de0d32af75049e10ded": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "patch": {}
+        },
+        "required": [
+          "revision",
+          "patch"
+        ],
+        "additionalProperties": false
+      },
+      "H0b818c40f1ce9319847c4d03fbc08fd19707892efc9cb84529b551113c14aaae": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "entryId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "state": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "entryId",
+          "revision",
+          "state",
+          "reasonCode"
+        ]
+      },
+      "Hbff26de668cc4f45f42addf46f294d6bd101dafd9e9ec08790520ce36d0bba15": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instance": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "trace_id": {
+            "type": "string"
+          },
+          "pointer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "allowed": {
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "errors": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "pointer": {
+                  "type": "string"
+                },
+                "allowed": {
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "pointer"
+              ]
+            }
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "message",
+          "trace_id"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  }
+}

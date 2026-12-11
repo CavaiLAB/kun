@@ -22,7 +22,7 @@ public sealed class PgDialectComponentTests
         var code = Metadata();
         Assert.Equal(["Data"], code.Inject);
         Assert.Equal(["Data.Dialects:pg"], code.Provides);
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/qian.data.dialect.pg/.qian-plugin/plugin.json")));
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/kun.data.dialect.pg/.kun-plugin/plugin.json")));
         var root = manifest.RootElement;
         Assert.Equal(code.ComponentId, root.GetProperty("id").GetString());
         Assert.Equal(code.Inject, root.GetProperty("inject").EnumerateArray().Select(item => item.GetString()!));
@@ -32,7 +32,7 @@ public sealed class PgDialectComponentTests
         Assert.Equal(code.RuntimeEntry, runtime.GetProperty("entry").GetString());
         var entry = (IKunPlugin)Activator.CreateInstance(Type.GetType(runtime.GetProperty("entry").GetString()!, throwOnError: true)!)!;
         await loader.MountAsync([
-            Define("data", "qian.data", new DataPlugin(), [DataDefinition.Key]),
+            Define("data", "kun.data", new DataPlugin(), [DataDefinition.Key]),
             Define("pg", code.ComponentId, entry, code.Provides.Select(name => new ServiceKey(name)).ToArray())], TestContext.Current.CancellationToken);
         Assert.Equal(PluginState.Ready, loader.GetState("pg", ScopeKey.Global));
         var context = loader.GetContext("data", ScopeKey.Global);
@@ -84,15 +84,15 @@ public sealed class PgDialectComponentTests
         await using var provider = services.BuildServiceProvider();
         await using var loader = new PluginLoader(provider);
         await loader.MountAsync([
-            Define("data", "qian.data", new DataPlugin(), [DataDefinition.Key]),
-            Define("pg", "qian.data.dialect.pg", new PgDialectPlugin(), [new ServiceKey("Data.Dialects:pg")])], TestContext.Current.CancellationToken);
+            Define("data", "kun.data", new DataPlugin(), [DataDefinition.Key]),
+            Define("pg", "kun.data.dialect.pg", new PgDialectPlugin(), [new ServiceKey("Data.Dialects:pg")])], TestContext.Current.CancellationToken);
         Assert.Equal(PluginState.Failed, loader.GetState("pg", ScopeKey.Global));
         Assert.Empty(loader.GetContext("data", ScopeKey.Global).List(DataDialectContract.Key));
         Assert.NotNull(provider.GetRequiredService<IDataDialectRegistry>().Find("pg"));
     }
 
     private static ComponentCodeMetadata Metadata() => typeof(PgDialectPlugin).Assembly.GetCustomAttributes<KunCodeMetadataAttribute>()
-        .Select(attribute => ((IComponentCodeMetadataFactory)Activator.CreateInstance(attribute.FactoryType)!).Create()).Single(code => code.ComponentId == "qian.data.dialect.pg");
+        .Select(attribute => ((IComponentCodeMetadataFactory)Activator.CreateInstance(attribute.FactoryType)!).Create()).Single(code => code.ComponentId == "kun.data.dialect.pg");
 
     private static PluginDefinition Define(string id, string plugin, IKunPlugin implementation, IReadOnlyList<ServiceKey> provides) =>
         new(new PluginEntry(id, plugin, "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), implementation, provides);

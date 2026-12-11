@@ -1,0 +1,7 @@
+{
+  "$schema": "https://kun.dev/schemas/ui/v2",
+  "federation": { "manifest": "/remotes/kun.tenancy.signup/mf-manifest.json", "exposes": ["ApplicationsPage"] },
+  "engines": { "jiangxin": "^0.2.0" },
+  "pages": [{ "route": "/tenant-applications", "expose": "ApplicationsPage", "permission": "kun.tenancy.signup:application:read", "nav": { "title": "开通申请", "icon": "inbox", "order": 20 } }],
+  "bridge": { "slots": ["kun.shell.nav/v1"], "navigate": ["/tenant-applications"], "notify": false, "capabilities": [] }
+}

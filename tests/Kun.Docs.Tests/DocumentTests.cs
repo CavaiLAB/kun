@@ -190,15 +190,15 @@ public sealed class DocumentTests
     }
     private sealed class Fixture : IDisposable
     {
-        internal string Root { get; } = Path.Combine(Path.GetTempPath(), "qian-docs-" + Guid.NewGuid().ToString("N"));
+        internal string Root { get; } = Path.Combine(Path.GetTempPath(), "kun-docs-" + Guid.NewGuid().ToString("N"));
         // 工作区缺省就是 Root；给了子目录，profile 与组件写进子目录，Root 下的其余位置用来放工作区之外的源码。
         private readonly string _workspace;
         internal Fixture(string workspace = "")
         {
             _workspace = Path.Combine(Root, workspace);
-            Write("profiles/minimal/qian.profile.yml", "name: minimal\nbundles: []\npatch: ./qian.patch.yml\n");
+            Write("profiles/minimal/kun.profile.yml", "name: minimal\nbundles: []\npatch: ./kun.patch.yml\n");
             // observer 先于 provider 写进 patch：它只以 optionalInject 依赖 Settings，装载顺序仍须把 provider 排在前面。
-            Write("profiles/minimal/qian.patch.yml", "- {id: observer, plugin: test.observer, config: {}}\n- {id: provider, plugin: test.provider, config: {location: 旧位置, token: 'secretRef://fixture/value'}}\n- {id: consumer, plugin: test.consumer, config: {}}\n");
+            Write("profiles/minimal/kun.patch.yml", "- {id: observer, plugin: test.observer, config: {}}\n- {id: provider, plugin: test.provider, config: {location: 旧位置, token: 'secretRef://fixture/value'}}\n- {id: consumer, plugin: test.consumer, config: {}}\n");
             Write("override.yml", "- {id: provider, config: {location: 新位置, token: 'secretRef://fixture/value'}}\n");
             foreach (var name in new[] { "provider", "consumer", "observer" })
             {
@@ -207,7 +207,7 @@ public sealed class DocumentTests
                     ["id"] = "test." + name,
                     ["version"] = "1.0.0",
                     ["description"] = "用于文档生成器验收的静态组件",
-                    ["author"] = new { name = "Qian" },
+                    ["author"] = new { name = "Kun" },
                     ["license"] = "Apache-2.0",
                     ["interface"] = new { displayName = name, category = "test" },
                     ["inject"] = name == "consumer" ? new[] { "Settings" } : [],
@@ -216,9 +216,9 @@ public sealed class DocumentTests
                     ["scopes"] = new[] { "global" }
                 };
                 if (name == "observer") manifest["optionalInject"] = new[] { "Settings" };
-                Write("plugins/" + name + "/.qian-plugin/plugin.json", JsonSerializer.Serialize(manifest));
+                Write("plugins/" + name + "/.kun-plugin/plugin.json", JsonSerializer.Serialize(manifest));
             }
-            Write("plugins/provider/schemas/config.schema.json", """{"type":"object","properties":{"location":{"type":"string"},"token":{"type":"string","x-qian-sensitive":true,"default":"SHOULD-NOT-BE-PUBLISHED"}}} """);
+            Write("plugins/provider/schemas/config.schema.json", """{"type":"object","properties":{"location":{"type":"string"},"token":{"type":"string","x-kun-sensitive":true,"default":"SHOULD-NOT-BE-PUBLISHED"}}} """);
         }
         internal void Write(string file, string content) { var path = Path.Combine(_workspace, file); Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, content); }
         internal DocumentResult Generate(IReadOnlyList<string>? sources = null, string? sourceRoot = null) => new DocumentGenerator(new ProfileLoader(new SurfaceValidator())).Generate(new DocumentOptions

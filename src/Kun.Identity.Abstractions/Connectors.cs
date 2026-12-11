@@ -21,7 +21,7 @@ public static class ConnectorTerminals
 /// <summary>
 /// 连接器清单（connector.manifest）：<see cref="ConnectorDescriptor"/> 的机器可读约定与校验。
 /// 清单写明协议、支持终端、配置 JSON Schema 与回调模板；配置里的密钥字段只接受 secretRef，
-/// 所以 Schema 中凡是密钥类属性都必须带 <c>x-qian-sensitive: true</c>、类型为 string，且 pattern 以 <c>^secretRef://</c> 开头。
+/// 所以 Schema 中凡是密钥类属性都必须带 <c>x-kun-sensitive: true</c>、类型为 string，且 pattern 以 <c>^secretRef://</c> 开头。
 /// 注册表在 <c>Register</c> 时校验，TCK 用同一校验器。
 /// </summary>
 public static partial class ConnectorManifest
@@ -30,7 +30,7 @@ public static partial class ConnectorManifest
     public const string CallbackTemplate = "/connect/callback/{connectorId}";
 
     /// <summary>配置 Schema 里标记密钥字段的扩展关键字（与配置扫描同一词汇）。</summary>
-    public const string SensitiveKeyword = "x-qian-sensitive";
+    public const string SensitiveKeyword = "x-kun-sensitive";
 
     /// <summary>连接器标识（即注册名）是否合法：小写字母开头，小写字母、数字或连字符，最长 64。</summary>
     public static bool IsValidId(string? id) => id is not null && IdPattern().IsMatch(id);

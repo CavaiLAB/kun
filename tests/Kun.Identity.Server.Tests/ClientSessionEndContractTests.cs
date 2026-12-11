@@ -29,9 +29,9 @@ public sealed class ClientSessionEndContractTests
             Assert.Equal(["POST"], endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods);
         }
         Assert.Equal("identity.sessionEnd", operation["operationId"]!.GetValue<string>());
-        Assert.Equal("write", operation["x-qian-side-effect"]!.GetValue<string>());
+        Assert.Equal("write", operation["x-kun-side-effect"]!.GetValue<string>());
         // 发现文档里公布端点地址的元数据名。
-        Assert.Equal(IdentityClientSessionEnd.Metadata, operation["x-qian-discovery-metadata"]!.GetValue<string>());
+        Assert.Equal(IdentityClientSessionEnd.Metadata, operation["x-kun-discovery-metadata"]!.GetValue<string>());
 
         // 请求是表单：必填只有 sub 与 sid；客户端凭据可以放在表单里，长度上限与服务端一致。
         var body = operation["requestBody"]!;

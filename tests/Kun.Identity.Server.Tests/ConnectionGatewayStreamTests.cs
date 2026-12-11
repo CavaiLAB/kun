@@ -26,7 +26,7 @@ public sealed class ConnectionGatewayStreamTests(PostgresFixture postgres, Redis
         using var verification = RSA.Create(signing.ExportParameters(false));
         using var port = LoopbackPort.Reserve();
         const string issuer = "https://gateway.test/s2s";
-        const string audience = "qian-platform";
+        const string audience = "jiangxin-platform";
 
         await using var accounts = await ConnectionHarness.StartAsync(postgres);
         await accounts.EnableConnectorAsync(accounts.Alice);
@@ -116,7 +116,7 @@ public sealed class ConnectionGatewayStreamTests(PostgresFixture postgres, Redis
         await canceled.Task.WaitAsync(TimeSpan.FromSeconds(15), Ct);
         Assert.Equal(1, visited);
         Assert.True(clean);
-        Assert.Equal("1", await broker.Host.Text("SELECT sum(requests) FROM plugin_qian_identity.connection_usage"));
+        Assert.Equal("1", await broker.Host.Text("SELECT sum(requests) FROM plugin_kun_identity.connection_usage"));
         var disclosure = broker.Host.Logs.Messages.Any(line => line.Contains(external, StringComparison.Ordinal) ||
             line.Contains(accounts.Upstream.AccessFor(1), StringComparison.Ordinal) || line.Contains(accounts.Upstream.RefreshFor(1), StringComparison.Ordinal));
         Assert.False(disclosure, "代发日志包含测试凭据");

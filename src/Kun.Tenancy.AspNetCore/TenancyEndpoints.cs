@@ -19,7 +19,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Kun.Tenancy.AspNetCore;
 
-/// <summary>租户运营接口：宿主认证后从 global qian.tenancy 上下文解析；须排除租户入口中间件。</summary>
+/// <summary>租户运营接口：宿主认证后从 global kun.tenancy 上下文解析；须排除租户入口中间件。</summary>
 public static partial class TenancyEndpoints
 {
     /// <summary>映射平台租户列表、新建、编辑；平台超管旁路与审计不可缺席。</summary>
@@ -70,15 +70,15 @@ public static partial class TenancyEndpoints
         MapSummary(endpoints, source);
         return endpoints;
     }
-    private static RouteHandlerBuilder Bind(RouteHandlerBuilder route) => route.RequireAuthorization().WithMetadata(new PlatformHttpContract("qian.tenancy"))
+    private static RouteHandlerBuilder Bind(RouteHandlerBuilder route) => route.RequireAuthorization().WithMetadata(new PlatformHttpContract("kun.tenancy"))
         .Produces<ErrorDetail>(400, ErrorDetailJson.MediaType).Produces<ErrorDetail>(401, ErrorDetailJson.MediaType)
         .Produces<ErrorDetail>(403, ErrorDetailJson.MediaType).Produces<ErrorDetail>(404, ErrorDetailJson.MediaType).Produces<ErrorDetail>(409, ErrorDetailJson.MediaType);
-    // 租户主档、状态与设置的权限点是 qian.tenancy:tenant:<action>，旁路审计的资源是目标租户路径。
+    // 租户主档、状态与设置的权限点是 kun.tenancy:tenant:<action>，旁路审计的资源是目标租户路径。
     private static Task<IResult> Respond(HttpContext http, Func<HttpContext, IPluginContext> source, string action, Guid? id,
         Func<IPluginContext, Principal, Task<IResult>> execute, Action? validate = null, CredentialSetting? credential = null) =>
-        Execute(http, source, "qian.tenancy:tenant:" + action, id is null ? "tenancy/tenants" : "tenancy/tenants/" + id, execute, validate, credential);
+        Execute(http, source, "kun.tenancy:tenant:" + action, id is null ? "tenancy/tenants" : "tenancy/tenants/" + id, execute, validate, credential);
     // 运营端为已有账号设定凭据统一要求的权限点（R165），与重置管理员密码的入口相同。
-    private const string CredentialPermission = "qian.tenancy:admin:reset-credential";
+    private const string CredentialPermission = "kun.tenancy:admin:reset-credential";
     // 请求要为已有账号设定凭据：开户与更换管理员时带了初始密码（R163）。Pointer 是该字段在请求体里的位置。
     private sealed record CredentialSetting(string Resource, string Pointer);
     private static CredentialSetting? Credential(string? initialPassword, string resource, string pointer) => initialPassword is null ? null : new(resource, pointer);
@@ -97,7 +97,7 @@ public static partial class TenancyEndpoints
             { Denied("tenant_principal"); throw new ErrorException(new Error(PlatformErrors.AuthzDenied)); }
             validate?.Invoke();
             var ctx = source(http);
-            if (ctx.Scope != ScopeKey.Global || ctx.Entry.Plugin != "qian.tenancy")
+            if (ctx.Scope != ScopeKey.Global || ctx.Entry.Plugin != "kun.tenancy")
             { Denied("context_mismatch"); throw new ErrorException(new Error(PlatformErrors.NotFound)); }
             var bypass = ctx.Inject<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey);
             var subject = new AuthorizationSubject(principal.Subject, null, "user");
@@ -118,7 +118,7 @@ public static partial class TenancyEndpoints
                 }
             }
             void Denied(string reason) => LogDenied(http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Kun.Tenancy.Operations"), reason, principal.Subject, permission);
-            using var origin = EventEnvelopeScope.Begin(new EventOrigin("qian.tenancy", EventActor.User(principal.Subject)));
+            using var origin = EventEnvelopeScope.Begin(new EventOrigin("kun.tenancy", EventActor.User(principal.Subject)));
             return await execute(ctx, principal).ConfigureAwait(false);
         }
         catch (ErrorException error) { return KunResults.Error(error.Error); }

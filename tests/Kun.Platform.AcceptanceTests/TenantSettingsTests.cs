@@ -25,18 +25,18 @@ public sealed partial class TenantOperationsTests
         using var platform = new LifecyclePlatform { Management = true, ProvisionCrmByDefault = true, InitializationCapabilities = InitializationCapabilities };
         await using var business = await Start(lifecycle: platform);
         var loader = business.App.Services.GetRequiredService<CrmCommandRuntime>().Loader;
-        await loader.MountAsync([new PluginDefinition(new PluginEntry("crm", "qian.sample.crm", "1.0.0", ScopeKey.Global, 0,
+        await loader.MountAsync([new PluginDefinition(new PluginEntry("crm", "kun.sample.crm", "1.0.0", ScopeKey.Global, 0,
             JsonSerializer.SerializeToElement(new { })), new CrmPlugin(), [CrmDefinition.Key])], Ct);
         await AttachHooks(business.App);
-        var hookDirectory = (string)((IApplicationBuilder)business.App).Properties["qian.tests.hooks"]!;
-        File.WriteAllText(Path.Combine(hookDirectory, "hooks/hooks.json"), """{"hooks":{"tenant/provisioned":[{"hooks":[{"type":"plugin","plugin":"qian.sample.crm","handler":"listCustomers"}]}]}}""");
+        var hookDirectory = (string)((IApplicationBuilder)business.App).Properties["kun.tests.hooks"]!;
+        File.WriteAllText(Path.Combine(hookDirectory, "hooks/hooks.json"), """{"hooks":{"tenant/provisioned":[{"hooks":[{"type":"plugin","plugin":"kun.sample.crm","handler":"listCustomers"}]}]}}""");
         await WaitForHooks(loader.GetContext("crm", ScopeKey.Global), group => group.GetProperty("hooks")[0].GetProperty("handler").GetString() == "listCustomers");
         var source = loader.GetContext("tenancy", ScopeKey.Global);
         // 先装组件 hook 与观察器，再由运营宿主重挂载 Authz；验证角色创建不依赖注册先后。
         using var rolesBeforeHooks = source.On(SurfaceHookEvents.TenantProvisioned, DispatchMode.Serial,
             (Func<HookNotification, ValueTask<JsonElement>>)(async notification =>
             {
-                Assert.Equal("4", await Text($"SELECT count(*)::text FROM plugin_qian_authz.roles WHERE tenant_id='{notification.Subject}'"));
+                Assert.Equal("4", await Text($"SELECT count(*)::text FROM plugin_kun_authz.roles WHERE tenant_id='{notification.Subject}'"));
                 return JsonSerializer.SerializeToElement<object?>(null);
             }), priority: 1);
         await using var management = await ManagementHost(business, platform);
@@ -50,15 +50,15 @@ public sealed partial class TenantOperationsTests
             var tenant = (await response.Content.ReadFromJsonAsync<TenantDescriptor>(Ct))!; created.Add(tenant); Assert.Equal(TenantStatus.Pending, tenant.Status);
             var steps = await source.Inject<ITenantProvisioning>(TenantProvisioning.Key).GetStepsAsync(tenant.Id, Ct);
             Assert.Equal(2, steps.Count(step => step.Status == "skipped"));
-            Assert.Contains(steps, step => step.Step == "03:component:qian.sample.crm" && step.Status == "succeeded");
-            Assert.Equal(1, Assert.Single(await LifecyclePlatform.Lifecycle(business).GetRunsAsync(tenant.Id.ToString(), "qian.sample.crm", Ct)).Attempts);
+            Assert.Contains(steps, step => step.Step == "03:component:kun.sample.crm" && step.Status == "succeeded");
+            Assert.Equal(1, Assert.Single(await LifecyclePlatform.Lifecycle(business).GetRunsAsync(tenant.Id.ToString(), "kun.sample.crm", Ct)).Attempts);
             using (business.App.Services.GetRequiredService<ITenantContext>().BeginScope(tenant.Id))
             {
                 // 租户链：开户 hook 一条（root、hook 通道），其余是 Tenancy 第 03 步为每个 system 组件调用开通时 Lifecycle 记的开通条目（S1-RT-037）。
                 var entries = await source.Audit().ReadAsync(0, 50, cancellationToken: Ct);
                 Assert.Equal("root", Assert.Single(entries, entry => entry.Record.Channel == "hook").Record.ActorId);
                 Assert.Equal(steps.Count(step => step.Step.StartsWith("03:component:", StringComparison.Ordinal)), entries.Count - 1);
-                Assert.Equal(entries.Count - 1, entries.Count(entry => entry.Record.CapabilityId == "qian.lifecycle/tenant-plugin.provision"));
+                Assert.Equal(entries.Count - 1, entries.Count(entry => entry.Record.CapabilityId == "kun.lifecycle/tenant-plugin.provision"));
                 await source.Inject<ITenantRoleGrant>(TenantRoleGrant.Key).AssignAsync("tenant.owner", "service", Writer, "root", Ct);
             }
         }
@@ -68,40 +68,40 @@ public sealed partial class TenantOperationsTests
         { using var active = await Manage(HttpMethod.Post, "/api/tenancy/tenants/" + tenant.Id + ":activate", new ActivateTenant(ValidUntil: DateTimeOffset.UtcNow.AddDays(1))); Assert.Equal(HttpStatusCode.OK, active.StatusCode); }
         using (var active = await business.Get(a.Id.ToString(), "/api/customers")) Assert.Equal(HttpStatusCode.OK, active.StatusCode);
         await using var replica = await SettingsReplica(platform);
-        using (replica.Tenant.BeginScope(a.Id)) Assert.Null(await replica.Settings.Get<string>("qian.audit", "chain.store", Ct));
-        business.App.Configuration["qian.audit:policyEnabled"] = "true";
+        using (replica.Tenant.BeginScope(a.Id)) Assert.Null(await replica.Settings.Get<string>("kun.audit", "chain.store", Ct));
+        business.App.Configuration["kun.audit:policyEnabled"] = "true";
         using (business.App.Services.GetRequiredService<ITenantContext>().BeginScope(a.Id))
-            Assert.True(await source.Inject<ITenantSettings>(TenantSettings.Key).Get<bool?>("qian.audit", "policyEnabled", Ct));
+            Assert.True(await source.Inject<ITenantSettings>(TenantSettings.Key).Get<bool?>("kun.audit", "policyEnabled", Ct));
         var registry = loader.GetContext("registry", ScopeKey.Global).Registry();
         var mountedNotifications = 0;
         using var listener = source.On(SurfaceHookEvents.EntryMounted, DispatchMode.Serial, (Func<HookNotification, ValueTask<JsonElement>>)(notification =>
-        { if (notification.Source.Entry.Plugin == "qian.registry" && notification.Source.Scope.Id == a.Id.ToString()) mountedNotifications++; return ValueTask.FromResult(JsonSerializer.SerializeToElement<object?>(null)); }));
+        { if (notification.Source.Entry.Plugin == "kun.registry" && notification.Source.Scope.Id == a.Id.ToString()) mountedNotifications++; return ValueTask.FromResult(JsonSerializer.SerializeToElement<object?>(null)); }));
         var invalid = new UpdateTenantSettings(JsonSerializer.SerializeToElement(new { chain = new { store = "invalid" } }), 0);
-        using (var rejected = await Manage(HttpMethod.Put, path + "/settings/qian.audit", invalid))
+        using (var rejected = await Manage(HttpMethod.Put, path + "/settings/kun.audit", invalid))
         {
             Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
             var detail = ErrorDetailJson.Deserialize(await rejected.Content.ReadAsStringAsync(Ct))!;
             Assert.Contains(detail.Errors!, field => field.Pointer.Contains("config", StringComparison.Ordinal));
         }
         var elapsed = Stopwatch.StartNew();
-        using (var put = await Manage(HttpMethod.Put, path + "/settings/qian.audit", new UpdateTenantSettings(JsonSerializer.SerializeToElement(new { chain = new { store = "pg" } }), 0)))
+        using (var put = await Manage(HttpMethod.Put, path + "/settings/kun.audit", new UpdateTenantSettings(JsonSerializer.SerializeToElement(new { chain = new { store = "pg" } }), 0)))
         { Assert.True(put.StatusCode == HttpStatusCode.OK, await put.Content.ReadAsStringAsync(Ct)); Assert.Equal(1, (await put.Content.ReadFromJsonAsync<TenantSettingsDocument>(Ct))!.Revision); }
-        await AssertHttp(await Manage(HttpMethod.Put, path + "/settings/qian.audit", new UpdateTenantSettings(JsonSerializer.SerializeToElement(new { chain = new { store = "pg" } }), 0)), HttpStatusCode.Conflict, "REGISTRY_REVISION_CONFLICT");
-        await AssertHttp(await Manage(HttpMethod.Put, path + "/settings/qian.config", new UpdateTenantSettings(JsonSerializer.SerializeToElement(new { }), 0)), HttpStatusCode.BadRequest, "INPUT_INVALID");
+        await AssertHttp(await Manage(HttpMethod.Put, path + "/settings/kun.audit", new UpdateTenantSettings(JsonSerializer.SerializeToElement(new { chain = new { store = "pg" } }), 0)), HttpStatusCode.Conflict, "REGISTRY_REVISION_CONFLICT");
+        await AssertHttp(await Manage(HttpMethod.Put, path + "/settings/kun.config", new UpdateTenantSettings(JsonSerializer.SerializeToElement(new { }), 0)), HttpStatusCode.BadRequest, "INPUT_INVALID");
         Assert.Equal(1, mountedNotifications);
         using (replica.Tenant.BeginScope(a.Id))
         {
-            while (await replica.Settings.Get<string>("qian.audit", "chain.store", Ct) != "pg")
+            while (await replica.Settings.Get<string>("kun.audit", "chain.store", Ct) != "pg")
             { Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(5)); await Task.Delay(25, Ct); }
         }
         Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(5));
         var propagation = elapsed.Elapsed;
         using (business.App.Services.GetRequiredService<ITenantContext>().BeginScope(a.Id))
         {
-            var entry = Assert.Single(await registry.GetConfigurationViewAsync(new ScopeKey("tenant", a.Id.ToString()), Ct), entry => entry.PluginId == "qian.audit");
+            var entry = Assert.Single(await registry.GetConfigurationViewAsync(new ScopeKey("tenant", a.Id.ToString()), Ct), entry => entry.PluginId == "kun.audit");
             Assert.Equal("pg", entry.Config!.Value.GetProperty("chain").GetProperty("store").GetString());
-            Assert.Equal("pg", await source.Inject<ITenantSettings>(TenantSettings.Key).Get<string>("qian.audit", "chain.store", Ct));
-            Assert.Contains(await source.Audit().ReadAsync(0, 20, cancellationToken: Ct), record => record.Record.CapabilityId == "qian.tenancy/settings.write" && record.Record.Resource == "qian.audit");
+            Assert.Equal("pg", await source.Inject<ITenantSettings>(TenantSettings.Key).Get<string>("kun.audit", "chain.store", Ct));
+            Assert.Contains(await source.Audit().ReadAsync(0, 20, cancellationToken: Ct), record => record.Record.CapabilityId == "kun.tenancy/settings.write" && record.Record.Resource == "kun.audit");
             var quota = source.Inject<ITenantQuota>(TenantSettings.QuotaKey);
             Assert.Equal("CARDINALITY_USER_LIMIT", (await Assert.ThrowsAsync<ErrorException>(() => quota.EnsureCanAddUserAsync(5, TenantMemberKind.Administrator, Ct).AsTask())).Error.Code.Code);
             await quota.EnsureCanAddUserAsync(5, TenantMemberKind.PlatformSuperadmin, Ct);
@@ -110,23 +110,23 @@ public sealed partial class TenantOperationsTests
         {
             Assert.True(view.StatusCode == HttpStatusCode.OK, await view.Content.ReadAsStringAsync(Ct));
             var json = await view.Content.ReadFromJsonAsync<JsonElement>(Ct);
-            Assert.Equal("pg", json.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("pluginId").GetString() == "qian.audit")
+            Assert.Equal("pg", json.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("pluginId").GetString() == "kun.audit")
                 .GetProperty("config").GetProperty("chain").GetProperty("store").GetString());
         }
-        using (replica.Tenant.BeginScope(b.Id)) Assert.Null(await replica.Settings.Get<string>("qian.audit", "chain.store", Ct));
+        using (replica.Tenant.BeginScope(b.Id)) Assert.Null(await replica.Settings.Get<string>("kun.audit", "chain.store", Ct));
         using (var response = await Manage(HttpMethod.Get, path + "/quota"))
         { var quota = (await response.Content.ReadFromJsonAsync<TenantQuotaView>(Ct))!; Assert.Equal(5, quota.Limits.Users); Assert.Null(quota.UsersUsed); Assert.False(quota.UsageAvailable); }
         foreach (var (action, expected) in new[] { ("suspend", HttpStatusCode.Forbidden), ("resume", HttpStatusCode.OK) })
         { using var response = await Manage(HttpMethod.Post, path + ":" + action); Assert.Equal(HttpStatusCode.OK, response.StatusCode); using var command = await business.Get(a.Id.ToString(), "/api/customers"); Assert.Equal(expected, command.StatusCode); }
-        var recordB = await Text($"SELECT id::text FROM plugin_qian_sample_crm.customers WHERE tenant_id='{b.Id}' LIMIT 1");
+        var recordB = await Text($"SELECT id::text FROM plugin_kun_sample_crm.customers WHERE tenant_id='{b.Id}' LIMIT 1");
         using (var cross = await business.Get(a.Id.ToString(), "/api/customers/" + recordB)) Assert.Equal(HttpStatusCode.NotFound, cross.StatusCode);
-        await Admin($"UPDATE plugin_qian_tenancy.tenants SET valid_until=now()-interval '1 second' WHERE id='{a.Id}'::uuid;");
-        var scan = source.Inject<IExecutableCapability>(CapabilityBindingRegistration.Key, "qian.tenancy/tenant.scan-expired");
+        await Admin($"UPDATE plugin_kun_tenancy.tenants SET valid_until=now()-interval '1 second' WHERE id='{a.Id}'::uuid;");
+        var scan = source.Inject<IExecutableCapability>(CapabilityBindingRegistration.Key, "kun.tenancy/tenant.scan-expired");
         await scan.InvokeAsync(source, JsonSerializer.SerializeToElement(new { idempotencyKey = Guid.CreateVersion7() }), Ct);
         using (var expired = await business.Get(a.Id.ToString(), "/api/customers")) Assert.Equal(HttpStatusCode.Forbidden, expired.StatusCode);
         Assert.Contains(TenancyEvents.Expired, await EventTypes(TenancyDbContext.Schema, a.Id.ToString()));
         // 以仍 active 的 B 请求 A 的客户，和不存在的记录同为404。
-        var recordA = await Text($"SELECT id::text FROM plugin_qian_sample_crm.customers WHERE tenant_id='{a.Id}' LIMIT 1");
+        var recordA = await Text($"SELECT id::text FROM plugin_kun_sample_crm.customers WHERE tenant_id='{a.Id}' LIMIT 1");
         using (var cross = await business.Get(b.Id.ToString(), "/api/customers/" + recordA)) Assert.Equal(HttpStatusCode.NotFound, cross.StatusCode);
         var audit = await ReadPlatformChain(source);
         Assert.Contains(audit, entry => entry.Record.Payload.TryGetProperty("bypass", out var bypass) && bypass.GetString() == "superadmin");

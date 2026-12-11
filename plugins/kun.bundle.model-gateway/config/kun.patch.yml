@@ -1,0 +1,4 @@
+- id: model-gateway
+  plugin: kun.model-gateway
+  config: {}
+  disabled: true

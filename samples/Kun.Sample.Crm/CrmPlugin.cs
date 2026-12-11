@@ -21,7 +21,7 @@ public interface ICrmCommands
     Task<CustomerItem> GetAsync(GetCustomerQuery query, CancellationToken cancellationToken = default);
 }
 
-[KunPlugin("qian.sample.crm")]
+[KunPlugin("kun.sample.crm")]
 [KunConfigSchema("""{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false}""")]
 public sealed class CrmPlugin : IKunPlugin, IPluginLifecycleHooks
 {
@@ -42,7 +42,7 @@ public sealed class CrmPlugin : IKunPlugin, IPluginLifecycleHooks
         return ValueTask.CompletedTask;
     }
 
-    // 生命周期钩子（qian.lifecycle.hook/v1）：开通时为租户种一条示例客户，主键取幂等键，重试或重复调用都不会多写；
+    // 生命周期钩子（kun.lifecycle.hook/v1）：开通时为租户种一条示例客户，主键取幂等键，重试或重复调用都不会多写；
     // 1.0.x 之间表结构不变，升级与回切没有数据迁移。种子数据不经命令处理器，不发客户创建事件。
     public async ValueTask<JsonElement?> InvokeAsync(LifecycleHookContext context, CancellationToken cancellationToken)
     {

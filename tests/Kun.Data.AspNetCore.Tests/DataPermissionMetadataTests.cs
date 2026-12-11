@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Kun.Data.AspNetCore.Tests;
 
-/// <summary>端点实际要求的权限点必须在 plugins/qian.data/metadata 声明，元数据符合 authz Schema，默认角色只授予声明过的权限点。</summary>
+/// <summary>端点实际要求的权限点必须在 plugins/kun.data/metadata 声明，元数据符合 authz Schema，默认角色只授予声明过的权限点。</summary>
 public sealed class DataPermissionMetadataTests
 {
     private static readonly string Root = FindRoot();
@@ -94,7 +94,7 @@ public sealed class DataPermissionMetadataTests
         Assert.True(Schema("authz-permissions.schema.json").Evaluate(permissions).IsValid);
         Assert.True(Schema("authz-roles.schema.json").Evaluate(roles).IsValid);
         var declared = permissions.EnumerateArray().SelectMany(item => item.GetProperty("actions").EnumerateArray()
-            .Select(action => "qian.data:" + item.GetProperty("resource").GetString() + ":" + action.GetString())).ToHashSet(StringComparer.Ordinal);
+            .Select(action => "kun.data:" + item.GetProperty("resource").GetString() + ":" + action.GetString())).ToHashSet(StringComparer.Ordinal);
         Assert.Equal([DataPermissions.ConnectionRead, DataPermissions.ConnectionTest, DataPermissions.ConnectionWrite, DataPermissions.TypeDelete, DataPermissions.TypeRead],
             declared.Order(StringComparer.Ordinal));
 
@@ -116,14 +116,14 @@ public sealed class DataPermissionMetadataTests
                 Assert.Contains(declared, permission => grant.EndsWith(":*", StringComparison.Ordinal)
                     ? permission.StartsWith(grant[..^1], StringComparison.Ordinal) : permission == grant);
             // 删除基准类型属平台级操作，组件默认模板不授予任何租户角色。
-            Assert.DoesNotContain(role.GetProperty("grant").EnumerateArray(), item => item.GetString()!.StartsWith("qian.data:type:", StringComparison.Ordinal)
+            Assert.DoesNotContain(role.GetProperty("grant").EnumerateArray(), item => item.GetString()!.StartsWith("kun.data:type:", StringComparison.Ordinal)
                 && item.GetString() != DataPermissions.TypeRead);
         }
     }
 
     private static JsonElement Read(string name)
     {
-        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "plugins", "qian.data", "metadata", name)));
+        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "plugins", "kun.data", "metadata", name)));
         return document.RootElement.Clone();
     }
 

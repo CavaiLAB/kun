@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/contracts/identity/v1/directory.org.moved.v1.schema.json",
+  "$id": "https://kun.dev/contracts/identity/v1/directory.org.moved.v1.schema.json",
   "description": "组织已移动到新的上级；后代 path 中以 previous_path 开头的部分替换为 path，不逐个发事件。",
   "type": "object",
   "additionalProperties": false,
@@ -17,7 +17,7 @@
       "minimum": 1
     },
     "organization_id": {
-      "$ref": "https://qian.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
+      "$ref": "https://kun.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
     },
     "path": {
       "type": "string",
@@ -33,10 +33,10 @@
       "maximum": 9
     },
     "parent_id": {
-      "$ref": "https://qian.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
+      "$ref": "https://kun.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
     },
     "previous_parent_id": {
-      "$ref": "https://qian.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
+      "$ref": "https://kun.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
     }
   }
 }

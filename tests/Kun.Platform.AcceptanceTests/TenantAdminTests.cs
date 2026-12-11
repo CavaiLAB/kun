@@ -24,7 +24,7 @@ using Microsoft.Extensions.Logging;
 namespace Kun.Platform.AcceptanceTests;
 
 // 运营后台维护租户管理员（S1-TEN-010）：账号查找与新建、替换管理员、重置管理员密码。
-// 身份组件、租户运营宿主、超管旁路与两条审计链都是真的；成员、凭据与会话只经 qian.identity 的端口改变。
+// 身份组件、租户运营宿主、超管旁路与两条审计链都是真的；成员、凭据与会话只经 kun.identity 的端口改变。
 public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHostFixture(postgres), IClassFixture<PostgresFixture>
 {
     private const string Accounts = "/api/tenancy/admin-accounts";
@@ -94,7 +94,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         var memberA = Guid.CreateVersion7();
         Assert.Equal("#/administrator/initialPassword", await Rejected(await Send(client, HttpMethod.Post, "/api/tenancy/tenants", RootToken(),
             new CreateTenant("admins", "管理员租户") { Administrator = new(memberA, accountA.SubjectId.ToString("D")) }), HttpStatusCode.BadRequest, "INPUT_INVALID"));
-        Assert.Equal("0", await Text("SELECT count(*)::text FROM plugin_qian_tenancy.tenants WHERE code = 'admins'"));
+        Assert.Equal("0", await Text("SELECT count(*)::text FROM plugin_kun_tenancy.tenants WHERE code = 'admins'"));
         var pending = await SignInAs(phone, TemporaryPassword);
         Assert.Equal(SignInStatus.PasswordChangeRequired, pending.Status);
         // 带了初始密码：开户前把账号的密码重置为它、下次登录强制修改；之后成员、指针与 tenant.owner 由开通编排第 05–07 步完成。初始密码不进保存的开户输入。
@@ -105,7 +105,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
             Assert.Equal("LOGIN_TICKET_INVALID", (await business.Identity.SignIn.ChangeInitialPasswordAsync(new InitialPasswordChange(pending.Ticket!.Token, through), new LoginContext(), Ct)).Error!.Code.Code);
         Assert.Equal(SignInStatus.Failed, (await SignInAs(phone, TemporaryPassword)).Status);
         Assert.Equal(SignInStatus.PasswordChangeRequired, (await SignInAs(phone, DesignatedPassword)).Status);
-        Assert.Equal("0", await Text($"SELECT count(*)::text FROM plugin_qian_tenancy.tenants WHERE code = 'admins' AND provision_input::text LIKE '%{DesignatedPassword}%'"));
+        Assert.Equal("0", await Text($"SELECT count(*)::text FROM plugin_kun_tenancy.tenants WHERE code = 'admins' AND provision_input::text LIKE '%{DesignatedPassword}%'"));
         var id = tenant.Id.ToString();
         var initial = Assert.Single((await Read<TenantAdminList>(await Send(client, HttpMethod.Get, Admins(id), RootToken()), HttpStatusCode.OK)).Items);
         Assert.Equal((memberA, accountA.SubjectId, "管理员甲", AccountStatuses.Active), (initial.MembershipId, initial.SubjectId, initial.DisplayName, initial.Status));
@@ -122,14 +122,14 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         var replaced = Assert.Single((await Read<TenantAdminList>(await Send(client, HttpMethod.Put, Admins(id), RootToken(), new ReplaceTenantAdmins([new(personB.Id)])), HttpStatusCode.OK)).Items);
         var memberB = replaced.MembershipId;
         Assert.Equal((personB.Id, "管理员乙"), (replaced.SubjectId, replaced.DisplayName)); Assert.NotEqual(memberA, memberB);
-        Assert.Equal(memberB.ToString(), await Text($"SELECT membership_id::text FROM plugin_qian_tenancy.tenant_admins WHERE tenant_id = '{id}'"));
+        Assert.Equal(memberB.ToString(), await Text($"SELECT membership_id::text FROM plugin_kun_tenancy.tenant_admins WHERE tenant_id = '{id}'"));
         Assert.Equal(personB.Id.ToString("D"), await Owners(id));
         Assert.Equal(("false|active", "true|active"), (await Member(memberA), await Member(memberB)));
         // 乙的密码没有被重置：原密码照常通过第一因子，只因唯一的租户还待激活而进不去（TENANT_NOT_ACTIVE，不是 INVALID_CREDENTIALS）。
         Assert.Equal("TENANT_NOT_ACTIVE", (await SignInAs(phoneB, IdentityPassword)).Error!.Code.Code);
         // 同一请求重试收敛：成员与指针不变，不重复记审计。
         Assert.Equal(memberB, Assert.Single((await Read<TenantAdminList>(await Send(client, HttpMethod.Put, Admins(id), RootToken(), new ReplaceTenantAdmins([new(personB.Id)])), HttpStatusCode.OK)).Items).MembershipId);
-        Assert.Equal("2", await Text($"SELECT count(*)::text FROM plugin_qian_identity.memberships WHERE tenant_id = '{id}'"));
+        Assert.Equal("2", await Text($"SELECT count(*)::text FROM plugin_kun_identity.memberships WHERE tenant_id = '{id}'"));
 
         // 不能指定的人：不存在、具备平台访问资格、已停用的账号；与开户不同的租户路径不存在时 404。
         foreach (var subject in new[] { Guid.NewGuid(), superadmin.Id, await Disabled() })
@@ -137,21 +137,21 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         await Rejected(await Send(client, HttpMethod.Get, Admins(Guid.NewGuid().ToString()), RootToken()), HttpStatusCode.NotFound, "NOT_FOUND");
         await Rejected(await Send(client, HttpMethod.Put, Admins(Guid.NewGuid().ToString()), RootToken(), new ReplaceTenantAdmins([new(personB.Id)])), HttpStatusCode.NotFound, "NOT_FOUND");
         // 开通第 05–07 步没有全部成功时先续跑开通，替换返回 409。
-        await Admin($"UPDATE plugin_qian_tenancy.tenant_provision_steps SET status = 'failed' WHERE tenant_id = '{id}' AND step = '07:owner';");
+        await Admin($"UPDATE plugin_kun_tenancy.tenant_provision_steps SET status = 'failed' WHERE tenant_id = '{id}' AND step = '07:owner';");
         await Rejected(await Send(client, HttpMethod.Put, Admins(id), RootToken(), new ReplaceTenantAdmins([new(accountA.SubjectId)])), HttpStatusCode.Conflict, "CONFLICT");
-        await Admin($"UPDATE plugin_qian_tenancy.tenant_provision_steps SET status = 'succeeded' WHERE tenant_id = '{id}' AND step = '07:owner';");
+        await Admin($"UPDATE plugin_kun_tenancy.tenant_provision_steps SET status = 'succeeded' WHERE tenant_id = '{id}' AND step = '07:owner';");
         Assert.Equal(personB.Id.ToString("D"), await Owners(id));
 
         // 满额：新成员经身份组件的配额判定被拒，什么都没改；已是成员的原管理员不占新名额，可以换回。
-        await Admin($"UPDATE plugin_qian_tenancy.tenants SET quotas = '{{\"users\":2}}' WHERE id = '{id}'::uuid;");
+        await Admin($"UPDATE plugin_kun_tenancy.tenants SET quotas = '{{\"users\":2}}' WHERE id = '{id}'::uuid;");
         var (personC, _) = await NewPerson(business, "管理员丙");
         await Rejected(await Send(client, HttpMethod.Put, Admins(id), RootToken(), new ReplaceTenantAdmins([new(personC.Id)])), HttpStatusCode.UnprocessableEntity, "CARDINALITY_USER_LIMIT");
-        Assert.Equal((memberB.ToString(), personB.Id.ToString("D"), "0"), (await Text($"SELECT membership_id::text FROM plugin_qian_tenancy.tenant_admins WHERE tenant_id = '{id}'"),
-            await Owners(id), await Text($"SELECT count(*)::text FROM plugin_qian_identity.memberships WHERE tenant_id = '{id}' AND person_id = '{personC.Id}'")));
+        Assert.Equal((memberB.ToString(), personB.Id.ToString("D"), "0"), (await Text($"SELECT membership_id::text FROM plugin_kun_tenancy.tenant_admins WHERE tenant_id = '{id}'"),
+            await Owners(id), await Text($"SELECT count(*)::text FROM plugin_kun_identity.memberships WHERE tenant_id = '{id}' AND person_id = '{personC.Id}'")));
         // 换回甲：他的手机号仍没有经本人验证，同样必须给初始密码；缺了就 400，指针与 owner 都不变。
         Assert.Equal("#/items/0/initialPassword", await Rejected(await Send(client, HttpMethod.Put, Admins(id), RootToken(),
             new ReplaceTenantAdmins([new(accountA.SubjectId)])), HttpStatusCode.BadRequest, "INPUT_INVALID"));
-        Assert.Equal((memberB.ToString(), personB.Id.ToString("D")), (await Text($"SELECT membership_id::text FROM plugin_qian_tenancy.tenant_admins WHERE tenant_id = '{id}'"), await Owners(id)));
+        Assert.Equal((memberB.ToString(), personB.Id.ToString("D")), (await Text($"SELECT membership_id::text FROM plugin_kun_tenancy.tenant_admins WHERE tenant_id = '{id}'"), await Owners(id)));
         Assert.Equal(memberA, Assert.Single((await Read<TenantAdminList>(await Send(client, HttpMethod.Put, Admins(id), RootToken(),
             new ReplaceTenantAdmins([new(accountA.SubjectId) { InitialPassword = TemporaryPassword }])), HttpStatusCode.OK)).Items).MembershipId);
         Assert.Equal(accountA.SubjectId.ToString("D"), await Owners(id));
@@ -162,7 +162,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         // 租户链：每次指针变化补一条 admin.assign，只记成员指针，没有登录标识。平台链：每次放行都有超管旁路记录。
         using (business.App.Services.GetRequiredService<ITenantContext>().BeginScope(Guid.ParseExact(id, "D")))
         {
-            var assigned = (await ReadTenantChain(source.Audit())).Where(entry => entry.Record.CapabilityId == "qian.tenancy/admin.assign").Select(entry => entry.Record).ToArray();
+            var assigned = (await ReadTenantChain(source.Audit())).Where(entry => entry.Record.CapabilityId == "kun.tenancy/admin.assign").Select(entry => entry.Record).ToArray();
             Assert.Equal([(memberB, memberA), (memberA, memberB)], assigned.Select(record =>
                 (record.Payload.GetProperty("membershipId").GetGuid(), record.Payload.GetProperty("previousMembershipId").GetGuid())));
             Assert.All(assigned, record =>
@@ -174,12 +174,12 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         }
         var bypasses = await Bypasses(source);
         Assert.All(bypasses, record => Assert.Equal("superadmin", record.Payload.GetProperty("bypass").GetString()));
-        Assert.Contains(bypasses, record => record.Payload.GetProperty("permission").GetString() == "qian.tenancy:admin:create" && record.Resource == "tenancy/admin-accounts");
-        Assert.Contains(bypasses, record => record.Payload.GetProperty("permission").GetString() == "qian.tenancy:admin:assign" && record.Resource == "tenancy/tenants/" + id);
+        Assert.Contains(bypasses, record => record.Payload.GetProperty("permission").GetString() == "kun.tenancy:admin:create" && record.Resource == "tenancy/admin-accounts");
+        Assert.Contains(bypasses, record => record.Payload.GetProperty("permission").GetString() == "kun.tenancy:admin:assign" && record.Resource == "tenancy/tenants/" + id);
         Assert.True((await source.Audit().VerifyPlatformAsync(source, Ct)).Valid);
 
         // 契约：四条新路径进组件 OpenAPI 文档（与发布契约的比对与 RT-006 准入见 TenantOperationsTests）。
-        var document = JsonNode.Parse((await ops.Management.Services.GetRequiredService<IHttpContractSource>().CompileDocumentAsync("qian.tenancy", Ct)).GetRawText())!;
+        var document = JsonNode.Parse((await ops.Management.Services.GetRequiredService<IHttpContractSource>().CompileDocumentAsync("kun.tenancy", Ct)).GetRawText())!;
         var paths = document["paths"]!.AsObject();
         Assert.True(paths[Accounts + ":lookup"]!["post"] is not null && paths[Accounts]!["post"] is not null);
         Assert.True(paths["/api/tenancy/tenants/{id}/admins"]!["get"] is not null && paths["/api/tenancy/tenants/{id}/admins"]!["put"] is not null);
@@ -193,9 +193,9 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
             var account = await Read<TenantAdminAccount>(await Send(client, HttpMethod.Post, Accounts + ":lookup", RootToken(), new TenantAdminAccountLookup(identifier)), HttpStatusCode.OK);
             return (account.SubjectId, account.DisplayName);
         }
-        Task<string?> Owners(string tenantId) => Text("SELECT string_agg(a.subject_id, ',' ORDER BY a.subject_id) FROM plugin_qian_authz.role_assignments a " +
-            $"JOIN plugin_qian_authz.roles r ON a.role_id = r.id WHERE a.tenant_id = '{tenantId}' AND r.code = 'tenant.owner'");
-        Task<string?> Member(Guid membership) => Text($"SELECT is_tenant_administrator::text || '|' || status FROM plugin_qian_identity.memberships WHERE id = '{membership}'");
+        Task<string?> Owners(string tenantId) => Text("SELECT string_agg(a.subject_id, ',' ORDER BY a.subject_id) FROM plugin_kun_authz.role_assignments a " +
+            $"JOIN plugin_kun_authz.roles r ON a.role_id = r.id WHERE a.tenant_id = '{tenantId}' AND r.code = 'tenant.owner'");
+        Task<string?> Member(Guid membership) => Text($"SELECT is_tenant_administrator::text || '|' || status FROM plugin_kun_identity.memberships WHERE id = '{membership}'");
         async Task<SignInResult> SignInAs(string identifier, string password)
         {
             using var proof = new AuthenticationProof(Encoding.UTF8.GetBytes(password));
@@ -247,17 +247,17 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         Assert.Equal(SignInStatus.PasswordChangeRequired, temporary.Status); Assert.Null(temporary.Session); Assert.NotNull(temporary.Ticket);
         // 其他人不受影响：原管理员的会话还在，仍是成员但已不是管理员。
         Assert.Single(await identity.ListSessionsAsync(former.Id, Ct));
-        Assert.Equal("false|active", await Text($"SELECT is_tenant_administrator::text || '|' || status FROM plugin_qian_identity.memberships WHERE id = '{formerMember}'"));
+        Assert.Equal("false|active", await Text($"SELECT is_tenant_administrator::text || '|' || status FROM plugin_kun_identity.memberships WHERE id = '{formerMember}'"));
 
         // 租户链记 admin.reset-password（只有成员指针），平台链记 reset-credential 的超管旁路；两条链都没有密码。
         using (business.App.Services.GetRequiredService<ITenantContext>().BeginScope(Guid.ParseExact(id, "D")))
         {
-            var record = Assert.Single(await ReadTenantChain(source.Audit()), entry => entry.Record.CapabilityId == "qian.tenancy/admin.reset-password").Record;
+            var record = Assert.Single(await ReadTenantChain(source.Audit()), entry => entry.Record.CapabilityId == "kun.tenancy/admin.reset-password").Record;
             Assert.Equal(("user", "root", "api", "success", member), (record.ActorType, record.ActorId, record.Channel, record.Result, record.Payload.GetProperty("membershipId").GetGuid()));
             Assert.DoesNotContain(TemporaryPassword, record.Payload.GetRawText(), StringComparison.Ordinal);
         }
         // 旁路记的是放行决定：放行后才得出的 404（3 次）与 422（1 次）同样留有记录，校验失败的 400 没有。
-        var resets = (await Bypasses(source)).Where(record => record.Payload.GetProperty("permission").GetString() == "qian.tenancy:admin:reset-credential").ToArray();
+        var resets = (await Bypasses(source)).Where(record => record.Payload.GetProperty("permission").GetString() == "kun.tenancy:admin:reset-credential").ToArray();
         Assert.Equal(5, resets.Length);
         Assert.Equal(2, resets.Count(record => record.Resource == $"tenancy/tenants/{id}/admins/{member}"));
         Assert.All(await ReadPlatformChain(source), entry => Assert.DoesNotContain(TemporaryPassword, entry.Record.Payload.GetRawText(), StringComparison.Ordinal));
@@ -296,8 +296,8 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
             new CreateTenant(code, "指定核对 " + code) { Administrator = new(Guid.CreateVersion7(), subject.ToString("D")) { InitialPassword = initialPassword } });
         Task<HttpResponseMessage> Replace(string tenant, Guid subject, string? initialPassword) => Send(client, HttpMethod.Put, Admins(tenant), RootToken(),
             new ReplaceTenantAdmins([new(subject) { InitialPassword = initialPassword }]));
-        Task<string?> Tenants(string code) => Text($"SELECT count(*)::text FROM plugin_qian_tenancy.tenants WHERE code = '{code}'");
-        Task<string?> Links(Guid person) => Text($"SELECT count(*)::text FROM plugin_qian_identity.external_identities WHERE person_id = '{person}' AND NOT is_deleted");
+        Task<string?> Tenants(string code) => Text($"SELECT count(*)::text FROM plugin_kun_tenancy.tenants WHERE code = '{code}'");
+        Task<string?> Links(Guid person) => Text($"SELECT count(*)::text FROM plugin_kun_identity.external_identities WHERE person_id = '{person}' AND NOT is_deleted");
         async Task<(string? Pointer, string? Code)> FieldOf(HttpResponseMessage response)
         {
             using (response)
@@ -327,7 +327,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         Assert.Equal("#/administrator/subjectId", await Rejected(await Open("external", external.Id, DesignatedPassword), HttpStatusCode.BadRequest, "INPUT_INVALID"));
         Assert.Equal("0", await Tenants("external"));
         Assert.Equal("#/items/0/subjectId", await Rejected(await Replace(id, external.Id, DesignatedPassword), HttpStatusCode.BadRequest, "INPUT_INVALID"));
-        Assert.Equal("true", await Text($"SELECT (password_hash IS NULL)::text FROM plugin_qian_identity.persons WHERE id = '{external.Id}'"));
+        Assert.Equal("true", await Text($"SELECT (password_hash IS NULL)::text FROM plugin_kun_identity.persons WHERE id = '{external.Id}'"));
 
         // 有密码、手机号未经本人验证的账号，在租户 A 有成员身份并绑了外部身份：更换时必须给初始密码；给了就重置、
         // 解除它在各租户的外部身份绑定，并在本租户的审计链记一条带自然人 id 的重置（不含密码）。
@@ -344,7 +344,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         Assert.Equal((SignInStatus.PasswordChangeRequired, "INVALID_CREDENTIALS"), ((await SignInAs(phoneC, DesignatedPassword)).Status, Failure(await SignInAs(phoneC, TemporaryPassword))));
         using (business.App.Services.GetRequiredService<ITenantContext>().BeginScope(Guid.ParseExact(id, "D")))
         {
-            var reset = Assert.Single(await ReadTenantChain(source.Audit()), entry => entry.Record.CapabilityId == "qian.tenancy/admin.reset-password").Record;
+            var reset = Assert.Single(await ReadTenantChain(source.Audit()), entry => entry.Record.CapabilityId == "kun.tenancy/admin.reset-password").Record;
             Assert.Equal(("user", "root", "success", created.SubjectId), (reset.ActorType, reset.ActorId, reset.Result, reset.Payload.GetProperty("subjectId").GetGuid()));
             Assert.DoesNotContain(DesignatedPassword, reset.Payload.GetRawText(), StringComparison.Ordinal);
         }
@@ -353,7 +353,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         var phoneD = NewPhone();
         var designated = await NewAccount("开户指定", phoneD);
         await Read<TenantDescriptor>(await Open("designated", designated.SubjectId, DesignatedPassword), HttpStatusCode.Created);
-        var platform = Assert.Single((await ReadPlatformChain(source)).Select(entry => entry.Record), record => record.CapabilityId == "qian.tenancy/admin.reset-password" &&
+        var platform = Assert.Single((await ReadPlatformChain(source)).Select(entry => entry.Record), record => record.CapabilityId == "kun.tenancy/admin.reset-password" &&
             record.Payload.GetProperty("subjectId").GetGuid() == designated.SubjectId);
         Assert.Equal(((string?)null, "root"), (platform.TenantId, platform.ActorId));
 
@@ -368,7 +368,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         Assert.NotEqual("INVALID_CREDENTIALS", Failure(await SignInAs(superPhone, IdentityPassword)));
     }
 
-    private const string CreatePermission = "qian.tenancy:tenant:create", AssignPermission = "qian.tenancy:admin:assign", CredentialPermission = "qian.tenancy:admin:reset-credential";
+    private const string CreatePermission = "kun.tenancy:tenant:create", AssignPermission = "kun.tenancy:admin:assign", CredentialPermission = "kun.tenancy:admin:reset-credential";
     private const string NextPassword = "Next-Designated-2026";
 
     // R165：运营端为已有账号设定凭据的入口统一要求 reset-credential。开户与更换管理员带了初始密码，本操作的权限点放行之后还要这一项，
@@ -391,10 +391,10 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
             new CreateTenant(code, "凭据权限 " + code) { Administrator = new(Guid.CreateVersion7(), subject.ToString("D")) { InitialPassword = initialPassword } });
         Task<HttpResponseMessage> Replace(string token, string tenant, Guid subject, string? initialPassword) => Send(client, HttpMethod.Put, Admins(tenant), token,
             new ReplaceTenantAdmins([new(subject) { InitialPassword = initialPassword }]));
-        Task<string?> Tenants(string code) => Text($"SELECT count(*)::text FROM plugin_qian_tenancy.tenants WHERE code = '{code}'");
-        Task<string?> Pointer(string tenant) => Text($"SELECT membership_id::text FROM plugin_qian_tenancy.tenant_admins WHERE tenant_id = '{tenant}'");
-        Task<string?> Members(string tenant, Guid person) => Text($"SELECT count(*)::text FROM plugin_qian_identity.memberships WHERE tenant_id = '{tenant}' AND person_id = '{person}'");
-        Task<string?> Links(Guid person) => Text($"SELECT count(*)::text FROM plugin_qian_identity.external_identities WHERE person_id = '{person}' AND NOT is_deleted");
+        Task<string?> Tenants(string code) => Text($"SELECT count(*)::text FROM plugin_kun_tenancy.tenants WHERE code = '{code}'");
+        Task<string?> Pointer(string tenant) => Text($"SELECT membership_id::text FROM plugin_kun_tenancy.tenant_admins WHERE tenant_id = '{tenant}'");
+        Task<string?> Members(string tenant, Guid person) => Text($"SELECT count(*)::text FROM plugin_kun_identity.memberships WHERE tenant_id = '{tenant}' AND person_id = '{person}'");
+        Task<string?> Links(Guid person) => Text($"SELECT count(*)::text FROM plugin_kun_identity.external_identities WHERE person_id = '{person}' AND NOT is_deleted");
         async Task<SignInStatus> SignInAs(string identifier, string password)
         {
             using var proof = new AuthenticationProof(Encoding.UTF8.GetBytes(password));
@@ -409,7 +409,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         }
         // 平台链上这位运营的旁路放行，按链上顺序列出权限点与资源。
         async Task<(string Permission, string? Resource)[]> Allowed(string actor) => [.. (await ReadPlatformChain(source)).Select(entry => entry.Record)
-            .Where(record => record.CapabilityId == "qian.authz/superadmin.bypass" && record.ActorId == actor)
+            .Where(record => record.CapabilityId == "kun.authz/superadmin.bypass" && record.ActorId == actor)
             .Select(record => (record.Payload.GetProperty("permission").GetString()!, record.Resource))];
         int Denials(string actor, string permission) => logs.Entries.Count(entry => Equals(entry["Subject"], actor) && Equals(entry["Permission"], permission));
 
@@ -425,7 +425,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         Assert.Equal("#/administrator/initialPassword", await Rejected(await Open(OperatorToken("opener"), "credopen", subject, DesignatedPassword), HttpStatusCode.Forbidden, "AUTHZ_DENIED"));
         Assert.Equal(("0", "1"), (await Tenants("credopen"), await Links(subject)));
         Assert.Equal((SignInStatus.PasswordChangeRequired, SignInStatus.Failed), (await SignInAs(phone, TemporaryPassword), await SignInAs(phone, DesignatedPassword)));
-        Assert.DoesNotContain(await ReadPlatformChain(source), entry => entry.Record.CapabilityId == "qian.tenancy/admin.reset-password");
+        Assert.DoesNotContain(await ReadPlatformChain(source), entry => entry.Record.CapabilityId == "kun.tenancy/admin.reset-password");
         // 不带初始密码的开户不受影响：手机号经本人验证的账号直接任管理员。
         var (vouched, _) = await NewPerson(business, "已验证");
         await Read<TenantDescriptor>(await Open(OperatorToken("opener"), "credplain", vouched.Id, null), HttpStatusCode.Created);
@@ -434,7 +434,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         var credited = (await Read<TenantDescriptor>(await Open(OperatorToken("opener"), "credopen", subject, DesignatedPassword), HttpStatusCode.Created)).Id.ToString();
         Assert.Equal("0", await Links(subject));
         Assert.Equal((SignInStatus.PasswordChangeRequired, SignInStatus.Failed), (await SignInAs(phone, DesignatedPassword), await SignInAs(phone, TemporaryPassword)));
-        Assert.Equal(subject, Assert.Single(await ReadPlatformChain(source), entry => entry.Record.CapabilityId == "qian.tenancy/admin.reset-password").Record.Payload.GetProperty("subjectId").GetGuid());
+        Assert.Equal(subject, Assert.Single(await ReadPlatformChain(source), entry => entry.Record.CapabilityId == "kun.tenancy/admin.reset-password").Record.Payload.GetProperty("subjectId").GetGuid());
 
         // 二、更换管理员。只有指定权限的运营带初始密码指定三种账号（现任管理员、另一个未经本人验证的账号、已验证的账号），都是 403，pointer 指向初始密码；
         // 已验证的账号带初始密码本应 400，缺这项权限时先得到 403。
@@ -448,7 +448,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         Assert.Equal((SignInStatus.PasswordChangeRequired, SignInStatus.Failed), (await SignInAs(phone, DesignatedPassword), await SignInAs(phone, NextPassword)));
         Assert.Equal(SignInStatus.PasswordChangeRequired, await SignInAs(otherPhone, TemporaryPassword));
         using (tenants.BeginScope(Guid.ParseExact(credited, "D")))
-            Assert.DoesNotContain(await ReadTenantChain(source.Audit()), entry => entry.Record.CapabilityId == "qian.tenancy/admin.reset-password");
+            Assert.DoesNotContain(await ReadTenantChain(source.Audit()), entry => entry.Record.CapabilityId == "kun.tenancy/admin.reset-password");
         // 不带初始密码的更换不受影响。
         var plain = Assert.Single((await Read<TenantAdminList>(await Replace(OperatorToken("assigner"), credited, vouched.Id, null), HttpStatusCode.OK)).Items);
         Assert.Equal(plain.MembershipId.ToString(), await Pointer(credited));
@@ -462,7 +462,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
         Assert.Equal((subject, restored.MembershipId.ToString(), "0"), (restored.SubjectId, await Pointer(credited), await Links(subject)));
         Assert.Equal((SignInStatus.PasswordChangeRequired, SignInStatus.Failed), (await SignInAs(phone, NextPassword), await SignInAs(phone, DesignatedPassword)));
         using (tenants.BeginScope(Guid.ParseExact(credited, "D")))
-            Assert.Equal(subject, Assert.Single(await ReadTenantChain(source.Audit()), entry => entry.Record.CapabilityId == "qian.tenancy/admin.reset-password")
+            Assert.Equal(subject, Assert.Single(await ReadTenantChain(source.Audit()), entry => entry.Record.CapabilityId == "kun.tenancy/admin.reset-password")
                 .Record.Payload.GetProperty("subjectId").GetGuid());
 
         // 平台链：每次放行一条旁路记录，reset-credential 只在两项都有时出现，资源分别是租户集合与目标租户的 admins 集合。
@@ -519,7 +519,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
             grants.Withheld(access) ? ValueTask.FromResult(new PermissionDecision(false, "withheld", [])) : inner.AuthorizeAsync(access, cancellationToken);
     }
 
-    // 运营入口每个请求解析的 qian.tenancy 上下文：只把超管旁路换成 GrantedBypass，其余原样转发。
+    // 运营入口每个请求解析的 kun.tenancy 上下文：只把超管旁路换成 GrantedBypass，其余原样转发。
     private sealed class GrantedContext(IPluginContext inner, OperatorGrants grants) : IPluginContext
     {
         public PluginEntry Entry => inner.Entry;
@@ -551,7 +551,7 @@ public sealed partial class TenantAdminTests(PostgresFixture postgres) : CrmHost
     private static async Task<AuditRecord[]> Bypasses(IPluginContext source) =>
         [.. (await ReadPlatformChain(source)).Select(entry => entry.Record)
             .Where(record => record.Payload.ValueKind == JsonValueKind.Object && record.Payload.TryGetProperty("permission", out var permission) &&
-                permission.GetString()!.StartsWith("qian.tenancy:admin:", StringComparison.Ordinal))];
+                permission.GetString()!.StartsWith("kun.tenancy:admin:", StringComparison.Ordinal))];
 
     private static async Task<HttpResponseMessage> Send(HttpClient client, HttpMethod method, string url, string? token, object? body = null)
     {

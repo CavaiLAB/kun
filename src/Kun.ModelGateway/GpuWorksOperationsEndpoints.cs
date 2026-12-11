@@ -158,5 +158,5 @@ public static partial class ModelCatalogEndpoints
     }
 
     private static string Id(long value) => value.ToString(CultureInfo.InvariantCulture);
-    private static string PermissionName(string value) => "qian.model-gateway:" + value;
+    private static string PermissionName(string value) => "kun.model-gateway:" + value;
 }

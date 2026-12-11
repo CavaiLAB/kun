@@ -20,8 +20,8 @@ public static class ManifestErrors
     /// <summary>组件文件或 Schema 无效。</summary>
     public static readonly ErrorCode ManifestInvalid = Code("SDK_MANIFEST_INVALID", "组件文件或 Schema 无效");
     /// <summary>输入错误的具体位置与原因。</summary>
-    public static readonly ErrorCode Field = ErrorCode.Field("SDK_MANIFEST_FIELD", "qian.plugin.sdk", new Dictionary<string, string> { ["zh-CN"] = "组件构建输入无效" }, new Dictionary<string, string> { ["zh-CN"] = "{reason}" });
+    public static readonly ErrorCode Field = ErrorCode.Field("SDK_MANIFEST_FIELD", "kun.plugin.sdk", new Dictionary<string, string> { ["zh-CN"] = "组件构建输入无效" }, new Dictionary<string, string> { ["zh-CN"] = "{reason}" });
 
-    private static ErrorCode Code(string code, string title) => ErrorCode.Protocol(code, 400, "qian.plugin.sdk",
+    private static ErrorCode Code(string code, string title) => ErrorCode.Protocol(code, 400, "kun.plugin.sdk",
         new Dictionary<string, string> { ["zh-CN"] = title }, new Dictionary<string, string> { ["zh-CN"] = "{reason}" });
 }

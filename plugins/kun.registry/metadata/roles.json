@@ -1,0 +1,4 @@
+[
+  { "role": "tenant.owner", "grant": ["kun.registry:scope:read", "kun.registry:scope:write"] },
+  { "role": "tenant.admin", "grant": ["kun.registry:scope:read"] }
+]

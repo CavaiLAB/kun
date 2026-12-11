@@ -282,7 +282,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
             lock (_gate)
             {
                 if (!_items.TryAdd(id, factor))
-                    throw IdentityAccountContext.Error(PlatformErrors.RegistrationConflict, new Dictionary<string, string> { ["key"] = id, ["owner"] = "qian.identity" });
+                    throw IdentityAccountContext.Error(PlatformErrors.RegistrationConflict, new Dictionary<string, string> { ["key"] = id, ["owner"] = "kun.identity" });
             }
             return new Handle(this, id, factor);
         }

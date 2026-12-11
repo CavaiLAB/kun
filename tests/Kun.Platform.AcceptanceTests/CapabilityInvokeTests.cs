@@ -130,7 +130,7 @@ public sealed partial class CapabilityTests(PostgresFixture postgres) : CrmHostF
         await ErrorDetail(largest, HttpStatusCode.BadRequest, "INPUT_INVALID");
         // 先判可见再校验：租户 B 无写权限，同样的坏输入只得到与不存在相同的 404。
         using var hidden = await InvokeRaw(host, B, CreateId, "{\"nickname\":\"x\"}");
-        using var unknown = await InvokeRaw(host, B, "qian.sample.crm/customer.unknown", "{\"nickname\":\"x\"}");
+        using var unknown = await InvokeRaw(host, B, "kun.sample.crm/customer.unknown", "{\"nickname\":\"x\"}");
         await ErrorDetail(hidden, HttpStatusCode.NotFound, "NOT_FOUND");
         Assert.True(JsonNode.DeepEquals(Normalize(await hidden.Content.ReadAsStringAsync(Ct)), Normalize(await unknown.Content.ReadAsStringAsync(Ct))));
         await AssertWrites(host, A, customers: 0, audit: 0);
@@ -167,7 +167,7 @@ public sealed partial class CapabilityTests(PostgresFixture postgres) : CrmHostF
         Assert.Equal(1, mirror.Calls);
 
         // 回放窗口过期后同键重新执行。
-        await Admin($"UPDATE plugin_qian_capabilities.invoke_receipts SET expires_at = now() - interval '1 second' WHERE idempotency_key = '{key}';");
+        await Admin($"UPDATE plugin_kun_capabilities.invoke_receipts SET expires_at = now() - interval '1 second' WHERE idempotency_key = '{key}';");
         using var expired = await InvokeProbe(host, mirror.Id, body, key.ToString());
         Assert.Equal(HttpStatusCode.OK, expired.StatusCode); Assert.False(expired.Headers.Contains("Idempotent-Replayed"));
         Assert.NotEqual(response, await expired.Content.ReadAsStringAsync(Ct));
@@ -175,16 +175,16 @@ public sealed partial class CapabilityTests(PostgresFixture postgres) : CrmHostF
 
         // 同键请求仍在执行（复制同一主体、同一输入的登记行，响应为空、租约未到期）：返回 409，不执行；租约到期后标记失效，同键重新执行并写完成。
         var pending = Guid.CreateVersion7();
-        await Admin($"INSERT INTO plugin_qian_capabilities.invoke_receipts (tenant_id, subject_key, capability_id, idempotency_key, request_sha256, response, created_at, expires_at) " +
-            $"SELECT tenant_id, subject_key, capability_id, '{pending}', request_sha256, NULL, now(), now() + interval '5 minutes' FROM plugin_qian_capabilities.invoke_receipts WHERE idempotency_key = '{key}';");
+        await Admin($"INSERT INTO plugin_kun_capabilities.invoke_receipts (tenant_id, subject_key, capability_id, idempotency_key, request_sha256, response, created_at, expires_at) " +
+            $"SELECT tenant_id, subject_key, capability_id, '{pending}', request_sha256, NULL, now(), now() + interval '5 minutes' FROM plugin_kun_capabilities.invoke_receipts WHERE idempotency_key = '{key}';");
         using var inFlight = await InvokeProbe(host, mirror.Id, body, pending.ToString());
         await ErrorDetail(inFlight, HttpStatusCode.Conflict, "CONFLICT");
         Assert.Equal(2, mirror.Calls);
-        await Admin($"UPDATE plugin_qian_capabilities.invoke_receipts SET expires_at = now() - interval '1 second' WHERE idempotency_key = '{pending}';");
+        await Admin($"UPDATE plugin_kun_capabilities.invoke_receipts SET expires_at = now() - interval '1 second' WHERE idempotency_key = '{pending}';");
         using var leaseExpired = await InvokeProbe(host, mirror.Id, body, pending.ToString());
         Assert.Equal(HttpStatusCode.OK, leaseExpired.StatusCode); Assert.False(leaseExpired.Headers.Contains("Idempotent-Replayed"));
         Assert.Equal(3, mirror.Calls);
-        var settled = Assert.Single(await AdminRows($"SELECT response, expires_at > now() + interval '23 hours' FROM plugin_qian_capabilities.invoke_receipts WHERE idempotency_key = '{pending}'"));
+        var settled = Assert.Single(await AdminRows($"SELECT response, expires_at > now() + interval '23 hours' FROM plugin_kun_capabilities.invoke_receipts WHERE idempotency_key = '{pending}'"));
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse((string)settled[0]), JsonNode.Parse(await leaseExpired.Content.ReadAsStringAsync(Ct)))); Assert.True((bool)settled[1]);
 
         // 执行失败不留回执：CRM 新建客户的业务幂等键相同而名称不同，CRM 返回 409；撤销登记后，同一个幂等键带正确的输入可以重新执行。
@@ -195,7 +195,7 @@ public sealed partial class CapabilityTests(PostgresFixture postgres) : CrmHostF
         var failing = Guid.CreateVersion7();
         using var business = await InvokeKeyed(host, A, command with { Name = "renamed customer" }, failing.ToString());
         await ErrorDetail(business, HttpStatusCode.Conflict, "CONFLICT");
-        Assert.Empty(await AdminRows($"SELECT 1 FROM plugin_qian_capabilities.invoke_receipts WHERE idempotency_key = '{failing}'"));
+        Assert.Empty(await AdminRows($"SELECT 1 FROM plugin_kun_capabilities.invoke_receipts WHERE idempotency_key = '{failing}'"));
         await AssertWrites(host, A, customers: 1, audit: 1);
         using var recovered = await InvokeKeyed(host, A, command, failing.ToString());
         Assert.Equal(HttpStatusCode.OK, recovered.StatusCode); Assert.False(recovered.Headers.Contains("Idempotent-Replayed"));
@@ -235,7 +235,7 @@ public sealed partial class CapabilityTests(PostgresFixture postgres) : CrmHostF
                 Assert.True(first.StatusCode == HttpStatusCode.OK, host.FailureEvidence + await first.Content.ReadAsStringAsync(Ct));
             Assert.Equal(1, probe.Calls);
             // 回执只记「已执行」与原因，不存响应体；过期时间同样延到 24 小时回放窗口。
-            var row = Assert.Single(await AdminRows($"SELECT response IS NULL, withheld, expires_at > now() + interval '23 hours' FROM plugin_qian_capabilities.invoke_receipts WHERE idempotency_key = '{key}'"));
+            var row = Assert.Single(await AdminRows($"SELECT response IS NULL, withheld, expires_at > now() + interval '23 hours' FROM plugin_kun_capabilities.invoke_receipts WHERE idempotency_key = '{key}'"));
             Assert.Equal((true, reason, true), ((bool)row[0], (string)row[1], (bool)row[2]));
             using (var replay = await InvokeProbe(host, probe.Id, body, key))
             {
@@ -249,7 +249,7 @@ public sealed partial class CapabilityTests(PostgresFixture postgres) : CrmHostF
             using (var conflict = await InvokeProbe(host, probe.Id, other, key)) await ErrorDetail(conflict, HttpStatusCode.Conflict, "CONFLICT");
             Assert.Equal(1, probe.Calls);
             // 回放窗口过期后同键重新执行。
-            await Admin($"UPDATE plugin_qian_capabilities.invoke_receipts SET expires_at = now() - interval '1 second' WHERE idempotency_key = '{key}';");
+            await Admin($"UPDATE plugin_kun_capabilities.invoke_receipts SET expires_at = now() - interval '1 second' WHERE idempotency_key = '{key}';");
             using (var again = await InvokeProbe(host, probe.Id, body, key))
             {
                 Assert.Equal(HttpStatusCode.OK, again.StatusCode); Assert.False(again.Headers.Contains("Idempotent-Replayed"));
@@ -267,7 +267,7 @@ public sealed partial class CapabilityTests(PostgresFixture postgres) : CrmHostF
             Assert.Equal(await stored.Content.ReadAsStringAsync(Ct), await replayed.Content.ReadAsStringAsync(Ct));
         }
         Assert.Equal(1, directory.Calls);
-        var kept = Assert.Single(await AdminRows($"SELECT response IS NOT NULL, withheld IS NULL FROM plugin_qian_capabilities.invoke_receipts WHERE idempotency_key = '{publicKey}'"));
+        var kept = Assert.Single(await AdminRows($"SELECT response IS NOT NULL, withheld IS NULL FROM plugin_kun_capabilities.invoke_receipts WHERE idempotency_key = '{publicKey}'"));
         Assert.Equal((true, true), ((bool)kept[0], (bool)kept[1]));
 
         // 参考应用的 customer.create 响应含客户名称、标为 pii：名称不进回执表，同键重放 409 data_classification，CRM 不再执行（客户与审计不增加）。
@@ -279,9 +279,9 @@ public sealed partial class CapabilityTests(PostgresFixture postgres) : CrmHostF
             Assert.Contains(name, await created.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
         }
         await AssertWrites(host, A, customers: 1, audit: 1);
-        var receipt = Assert.Single(await AdminRows($"SELECT response IS NULL, withheld FROM plugin_qian_capabilities.invoke_receipts WHERE idempotency_key = '{createKey}'"));
+        var receipt = Assert.Single(await AdminRows($"SELECT response IS NULL, withheld FROM plugin_kun_capabilities.invoke_receipts WHERE idempotency_key = '{createKey}'"));
         Assert.Equal((true, "data_classification"), ((bool)receipt[0], (string)receipt[1]));
-        Assert.Empty(await AdminRows($"SELECT 1 FROM plugin_qian_capabilities.invoke_receipts WHERE strpos(response, '{name}') > 0"));
+        Assert.Empty(await AdminRows($"SELECT 1 FROM plugin_kun_capabilities.invoke_receipts WHERE strpos(response, '{name}') > 0"));
         using (var replay = await InvokeKeyed(host, A, command, createKey.ToString()))
         {
             var error = await ErrorDetail(replay, HttpStatusCode.Conflict, "CAPABILITY_REPLAY_UNAVAILABLE");
@@ -290,12 +290,12 @@ public sealed partial class CapabilityTests(PostgresFixture postgres) : CrmHostF
         await AssertWrites(host, A, customers: 1, audit: 1);
 
         // 表上的检查约束兜住写入前检查之外的写入：响应体超过 1 MiB、或同时带响应体与不保存原因、或原因不在约定集合内，都被拒绝。
-        var source = $"FROM plugin_qian_capabilities.invoke_receipts WHERE capability_id = '{pii.Id}' LIMIT 1";
+        var source = $"FROM plugin_kun_capabilities.invoke_receipts WHERE capability_id = '{pii.Id}' LIMIT 1";
         foreach (var (response, withheld, constraint) in new[] { ("repeat('x', 1048577)", "NULL", "ck_invoke_receipts_response_size"),
             ("'{}'", "'data_classification'", "ck_invoke_receipts_withheld"), ("NULL", "'other'", "ck_invoke_receipts_withheld") })
         {
             var violation = await Assert.ThrowsAsync<PostgresException>(() => Admin(
-                "INSERT INTO plugin_qian_capabilities.invoke_receipts (tenant_id, subject_key, capability_id, idempotency_key, request_sha256, response, withheld, created_at, expires_at) " +
+                "INSERT INTO plugin_kun_capabilities.invoke_receipts (tenant_id, subject_key, capability_id, idempotency_key, request_sha256, response, withheld, created_at, expires_at) " +
                 $"SELECT tenant_id, subject_key, capability_id, '{Guid.CreateVersion7()}', request_sha256, {response}, {withheld}, now(), now() + interval '1 hour' {source};"));
             Assert.Equal((PostgresErrorCodes.CheckViolation, constraint), (violation.SqlState, violation.ConstraintName));
         }
@@ -326,13 +326,13 @@ public sealed partial class CapabilityTests(PostgresFixture postgres) : CrmHostF
             Assert.Equal(text, await replayed.Content.ReadAsStringAsync(Ct));
         }
         Assert.Equal(1, exact.Calls);
-        Assert.Equal(1024, (int)Assert.Single(await AdminRows($"SELECT octet_length(response) FROM plugin_qian_capabilities.invoke_receipts WHERE idempotency_key = '{key}'"))[0]);
+        Assert.Equal(1024, (int)Assert.Single(await AdminRows($"SELECT octet_length(response) FROM plugin_kun_capabilities.invoke_receipts WHERE idempotency_key = '{key}'"))[0]);
         // 多 1 字节：只记「已执行」，同键 409 response_too_large。
         var overKey = Guid.CreateVersion7();
         using (var first = await InvokeProbe(host, over.Id, body, overKey)) Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         using (var replay = await InvokeProbe(host, over.Id, body, overKey)) await ErrorDetail(replay, HttpStatusCode.Conflict, "CAPABILITY_REPLAY_UNAVAILABLE");
         Assert.Equal(1, over.Calls);
-        Assert.Equal("response_too_large", (string)Assert.Single(await AdminRows($"SELECT withheld FROM plugin_qian_capabilities.invoke_receipts WHERE idempotency_key = '{overKey}'"))[0]);
+        Assert.Equal("response_too_large", (string)Assert.Single(await AdminRows($"SELECT withheld FROM plugin_kun_capabilities.invoke_receipts WHERE idempotency_key = '{overKey}'"))[0]);
     }
 
     [Fact]
@@ -346,7 +346,7 @@ public sealed partial class CapabilityTests(PostgresFixture postgres) : CrmHostF
             var key = Guid.CreateVersion7(); var body = ProbeInput("zero limit");
             using (var first = await InvokeProbe(host, probe.Id, body, key))
                 Assert.True(first.StatusCode == HttpStatusCode.OK, host.FailureEvidence + await first.Content.ReadAsStringAsync(Ct));
-            var row = Assert.Single(await AdminRows($"SELECT response IS NULL, withheld FROM plugin_qian_capabilities.invoke_receipts WHERE idempotency_key = '{key}'"));
+            var row = Assert.Single(await AdminRows($"SELECT response IS NULL, withheld FROM plugin_kun_capabilities.invoke_receipts WHERE idempotency_key = '{key}'"));
             Assert.Equal((true, "response_too_large"), ((bool)row[0], (string)row[1]));
             using (var replay = await InvokeProbe(host, probe.Id, body, key))
             {
@@ -385,15 +385,15 @@ public sealed partial class CapabilityTests(PostgresFixture postgres) : CrmHostF
         }
         // CRM 的真实处理器没有执行：没有客户、审计与回执。
         await AssertWrites(host, A, customers: 0, audit: 0);
-        Assert.Empty(await AdminRows("SELECT 1 FROM plugin_qian_capabilities.invoke_receipts"));
+        Assert.Empty(await AdminRows("SELECT 1 FROM plugin_kun_capabilities.invoke_receipts"));
     }
 
     [Fact]
     public async Task 宿主经UsePathBase挂在子路径下_别名的successor链接带PathBase与原查询串_后继路径可用()
     {
-        await using var host = await Start(capabilities: true, pathBase: "/qian");
-        foreach (var (alias, successor) in new[] { ("/qian/api/kernel/capabilities?kind=command&q=create", "/qian/api/capabilities?kind=command&q=create"),
-            ("/qian/api/kernel/capabilities/openapi.json", "/qian/api/capabilities/openapi.json") })
+        await using var host = await Start(capabilities: true, pathBase: "/kun");
+        foreach (var (alias, successor) in new[] { ("/kun/api/kernel/capabilities?kind=command&q=create", "/kun/api/capabilities?kind=command&q=create"),
+            ("/kun/api/kernel/capabilities/openapi.json", "/kun/api/capabilities/openapi.json") })
         {
             using var deprecated = await CatalogRequest(host, A, alias);
             Assert.True(deprecated.StatusCode == HttpStatusCode.OK, host.FailureEvidence + await deprecated.Content.ReadAsStringAsync(Ct));
@@ -415,7 +415,7 @@ public sealed partial class CapabilityTests(PostgresFixture postgres) : CrmHostF
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
         // 同一个键再次查询看到新客户：查询重新执行，不是回放。
         Assert.Equal(1, (await ListKeyed(host, key)).GetProperty("total").GetInt32());
-        Assert.Empty(await AdminRows($"SELECT 1 FROM plugin_qian_capabilities.invoke_receipts WHERE idempotency_key = '{key}'"));
+        Assert.Empty(await AdminRows($"SELECT 1 FROM plugin_kun_capabilities.invoke_receipts WHERE idempotency_key = '{key}'"));
 
         using var document = await CatalogRequest(host, A, "/api/capabilities/openapi.json");
         Assert.Equal(HttpStatusCode.OK, document.StatusCode);
@@ -505,7 +505,7 @@ public sealed partial class CapabilityTests(PostgresFixture postgres) : CrmHostF
             Assert.False(paths.TryGetProperty("/api/capabilities/" + HumanOnlyProbe.Id + "/invoke", out _));
             await AssertAgentNotFound(host, HumanOnlyProbe.Id);
             Assert.Equal(1, probe.Calls);
-            // 可见的能力仍先过输入校验；执行时 qian.authz 的命令策略在 S1 拒绝 Agent 主体。
+            // 可见的能力仍先过输入校验；执行时 kun.authz 的命令策略在 S1 拒绝 Agent 主体。
             using var invalid = await AgentRequest(host, HttpMethod.Post, "/api/capabilities/" + CreateId + "/invoke", "{\"name\":\"agent\"}");
             Assert.Equal([("REQUIRED", "#/idempotencyKey")], Fields(await ErrorDetail(invalid, HttpStatusCode.BadRequest, "INPUT_INVALID")));
             using var denied = await AgentRequest(host, HttpMethod.Post, "/api/capabilities/" + CreateId + "/invoke",
@@ -542,9 +542,9 @@ public sealed partial class CapabilityTests(PostgresFixture postgres) : CrmHostF
             var flags = Assert.Single(await AdminRows($"SELECT c.relrowsecurity, c.relforcerowsecurity, pg_get_userbyid(c.relowner) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = '{schema}' AND c.relname = '{table}'"));
             Assert.True((bool)flags[0], table); Assert.True((bool)flags[1], table);
             // 表由受限的迁移属主建出，不是超级用户。
-            Assert.StartsWith("qian_cap_owner_", (string)flags[2], StringComparison.Ordinal);
+            Assert.StartsWith("kun_cap_owner_", (string)flags[2], StringComparison.Ordinal);
             var policies = await AdminRows($"SELECT policyname, permissive, cmd, qual FROM pg_policies WHERE schemaname = '{schema}' AND tablename = '{table}' ORDER BY policyname");
-            Assert.Equal(["qian_tenant_access", "qian_tenant_guard"], policies.Select(row => (string)row[0]));
+            Assert.Equal(["kun_tenant_access", "kun_tenant_guard"], policies.Select(row => (string)row[0]));
             Assert.Equal(["PERMISSIVE", "RESTRICTIVE"], policies.Select(row => (string)row[1]));
             Assert.All(policies, row => Assert.Equal("ALL", (string)row[2]));
             Assert.Contains("app.current_tenant_id", (string)policies[1][3], StringComparison.Ordinal);
@@ -555,7 +555,7 @@ public sealed partial class CapabilityTests(PostgresFixture postgres) : CrmHostF
         var tenantTables = await AdminRows(verification);
         Assert.Contains(tenantTables, row => (string)row[0] == schema && (string)row[1] == "invoke_receipts");
         Assert.Contains(tenantTables, row => (string)row[0] == schema && (string)row[1] == "navigation_preferences");
-        Assert.All(tenantTables, row => Assert.Equal((true, true, "qian_tenant_access(PERMISSIVE), qian_tenant_guard(RESTRICTIVE)"), ((bool)row[2], (bool)row[3], (string)row[4])));
+        Assert.All(tenantTables, row => Assert.Equal((true, true, "kun_tenant_access(PERMISSIVE), kun_tenant_guard(RESTRICTIVE)"), ((bool)row[2], (bool)row[3], (string)row[4])));
         // 回执表的响应体硬上限与不保存原因的约束随第二个迁移交付；前者以 NOT VALID 添加（存量行不校验），后者已校验。
         Assert.Equal([("ck_invoke_receipts_response_size", false), ("ck_invoke_receipts_withheld", true)],
             (await AdminRows($"SELECT conname, convalidated FROM pg_constraint WHERE conrelid = '{schema}.invoke_receipts'::regclass AND contype = 'c' ORDER BY conname"))

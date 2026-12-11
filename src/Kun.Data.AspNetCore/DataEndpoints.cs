@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kun.Data.AspNetCore;
 
-/// <summary>qian.data 的 HTTP 表面：基准类型目录（全局元数据）与数据连接档案（按租户）。</summary>
+/// <summary>kun.data 的 HTTP 表面：基准类型目录（全局元数据）与数据连接档案（按租户）。</summary>
 public static class DataEndpoints
 {
     private const int MaxDraftBytes = 16 * 1024;

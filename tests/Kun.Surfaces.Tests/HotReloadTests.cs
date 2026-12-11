@@ -15,17 +15,17 @@ public sealed class HotReloadTests
     public async Task 共用T19_真实文件监视只替换表面_代码对象与效果保持_卸载无残留()
     {
         using var fixture = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "tck/runtime/hotreload.json")));
-        var spec = fixture.RootElement; var directory = Directory.CreateTempSubdirectory("qian-hot-reload-");
+        var spec = fixture.RootElement; var directory = Directory.CreateTempSubdirectory("kun-hot-reload-");
         try
         {
             var pluginId = spec.GetProperty("plugin").GetString()!; var entry = spec.GetProperty("entry").GetString()!;
             var skill = spec.GetProperty("skill").GetString()!;
-            Write(".qian-plugin/plugin.json", JsonSerializer.Serialize(new
+            Write(".kun-plugin/plugin.json", JsonSerializer.Serialize(new
             {
                 id = pluginId,
                 version = "1.0.0",
                 description = "真实表面热重载的共用运行时场景。",
-                author = new { name = "Qian" },
+                author = new { name = "Kun" },
                 license = "Apache-2.0",
                 @interface = new { displayName = "热重载", category = "testing" },
                 inject = Array.Empty<string>(),
@@ -69,7 +69,7 @@ public sealed class HotReloadTests
             Assert.Equal(spec.GetProperty("expectedCodeDisposalsAfterUnmount").GetInt32(), code.Disposals);
             Assert.Empty(runtime.DumpConfig());
             Assert.Throws<Kun.Errors.ErrorException>(() => monitor.Read());
-            if (Environment.GetEnvironmentVariable("QIAN_HOT_RELOAD_REPORT") is { Length: > 0 } report)
+            if (Environment.GetEnvironmentVariable("KUN_HOT_RELOAD_REPORT") is { Length: > 0 } report)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(report))!);
                 File.WriteAllText(report, JsonSerializer.Serialize(new { id = spec.GetProperty("id").GetString(), codeApplies = code.Applies, codeDisposals = code.Disposals, skillUpdated = true, codeStable = true, scoped = true, invalidRetained = true, restartRequired = plugin.Status.RestartRequired, diagnosticScopeFiltered = true, diagnosticRestart = true, diagnosticRemoved = true, clean = runtime.DumpConfig().Count == 0 }));

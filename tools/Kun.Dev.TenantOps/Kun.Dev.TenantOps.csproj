@@ -5,7 +5,6 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <!-- 外壳认证联调环境（S1-YUE-002）复用这里的开发库、平台插件树与运营前置，不另起一套装配。 -->
-  <ItemGroup><InternalsVisibleTo Include="Kun.Dev.Shell" /></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../samples/Kun.Sample.Crm/Kun.Sample.Crm.csproj" />
     <ProjectReference Include="../../src/Kun.Capabilities/Kun.Capabilities.csproj" />
@@ -15,7 +14,7 @@
     <ProjectReference Include="../../src/Kun.Lifecycle/Kun.Lifecycle.csproj" />
     <ProjectReference Include="../../src/Kun.Configuration.Platform/Kun.Configuration.Platform.csproj" />
     <ProjectReference Include="../../src/Kun.Configuration.Secrets/Kun.Configuration.Secrets.csproj" />
-    <!-- 管理员维护（S1-TEN-010）的账号、成员与凭据经真实 qian.identity。 -->
+    <!-- 管理员维护（S1-TEN-010）的账号、成员与凭据经真实 kun.identity。 -->
     <ProjectReference Include="../../src/Kun.Identity.Server/Kun.Identity.Server.csproj" />
     <PackageReference Include="BouncyCastle.Cryptography" />
   </ItemGroup>

@@ -1,6 +1,6 @@
 {
   "files": {
-    ".qian-plugin/plugin.json": "{\n  \"id\": \"test.catalog\",\n  \"version\": \"1.0.0\",\n  \"description\": \"用于验证注册表不可变制品登记与跨语言摘要的完整组件。\",\n  \"author\": {\n    \"name\": \"Qian\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"目录样例\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"provides\": [],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n",
+    ".kun-plugin/plugin.json": "{\n  \"id\": \"test.catalog\",\n  \"version\": \"1.0.0\",\n  \"description\": \"用于验证注册表不可变制品登记与跨语言摘要的完整组件。\",\n  \"author\": {\n    \"name\": \"Kun\"\n  },\n  \"license\": \"MIT\",\n  \"interface\": {\n    \"displayName\": \"目录样例\",\n    \"category\": \"test\"\n  },\n  \"inject\": [],\n  \"provides\": [],\n  \"policy\": {\n    \"tier\": \"private\",\n    \"sandbox\": \"none\",\n    \"authentication\": \"ON_INSTALL\",\n    \"required\": false\n  },\n  \"scopes\": [\n    \"global\",\n    \"tenant\"\n  ]\n}\n",
     "commands/hello.md": "---\ndescription: 这是用于验证不可变目录读取的声明式命令。\n---\n你好。\n",
     "metadata/permissions.json": "[{\"resource\":\"customer\",\"actions\":[\"read\",\"write\"]}]\n",
     "metadata/roles.json": "[{\"name\":\"reader\",\"permissions\":[\"customer:read\"]}]\n",
@@ -9,7 +9,7 @@
   "digest": "sha256:a90661ccd79ef4d09f47c1aa677d661735c459a3a9d9b2cda9f3dcc0716a7bcc",
   "records": [
     {
-      "path": ".qian-plugin/plugin.json",
+      "path": ".kun-plugin/plugin.json",
       "bytes": 489,
       "sha256": "196b197dab911590f999cad23b0d64b9ed4c17f9f45ae0462dcc8b39a19420e7"
     },

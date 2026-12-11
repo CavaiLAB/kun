@@ -114,7 +114,7 @@ public sealed class GatewayRateLimitStoreTests(RedisFixture redis) : IClassFixtu
     {
         using var connectionA = await ConnectionMultiplexer.ConnectAsync(redis.ConnectionString);
         using var connectionB = await ConnectionMultiplexer.ConnectAsync(redis.ConnectionString);
-        var prefix = "qian:gw-counter:" + Guid.NewGuid().ToString("N");
+        var prefix = "kun:gw-counter:" + Guid.NewGuid().ToString("N");
         var first = new RedisFixedWindowRateLimitStore(connectionA, Options.Create(new RedisRateLimitStoreOptions { KeyPrefix = prefix })); var second = new RedisFixedWindowRateLimitStore(connectionB, Options.Create(new RedisRateLimitStoreOptions { KeyPrefix = prefix }));
         var hits = await Task.WhenAll(Enumerable.Range(0, 200).Select(index => (index % 2 == 0 ? first : second).HitAsync("shared", TimeSpan.FromSeconds(5), Ct)));
         Assert.Equal(Enumerable.Range(1, 200).Select(value => (long)value), hits.Select(hit => hit.Count).Order());
@@ -129,7 +129,7 @@ public sealed class GatewayRateLimitStoreTests(RedisFixture redis) : IClassFixtu
     public async Task 窗口结束自动重新计数_没有TTL的遗留桶被修复()
     {
         using var connection = await ConnectionMultiplexer.ConnectAsync(redis.ConnectionString);
-        var prefix = "qian:gw-counter:" + Guid.NewGuid().ToString("N");
+        var prefix = "kun:gw-counter:" + Guid.NewGuid().ToString("N");
         var store = new RedisFixedWindowRateLimitStore(connection, Options.Create(new RedisRateLimitStoreOptions { KeyPrefix = prefix }));
         Assert.Equal(1, (await store.HitAsync("short", TimeSpan.FromMilliseconds(100), Ct)).Count);
         await Task.Delay(200, Ct);

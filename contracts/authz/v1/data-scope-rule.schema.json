@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/contracts/authz/v1/data-scope-rule.schema.json",
+  "$id": "https://kun.dev/contracts/authz/v1/data-scope-rule.schema.json",
   "x-status": "frozen",
   "title": "DataScopeRule",
   "description": "命名资源的数据范围；同角色 AND、跨角色 OR，任一明确 allData 放开该资源的数据范围，租户隔离仍强制叠加。",
@@ -15,7 +15,7 @@
       "not": { "pattern": "[\\r\\n]" }
     },
     "allData": { "type": "boolean" },
-    "filter": { "$ref": "https://qian.dev/contracts/data/v1/filter-ast.schema.json" }
+    "filter": { "$ref": "https://kun.dev/contracts/data/v1/filter-ast.schema.json" }
   },
   "oneOf": [
     { "properties": { "allData": { "const": true } }, "not": { "required": ["filter"] } },

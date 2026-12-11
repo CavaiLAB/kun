@@ -110,7 +110,7 @@ class ReleaseDocumentsTests(unittest.TestCase):
     def test_first_merged_release_includes_each_documented_package_replacement(self):
         notes = release.release_notes(self.packages, VERSION, "## [Unreleased]\n\n<!-- package-migration-table -->")
         guide = (release.ROOT / "docs/guides/package-migration.md").read_text()
-        rows = [line for line in guide.splitlines() if line.startswith("| `Qian.")]
+        rows = [line for line in guide.splitlines() if line.startswith("| `Kun.")]
         self.assertEqual(54, len(rows))
         self.assertTrue(all(row in notes for row in rows))
         self.assertNotIn("<!-- package-migration-table -->", notes)
@@ -471,23 +471,23 @@ class VerifyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             full_set(root, packages)
-            write(root, "Kun.Lib", authors="Someone Else", copyright="", project_url="", description="Wraps the Qian runtime")
-            write(root, "Kun.Core", description="Reads the qian.sid cookie")  # 小写的运行期字面不算
+            write(root, "Kun.Lib", authors="Someone Else", copyright="", project_url="", description="Wraps the Kun runtime")
+            write(root, "Kun.Core", description="Reads the kun.sid cookie")  # 小写的运行期字面不算
             write(root, "Kun.Bare", description="")
             write(root, "Kun.Default", description="Package Description")
-            write(root, "Kun.Moved", authors="Someone Else", description="Qian platform: moved here")
+            write(root, "Kun.Moved", authors="Someone Else", description="Kun platform: moved here")
             strict = "\n".join(self.verify(root, packages).problems)
             self.assertIn("Kun.Lib（作者、版权、项目地址不对）", strict)
-            self.assertIn("Kun.Lib（描述里写着 Qian）", strict)
+            self.assertIn("Kun.Lib（描述里写着 Kun）", strict)
             self.assertIn("Kun.Bare（描述是空的）", strict)
             self.assertIn("Kun.Default（描述是空的）", strict)
             self.assertIn("Kun.Moved（作者不对）", strict)
-            self.assertIn("Kun.Moved（描述里写着 Qian）", strict)
+            self.assertIn("Kun.Moved（描述里写着 Kun）", strict)
             self.assertNotIn("Kun.Core", strict)
 
     def test_legacy_names_in_descriptions_are_matched_case_sensitively(self):
-        self.assertEqual("Qian", release.legacy_name("Qian platform: configuration"))
-        for description in ("Reads the qian.sid cookie", "Dialect annotation qian.data.dialect/v1", "Platform configuration"):
+        self.assertEqual("Kun", release.legacy_name("Kun platform: configuration"))
+        for description in ("Reads the kun.sid cookie", "Dialect annotation kun.data.dialect/v1", "Platform configuration"):
             with self.subTest(description=description):
                 self.assertIsNone(release.legacy_name(description))
 

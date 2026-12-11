@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Kun.Registry;
 
 /// <summary>清单分发的稳定入口；程序化适配模式由 RegistryPlugin 保留。</summary>
-[KunPlugin("qian.registry")]
+[KunPlugin("kun.registry")]
 [KunConfigSchema(ComponentConfiguration.Schema)]
 [DelegatePlugin(typeof(RegistryPlugin))]
 [Provides(typeof(RegistryDefinition), nameof(RegistryDefinition.Key))]

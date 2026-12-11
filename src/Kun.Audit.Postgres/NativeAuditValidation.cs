@@ -16,8 +16,8 @@ internal static class NativeAuditValidation
             SELECT c.relname,p.polname,p.polpermissive,p.polcmd,p.polroles=ARRAY[0::oid],c.relrowsecurity,c.relforcerowsecurity,
               pg_catalog.pg_get_expr(p.polqual,p.polrelid),pg_catalog.pg_get_expr(p.polwithcheck,p.polrelid),pg_catalog.obj_description(p.oid,'pg_policy')
             FROM pg_catalog.pg_policy p JOIN pg_catalog.pg_class c ON c.oid=p.polrelid JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
-            WHERE n.nspname='plugin_qian_audit' AND c.relname IN ('audit_entries','audit_chain_state')
-              AND p.polname IN ('qian_tenant_guard','qian_audit_native_guard')
+            WHERE n.nspname='plugin_kun_audit' AND c.relname IN ('audit_entries','audit_chain_state')
+              AND p.polname IN ('kun_tenant_guard','kun_audit_native_guard')
             """))
         {
             var count = 0; await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -32,7 +32,7 @@ internal static class NativeAuditValidation
                 }
                 else
                 {
-                    var note = reader.IsDBNull(9) ? "" : reader.GetString(9); const string prefix = "qian-audit-native-v1:";
+                    var note = reader.IsDBNull(9) ? "" : reader.GetString(9); const string prefix = "kun-audit-native-v1:";
                     if (!note.StartsWith(prefix, StringComparison.Ordinal)) throw Invalid();
                     try
                     {
@@ -67,7 +67,7 @@ internal static class NativeAuditValidation
                   AND p.proargmodes=ARRAY['i','t','t','t','t']::"char"[] ELSE p.proallargtypes IS NULL AND p.proargmodes IS NULL END
             FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace JOIN pg_catalog.pg_roles r ON r.oid=p.proowner
             JOIN pg_catalog.pg_language l ON l.oid=p.prolang
-            WHERE n.nspname='plugin_qian_audit' AND p.proname IN ('native_context','native_tip','native_append')
+            WHERE n.nspname='plugin_kun_audit' AND p.proname IN ('native_context','native_tip','native_append')
             """, ("tenant", roles.TenantLogin), ("platform", roles.PlatformLogin ?? ""));
         var count = 0; await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -84,7 +84,7 @@ internal static class NativeAuditValidation
     internal static string FunctionBody(string name, NativeAuditRoles roles)
     {
         var source = NativeAuditStorage.Replace(NativeAuditStorage.Resource("functions.sql"), roles);
-        var start = source.IndexOf("CREATE OR REPLACE FUNCTION plugin_qian_audit." + name + "(", StringComparison.Ordinal);
+        var start = source.IndexOf("CREATE OR REPLACE FUNCTION plugin_kun_audit." + name + "(", StringComparison.Ordinal);
         start = source.IndexOf("AS $audit_native$", start, StringComparison.Ordinal) + "AS $audit_native$".Length;
         var end = source.IndexOf("$audit_native$;", start, StringComparison.Ordinal);
         return source[start..end];
@@ -119,7 +119,7 @@ internal static class NativeAuditValidation
         await using (var command = NativeAuditStore.Command(connection, transaction, """
             SELECT c.relname,a.attname,pg_catalog.format_type(a.atttypid,a.atttypmod),a.attnotnull FROM pg_catalog.pg_attribute a
             JOIN pg_catalog.pg_class c ON c.oid=a.attrelid JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
-            WHERE n.nspname='plugin_qian_audit' AND c.relname IN ('audit_entries','audit_chain_state') AND a.attnum>0 AND NOT a.attisdropped
+            WHERE n.nspname='plugin_kun_audit' AND c.relname IN ('audit_entries','audit_chain_state') AND a.attnum>0 AND NOT a.attisdropped
             """))
         {
             await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -135,7 +135,7 @@ internal static class NativeAuditValidation
             SELECT c.relname,pg_catalog.array_to_string(ARRAY(SELECT a.attname FROM pg_catalog.unnest(i.indkey) WITH ORDINALITY k(num,pos)
                 JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid AND a.attnum=k.num ORDER BY k.pos),','),i.indnullsnotdistinct
             FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid=i.indrelid JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
-            WHERE n.nspname='plugin_qian_audit' AND c.relname IN ('audit_entries','audit_chain_state') AND i.indisunique AND i.indisvalid AND i.indisready AND i.indpred IS NULL AND i.indexprs IS NULL
+            WHERE n.nspname='plugin_kun_audit' AND c.relname IN ('audit_entries','audit_chain_state') AND i.indisunique AND i.indisvalid AND i.indisready AND i.indpred IS NULL AND i.indexprs IS NULL
             """))
         {
             await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);

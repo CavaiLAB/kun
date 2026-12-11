@@ -322,7 +322,7 @@ class RealGraphTests(unittest.TestCase):
     def platform_providers(self, names):
         return sorted(n for n in names if (p := self.declared.get(n.lower())) and p.tier == "platform" and p.role == "provider")
 
-    def test_qian_projects_import_the_root_declaration_check(self):
+    def test_kun_projects_import_the_root_declaration_check(self):
         project = ROOT / "src/Kun.Runtime/Kun.Runtime.csproj"
         result = subprocess.run(["dotnet", "msbuild", str(project), "-t:KunRequireTierDeclaration", "-nologo"],
                                 capture_output=True, text=True, env=check_deps._env())

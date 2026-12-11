@@ -39,7 +39,7 @@ public static class SurfaceErrors
     public static readonly ErrorCode Engine = Define("SURFACE_ENGINE_INCOMPATIBLE");
     /// <summary>本组件全部错误码。</summary>
     public static IReadOnlyList<ErrorCode> All { get; } = [Syntax, Schema, Name, Reference, Path, Policy, Secret, Hash, Signature, Digest, InstallationBusy, Modified, Profile, Recovery, PackageUnavailable, Engine];
-    private static ErrorCode Define(string code) => ErrorCode.Field(code, "qian.surfaces",
+    private static ErrorCode Define(string code) => ErrorCode.Field(code, "kun.surfaces",
         new Dictionary<string, string> { ["zh-CN"] = "声明式表面校验", ["en"] = "Surface validation" },
         new Dictionary<string, string> { ["zh-CN"] = "{reason}", ["en"] = "{reason}" });
 }

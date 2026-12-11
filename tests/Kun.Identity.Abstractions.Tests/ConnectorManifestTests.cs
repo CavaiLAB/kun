@@ -16,8 +16,8 @@ public sealed class ConnectorManifestTests
     private static readonly JsonElement GoodSchema = Schema("""
         {"type":"object","additionalProperties":false,"properties":{
           "issuer":{"type":"string"},
-          "clientSecret":{"type":"string","x-qian-sensitive":true,"pattern":"^secretRef://(platform|tenant)/.+$"},
-          "advanced":{"type":"object","additionalProperties":false,"properties":{"apiKey":{"type":"string","x-qian-sensitive":true,"pattern":"^secretRef://platform/.+$"}}}}}
+          "clientSecret":{"type":"string","x-kun-sensitive":true,"pattern":"^secretRef://(platform|tenant)/.+$"},
+          "advanced":{"type":"object","additionalProperties":false,"properties":{"apiKey":{"type":"string","x-kun-sensitive":true,"pattern":"^secretRef://platform/.+$"}}}}}
         """);
 
     private static ConnectorDescriptor Descriptor(string id = "corp-sso", string displayName = "企业身份源", string protocol = "oidc", string[]? terminals = null, JsonElement? schema = null) =>
@@ -63,17 +63,17 @@ public sealed class ConnectorManifestTests
         Assert.Equal(["#/configSchema"], Pointers(Descriptor(schema: Schema("""{"type":"array"}"""))));
         Assert.Equal(["#/configSchema/additionalProperties"], Pointers(Descriptor(schema: Schema("""{"type":"object","properties":{}}"""))));
         // 名字像密钥却没标敏感（含嵌套 object、以及带 / 的属性名的转义）。
-        Assert.Equal(["#/configSchema/properties/client_secret/x-qian-sensitive"],
+        Assert.Equal(["#/configSchema/properties/client_secret/x-kun-sensitive"],
             Pointers(Descriptor(schema: Schema("""{"type":"object","additionalProperties":false,"properties":{"client_secret":{"type":"string"}}}"""))));
-        Assert.Equal(["#/configSchema/properties/nested/properties/db~1Password/x-qian-sensitive"],
+        Assert.Equal(["#/configSchema/properties/nested/properties/db~1Password/x-kun-sensitive"],
             Pointers(Descriptor(schema: Schema("""{"type":"object","additionalProperties":false,"properties":{"nested":{"type":"object","additionalProperties":false,"properties":{"db/Password":{"type":"string"}}}}}"""))));
         // 敏感字段只能是字符串，且 pattern 限定为 secretRef。
         Assert.Equal(["#/configSchema/properties/token/type"],
-            Pointers(Descriptor(schema: Schema("""{"type":"object","additionalProperties":false,"properties":{"token":{"type":"object","additionalProperties":false,"x-qian-sensitive":true,"pattern":"^secretRef://x"}}}"""))));
+            Pointers(Descriptor(schema: Schema("""{"type":"object","additionalProperties":false,"properties":{"token":{"type":"object","additionalProperties":false,"x-kun-sensitive":true,"pattern":"^secretRef://x"}}}"""))));
         Assert.Equal(["#/configSchema/properties/apiKey/pattern"],
-            Pointers(Descriptor(schema: Schema("""{"type":"object","additionalProperties":false,"properties":{"apiKey":{"type":"string","x-qian-sensitive":true}}}"""))));
+            Pointers(Descriptor(schema: Schema("""{"type":"object","additionalProperties":false,"properties":{"apiKey":{"type":"string","x-kun-sensitive":true}}}"""))));
         Assert.Equal(["#/configSchema/properties/privateKey/pattern"],
-            Pointers(Descriptor(schema: Schema("""{"type":"object","additionalProperties":false,"properties":{"privateKey":{"type":"string","x-qian-sensitive":true,"pattern":".*"}}}"""))));
+            Pointers(Descriptor(schema: Schema("""{"type":"object","additionalProperties":false,"properties":{"privateKey":{"type":"string","x-kun-sensitive":true,"pattern":".*"}}}"""))));
         var error = Assert.Throws<ErrorException>(() => ConnectorManifest.Validate(Descriptor(id: "Bad", schema: Schema("""{"type":"object"}"""))));
         Assert.Equal(PlatformErrors.InputInvalid, error.Error.Code);
         Assert.Equal(["#/id", "#/configSchema/additionalProperties"], error.Error.Errors!.Select(e => e.Pointer));
@@ -113,19 +113,19 @@ public sealed class ConnectorManifestTests
         var mismatch = await Mount(runtime, "mismatch", new Registers(("saml", new Fake("oidc-2", "x"))));
         Assert.Contains(mismatch.Error.Errors!, e => e.Pointer == "#/id");
         var invalid = await Mount(runtime, "invalid", new Registers(new Fake("corp", "x", Schema("""{"type":"object","additionalProperties":false,"properties":{"password":{"type":"string"}}}"""))));
-        Assert.Contains(invalid.Error.Errors!, e => e.Pointer == "#/configSchema/properties/password/x-qian-sensitive");
+        Assert.Contains(invalid.Error.Errors!, e => e.Pointer == "#/configSchema/properties/password/x-kun-sensitive");
         Assert.Null(global.IdentityConnectors().Find("corp"));
     }
 
     [Fact]
     public void 连接器错误码归身份组件_与契约fixture逐项一致()
     {
-        // AUTH_* 由身份组件登记（owner qian.identity），不进平台内置目录 error-codes.json；契约 fixture 里的那份导出与代码逐项一致，防漂移。
+        // AUTH_* 由身份组件登记（owner kun.identity），不进平台内置目录 error-codes.json；契约 fixture 里的那份导出与代码逐项一致，防漂移。
         var codes = new[] { IdentityErrors.BindingConflict, IdentityErrors.BindingExpired, IdentityErrors.ConnectorDenied, IdentityErrors.ConnectorStateInvalid };
         Assert.All(codes, code => Assert.Contains(code, IdentityErrors.All));
         Assert.Equal([(409, "AUTH_BINDING_CONFLICT"), (422, "AUTH_BINDING_EXPIRED"), (422, "AUTH_CONNECTOR_DENIED"), (422, "AUTH_CONNECTOR_STATE_INVALID")],
             codes.Select(code => (code.Status ?? 0, code.Code)));
-        Assert.All(codes, code => Assert.Equal((ErrorKind.Business, "qian.identity", false), (code.Kind, code.Owner, code.Retryable)));
+        Assert.All(codes, code => Assert.Equal((ErrorKind.Business, "kun.identity", false), (code.Kind, code.Owner, code.Retryable)));
         var catalog = new ErrorCatalog();
         foreach (var code in codes) catalog.Register(code);
         using var exported = JsonDocument.Parse(catalog.ExportJson());

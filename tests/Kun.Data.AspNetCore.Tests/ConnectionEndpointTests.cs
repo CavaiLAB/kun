@@ -35,7 +35,7 @@ public sealed class ConnectionEndpointTests(PostgresFixture postgres) : IClassFi
     private static readonly ConcurrentDictionary<PostgresFixture, Lazy<Task<string>>> Probes = new();
     private static readonly ConcurrentDictionary<PostgresFixture, Lazy<Task>> Migrated = new();
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private readonly string _mount = Directory.CreateTempSubdirectory("qian-data-secrets-").FullName;
+    private readonly string _mount = Directory.CreateTempSubdirectory("kun-data-secrets-").FullName;
     private readonly Observer _observer = new();
     private string _password = null!;
     private string _host = null!;
@@ -85,14 +85,14 @@ public sealed class ConnectionEndpointTests(PostgresFixture postgres) : IClassFi
             MountRoot = _mount,
             Bindings =
             [
-                new("secretRef://tenant/" + TenantA + "/data/probe", new("qian", "probe", "token"), TenantA),
-                new("secretRef://tenant/" + TenantA + "/data/wrong", new("qian", "wrong", "token"), TenantA),
-                new("secretRef://tenant/" + TenantA + "/data/binary", new("qian", "binary", "token"), TenantA),
-                new("secretRef://tenant/" + TenantA + "/other/denied", new("qian", "denied", "token"), TenantA),
-                new("secretRef://tenant/" + TenantB + "/data/probe", new("qian", "probe", "token"), TenantB)
+                new("secretRef://tenant/" + TenantA + "/data/probe", new("kun", "probe", "token"), TenantA),
+                new("secretRef://tenant/" + TenantA + "/data/wrong", new("kun", "wrong", "token"), TenantA),
+                new("secretRef://tenant/" + TenantA + "/data/binary", new("kun", "binary", "token"), TenantA),
+                new("secretRef://tenant/" + TenantA + "/other/denied", new("kun", "denied", "token"), TenantA),
+                new("secretRef://tenant/" + TenantB + "/data/probe", new("kun", "probe", "token"), TenantB)
             ],
-            // qian.data 的宿主策略只批准租户作用域的 data/*：other/* 即使已绑定也不能解析。
-            Policies = [new("qian.data", [new("data/*", "tenant")], [new("data/*", "tenant")])]
+            // kun.data 的宿主策略只批准租户作用域的 data/*：other/* 即使已绑定也不能解析。
+            Policies = [new("kun.data", [new("data/*", "tenant")], [new("data/*", "tenant")])]
         });
         var app = builder.Build();
         TestIdentity.Use(app);
@@ -144,16 +144,16 @@ public sealed class ConnectionEndpointTests(PostgresFixture postgres) : IClassFi
         await AssertTestFailsAsync(closed, HttpStatusCode.UnprocessableEntity, DataErrors.ConnectionUnreachable.Code, null);
         var wrong = await CreateAsync(AdminA, Draft("wrong-password", secretRef: "secretRef://tenant/data/wrong"));
         await AssertTestFailsAsync(wrong, HttpStatusCode.UnprocessableEntity, DataErrors.ConnectionRejected.Code, "authentication");
-        var missingDatabase = await CreateAsync(AdminA, Draft("missing-database", database: "qian_missing"));
+        var missingDatabase = await CreateAsync(AdminA, Draft("missing-database", database: "kun_missing"));
         await AssertTestFailsAsync(missingDatabase, HttpStatusCode.UnprocessableEntity, DataErrors.ConnectionRejected.Code, "database");
-        var missingSchema = await CreateAsync(AdminA, Draft("missing-schema", schema: "qian_missing"));
+        var missingSchema = await CreateAsync(AdminA, Draft("missing-schema", schema: "kun_missing"));
         await AssertTestFailsAsync(missingSchema, HttpStatusCode.UnprocessableEntity, DataErrors.ConnectionRejected.Code, "schema");
-        // 引用本租户已绑定、但不在 qian.data 已批准范围内的密钥：解析被拒，不会连接。
+        // 引用本租户已绑定、但不在 kun.data 已批准范围内的密钥：解析被拒，不会连接。
         var denied = await CreateAsync(AdminA, Draft("denied-secret", secretRef: "secretRef://tenant/other/denied"));
         await AssertTestFailsAsync(denied, HttpStatusCode.Forbidden, "SECRET_ACCESS_DENIED", null);
 
         // 审计只记引用、调用方与租户，不含值。
-        Assert.Contains(_observer.Events, access => access.Allowed && access.Caller == "qian.data" && access.TenantId == TenantA);
+        Assert.Contains(_observer.Events, access => access.Allowed && access.Caller == "kun.data" && access.TenantId == TenantA);
         Assert.Contains(_observer.Events, access => !access.Allowed && access.Outcome == "SECRET_ACCESS_DENIED");
         Assert.DoesNotContain(_observer.Events, access => access.Reference.Contains(_password, StringComparison.Ordinal));
     }
@@ -162,7 +162,7 @@ public sealed class ConnectionEndpointTests(PostgresFixture postgres) : IClassFi
     public async Task 连通测试对域名解析失败与非PostgreSQL服务返回不可达_对不支持的认证方式返回authentication()
     {
         // .invalid 是保留域名，解析不会成功；驱动在这里可能抛出未包装的套接字异常，也必须是结构化错误而不是 500。
-        var unresolved = await CreateAsync(AdminA, Draft("unresolved-host", host: "qian-probe.invalid"));
+        var unresolved = await CreateAsync(AdminA, Draft("unresolved-host", host: "kun-probe.invalid"));
         await AssertTestFailsAsync(unresolved, HttpStatusCode.UnprocessableEntity, DataErrors.ConnectionUnreachable.Code, null);
         using (var http = FakeServer.Http())
         {
@@ -268,7 +268,7 @@ public sealed class ConnectionEndpointTests(PostgresFixture postgres) : IClassFi
     {
         await AssertInvalidAsync(new { name = "plain", dialect = "pg", host = "db", port = 5432, database = "app", userName = "app", secretRef = "secretRef://tenant/data/probe", password = "p@ss" },
             ("#/password", "UNKNOWN_PROPERTY"));
-        await AssertInvalidAsync(Draft("platform-ref", secretRef: "secretRef://platform/pg/qian-platform"), ("#/secretRef", "PATTERN_MISMATCH"));
+        await AssertInvalidAsync(Draft("platform-ref", secretRef: "secretRef://platform/pg/jiangxin-platform"), ("#/secretRef", "PATTERN_MISMATCH"));
         await AssertInvalidAsync(Draft("dev-ref", secretRef: "secretRef://dev/pg"), ("#/secretRef", "PATTERN_MISMATCH"));
         await AssertInvalidAsync(new { name = "no-secret", dialect = "pg", host = "db", port = 5432, database = "app", userName = "app" }, ("#/secretRef", "REQUIRED"));
         await AssertInvalidAsync("""{"name":"typed","dialect":"pg","host":"db","port":"abc","database":"app","userName":"app","secretRef":"secretRef://tenant/data/probe"}""",
@@ -291,7 +291,7 @@ public sealed class ConnectionEndpointTests(PostgresFixture postgres) : IClassFi
         Assert.DoesNotContain("by-reader", await NamesAsync(AdminA, "name"));
     }
 
-    private const string ProbeRole = "qian_probe";
+    private const string ProbeRole = "kun_probe";
 
     private object Draft(string name, string dialect = "pg", string? host = null, int? port = null, string database = PostgresFixture.DatabaseName,
         string secretRef = "secretRef://tenant/data/probe", string? schema = null, string? encoding = null) => new
@@ -378,7 +378,7 @@ public sealed class ConnectionEndpointTests(PostgresFixture postgres) : IClassFi
     {
         await using var connection = new NpgsqlConnection(postgres.ConnectionString);
         await connection.OpenAsync(Ct);
-        await using var command = new NpgsqlCommand("SELECT created_by FROM plugin_qian_data.data_connections WHERE id = @id", connection);
+        await using var command = new NpgsqlCommand("SELECT created_by FROM plugin_kun_data.data_connections WHERE id = @id", connection);
         command.Parameters.AddWithValue("id", Guid.Parse(id));
         return (string?)await command.ExecuteScalarAsync(Ct);
     }
@@ -392,7 +392,7 @@ public sealed class ConnectionEndpointTests(PostgresFixture postgres) : IClassFi
             set.Parameters.AddWithValue("tenant", tenant);
             await set.ExecuteScalarAsync(Ct);
         }
-        await using var command = new NpgsqlCommand("SELECT count(*) FROM plugin_qian_data.data_connections WHERE name = 'shared'", connection);
+        await using var command = new NpgsqlCommand("SELECT count(*) FROM plugin_kun_data.data_connections WHERE name = 'shared'", connection);
         return (long)(await command.ExecuteScalarAsync(Ct))!;
     }
 
@@ -400,7 +400,7 @@ public sealed class ConnectionEndpointTests(PostgresFixture postgres) : IClassFi
 
     private void WriteSecret(string name, byte[] value)
     {
-        var directory = Directory.CreateDirectory(Path.Combine(_mount, "qian", name)).FullName;
+        var directory = Directory.CreateDirectory(Path.Combine(_mount, "kun", name)).FullName;
         File.WriteAllBytes(Path.Combine(directory, "token"), value);
     }
 

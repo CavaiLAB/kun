@@ -1,17 +1,8 @@
-# pnpm 工作区：文档站 website/、Qian 的 Node 包 packages/qian-*（命令行、校验库、外壳接线与三个界面包）、外壳应用 apps/*、
-# 参考应用的远程模块 samples/qian-sample-crm-ui（S1-YUE-012）、OpenAPI 生成器与真实目录验收页 tests/directory-e2e。
-# 前端框架不在工作区里：它在 CavaiLAB/qian，这里装已发布的 @cavailab/qian-*（S1-YUE-025）。
+# Kun 工作区：文档站、命令行、表面校验与契约生成。
 packages:
   - website
-  - packages/qian-*
-  - apps/*
-  - samples/qian-sample-crm-ui
+  - packages/kun-*
   - tools/openapi-codegen
-  - tests/directory-e2e
-
-# 归档 SDK 的所有 PlatformClient 共用同一错误解码器，兼容 Kun 新旧两种问题类型 URI。
-patchedDependencies:
-  "@cavailab/qian-sdk@0.2.1": packages/qian-shell-kit/patches/qian-sdk-0.2.1-error-type.patch
 
 # 允许跑 postinstall 的依赖（pnpm 12 默认拒绝未审核的构建脚本）：unrs-resolver 只在预编译二进制缺失时才编译。
 allowBuilds:
@@ -21,17 +12,6 @@ allowBuilds:
 # 版本目录：前端依赖只在这里钉一次，各包的 package.json 写 "catalog:"。
 # typescript 钉 6.0.x：typescript-eslint 8 只支持 < 6.1。
 catalog:
-  # 前端框架（CavaiLAB/qian 发布在 GitHub Packages，包源见 .npmrc）：写精确版本，不写范围，升级走 PR、这几行一起改（S1-YUE-025）。
-  # 命令行与校验库的测试另在各自的 package.json 里直接写 @cavailab/qian-runtime 的版本。
-  "@cavailab/qian-tokens": 0.2.1
-  "@cavailab/qian-contracts": 0.2.1
-  "@cavailab/qian-sdk": 0.2.1
-  "@cavailab/qian-core": 0.2.1
-  "@cavailab/qian-form": 0.2.1
-  "@cavailab/qian-data": 0.2.1
-  "@cavailab/qian-shell": 0.2.1
-  "@cavailab/qian-biz": 0.2.1
-  "@cavailab/qian-plugin-sdk": 0.2.1
   react: 19.3.0
   react-dom: 19.3.0
   "@types/react": ^19.2.18
@@ -68,16 +48,6 @@ minimumReleaseAgeExclude:
   - lossless-json@4.3.2
   - "@tanstack/react-virtual@3.14.21"
   - "@tanstack/virtual-core@3.19.6"
-  - "@cavailab/qian-biz@0.2.1"
-  - "@cavailab/qian-contracts@0.2.1"
-  - "@cavailab/qian-core@0.2.1"
-  - "@cavailab/qian-data@0.2.1"
-  - "@cavailab/qian-form@0.2.1"
-  - "@cavailab/qian-plugin-sdk@0.2.1"
-  - "@cavailab/qian-runtime@0.2.1"
-  - "@cavailab/qian-sdk@0.2.1"
-  - "@cavailab/qian-shell@0.2.1"
-  - "@cavailab/qian-tokens@0.2.1"
 
 # OpenAPI 生成器的 peer 仅支持 TypeScript 5；隔离工具，不改变工作区 TypeScript 6 编译基线。
 catalogs:

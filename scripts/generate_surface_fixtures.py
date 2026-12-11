@@ -8,14 +8,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DESC = '当用户需要只读检查当前组件配置并获得核对说明时使用，不用于任何数据写入操作。'
-MANIFEST = {'id':'qian.fixture','version':'1.0.0','description':'声明式表面校验与作用域共享验收组件。','author':{'name':'Qian'},'license':'Apache-2.0','interface':{'displayName':'校验样例','category':'testing'},'inject':[],'provides':[],'policy':{'tier':'official','sandbox':'none','authentication':'ON_INSTALL','egress':['api.example.test']},'scopes':['global','tenant','app','agent-session']}
+MANIFEST = {'id':'kun.fixture','version':'1.0.0','description':'声明式表面校验与作用域共享验收组件。','author':{'name':'Kun'},'license':'Apache-2.0','interface':{'displayName':'校验样例','category':'testing'},'inject':[],'provides':[],'policy':{'tier':'official','sandbox':'none','authentication':'ON_INSTALL','egress':['api.example.test']},'scopes':['global','tenant','app','agent-session']}
 CASES=[]
 def js(value): return json.dumps(value,ensure_ascii=False,indent=2)+'\n'
 def md(header,body='这里只描述核对步骤，不执行任何操作。'):
  # JSON 本身是 YAML 1.2 的子集，额外 YAML 风格样例覆盖原生前置区。
  return '---\n'+js(header)+'---\n\n'+body+'\n'
 def base(extra=None):
- files={'.qian-plugin/plugin.json':js(MANIFEST)}
+ files={'.kun-plugin/plugin.json':js(MANIFEST)}
  files.update(extra or {});return files
 def case(name,files,valid=True,expected=None,options=None,symlinks=None):
  CASES.append({'name':name,'files':files,'options':options or {},'valid':valid,'expected':expected or [],**({'symlinks':symlinks} if symlinks else {})})
@@ -29,71 +29,71 @@ def tool(**changes):
  canonical=json.dumps({k:value[k] for k in ['description','inputSchema','name']},sort_keys=True,ensure_ascii=False,separators=(',',':'))
  value['schemaSha256']=hashlib.sha256(canonical.encode()).hexdigest();return value
 def hook(event='files/uploaded', action=None, matcher=None):
- group={'hooks':[action or {'type':'plugin','plugin':'qian.fixture','handler':'observe'}]}
+ group={'hooks':[action or {'type':'plugin','plugin':'kun.fixture','handler':'observe'}]}
  if matcher is not None:group['matcher']=matcher
  return {'hooks':{event:[group]}}
 def manifest(files,**changes):
- value=copy.deepcopy(MANIFEST);value.update(changes);files['.qian-plugin/plugin.json']=js(value);return files
-sf='skills/guide/SKILL.md'; af='agents/helper.md'; cf='commands/check.md'; hf='hooks/hooks.json'; mf='.mcp.json';tf='tools/read.json'; pf='config/qian.patch.yml'
+ value=copy.deepcopy(MANIFEST);value.update(changes);files['.kun-plugin/plugin.json']=js(value);return files
+sf='skills/guide/SKILL.md'; af='agents/helper.md'; cf='commands/check.md'; hf='hooks/hooks.json'; mf='.mcp.json';tf='tools/read.json'; pf='config/kun.patch.yml'
 case('skill-only-no-src',base({sf:skill()}))
 case('secret-permission-objects',manifest(base(),policy={**MANIFEST['policy'],'permissions':{'secrets':[{'name':'oss/*','scope':'platform'},{'name':'db/token','scope':'tenant'}]}}))
-bad('secret-permission-string',manifest(base(),policy={**MANIFEST['policy'],'permissions':{'secrets':['oss/*']}}),'.qian-plugin/plugin.json','/policy/permissions/secrets/0','SCHEMA_INVALID')
-bad('secret-permission-invalid-scope',manifest(base(),policy={**MANIFEST['policy'],'permissions':{'secrets':[{'name':'oss/*','scope':'k8s'}]}}),'.qian-plugin/plugin.json','/policy/permissions/secrets/0/scope','SCHEMA_INVALID')
+bad('secret-permission-string',manifest(base(),policy={**MANIFEST['policy'],'permissions':{'secrets':['oss/*']}}),'.kun-plugin/plugin.json','/policy/permissions/secrets/0','SCHEMA_INVALID')
+bad('secret-permission-invalid-scope',manifest(base(),policy={**MANIFEST['policy'],'permissions':{'secrets':[{'name':'oss/*','scope':'k8s'}]}}),'.kun-plugin/plugin.json','/policy/permissions/secrets/0/scope','SCHEMA_INVALID')
 case('yaml-front-matter',base({sf:'---\nname: guide\ndescription: '+DESC+'\nmetadata:\n  visibility: internal\n  version: 1.0.0\n---\n\n核对说明。\n'}))
 case('overridden-pointer',manifest(base({'knowledge/guide/SKILL.md':skill()}),surfaces={'skills':'./knowledge'}))
-case('all-surfaces',base({sf:skill(**{'allowed-tools':['qian.fixture/read']}),af:md({'name':'helper','description':DESC,'tools':['qian.fixture/read'],'skills':['qian.fixture/guide']}),cf:md({'description':'只读核对配置','allowed-tools':['shell(qian dump-config)']},'!`qian dump-config --format json`'),hf:js(hook()),mf:js({'mcpServers':{'sample':{'type':'http','url':'https://api.example.test/mcp/{tenant}','headers':{'Authorization':'Bearer secretRef://tenant/mcp/token'}}}}),tf:js(tool()),pf:'- id: files\n  config:\n    quota: 100\n    apiKey: secretRef://platform/files/key\n'}),options={'capabilities':['qian.fixture/observe']})
-case('unknown-agent-event-warning',base({hf:js(hook('FutureHostEvent'))}),options={'capabilities':['qian.fixture/observe']},expected=[issue(hf,'/hooks/FutureHostEvent','REFERENCE_UNKNOWN')])
-case('inactive-stdio-on-platform',base({mf:js({'mcpServers':{'local':{'type':'stdio','command':'qian-tool','profiles':['standalone','minimal']}}})}),options={'profile':'platform'})
+case('all-surfaces',base({sf:skill(**{'allowed-tools':['kun.fixture/read']}),af:md({'name':'helper','description':DESC,'tools':['kun.fixture/read'],'skills':['kun.fixture/guide']}),cf:md({'description':'只读核对配置','allowed-tools':['shell(kun dump-config)']},'!`kun dump-config --format json`'),hf:js(hook()),mf:js({'mcpServers':{'sample':{'type':'http','url':'https://api.example.test/mcp/{tenant}','headers':{'Authorization':'Bearer secretRef://tenant/mcp/token'}}}}),tf:js(tool()),pf:'- id: files\n  config:\n    quota: 100\n    apiKey: secretRef://platform/files/key\n'}),options={'capabilities':['kun.fixture/observe']})
+case('unknown-agent-event-warning',base({hf:js(hook('FutureHostEvent'))}),options={'capabilities':['kun.fixture/observe']},expected=[issue(hf,'/hooks/FutureHostEvent','REFERENCE_UNKNOWN')])
+case('inactive-stdio-on-platform',base({mf:js({'mcpServers':{'local':{'type':'stdio','command':'kun-tool','profiles':['standalone','minimal']}}})}),options={'profile':'platform'})
 case('external-reference-warning',base({sf:skill(**{'allowed-tools':['other.plugin/read']})}),expected=[issue(sf,'/allowed-tools/0','REFERENCE_UNKNOWN')])
 bad('skill-missing-name',base({sf:md({'description':DESC})}),sf,'/name','SCHEMA_INVALID')
 bad('skill-missing-description',base({sf:md({'name':'guide'})}),sf,'/description','SCHEMA_INVALID')
 bad('skill-short-description',base({sf:skill(description='短')}),sf,'/description','SCHEMA_INVALID')
 bad('skill-name-mismatch',base({sf:skill(name='another')}),sf,'/name','NAME_MISMATCH')
-bad('skill-unknown-tool',base({sf:skill(**{'allowed-tools':['qian.fixture/missing']})}),sf,'/allowed-tools/0','REFERENCE_UNKNOWN')
+bad('skill-unknown-tool',base({sf:skill(**{'allowed-tools':['kun.fixture/missing']})}),sf,'/allowed-tools/0','REFERENCE_UNKNOWN')
 bad('agent-missing-name',base({af:md({'description':DESC})}),af,'/name','SCHEMA_INVALID')
-bad('agent-unknown-skill',base({af:md({'name':'helper','description':DESC,'skills':['qian.fixture/missing']})}),af,'/skills/0','REFERENCE_UNKNOWN')
+bad('agent-unknown-skill',base({af:md({'name':'helper','description':DESC,'skills':['kun.fixture/missing']})}),af,'/skills/0','REFERENCE_UNKNOWN')
 bad('command-missing-description',base({cf:md({})}),cf,'/description','SCHEMA_INVALID')
-bad('command-unapproved-shell',base({cf:md({'description':'核对配置'},'!`qian dump-config`')}),cf,'/allowed-tools','POLICY_DENIED')
-shell=base({cf:md({'description':'核对配置','allowed-tools':['shell(qian dump-config)']},'!`qian dump-config`')})
+bad('command-unapproved-shell',base({cf:md({'description':'核对配置'},'!`kun dump-config`')}),cf,'/allowed-tools','POLICY_DENIED')
+shell=base({cf:md({'description':'核对配置','allowed-tools':['shell(kun dump-config)']},'!`kun dump-config`')})
 bad('command-server-shell',shell,cf,'/allowed-tools','POLICY_DENIED',{'executionPlane':'server'})
 bad('community-shell',manifest(copy.deepcopy(shell),id='com.example.fixture',policy={**MANIFEST['policy'],'tier':'community'}),cf,'/allowed-tools','POLICY_DENIED')
-bad('hooks-unknown-event',base({hf:js(hook('unknown/event'))}),hf,'/hooks/unknown~1event','REFERENCE_UNKNOWN',{'capabilities':['qian.fixture/observe']})
+bad('hooks-unknown-event',base({hf:js(hook('unknown/event'))}),hf,'/hooks/unknown~1event','REFERENCE_UNKNOWN',{'capabilities':['kun.fixture/observe']})
 bad('hooks-unknown-capability',base({hf:js(hook())}),hf,'/hooks/files~1uploaded/0/hooks/0/handler','REFERENCE_UNKNOWN')
-bad('hooks-invalid-matcher',base({hf:js(hook(matcher='('))}),hf,'/hooks/files~1uploaded/0/matcher','SYNTAX_INVALID',{'capabilities':['qian.fixture/observe']})
+bad('hooks-invalid-matcher',base({hf:js(hook(matcher='('))}),hf,'/hooks/files~1uploaded/0/matcher','SYNTAX_INVALID',{'capabilities':['kun.fixture/observe']})
 bad('hooks-shell-command',base({hf:js(hook(action={'type':'command','command':['sh','-c','echo unsafe']}))}),hf,'/hooks/files~1uploaded/0/hooks/0/command','POLICY_DENIED',{'allowCommandHooks':True})
 bad('mcp-malformed-json',base({mf:'{"mcpServers":'}),mf,'','SYNTAX_INVALID')
 bad('mcp-duplicate-server',base({mf:'{"mcpServers":{"same":{"type":"stdio","command":"first"},"same":{"type":"stdio","command":"second"}}}'}),mf,'/mcpServers/same','SYNTAX_INVALID')
-bad('mcp-platform-stdio',base({mf:js({'mcpServers':{'local':{'type':'stdio','command':'qian-tool'}}})}),mf,'/mcpServers/local/type','POLICY_DENIED',{'profile':'platform'})
-bad('mcp-plaintext-token',base({mf:js({'mcpServers':{'local':{'type':'stdio','command':'qian-tool','env':{'QIAN_TOKEN':'plain-test-value'}}}})}),mf,'/mcpServers/local/env/QIAN_TOKEN','SECRET_LITERAL')
+bad('mcp-platform-stdio',base({mf:js({'mcpServers':{'local':{'type':'stdio','command':'kun-tool'}}})}),mf,'/mcpServers/local/type','POLICY_DENIED',{'profile':'platform'})
+bad('mcp-plaintext-token',base({mf:js({'mcpServers':{'local':{'type':'stdio','command':'kun-tool','env':{'KUN_TOKEN':'plain-test-value'}}}})}),mf,'/mcpServers/local/env/KUN_TOKEN','SECRET_LITERAL')
 bad('mcp-unapproved-egress',base({mf:js({'mcpServers':{'remote':{'type':'http','url':'https://outside.example.test/mcp'}}})}),mf,'/mcpServers/remote/url','POLICY_DENIED')
 bad('tool-nested-tenant',base({tf:js(tool(inputSchema={'type':'object','additionalProperties':False,'properties':{'nested':{'type':'object','properties':{'tenantId':{'type':'string'}}}}}))}),tf,'/inputSchema/properties/nested/properties/tenantId','POLICY_DENIED')
 bad('tool-write-not-idempotent',base({tf:js(tool(sideEffect='write',idempotent=False))}),tf,'/idempotent','SCHEMA_INVALID')
 wrong=tool();wrong['schemaSha256']='0'*64
 bad('tool-wrong-hash',base({tf:js(wrong)}),tf,'/schemaSha256','HASH_MISMATCH')
-bad('manifest-pointer-escape',manifest(base(),surfaces={'skills':'./../outside'}),'.qian-plugin/plugin.json','/surfaces/skills','PATH_INVALID')
-bad('manifest-unknown-property',manifest(base(),unknown=True),'.qian-plugin/plugin.json','/unknown','SCHEMA_INVALID')
+bad('manifest-pointer-escape',manifest(base(),surfaces={'skills':'./../outside'}),'.kun-plugin/plugin.json','/surfaces/skills','PATH_INVALID')
+bad('manifest-unknown-property',manifest(base(),unknown=True),'.kun-plugin/plugin.json','/unknown','SCHEMA_INVALID')
 bad('markdown-link-escape',base({sf:md({'name':'guide','description':DESC},'[外部文件](../../../outside.md)')}),sf,'','PATH_INVALID')
 bad('patch-duplicate-identity',base({pf:'- id: files\n  config: {}\n- id: files\n  config: {}\n'}),pf,'/1/id','NAME_MISMATCH')
-bad('manifest-symlink',manifest(base(),surfaces={'tools':'./linked'}),'.qian-plugin/plugin.json','/surfaces/tools','PATH_INVALID',symlinks={'linked':'outside'})
-bad('inject-provides-overlap',manifest(base(),inject=['Files'],provides=['Files']),'.qian-plugin/plugin.json','/provides','POLICY_DENIED')
+bad('manifest-symlink',manifest(base(),surfaces={'tools':'./linked'}),'.kun-plugin/plugin.json','/surfaces/tools','PATH_INVALID',symlinks={'linked':'outside'})
+bad('inject-provides-overlap',manifest(base(),inject=['Files'],provides=['Files']),'.kun-plugin/plugin.json','/provides','POLICY_DENIED')
 bad('yaml-alias',base({sf:'---\nname: guide\ndescription: &d '+DESC+'\nallowed-tools: [*d]\n---\n正文\n'}),sf,'','SYNTAX_INVALID')
 case('metadata-json',base({'metadata/permissions.json':js([{'resource':'customer','actions':['read']}]),'metadata/roles.json':js([{'name':'reader','permissions':['customer:read']}])}))
 case('metadata-custom-directory',manifest(base({'custom/roles.json':'[]\n'}),surfaces={'metadata':'./custom'}))
 case('metadata-root-directory',manifest(base({'roles.json':'[]\n'}),surfaces={'metadata':'./'}))
-bad('metadata-pointer-file',manifest(base({'metadata/roles.json':'[]\n'}),surfaces={'metadata':'./metadata/roles.json'}),'.qian-plugin/plugin.json','/surfaces/metadata','PATH_INVALID')
+bad('metadata-pointer-file',manifest(base({'metadata/roles.json':'[]\n'}),surfaces={'metadata':'./metadata/roles.json'}),'.kun-plugin/plugin.json','/surfaces/metadata','PATH_INVALID')
 bad('metadata-invalid-json',base({'metadata/roles.json':'{"roles":'}),'metadata/roles.json','','SYNTAX_INVALID')
 bad('metadata-duplicate-key',base({'metadata/roles.json':'{"name":"reader","name":"owner"}'}),'metadata/roles.json','/name','SYNTAX_INVALID')
 bad('metadata-plaintext-secret',base({'metadata/roles.json':'{"apiKey":"DO-NOT-LEAK"}'}),'metadata/roles.json','/apiKey','SECRET_LITERAL')
-bad('metadata-symlink',manifest(base(),surfaces={'metadata':'./linked'}),'.qian-plugin/plugin.json','/surfaces/metadata','PATH_INVALID',symlinks={'linked':'outside'})
+bad('metadata-symlink',manifest(base(),surfaces={'metadata':'./linked'}),'.kun-plugin/plugin.json','/surfaces/metadata','PATH_INVALID',symlinks={'linked':'outside'})
 # 清单准入（S1-RT-004）：缺任一 S1 必填字段、OCI 引用用 tag、scope 种类非法、工具输入含租户字段、inject 无 Provider。
 for field in json.loads((ROOT/'schemas/v2/plugin.schema.json').read_text())['required']:
  value=copy.deepcopy(MANIFEST);value.pop(field)
- bad('manifest-missing-'+field,{'.qian-plugin/plugin.json':js(value)},'.qian-plugin/plugin.json','/'+field,'SCHEMA_INVALID')
+ bad('manifest-missing-'+field,{'.kun-plugin/plugin.json':js(value)},'.kun-plugin/plugin.json','/'+field,'SCHEMA_INVALID')
 workload={**MANIFEST['policy'],'sandbox':'workload'}
-image='oci://registry.example.test/qian/fixture'
-bad('manifest-oci-tag',manifest(base(),runtime={'form':'service','image':image+':1.0.0'},policy=workload),'.qian-plugin/plugin.json','/runtime/image','SCHEMA_INVALID')
+image='oci://registry.example.test/kun/fixture'
+bad('manifest-oci-tag',manifest(base(),runtime={'form':'service','image':image+':1.0.0'},policy=workload),'.kun-plugin/plugin.json','/runtime/image','SCHEMA_INVALID')
 case('manifest-oci-digest',manifest(base(),runtime={'form':'service','image':image+'@sha256:'+'a'*64},policy=workload))
-bad('manifest-scope-kind',manifest(base(),scopes=['global','tenant','org']),'.qian-plugin/plugin.json','/scopes/2','SCHEMA_INVALID')
+bad('manifest-scope-kind',manifest(base(),scopes=['global','tenant','org']),'.kun-plugin/plugin.json','/scopes/2','SCHEMA_INVALID')
 top=tool(inputSchema={'type':'object','additionalProperties':False,'properties':{'tenantId':{'type':'string'}}})
 bad('tool-top-level-tenant',base({tf:js(top)}),tf,'/inputSchema/properties/tenantId','SCHEMA_INVALID')
 # 工具输入的租户字段（S1-AGT-002）：顶层由 tool.schema.json 的 propertyNames（v0 TenantFieldName）拒绝，嵌套、$defs、数组项与组合子句由语义检查拒绝；
@@ -159,7 +159,7 @@ case('tool-tenant-lookalike',base({tf:js(tool(inputSchema=schema({'lieutenant':{
 # propertyNames 不合格时两侧都指向出错的属性名本身。
 bad('mcp-invalid-server-name',base({mf:js({'mcpServers':{'Bad_Name':{'type':'http','url':'https://api.example.test/mcp'}}})}),mf,'/mcpServers/Bad_Name','SCHEMA_INVALID')
 keys={'serviceKeys':['Data','Registry']}
-bad('inject-without-provider',manifest(base(),inject=['Data','Files']),'.qian-plugin/plugin.json','/inject/1','REFERENCE_UNKNOWN',keys)
+bad('inject-without-provider',manifest(base(),inject=['Data','Files']),'.kun-plugin/plugin.json','/inject/1','REFERENCE_UNKNOWN',keys)
 case('inject-with-provider',manifest(base(),inject=['Data']),options=keys)
 case('inject-unchecked-without-catalog',manifest(base(),inject=['Files']))
 # 未成对的代理项（S1-RT-022）：JSON 与 YAML 里的这类转义两端同样拒绝，致命错误只报它自己；转义的代理对照常接受。U 是文本里反斜杠加 u 的转义前缀。
@@ -190,18 +190,18 @@ case('metadata-json-bom',base({'metadata/roles.json':chr(0xfeff)+js([{'name':'re
 # UI v2（S1-YUE-001）：结构与静态语义同一组向量供 TS/.NET 读取；浏览器 SDK 也消费这些向量，
 # uiRuntimeValid 明确区分静态可索引描述与当前 MF2 加载支持的子集，不放宽任何表面校验。
 UI_BASE = {
- '$schema':'https://qian.dev/schemas/ui/v2',
+ '$schema':'https://kun.dev/schemas/ui/v2',
  'federation':{'manifest':'/remotes/example/mf-manifest.json','exposes':['Page','Widget','Settings']},
- 'engines':{'qian':'^0.1.0'},
- 'pages':[{'route':'/example','expose':'Page','permission':'qian.example:item:read','nav':{'title':'示例','icon':'folder','order':1}}]
+ 'engines':{'jiangxin':'^0.1.0'},
+ 'pages':[{'route':'/example','expose':'Page','permission':'kun.example:item:read','nav':{'title':'示例','icon':'folder','order':1}}]
 }
 UI_BRIDGE = {
- 'slots':['qian.shell.nav/v1','qian.shell.client-action/v1'],'navigate':['/example'],'notify':False,
- 'capabilities':[{'id':'qian.example/save','permission':'qian.example:item:write','sideEffect':'write'}]
+ 'slots':['kun.shell.nav/v1','kun.shell.client-action/v1'],'navigate':['/example'],'notify':False,
+ 'capabilities':[{'id':'kun.example/save','permission':'kun.example:item:write','sideEffect':'write'}]
 }
 UI_ACTION = {
- 'slot':'qian.shell.client-action/v1','id':'save','title':'保存','description':'保存当前内容',
- 'permission':'qian.example:item:write','expose':'Page',
+ 'slot':'kun.shell.client-action/v1','id':'save','title':'保存','description':'保存当前内容',
+ 'permission':'kun.example:item:write','expose':'Page',
  'parameters':{'type':'object','additionalProperties':False,'properties':{}}
 }
 UI_FULL = copy.deepcopy(UI_BASE)
@@ -219,15 +219,15 @@ def ui_bad(name, edit, pointer, code='SCHEMA_INVALID', source=UI_FULL):
 
 ui_case('legacy-pages',UI_BASE,runtime=False)
 UI_WIDGETS=copy.deepcopy(UI_BASE)
-UI_WIDGETS['widgets']=[{'type':'qian.file','expose':'Widget'}]
-UI_WIDGETS['settingsCards']=[{'expose':'Settings','scope':'tenant','permission':'qian.example:settings:write'}]
+UI_WIDGETS['widgets']=[{'type':'kun.file','expose':'Widget'}]
+UI_WIDGETS['settingsCards']=[{'expose':'Settings','scope':'tenant','permission':'kun.example:settings:write'}]
 ui_case('spec-widgets-settings',UI_WIDGETS,runtime=False)
 ui_case('bridge-contributions',UI_FULL)
 ui_case('declared-custom-path',UI_FULL,file='frontend/entry.json',declared=True)
-ui_bad('missing-engine',lambda d:d['engines'].pop('qian'),'/engines/qian')
+ui_bad('missing-engine',lambda d:d['engines'].pop('jiangxin'),'/engines/jiangxin')
 ui_bad('unknown-field',lambda d:d.update(hidden=True),'/hidden')
 ui_bad('unknown-nav-field',lambda d:d['pages'][0]['nav'].update(hidden=True),'/pages/0/nav/hidden')
-ui_bad('bad-schema',lambda d:d.update({'$schema':'https://qian.dev/schemas/ui/v99'}),'/$schema')
+ui_bad('bad-schema',lambda d:d.update({'$schema':'https://kun.dev/schemas/ui/v99'}),'/$schema')
 ui_bad('empty-exposes',lambda d:d['federation'].update(exposes=[]),'/federation/exposes')
 ui_bad('duplicate-exposes',lambda d:d['federation']['exposes'].append('Page'),'/federation/exposes')
 ui_bad('unknown-page-expose',lambda d:d['pages'][0].update(expose='Missing'),'/pages/0/expose','REFERENCE_UNKNOWN')
@@ -235,12 +235,12 @@ ui_bad('duplicate-page-route',lambda d:d['pages'].append(copy.deepcopy(d['pages'
 ui_bad('parent-route',lambda d:d['pages'][0].update(route='/safe/../escape'),'/pages/0/route')
 ui_bad('space-route',lambda d:d['pages'][0].update(route='/bad path'),'/pages/0/route')
 ui_bad('missing-bridge',lambda d:d.pop('bridge'),'/bridge')
-ui_bad('unknown-slot',lambda d:d['contributions'][0].update(slot='qian.shell.unknown/v1'),'/contributions/0/slot')
+ui_bad('unknown-slot',lambda d:d['contributions'][0].update(slot='kun.shell.unknown/v1'),'/contributions/0/slot')
 ui_bad('missing-action-parameters',lambda d:d['contributions'][0].pop('parameters'),'/contributions/0/parameters')
 ui_bad('bad-action-schema',lambda d:d['contributions'][0].update(parameters={'type':99}),'/contributions/0/parameters/type')
 ui_bad('unknown-contribution-field',lambda d:d['contributions'][0].update(hidden=True),'/contributions/0/hidden')
-ui_bad('unallowed-slot',lambda d:d['bridge'].update(slots=['qian.shell.nav/v1']),'/contributions/0/slot','POLICY_DENIED')
-ui_bad('unallowed-page-nav',lambda d:d['bridge'].update(slots=['qian.shell.client-action/v1']),'/pages/0','POLICY_DENIED')
+ui_bad('unallowed-slot',lambda d:d['bridge'].update(slots=['kun.shell.nav/v1']),'/contributions/0/slot','POLICY_DENIED')
+ui_bad('unallowed-page-nav',lambda d:d['bridge'].update(slots=['kun.shell.client-action/v1']),'/pages/0','POLICY_DENIED')
 ui_bad('duplicate-contribution',lambda d:d['contributions'].append(copy.deepcopy(d['contributions'][0])),'/contributions/1/id','NAME_MISMATCH')
 ui_bad('duplicate-bridge-capability',lambda d:d['bridge']['capabilities'].append(copy.deepcopy(d['bridge']['capabilities'][0])),'/bridge/capabilities/1/id','NAME_MISMATCH')
 ui_bad('unknown-widget-field',lambda d:d['widgets'][0].update(hidden=True),'/widgets/0/hidden',source=UI_WIDGETS)
@@ -259,7 +259,7 @@ def encoded_files(file,data):
  files=base({file:raw(data)})
  return manifest(files,runtime=config_runtime) if file==config_file else files
 for target,file,content in [
- ('manifest','.qian-plugin/plugin.json',js({**MANIFEST,'description':encoding_text})),
+ ('manifest','.kun-plugin/plugin.json',js({**MANIFEST,'description':encoding_text})),
  ('metadata','metadata/roles.json',js({'label':encoding_text})),
  ('markdown',cf,md({'description':encoding_text},encoding_text)),
  ('config-schema',config_file,js({'type':'object','description':encoding_text}))]:

@@ -20,7 +20,7 @@ namespace Kun.Identity.Server.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasDefaultSchema("plugin_qian_identity")
+                .HasDefaultSchema("plugin_kun_identity")
                 .HasAnnotation("ProductVersion", "10.0.11")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
@@ -90,7 +90,7 @@ namespace Kun.Identity.Server.Migrations
                     b.HasIndex("Status", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_status_occurred_at");
 
-                    b.ToTable("outbox_messages", "plugin_qian_identity");
+                    b.ToTable("outbox_messages", "plugin_kun_identity");
                 });
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreApplication", b =>
@@ -173,7 +173,7 @@ namespace Kun.Identity.Server.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_open_iddict_applications_client_id");
 
-                    b.ToTable("open_iddict_applications", "plugin_qian_identity");
+                    b.ToTable("open_iddict_applications", "plugin_kun_identity");
                 });
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreAuthorization", b =>
@@ -226,7 +226,7 @@ namespace Kun.Identity.Server.Migrations
                     b.HasIndex("ApplicationId", "Status", "Subject", "Type")
                         .HasDatabaseName("ix_open_iddict_authorizations_application_id_status_subject_ty~");
 
-                    b.ToTable("open_iddict_authorizations", "plugin_qian_identity");
+                    b.ToTable("open_iddict_authorizations", "plugin_kun_identity");
                 });
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreScope", b =>
@@ -278,7 +278,7 @@ namespace Kun.Identity.Server.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_open_iddict_scopes_name");
 
-                    b.ToTable("open_iddict_scopes", "plugin_qian_identity");
+                    b.ToTable("open_iddict_scopes", "plugin_kun_identity");
                 });
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreToken", b =>
@@ -355,7 +355,7 @@ namespace Kun.Identity.Server.Migrations
                     b.HasIndex("ApplicationId", "Status", "Subject", "Type")
                         .HasDatabaseName("ix_open_iddict_tokens_application_id_status_subject_type");
 
-                    b.ToTable("open_iddict_tokens", "plugin_qian_identity");
+                    b.ToTable("open_iddict_tokens", "plugin_kun_identity");
                 });
 
             modelBuilder.Entity("Kun.Identity.Server.CaptchaRow", b =>
@@ -380,7 +380,7 @@ namespace Kun.Identity.Server.Migrations
                     b.HasIndex("ExpiresAt")
                         .HasDatabaseName("ix_login_captchas_expires_at");
 
-                    b.ToTable("login_captchas", "plugin_qian_identity");
+                    b.ToTable("login_captchas", "plugin_kun_identity");
                 });
 
             modelBuilder.Entity("Kun.Identity.Server.ClientRow", b =>
@@ -448,7 +448,7 @@ namespace Kun.Identity.Server.Migrations
                     b.HasKey("ClientId")
                         .HasName("pk_clients");
 
-                    b.ToTable("clients", "plugin_qian_identity", t =>
+                    b.ToTable("clients", "plugin_kun_identity", t =>
                         {
                             t.HasCheckConstraint("ck_clients_type", "type IN ('confidential', 'public', 'machine', 'agent')");
                         });
@@ -527,9 +527,9 @@ namespace Kun.Identity.Server.Migrations
                         .HasDatabaseName("ix_external_identities_tenant_id_connector_id_subject")
                         .HasFilter("is_deleted = false");
 
-                    b.ToTable("external_identities", "plugin_qian_identity");
+                    b.ToTable("external_identities", "plugin_kun_identity");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Identity.Server.LoginAuditRow", b =>
@@ -622,7 +622,7 @@ namespace Kun.Identity.Server.Migrations
                     b.HasIndex("PersonId", "OccurredAt")
                         .HasDatabaseName("ix_login_audits_person_id_occurred_at");
 
-                    b.ToTable("login_audits", "plugin_qian_identity");
+                    b.ToTable("login_audits", "plugin_kun_identity");
                 });
 
             modelBuilder.Entity("Kun.Identity.Server.LoginTicketRow", b =>
@@ -709,7 +709,7 @@ namespace Kun.Identity.Server.Migrations
                     b.HasIndex("ExpiresAt")
                         .HasDatabaseName("ix_login_tickets_expires_at");
 
-                    b.ToTable("login_tickets", "plugin_qian_identity", t =>
+                    b.ToTable("login_tickets", "plugin_kun_identity", t =>
                         {
                             t.HasCheckConstraint("ck_login_tickets_purpose", "purpose IN ('selection', 'password_change')");
                         });
@@ -763,7 +763,7 @@ namespace Kun.Identity.Server.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_logout_deliveries_client_id_session_id");
 
-                    b.ToTable("logout_deliveries", "plugin_qian_identity");
+                    b.ToTable("logout_deliveries", "plugin_kun_identity");
                 });
 
             modelBuilder.Entity("Kun.Identity.Server.MembershipRow", b =>
@@ -855,12 +855,12 @@ namespace Kun.Identity.Server.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_memberships_tenant_id_person_id");
 
-                    b.ToTable("memberships", "plugin_qian_identity", t =>
+                    b.ToTable("memberships", "plugin_kun_identity", t =>
                         {
                             t.HasCheckConstraint("ck_memberships_status", "status IN ('active', 'disabled', 'locked', 'purged')");
                         });
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Identity.Server.PasswordHistoryRow", b =>
@@ -890,7 +890,7 @@ namespace Kun.Identity.Server.Migrations
                     b.HasIndex("PersonId", "CreatedAt")
                         .HasDatabaseName("ix_password_history_person_id_created_at");
 
-                    b.ToTable("password_history", "plugin_qian_identity");
+                    b.ToTable("password_history", "plugin_kun_identity");
                 });
 
             modelBuilder.Entity("Kun.Identity.Server.PersonIdentifierRow", b =>
@@ -949,7 +949,7 @@ namespace Kun.Identity.Server.Migrations
                         .HasDatabaseName("ix_person_identifiers_kind_value")
                         .HasFilter("is_deleted = false");
 
-                    b.ToTable("person_identifiers", "plugin_qian_identity", t =>
+                    b.ToTable("person_identifiers", "plugin_kun_identity", t =>
                         {
                             t.HasCheckConstraint("ck_person_identifiers_kind", "kind IN ('phone', 'email', 'username')");
                         });
@@ -1050,7 +1050,7 @@ namespace Kun.Identity.Server.Migrations
                     b.HasKey("Id")
                         .HasName("pk_persons");
 
-                    b.ToTable("persons", "plugin_qian_identity", t =>
+                    b.ToTable("persons", "plugin_kun_identity", t =>
                         {
                             t.HasCheckConstraint("ck_persons_password_hash", "password_hash IS NULL OR password_hash LIKE '$argon2id$%'");
 
@@ -1150,7 +1150,7 @@ namespace Kun.Identity.Server.Migrations
                         .HasDatabaseName("ix_sessions_tenant_id")
                         .HasFilter("revoked_at IS NULL");
 
-                    b.ToTable("sessions", "plugin_qian_identity");
+                    b.ToTable("sessions", "plugin_kun_identity");
                 });
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreAuthorization", b =>

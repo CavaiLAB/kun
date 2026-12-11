@@ -100,7 +100,7 @@ internal sealed partial class KunDataMigrator(IServiceScopeFactory scopes, IData
 
     // 锁键只由 schema 决定：与连接串、宿主或副本无关，同一插件的迁移在所有副本间互斥。
     internal static long LockKey(string schema) =>
-        BinaryPrimitives.ReadInt64BigEndian(SHA256.HashData(Encoding.UTF8.GetBytes("qian.data.migrate:" + schema)));
+        BinaryPrimitives.ReadInt64BigEndian(SHA256.HashData(Encoding.UTF8.GetBytes("kun.data.migrate:" + schema)));
 
     private static async Task ExecuteAsync(KunStrictDbContext context, string sql, long key, CancellationToken cancellationToken)
     {

@@ -19,11 +19,11 @@ Kun.Configuration.SecretVersion.Reference.init -> void
 Kun.Configuration.SecretVersion.SecretVersion(string! Reference, long Version) -> void
 Kun.Configuration.SecretVersion.Version.get -> long
 Kun.Configuration.SecretVersion.Version.init -> void
-const Kun.Configuration.ConfigEvents.SecretDeleteCapabilityId = "qian.config:secret:delete" -> string!
-const Kun.Configuration.ConfigEvents.SecretResolveCapabilityId = "qian.config:secret:resolve" -> string!
-const Kun.Configuration.ConfigEvents.SecretRewrapCapabilityId = "qian.config:secret:rewrap" -> string!
-const Kun.Configuration.ConfigEvents.SecretRotateCapabilityId = "qian.config:secret:rotate" -> string!
-const Kun.Configuration.ConfigEvents.SecretWriteCapabilityId = "qian.config:secret:write" -> string!
+const Kun.Configuration.ConfigEvents.SecretDeleteCapabilityId = "kun.config:secret:delete" -> string!
+const Kun.Configuration.ConfigEvents.SecretResolveCapabilityId = "kun.config:secret:resolve" -> string!
+const Kun.Configuration.ConfigEvents.SecretRewrapCapabilityId = "kun.config:secret:rewrap" -> string!
+const Kun.Configuration.ConfigEvents.SecretRotateCapabilityId = "kun.config:secret:rotate" -> string!
+const Kun.Configuration.ConfigEvents.SecretWriteCapabilityId = "kun.config:secret:write" -> string!
 const Kun.Configuration.SecretOperations.Delete = "delete" -> string!
 const Kun.Configuration.SecretOperations.Resolve = "resolve" -> string!
 const Kun.Configuration.SecretOperations.Rewrap = "rewrap" -> string!

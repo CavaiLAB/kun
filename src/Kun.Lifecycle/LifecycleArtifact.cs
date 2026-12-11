@@ -10,7 +10,7 @@ namespace Kun.Lifecycle;
 // 安装前从制品读出的清单要点；完整的静态校验与登记仍由 Registry 完成。
 internal sealed partial class LifecycleArtifact
 {
-    internal const string ManifestPath = ".qian-plugin/plugin.json";
+    internal const string ManifestPath = ".kun-plugin/plugin.json";
     internal const string Declarative = "declarative";
     internal required string Digest { get; init; }
     internal required string PluginId { get; init; }

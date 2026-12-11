@@ -101,7 +101,7 @@ Find its `POST /demo/orders` request in the Aspire Dashboard.
    The envelope carries the producer, actor, message ID and W3C trace parent.
 3. The EF relay claims the row and opens `outbox.publish` with its stored parent. The Order
    sample logs the delivery. Its span tags include the event type and message ID.
-4. In a host configured with RabbitMQ, the publisher sends the envelope to `qian.events`
+4. In a host configured with RabbitMQ, the publisher sends the envelope to `kun.events`
    under the subject `order.completed`. A registered subscriber restores the envelope's parent
    for its `consume order.completed` span and acknowledges after successful processing.
    The publish and consume spans share the trace that the command stored in the envelope.

@@ -4,12 +4,12 @@ using Kun.Runtime;
 
 namespace Kun.Dev.TenantOps;
 
-// 本机手测的受限运营（S1-TEN-027）：持平台超管，但不持 qian.tenancy:admin:reset-credential，用来看带初始密码开户与更换管理员被拒时页面的提示（R165）。
+// 本机手测的受限运营（S1-TEN-027）：持平台超管，但不持 kun.tenancy:admin:reset-credential，用来看带初始密码开户与更换管理员被拒时页面的提示（R165）。
 // 平台目前只有超管一个平台角色，持角色即持全部已登记的权限点，所以在真实旁路之前收窄：只对这个身份、只扣这一个权限点，按旁路拒绝处理（不写审计）；
 // 其余判定原样交给真实旁路。只有本机手测宿主的运营入口认这个身份，产品宿主与外壳联调环境都没有它。
 internal sealed class DevLimitedOperatorBypass(ISuperadminBypass inner) : ISuperadminBypass
 {
-    internal const string Withheld = "qian.tenancy:admin:reset-credential";
+    internal const string Withheld = "kun.tenancy:admin:reset-credential";
 
     public ValueTask<PermissionDecision> AuthorizeAsync(SuperadminAccess access, CancellationToken cancellationToken = default) =>
         access.Subject.Id == DevKeys.LimitedOperator && access.Permission == Withheld
@@ -17,7 +17,7 @@ internal sealed class DevLimitedOperatorBypass(ISuperadminBypass inner) : ISuper
             : inner.AuthorizeAsync(access, cancellationToken);
 }
 
-// 运营入口每个请求解析的 qian.tenancy 上下文：只把超管旁路换成 DevLimitedOperatorBypass，其余原样转发。
+// 运营入口每个请求解析的 kun.tenancy 上下文：只把超管旁路换成 DevLimitedOperatorBypass，其余原样转发。
 internal sealed class DevLimitedOperatorContext(IPluginContext inner) : IPluginContext
 {
     public PluginEntry Entry => inner.Entry;

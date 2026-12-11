@@ -14,7 +14,7 @@ Kun.Lifecycle.LifecycleRuntimeOptions
 Kun.Lifecycle.LifecycleRuntimeOptions.Hooks.get -> System.Func<string!, string!, Kun.Lifecycle.IPluginLifecycleHooks?>!
 Kun.Lifecycle.LifecycleRuntimeOptions.Hooks.init -> void
 Kun.Lifecycle.LifecycleRuntimeOptions.LifecycleRuntimeOptions() -> void
-const Kun.Lifecycle.LifecycleDbContext.Schema = "plugin_qian_lifecycle" -> string!
+const Kun.Lifecycle.LifecycleDbContext.Schema = "plugin_kun_lifecycle" -> string!
 static Kun.Lifecycle.LifecycleComponent.OptionalInject.get -> System.Collections.Generic.IReadOnlyList<Kun.Runtime.ServiceKey>!
 static Kun.Lifecycle.LifecycleEventHandlers.AddKunLifecycleEvents(this Kun.Mediator.KunMediatorBuilder! builder) -> Kun.Mediator.KunMediatorBuilder!
 static Kun.Lifecycle.LifecyclePlugin.OptionalInject.get -> System.Collections.Generic.IReadOnlyList<Kun.Runtime.ServiceKey>!

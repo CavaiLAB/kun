@@ -20,7 +20,7 @@ namespace Kun.ModelGateway.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasDefaultSchema("plugin_qian_model_gateway")
+                .HasDefaultSchema("plugin_kun_model_gateway")
                 .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
@@ -90,7 +90,7 @@ namespace Kun.ModelGateway.Migrations
                     b.HasIndex("Status", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_status_occurred_at");
 
-                    b.ToTable("outbox_messages", "plugin_qian_model_gateway");
+                    b.ToTable("outbox_messages", "plugin_kun_model_gateway");
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.CatalogChange", b =>
@@ -125,7 +125,7 @@ namespace Kun.ModelGateway.Migrations
                     b.HasKey("Actor", "Key")
                         .HasName("pk_changes");
 
-                    b.ToTable("changes", "plugin_qian_model_gateway");
+                    b.ToTable("changes", "plugin_kun_model_gateway");
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.CatalogModel", b =>
@@ -186,7 +186,7 @@ namespace Kun.ModelGateway.Migrations
                     b.HasIndex("UpstreamId")
                         .HasDatabaseName("ix_models_upstream_id");
 
-                    b.ToTable("models", "plugin_qian_model_gateway");
+                    b.ToTable("models", "plugin_kun_model_gateway");
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.GpuWorksUsageReceipt", b =>
@@ -237,9 +237,9 @@ namespace Kun.ModelGateway.Migrations
                     b.HasIndex("UpstreamId", "At")
                         .HasDatabaseName("ix_gpuworks_usage_upstream_id_at");
 
-                    b.ToTable("gpuworks_usage", "plugin_qian_model_gateway");
+                    b.ToTable("gpuworks_usage", "plugin_kun_model_gateway");
 
-                    b.HasAnnotation("Qian:CrossTenantManagement", true);
+                    b.HasAnnotation("Kun:CrossTenantManagement", true);
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.Upstream", b =>
@@ -323,7 +323,7 @@ namespace Kun.ModelGateway.Migrations
                     b.HasKey("Id")
                         .HasName("pk_upstreams");
 
-                    b.ToTable("upstreams", "plugin_qian_model_gateway");
+                    b.ToTable("upstreams", "plugin_kun_model_gateway");
                 });
 
             modelBuilder.Entity("Kun.ModelGateway.CatalogModel", b =>

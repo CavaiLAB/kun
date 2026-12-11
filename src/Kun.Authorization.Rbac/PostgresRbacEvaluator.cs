@@ -16,7 +16,7 @@ internal sealed class PostgresRbacEvaluator(IDataService data, ITenantContext te
 {
     // PRD 7.5：Redis，TTL 10 分钟；授予、撤销与策略安装递增修订号，旧快照不再被读取，TTL 只负责回收。
     internal static readonly TimeSpan SnapshotTtl = TimeSpan.FromMinutes(10);
-    private const string KeyPrefix = "qian.authz/rbac/v1:";
+    private const string KeyPrefix = "kun.authz/rbac/v1:";
 
     internal ValueTask<AuthorizationExplanation> EvaluateAsync(PermissionRequest request, CancellationToken ct) => EvaluateAsync(request, null, ct);
 

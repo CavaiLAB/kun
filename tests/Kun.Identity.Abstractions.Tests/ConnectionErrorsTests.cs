@@ -23,7 +23,7 @@ public sealed class ConnectionErrorsTests
             ("CONNECTION_ADDRESS_NOT_ALLOWED", ErrorKind.Protocol, 502)
         ], Codes.Select(code => (code.Code, code.Kind, code.Status ?? 0)));
         // 都归身份组件，都不可原样重试；文案没有占位符（地址不放行的文案不带地址），中英两种语言都有。
-        Assert.All(Codes, code => Assert.Equal(("qian.identity", false), (code.Owner, code.Retryable)));
+        Assert.All(Codes, code => Assert.Equal(("kun.identity", false), (code.Owner, code.Retryable)));
         Assert.All(Codes, code => Assert.Empty(code.Parameters));
         Assert.All(Codes, code => Assert.Equal(["en", "zh-CN"], code.Message.Keys.Order(StringComparer.Ordinal)));
         Assert.All(Codes, code => Assert.Contains(code, IdentityErrors.All));

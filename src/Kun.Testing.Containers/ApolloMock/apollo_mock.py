@@ -117,7 +117,7 @@ STATE = State(60)
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "qian-apollo-mock/1"
+    server_version = "kun-apollo-mock/1"
 
     # ---------- 输出 ----------
     def send_json(self, status: int, body: object) -> None:
@@ -186,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
         if seg[:1] == ["services"]:
             host = self.headers.get("Host") or "localhost"
             if seg == ["services", "config"]:
-                return self.send_json(200, [{"appName": "APOLLO-CONFIGSERVICE", "instanceId": "qian-apollo-mock", "homepageUrl": f"http://{host}/"}])
+                return self.send_json(200, [{"appName": "APOLLO-CONFIGSERVICE", "instanceId": "kun-apollo-mock", "homepageUrl": f"http://{host}/"}])
             return self.send_json(200, [])
         if len(seg) == 4 and seg[0] == "configs":
             app_id, cluster, ns = seg[1], seg[2], normalize_namespace(seg[3])

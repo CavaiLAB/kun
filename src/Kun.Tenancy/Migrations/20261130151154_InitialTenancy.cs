@@ -12,11 +12,11 @@ namespace Kun.Tenancy.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.EnsureSchema(
-                name: "plugin_qian_tenancy");
+                name: "plugin_kun_tenancy");
 
             migrationBuilder.CreateTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_tenancy",
+                schema: "plugin_kun_tenancy",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -39,7 +39,7 @@ namespace Kun.Tenancy.Migrations
 
             migrationBuilder.CreateTable(
                 name: "tenant_admins",
-                schema: "plugin_qian_tenancy",
+                schema: "plugin_kun_tenancy",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(36)", maxLength: 36, nullable: false),
@@ -57,7 +57,7 @@ namespace Kun.Tenancy.Migrations
 
             migrationBuilder.CreateTable(
                 name: "tenant_provision_steps",
-                schema: "plugin_qian_tenancy",
+                schema: "plugin_kun_tenancy",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(36)", maxLength: 36, nullable: false),
@@ -73,7 +73,7 @@ namespace Kun.Tenancy.Migrations
 
             migrationBuilder.CreateTable(
                 name: "tenants",
-                schema: "plugin_qian_tenancy",
+                schema: "plugin_kun_tenancy",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -101,25 +101,25 @@ namespace Kun.Tenancy.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_outbox_messages_status_occurred_at",
-                schema: "plugin_qian_tenancy",
+                schema: "plugin_kun_tenancy",
                 table: "outbox_messages",
                 columns: new[] { "status", "occurred_at" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_tenant_admins_tenant_id",
-                schema: "plugin_qian_tenancy",
+                schema: "plugin_kun_tenancy",
                 table: "tenant_admins",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_tenant_provision_steps_tenant_id",
-                schema: "plugin_qian_tenancy",
+                schema: "plugin_kun_tenancy",
                 table: "tenant_provision_steps",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_tenants_code",
-                schema: "plugin_qian_tenancy",
+                schema: "plugin_kun_tenancy",
                 table: "tenants",
                 column: "code",
                 unique: true);
@@ -130,19 +130,19 @@ namespace Kun.Tenancy.Migrations
         {
             migrationBuilder.DropTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_tenancy");
+                schema: "plugin_kun_tenancy");
 
             migrationBuilder.DropTable(
                 name: "tenant_admins",
-                schema: "plugin_qian_tenancy");
+                schema: "plugin_kun_tenancy");
 
             migrationBuilder.DropTable(
                 name: "tenant_provision_steps",
-                schema: "plugin_qian_tenancy");
+                schema: "plugin_kun_tenancy");
 
             migrationBuilder.DropTable(
                 name: "tenants",
-                schema: "plugin_qian_tenancy");
+                schema: "plugin_kun_tenancy");
         }
     }
 }

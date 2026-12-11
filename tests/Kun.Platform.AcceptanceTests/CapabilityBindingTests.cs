@@ -18,9 +18,9 @@ public sealed partial class CapabilityTests
         var runtime = host.App.Services.GetRequiredService<CrmCommandRuntime>();
         var tenant = host.App.Services.GetRequiredService<ITenantContext>();
         using var scope = tenant.BeginScope(Guid.ParseExact(A, "D")); var caller = runtime.Source();
-        var registrations = caller.List(CapabilityBindingRegistration.Key).Where(item => item.Name.StartsWith("qian.sample.crm/", StringComparison.Ordinal)).ToArray(); Assert.Equal(4, registrations.Length);
+        var registrations = caller.List(CapabilityBindingRegistration.Key).Where(item => item.Name.StartsWith("kun.sample.crm/", StringComparison.Ordinal)).ToArray(); Assert.Equal(4, registrations.Length);
         Assert.Equal(ExecutableNames, registrations.Select(item => item.Name).Order(StringComparer.Ordinal));
-        var binding = caller.Inject<IExecutableCapability>(CapabilityBindingRegistration.Key, "qian.sample.crm/customer.create");
+        var binding = caller.Inject<IExecutableCapability>(CapabilityBindingRegistration.Key, "kun.sample.crm/customer.create");
         Assert.Same(CreateCustomerCommand.KunCapability, binding.Contract);
         Assert.True(binding.Contract.InputSchema["properties"]!["name"]!["sensitive"]!.GetValue<bool>());
         var input = JsonSerializer.SerializeToElement(new CreateCustomerCommand(Guid.CreateVersion7(), "must stay absent"), CrmCommandJson.Default.CreateCustomerCommand);

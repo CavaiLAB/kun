@@ -6,6 +6,8 @@ decision_id: D22
 supersedes: ADR-013 D13.1 的 Storybook 选型；修订 D13.18
 ---
 
+> 2026-12-11 修订说明：现行框架与匠心产品命名见 [ADR-026](./ADR-026-kun-jiangxin-naming.md)。以下保留决策原文。
+
 # ADR-022 统一 Rspress 组件文档与验收
 
 > 本文保留当时的决策。方括号中的能力描述用于标出整理时替换的引擎或下游名称。

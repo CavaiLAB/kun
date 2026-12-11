@@ -20,8 +20,8 @@
         "operationId": "identity.sessionEnd",
         "summary": "结束本客户端持有授权的一个账号会话",
         "description": "依赖方在人点「退出登录」时服务端对服务端地调用：先结束身份服务里的这次登录，成了再删自己的会话。公开客户端没有密钥，不能用；客户端还要有结束会话端点的权限（登记里的 ept:end_session）。",
-        "x-qian-side-effect": "write",
-        "x-qian-discovery-metadata": "kun_session_end_endpoint",
+        "x-kun-side-effect": "write",
+        "x-kun-discovery-metadata": "kun_session_end_endpoint",
         "security": [
           {
             "clientSecretBasic": []
@@ -65,7 +65,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -75,7 +75,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -85,7 +85,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -95,7 +95,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -105,7 +105,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }

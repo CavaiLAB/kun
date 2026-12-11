@@ -54,7 +54,7 @@ public sealed class OrgInvitationFlowTests(PostgresFixture postgres, RedisFixtur
             Assert.Contains(token, delivered.HtmlBody, StringComparison.Ordinal);
             Assert.Contains("&lt;欢迎&gt;", delivered.HtmlBody, StringComparison.Ordinal);
         }
-        Assert.NotEqual(token, await host.Text("SELECT invite_token FROM plugin_qian_identity.org_invitations"));
+        Assert.NotEqual(token, await host.Text("SELECT invite_token FROM plugin_kun_identity.org_invitations"));
 
         var browser = host.NewBrowser();
         var guestPath = $"api/identity/invitations/{token}";
@@ -101,7 +101,7 @@ public sealed class OrgInvitationFlowTests(PostgresFixture postgres, RedisFixtur
         var replay = await browser.Json(HttpMethod.Post, guestPath + "/apply",
             new { email = Address, challenge_id = challengeId, code = match.Groups[1].Value, display_name = "读者", password = Password });
         Assert.Equal(HttpStatusCode.BadRequest, replay.Status);
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.memberships WHERE person_id = (SELECT person_id FROM plugin_qian_identity.org_join_applications WHERE id = @app)", ("app", application)));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.memberships WHERE person_id = (SELECT person_id FROM plugin_kun_identity.org_join_applications WHERE id = @app)", ("app", application)));
 
         var pending = await browser.Json(HttpMethod.Post, "api/identity/login", new { client_id = "web", identifier = Address, password = Password });
         Assert.Equal(HttpStatusCode.OK, pending.Status);
@@ -135,10 +135,10 @@ public sealed class OrgInvitationFlowTests(PostgresFixture postgres, RedisFixtur
         Assert.Equal("approved", (await remote.Channel.Reader.ReadAsync(ct)).Status);
         await peerServices.DisposeAsync();
 
-        Assert.Equal("2", await host.Text("SELECT count(*) FROM plugin_qian_identity.member_relations WHERE membership_id = @member AND is_primary", ("member", member)));
-        Assert.Equal(Address, await host.Text("SELECT email FROM plugin_qian_identity.user_profiles WHERE membership_id = @member", ("member", member)));
-        Assert.Equal("active", await host.Text("SELECT status FROM plugin_qian_identity.memberships WHERE id = @member", ("member", member)));
-        Assert.StartsWith("$argon2id$", await host.Text("SELECT password_hash FROM plugin_qian_identity.persons WHERE id = (SELECT person_id FROM plugin_qian_identity.memberships WHERE id = @member)", ("member", member)), StringComparison.Ordinal);
+        Assert.Equal("2", await host.Text("SELECT count(*) FROM plugin_kun_identity.member_relations WHERE membership_id = @member AND is_primary", ("member", member)));
+        Assert.Equal(Address, await host.Text("SELECT email FROM plugin_kun_identity.user_profiles WHERE membership_id = @member", ("member", member)));
+        Assert.Equal("active", await host.Text("SELECT status FROM plugin_kun_identity.memberships WHERE id = @member", ("member", member)));
+        Assert.StartsWith("$argon2id$", await host.Text("SELECT password_hash FROM plugin_kun_identity.persons WHERE id = (SELECT person_id FROM plugin_kun_identity.memberships WHERE id = @member)", ("member", member)), StringComparison.Ordinal);
 
         var loggedIn = await browser.Json(HttpMethod.Post, "api/identity/login", new { client_id = "web", identifier = Address, password = Password });
         Assert.Equal(HttpStatusCode.OK, loggedIn.Status);
@@ -149,7 +149,7 @@ public sealed class OrgInvitationFlowTests(PostgresFixture postgres, RedisFixtur
             ["client_id"] = "mobile",
             ["redirect_uri"] = host.Issuer + "mobile-callback",
             ["response_type"] = "code",
-            ["scope"] = "openid qian.api",
+            ["scope"] = "openid kun.api",
             ["code_challenge_method"] = "S256",
             ["code_challenge"] = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32)),
             ["nonce"] = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(24))
@@ -181,7 +181,7 @@ public sealed class OrgInvitationFlowTests(PostgresFixture postgres, RedisFixtur
             var payload = FormattableString.Invariant($"{entry.GetProperty("previousHash").GetString()}|{entry.GetProperty("sequence").GetInt64()}|{entry.GetProperty("occurredAt").GetDateTimeOffset().ToUnixTimeMilliseconds()}|{entry.GetProperty("actor").GetString()}|{entry.GetProperty("action").GetString()}|{json}");
             Assert.Equal("sha256:" + OrgConsoleService.Hash(payload), entry.GetProperty("entryHash").GetString());
         }
-        await host.Exec("UPDATE plugin_qian_identity.operation_audit_entries SET summary = '修改过的摘要' WHERE sequence = 2");
+        await host.Exec("UPDATE plugin_kun_identity.operation_audit_entries SET summary = '修改过的摘要' WHERE sequence = 2");
         Assert.False((await RequestAsync(admin, HttpMethod.Get, "api/integrations/audit/overview")).Body.GetProperty("chainValid").GetBoolean());
     }
 

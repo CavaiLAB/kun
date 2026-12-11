@@ -11,7 +11,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace Kun.Platform.Host;
 
 /// <summary>
-/// 网关 S2S 认证：两个 JWT 方案共用网关的签发方与 JWKS，受众分别是 <c>qian-platform</c>（能力目录、导航、外壳目录、有效权限）与 <c>qian-operations</c>（平台运营接口，R144）。
+/// 网关 S2S 认证：两个 JWT 方案共用网关的签发方与 JWKS，受众分别是 <c>jiangxin-platform</c>（能力目录、导航、外壳目录、有效权限）与 <c>jiangxin-operations</c>（平台运营接口，R144）。
 /// 默认方案按路由实际匹配到的端点选其一（<see cref="Select"/>）：运营端点组里的端点只认运营方案，其余端点只认平台方案，受众错配即 401。
 /// 只装这两个方案：不认浏览器 Cookie，也不认身份服务签发的外部访问令牌（签发方与受众都不符）。
 /// 令牌必须完整校验 issuer、受众、有效期与签名，只接受 RS256；载荷即主体快照（冻结的 S2S claim 集），接受 user / service / agent。
@@ -20,11 +20,11 @@ namespace Kun.Platform.Host;
 public static class GatewayS2s
 {
     /// <summary>按匹配到的端点转发的默认方案。</summary>
-    public const string Scheme = "qian-s2s";
-    /// <summary>受众 <c>qian-platform</c> 的方案。</summary>
-    public const string PlatformScheme = "qian-s2s-platform";
-    /// <summary>受众 <c>qian-operations</c> 的方案。</summary>
-    public const string OperationsScheme = "qian-s2s-operations";
+    public const string Scheme = "kun-s2s";
+    /// <summary>受众 <c>jiangxin-platform</c> 的方案。</summary>
+    public const string PlatformScheme = "kun-s2s-platform";
+    /// <summary>受众 <c>jiangxin-operations</c> 的方案。</summary>
+    public const string OperationsScheme = "kun-s2s-operations";
     private static readonly object Snapshot = new();
 
     internal static void Add(IServiceCollection services, PlatformHostSettings settings, IReadOnlyList<PathString> operations)
@@ -141,7 +141,7 @@ public static class GatewayS2s
 }
 
 /// <summary>
-/// 运营端点组的端点元数据：带它的端点只收受众 <c>qian-operations</c> 的网关 S2S（R144 ①）。<see cref="PlatformHost.MapKunPlatform"/> 把它加在运营端点组上，
+/// 运营端点组的端点元数据：带它的端点只收受众 <c>jiangxin-operations</c> 的网关 S2S（R144 ①）。<see cref="PlatformHost.MapKunPlatform"/> 把它加在运营端点组上，
 /// 租户运营接口与经 <see cref="PlatformHostComposition.AddOperations"/> 挂上的端点都在组里；扩展不直接使用它。
 /// </summary>
 internal sealed class OperationsAudience

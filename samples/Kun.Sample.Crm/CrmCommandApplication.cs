@@ -41,7 +41,7 @@ public static class CrmCommandApplication
         {
             // 调用方可以先登记数据组件（如同进程的身份库）：Kun 数据约定不占框架当前主体端口（S1-KUN-017），下面的 AddKunSecurity 照样生效。
             configure?.Invoke(builder);
-            platform = builder.Configuration["Qian:Profile"] == "platform" || builder.Services.Any(service => service.ServiceType == typeof(PluginEndpointOptions));
+            platform = builder.Configuration["Kun:Profile"] == "platform" || builder.Services.Any(service => service.ServiceType == typeof(PluginEndpointOptions));
             if (platform && !builder.Services.Any(service => service.ServiceType == typeof(PluginEndpointOptions)))
                 builder.Services.AddKunPluginEndpoints(sp => sp.GetRequiredService<CrmCommandRuntime>().Loader.GetContext("registry", ScopeKey.Global));
             var reader = builder.Configuration["S2S:ReaderClientId"] ?? throw new InvalidOperationException("缺少 S2S:ReaderClientId。");
@@ -91,7 +91,7 @@ public static class CrmCommandApplication
                         ConnectionMultiplexer.Connect(ConfigurationOptions.Parse(Connection("Redis")).Apply(options => options.AbortOnConnectFail = false)));
                     builder.Services.TryAddSingleton<ITenantContextPropagator>(sp => new TenantContextPropagator(sp.GetRequiredService<ITenantContext>()));
                     builder.Services.TryAddSingleton<CustomerCreatedReceipts>();
-                    builder.Services.AddKunEventsSubscriber("qian.sample.crm", subscriber => subscriber.Subscribe<CrmCustomerCreated, CustomerCreatedHandler>("customer-created"));
+                    builder.Services.AddKunEventsSubscriber("kun.sample.crm", subscriber => subscriber.Subscribe<CrmCustomerCreated, CustomerCreatedHandler>("customer-created"));
                 }
             }
             builder.Services.AddSingleton<IPermissionRegistry, PermissionRegistry>();
@@ -129,15 +129,15 @@ public static class CrmCommandApplication
             var source = runtime.Source(); var commands = source.Inject<ICrmCommands>(CrmDefinition.Key);
             var result = await commands.CreateAsync(command, ct).ConfigureAwait(false);
             return Results.Created("/api/customers/" + result.Id, result);
-        }).RequireAuthorization("crm-data-writer").RequireKunPermission("qian.sample.crm:customer:write")
+        }).RequireAuthorization("crm-data-writer").RequireKunPermission("kun.sample.crm:customer:write")
             .BindCrmPlugin(platform, "customer.create").Produces<CustomerItem>(StatusCodes.Status201Created);
         app.MapGet("/api/customers", async (int? skip, int? take, CrmCommandRuntime runtime, CancellationToken ct) =>
             Results.Ok(await runtime.Source().Inject<ICrmCommands>(CrmDefinition.Key).ListAsync(new ListCustomersQuery(skip ?? 0, take ?? 100), ct).ConfigureAwait(false)))
-            .RequireAuthorization("crm-command-reader").RequireKunPermission("qian.sample.crm:customer:read")
+            .RequireAuthorization("crm-command-reader").RequireKunPermission("kun.sample.crm:customer:read")
             .BindCrmPlugin(platform, "customer.list").Produces<CustomerPage>();
         app.MapGet("/api/customers/{id:guid}", async (Guid id, CrmCommandRuntime runtime, CancellationToken ct) =>
             Results.Ok(await runtime.Source().Inject<ICrmCommands>(CrmDefinition.Key).GetAsync(new GetCustomerQuery(id), ct).ConfigureAwait(false)))
-            .RequireAuthorization("crm-command-reader").RequireKunPermission("qian.sample.crm:customer:read")
+            .RequireAuthorization("crm-command-reader").RequireKunPermission("kun.sample.crm:customer:read")
             .BindCrmPlugin(platform, "customer.get").Produces<CustomerItem>();
         // 当前主体在本租户的有效权限（含风险、step-up 与终端元数据）；主体与租户只取自已验证令牌。
         app.MapKunAuthz(http => http.RequestServices.GetRequiredService<CrmCommandRuntime>().AuthzSource());
@@ -145,7 +145,7 @@ public static class CrmCommandApplication
     }
     private static RouteHandlerBuilder BindCrmPlugin(this RouteHandlerBuilder endpoint, bool platform, string capability)
     {
-        var binding = new PluginEndpointBinding("crm", "qian.sample.crm", CapabilityBindingRegistration.Key, "qian.sample.crm/" + capability);
+        var binding = new PluginEndpointBinding("crm", "kun.sample.crm", CapabilityBindingRegistration.Key, "kun.sample.crm/" + capability);
         return platform ? endpoint.RequireKunPlugin(binding) : endpoint.WithMetadata(binding);
     }
 }

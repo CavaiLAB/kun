@@ -25,7 +25,7 @@ public sealed class ErrorResponseTests : IAsyncLifetime
     private const string TraceId = "4bf92f3577b34da6a3ce929d0e0e4736";
 
     private static readonly ErrorCode OrderLocked = ErrorCode.Business(
-        "ORDER_LOCKED", 409, "qian.sample.crm",
+        "ORDER_LOCKED", 409, "kun.sample.crm",
         ErrorCatalogTests.Text("订单已锁定", "Order locked"),
         ErrorCatalogTests.Text("订单已进入审批，不能修改。", "The order is under approval and cannot be changed."));
 

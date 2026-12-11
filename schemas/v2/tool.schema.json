@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/schemas/tool/v2",
+  "$id": "https://kun.dev/schemas/tool/v2",
   "type": "object",
   "additionalProperties": false,
   "patternProperties": {
@@ -40,7 +40,7 @@
             "properties": {
               "propertyNames": {
                 "not": {
-                  "$ref": "https://qian.dev/contracts/v0/capability-entry.schema.json#/$defs/TenantFieldName"
+                  "$ref": "https://kun.dev/contracts/v0/capability-entry.schema.json#/$defs/TenantFieldName"
                 }
               }
             }
@@ -53,10 +53,10 @@
       "$ref": "https://json-schema.org/draft/2020-12/schema"
     },
     "sideEffect": {
-      "$ref": "https://qian.dev/contracts/v0/capability-entry.schema.json#/$defs/SideEffect"
+      "$ref": "https://kun.dev/contracts/v0/capability-entry.schema.json#/$defs/SideEffect"
     },
     "policyHint": {
-      "$ref": "https://qian.dev/contracts/v0/capability-entry.schema.json#/$defs/PolicyHint"
+      "$ref": "https://kun.dev/contracts/v0/capability-entry.schema.json#/$defs/PolicyHint"
     },
     "idempotent": {
       "description": "sideEffect 不为 read 时必须为 true，且 inputSchema 必须有必填的 idempotencyKey。",
@@ -96,10 +96,10 @@
       }
     },
     "dataClassification": {
-      "$ref": "https://qian.dev/contracts/v0/capability-entry.schema.json#/$defs/DataClassification"
+      "$ref": "https://kun.dev/contracts/v0/capability-entry.schema.json#/$defs/DataClassification"
     },
     "costTier": {
-      "$ref": "https://qian.dev/contracts/v0/capability-entry.schema.json#/$defs/CostTier"
+      "$ref": "https://kun.dev/contracts/v0/capability-entry.schema.json#/$defs/CostTier"
     },
     "contractVersion": {
       "description": "契约族版本标签（如 files-v1），便于按族弃用。",
@@ -109,17 +109,17 @@
       "pattern": "^[a-z][a-z0-9.-]*$"
     },
     "schemaSha256": {
-      "$ref": "https://qian.dev/contracts/v0/capability-entry.schema.json#/$defs/SchemaSha256"
+      "$ref": "https://kun.dev/contracts/v0/capability-entry.schema.json#/$defs/SchemaSha256"
     },
     "audit": {
       "description": "为 true 时命令级审计强制记录（sideEffect 不为 read 时默认 true）。",
       "type": "boolean"
     },
     "agent": {
-      "$ref": "https://qian.dev/contracts/v0/capability-entry.schema.json#/$defs/AgentExposure"
+      "$ref": "https://kun.dev/contracts/v0/capability-entry.schema.json#/$defs/AgentExposure"
     },
     "$schema": {
-      "const": "https://qian.dev/schemas/tool/v2"
+      "const": "https://kun.dev/schemas/tool/v2"
     },
     "binding": {
       "type": "object",

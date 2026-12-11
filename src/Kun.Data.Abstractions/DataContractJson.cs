@@ -16,13 +16,13 @@ public static class DataContractJson
     });
     /// <summary>Filter AST 元数据。</summary>
     public static JsonTypeInfo<FilterExpression> FilterTypeInfo => Context.FilterExpression;
-    /// <summary>记录变更载荷元数据，也是 qian.record.changed.v1 登记到事件目录的 JsonTypeInfo。</summary>
+    /// <summary>记录变更载荷元数据，也是 kun.record.changed.v1 登记到事件目录的 JsonTypeInfo。</summary>
     public static JsonTypeInfo<RecordChangedPayload> RecordChangedPayloadTypeInfo => Context.RecordChangedPayload;
     /// <summary>数据规则元数据。</summary>
     public static JsonTypeInfo<DataRulePolicy> RulePolicyTypeInfo => Context.DataRulePolicy;
     /// <summary>基准类型目录（GET /api/data/meta/types）元数据。</summary>
     public static JsonTypeInfo<DataTypeCatalog> DataTypeCatalogTypeInfo => Context.DataTypeCatalog;
-    /// <summary>方言描述数据（qian.data.dialect/v1）元数据。</summary>
+    /// <summary>方言描述数据（kun.data.dialect/v1）元数据。</summary>
     public static JsonTypeInfo<DbDialect> DialectTypeInfo => Context.DbDialect;
     /// <summary>字段定义元数据。</summary>
     public static JsonTypeInfo<DataFieldDefinition> FieldDefinitionTypeInfo => Context.DataFieldDefinition;
@@ -54,8 +54,8 @@ public static class DataContractSchemas
     public static string SystemVariables => Read("system-variables.json");
     /// <summary>数据规则 JSON Schema。</summary>
     public static string RulePolicy => Read("data-rule-policy.schema.json");
-    /// <summary>记录变更载荷 Schema，即 qian.record.changed.v1 信封里 payload 的结构。</summary>
-    public static string RecordChangedPayload => Read("qian.record.changed.v1.schema.json");
+    /// <summary>记录变更载荷 Schema，即 kun.record.changed.v1 信封里 payload 的结构。</summary>
+    public static string RecordChangedPayload => Read("kun.record.changed.v1.schema.json");
     /// <summary>整条记录事件消息的 Schema：引用 v0 冻结信封，约束 Kun.EventBus 写入端生成的那一层信封与其中的载荷。</summary>
     public static string RecordChangedEnvelope => Read("record-changed-envelope.schema.json");
     /// <summary>基准类型目录、方言数据与字段定义的 JSON Schema。</summary>

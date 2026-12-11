@@ -35,8 +35,8 @@ public sealed partial class PatchPersistenceTests
             services.AddKunData<AuditDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(AuditDbContext.Schema));
         });
         await running.Runtime.MountAsync([
-            new PluginDefinition(new PluginEntry("audit", "qian.audit", "1.0.0", ScopeKey.Global, 0, Patch("{}")), new AuditPlugin(), [AuditDefinition.Key]),
-            new PluginDefinition(new PluginEntry("authz", "qian.authz", "1.1.0", ScopeKey.Global, 0, Patch("{}")), new AuthzPlugin(), [AuthzEnforcement.Key])
+            new PluginDefinition(new PluginEntry("audit", "kun.audit", "1.0.0", ScopeKey.Global, 0, Patch("{}")), new AuditPlugin(), [AuditDefinition.Key]),
+            new PluginDefinition(new PluginEntry("authz", "kun.authz", "1.1.0", ScopeKey.Global, 0, Patch("{}")), new AuthzPlugin(), [AuthzEnforcement.Key])
         ], Ct);
         Assert.Equal(PluginState.Ready, running.Runtime.GetState("authz", ScopeKey.Global));
         using var permissions = await GrantDataReader(running, tenant);
@@ -58,7 +58,7 @@ public sealed partial class PatchPersistenceTests
         }, configureEndpoints: app =>
         {
             app.UseAuthorization();
-            app.MapKunDataTypes((route, permission) => route.RequireKunPermission(permission), new PluginEndpointBinding("data", "qian.data", DataDefinition.Key, version: "1.0.0"));
+            app.MapKunDataTypes((route, permission) => route.RequireKunPermission(permission), new PluginEndpointBinding("data", "kun.data", DataDefinition.Key, version: "1.0.0"));
         });
 
         var dialects = running.Host.Services.GetRequiredService<IDataDialectRegistry>();
@@ -71,8 +71,8 @@ public sealed partial class PatchPersistenceTests
 
         for (var attempt = 0; attempt < 2; attempt++)
         {
-            // 使用仓库清单的真实入口和 provides；这是已装配代码的挂卸验收，不冒充 qian add 安装。
-            using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/qian.data.dialect.pg/.qian-plugin/plugin.json")));
+            // 使用仓库清单的真实入口和 provides；这是已装配代码的挂卸验收，不冒充 kun add 安装。
+            using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/kun.data.dialect.pg/.kun-plugin/plugin.json")));
             var root = manifest.RootElement;
             var entry = (IKunPlugin)Activator.CreateInstance(Type.GetType(root.GetProperty("runtime").GetProperty("entry").GetString()!, throwOnError: true)!)!;
             await running.Runtime.MountAsync([new PluginDefinition(
@@ -125,8 +125,8 @@ public sealed partial class PatchPersistenceTests
 
     private static async Task<IDisposable> GrantDataReader(RunningRegistry running, AsyncLocalTenantContext tenant)
     {
-        static JsonElement Read(string name) => JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/qian.data/metadata", name)));
-        var catalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("qian.data", "1.0.0", Read("permissions.json"), Read("roles.json"));
+        static JsonElement Read(string name) => JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/kun.data/metadata", name)));
+        var catalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("kun.data", "1.0.0", Read("permissions.json"), Read("roles.json"));
         var data = running.Host.Services.GetRequiredService<IDataService>();
         await new PostgresPermissionCatalogStore(data).PutAsync(catalog, Ct);
         foreach (var id in new[] { HttpTenantA, HttpTenantB })
@@ -134,7 +134,7 @@ public sealed partial class PatchPersistenceTests
             using var current = tenant.BeginScope(Guid.ParseExact(id, "D"));
             var roles = new PostgresTenantRoleStore(data, tenant);
             await roles.EnsureBuiltinsAsync("test-bootstrap", Ct);
-            await roles.InstallDefaultsAsync("qian.data", "1.0.0", null, "test-bootstrap", Ct);
+            await roles.InstallDefaultsAsync("kun.data", "1.0.0", null, "test-bootstrap", Ct);
             await roles.AssignAsync("tenant.owner", "service", "reader", "test-bootstrap", Ct);
         }
         return running.Host.Services.GetRequiredService<IPermissionRegistry>().Register("1.0.0", catalog.Permissions);

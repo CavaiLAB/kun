@@ -12,14 +12,14 @@ namespace Kun.ModelGateway.Migrations
         {
             migrationBuilder.AddColumn<string>(
                 name: "api_keys",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 table: "upstreams",
                 type: "jsonb",
                 nullable: true);
 
             migrationBuilder.AddColumn<string>(
                 name: "connection_mode",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 table: "upstreams",
                 type: "text",
                 nullable: false,
@@ -31,12 +31,12 @@ namespace Kun.ModelGateway.Migrations
         {
             migrationBuilder.DropColumn(
                 name: "api_keys",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 table: "upstreams");
 
             migrationBuilder.DropColumn(
                 name: "connection_mode",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 table: "upstreams");
         }
     }

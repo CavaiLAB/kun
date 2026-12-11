@@ -8,10 +8,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kun.Data;
 
-/// <summary>qian.data 自身的表（plugin_qian_data）：序号规则与计数器、数据连接档案；结构随包内 EF 迁移交付，由迁移任务建表。</summary>
+/// <summary>kun.data 自身的表（plugin_kun_data）：序号规则与计数器、数据连接档案；结构随包内 EF 迁移交付，由迁移任务建表。</summary>
 internal sealed class DataSystemDbContext(DbContextOptions<DataSystemDbContext> options, ITenantContext tenant) : KunStrictDbContext(options, tenant)
 {
-    public const string Schema = "plugin_qian_data";
+    public const string Schema = "plugin_kun_data";
     /// <summary>租户内连接名唯一索引。</summary>
     public const string NameIndex = "ux_data_connections_tenant_id_name";
 
@@ -74,7 +74,7 @@ internal static class DataSystemContext
                 var before = ConnectionString(builder);
                 Apply(sp, builder, configure);
                 if (before is not null && ConnectionString(builder) != before)
-                    throw new KunDataMisconfiguredException("序号服务与数据连接档案必须使用同一个 qian.data 系统库连接。");
+                    throw new KunDataMisconfiguredException("序号服务与数据连接档案必须使用同一个 kun.data 系统库连接。");
             });
             return;
         }

@@ -46,7 +46,7 @@ public sealed partial class PlatformHostTests(PostgresFixture postgres) : CrmHos
         var jwksUri = new Uri(new Uri(jwks.Urls.Single()), ".well-known/jwks.json");
         // 用例自己的扩展端点（四、七用）：平台扩展端点一个不带组件绑定，一个带组件端点绑定却不声明权限点，一个带路由参数、能匹配运营前缀下的路径；
         // 一个运营扩展端点经 AddOperations 挂在 /api/host-operations 下。
-        var binding = new PluginEndpointBinding("crm", "qian.sample.crm", CapabilityBindingRegistration.Key, ListId);
+        var binding = new PluginEndpointBinding("crm", "kun.sample.crm", CapabilityBindingRegistration.Key, ListId);
         await using var platform = await StartPlatformHost(business, jwksUri, extend: composition => composition
             .MapEndpoints((endpoints, _) =>
             {
@@ -57,15 +57,15 @@ public sealed partial class PlatformHostTests(PostgresFixture postgres) : CrmHos
             .AddOperations("/api/host-operations", (endpoints, _) => endpoints.MapGet("/api/host-operations/ping", () => Results.Text("operations"))));
         var runtime = platform.Runtime;
 
-        // 一、插件树：仓库交付的 platform profile（base / shell / model-gateway 三个组合包）经宿主 overlay 关掉没有 Provider 的条目，config 换成 qian.config；
+        // 一、插件树：仓库交付的 platform profile（base / shell / model-gateway 三个组合包）经宿主 overlay 关掉没有 Provider 的条目，config 换成 kun.config；
         //     参考应用由扩展 overlay 加进全局 scope。全部条目 Ready，平台组件清单没有骨架标记，组件目录就是仓库里的 plugins/<组件>。
         Assert.True(runtime.IsReady);
         Assert.Equal(["audit", "authz", "capabilities", "config", "crm", "data", "events", "lifecycle", "registry", "tenancy"],
             runtime.Profile.Entries.Select(entry => entry.Id).Order(StringComparer.Ordinal));
-        Assert.Equal(["qian.bundle.base@1.0.1", "qian.bundle.model-gateway@1.0.1", "qian.bundle.shell@1.0.1"],
+        Assert.Equal(["kun.bundle.base@1.0.1", "kun.bundle.model-gateway@1.0.1", "kun.bundle.shell@1.0.1"],
             runtime.Profile.Layers.Where(layer => layer.Kind == "bundle").Select(layer => layer.Reference!).Order(StringComparer.Ordinal));
-        var configVersion = JsonNode.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins", "qian.config", ".qian-plugin", "plugin.json")))!["version"]!.GetValue<string>();
-        Assert.Equal("qian.config@" + configVersion, runtime.Profile.Entries.Single(entry => entry.Id == "config").Plugin);
+        var configVersion = JsonNode.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins", "kun.config", ".kun-plugin", "plugin.json")))!["version"]!.GetValue<string>();
+        Assert.Equal("kun.config@" + configVersion, runtime.Profile.Entries.Single(entry => entry.Id == "config").Plugin);
         foreach (var entry in runtime.Profile.Entries)
         {
             Assert.True(runtime.Loader.GetState(entry.Id, ScopeKey.Global) == PluginState.Ready, entry.Id + " " + runtime.Loader.GetFailure(entry.Id, ScopeKey.Global));
@@ -154,7 +154,7 @@ public sealed partial class PlatformHostTests(PostgresFixture postgres) : CrmHos
         var rejected = new (string Case, string Path, string? Token)[]
         {
             ("没有令牌", Catalog, null),
-            ("签发方", Catalog, PlatformS2s(signing, A, Writer, "service", issuer: "https://other-gateway.qian.test/s2s")),
+            ("签发方", Catalog, PlatformS2s(signing, A, Writer, "service", issuer: "https://other-gateway.kun.test/s2s")),
             ("运营受众到平台端点", Catalog, PlatformS2s(signing, A, Writer, "service", audience: PlatformHostSettings.OperationsAudience)),
             ("平台受众到运营端点", Tenants, PlatformS2s(signing, null, "root")),
             ("两个受众", Catalog, PlatformS2s(signing, A, Writer, "service", edit: payload => payload["aud"] = new[] { PlatformHostSettings.PlatformAudience, PlatformHostSettings.OperationsAudience })),
@@ -176,7 +176,7 @@ public sealed partial class PlatformHostTests(PostgresFixture postgres) : CrmHos
             }
         using (var cookie = new HttpRequestMessage(HttpMethod.Get, Catalog))
         {
-            cookie.Headers.Add("Cookie", "qian.sid=" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)));
+            cookie.Headers.Add("Cookie", "kun.sid=" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)));
             await AssertHttp(await client.SendAsync(cookie, Ct), HttpStatusCode.Unauthorized, "UNAUTHENTICATED");
         }
 
@@ -211,7 +211,7 @@ public sealed partial class PlatformHostTests(PostgresFixture postgres) : CrmHos
     // 租户列表响应里的租户 Id（按响应顺序）。
     private static string[] Ids(string list) => [.. JsonNode.Parse(list)!["items"]!.AsArray().Select(item => (string)item!["id"]!)];
 
-    // 网关用网关宿主 appsettings.json 的生产路由表（R144 ②：能力与有效权限进 qian-platform，租户运营进 qian-operations，两个簇同一服务地址），
+    // 网关用网关宿主 appsettings.json 的生产路由表（R144 ②：能力与有效权限进 jiangxin-platform，租户运营进 jiangxin-operations，两个簇同一服务地址），
     // 只把簇地址换成本宿主的回环地址；本宿主经网关的 JWKS 验签。与参考宿主的外壳 bootstrap（ShellBootstrapTests）、经外壳执行应用能力（ShellInvokeTests）同一契约。
     [Fact]
     public async Task 生产网关路由表加本宿主跑外壳bootstrap与参考宿主同一契约_持平台超管的运营经运营簇读租户_用户经通用执行入口以本人执行module应用能力且审计记user()
@@ -253,8 +253,8 @@ public sealed partial class PlatformHostTests(PostgresFixture postgres) : CrmHos
             foreach (var name in new[] { "remotes", "mounted", "entitled", "permissions" }) Assert.Empty(managed[name]!.AsArray());
         }
 
-        // 三、持平台超管的平台身份：控制台目录给出平台组件 qian.tenancy 的远程（制品快照里的 UI 清单原文）、菜单与只读权限码，不代管——
-        //     宿主给声明了 UI 清单的条目包上导航包装（R144 ②）；同一身份经网关的运营簇（受众 qian-operations）读租户列表 200。
+        // 三、持平台超管的平台身份：控制台目录给出平台组件 kun.tenancy 的远程（制品快照里的 UI 清单原文）、菜单与只读权限码，不代管——
+        //     宿主给声明了 UI 清单的条目包上导航包装（R144 ②）；同一身份经网关的运营簇（受众 jiangxin-operations）读租户列表 200。
         var (operatorPerson, operatorPhone) = await NewPerson(business, "平台运营", platform: true);
         await new PostgresPlatformRoleStore(platform.Services.GetRequiredService<IDataService>(), platformTenant, platform.AuthzRole)
             .AssignSuperadminAsync(operatorPerson.Id.ToString("D"), "root", Ct);
@@ -264,19 +264,19 @@ public sealed partial class PlatformHostTests(PostgresFixture postgres) : CrmHos
             var granted = await Bootstrap(operatorClient, address, operatorCookies);
             Assert.Equal(["/api/capabilities/console"], seen); seen.Clear();
             Assert.False((bool)granted["managed"]!);
-            Assert.Equal(["global|qian.tenancy"], granted["mounted"]!.AsArray().Select(item => (string)item!));
+            Assert.Equal(["global|kun.tenancy"], granted["mounted"]!.AsArray().Select(item => (string)item!));
             Assert.Equal(granted["mounted"]!.ToJsonString(), granted["entitled"]!.ToJsonString());
             var console = Assert.Single(granted["remotes"]!.AsArray())!;
-            // 远程模块的版本取自仓库里 qian.tenancy 的清单：组件文件夹改了文件要升版本（S1-DEC-037），测试跟着清单走，不写死。
-            var tenancyVersion = JsonNode.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins", "qian.tenancy", ".qian-plugin", "plugin.json")))!["version"]!.GetValue<string>();
-            Assert.Equal(("qian.tenancy", tenancyVersion, "global"), ((string?)console["id"], (string?)console["version"], (string?)console["scope"]));
-            Assert.True(JsonNode.DeepEquals(JsonNode.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins", "qian.tenancy", "ui", "manifest.json"))), console["manifest"]));
+            // 远程模块的版本取自仓库里 kun.tenancy 的清单：组件文件夹改了文件要升版本（S1-DEC-037），测试跟着清单走，不写死。
+            var tenancyVersion = JsonNode.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins", "kun.tenancy", ".kun-plugin", "plugin.json")))!["version"]!.GetValue<string>();
+            Assert.Equal(("kun.tenancy", tenancyVersion, "global"), ((string?)console["id"], (string?)console["version"], (string?)console["scope"]));
+            Assert.True(JsonNode.DeepEquals(JsonNode.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins", "kun.tenancy", "ui", "manifest.json"))), console["manifest"]));
             Assert.Equal(["/tenants"], granted["navigation"]!.AsArray().Select(item => (string)item!["route"]!));
-            Assert.Equal(["qian.tenancy:tenant:read"], granted["permissions"]!.AsArray().Select(item => (string)item!));
+            Assert.Equal(["kun.tenancy:tenant:read"], granted["permissions"]!.AsArray().Select(item => (string)item!));
             var tenants = Ids(await Through(operatorClient, address, "api/tenancy/tenants"));
             Assert.Contains(A, tenants);
             Assert.Equal(["/api/tenancy/tenants"], seen); seen.Clear();
-            // 网关路由不区分大小写：运营路径的大小写与结尾斜杠变体同样经运营簇（受众 qian-operations）原样转给本宿主，本宿主按匹配到的端点选运营受众，结果与规范路径相同。
+            // 网关路由不区分大小写：运营路径的大小写与结尾斜杠变体同样经运营簇（受众 jiangxin-operations）原样转给本宿主，本宿主按匹配到的端点选运营受众，结果与规范路径相同。
             foreach (var variant in new[] { "api/Tenancy/tenants", "API/tenancy/tenants", "api/tenancy/tenants/" })
             {
                 Assert.Equal(tenants, Ids(await Through(operatorClient, address, variant)));
@@ -360,7 +360,7 @@ public sealed partial class PlatformHostTests(PostgresFixture postgres) : CrmHos
         Assert.Equal(2, ownerEvents.Length);
         Assert.All(ownerEvents, customerEvent => Assert.Equal((CrmEvents.CustomerCreated, "user", ownerId), (customerEvent.GetProperty("type").GetString(),
             customerEvent.GetProperty("actor").GetProperty("kind").GetString(), customerEvent.GetProperty("actor").GetProperty("id").GetString())));
-        var commands = ownerTrail.Where(record => record.CapabilityId.StartsWith("qian.sample.crm/", StringComparison.Ordinal)).ToArray();
+        var commands = ownerTrail.Where(record => record.CapabilityId.StartsWith("kun.sample.crm/", StringComparison.Ordinal)).ToArray();
         Assert.Equal([CreateId, GetId, CreateId], commands.Select(command => command.CapabilityId));
         Assert.All(commands, command => Assert.Equal(("user", ownerId, (string?)null, "api", "success"),
             (command.ActorType, command.ActorId, command.OnBehalfOf, command.Channel, command.Result)));
@@ -368,7 +368,7 @@ public sealed partial class PlatformHostTests(PostgresFixture postgres) : CrmHos
             ownerDecisions);
         var (otherTrail, otherDecisions, otherEvents) = await PlatformTrail(platform, B, customers: 0);
         Assert.Empty(otherEvents);
-        Assert.DoesNotContain(otherTrail, record => record.CapabilityId.StartsWith("qian.sample.crm/", StringComparison.Ordinal));
+        Assert.DoesNotContain(otherTrail, record => record.CapabilityId.StartsWith("kun.sample.crm/", StringComparison.Ordinal));
         Assert.Equal([Allowed(readerId, ListId), Allowed(outsiderId, ListId)], otherDecisions);
         Assert.Contains(plainCustomer, (await ShellList(ownerBrowser, address)).Items.Select(item => item.Id));
         seen.Clear();
@@ -388,10 +388,10 @@ public sealed partial class PlatformHostTests(PostgresFixture postgres) : CrmHos
         Assert.Equal(["/api/authz/me/permissions", "/api/capabilities/navigation", "/api/capabilities/shell"], seen.Order(StringComparer.Ordinal));
         var firstPermissions = await AssertConsistent(browser, address, first, A, "成员甲");
         var remote = Assert.Single(first["remotes"]!.AsArray())!;
-        Assert.Equal(("qian.sample.crm", "1.0.0", "global"), ((string?)remote["id"], (string?)remote["version"], (string?)remote["scope"]));
-        Assert.Equal("/remotes/qian.sample.crm/mf-manifest.json", (string?)remote["manifest"]!["federation"]!["manifest"]);
-        Assert.Equal(["global|qian.sample.crm"], first["mounted"]!.AsArray().Select(item => (string)item!));
-        Assert.Contains("qian.sample.crm:customer:read", firstPermissions); Assert.DoesNotContain("qian.sample.crm:customer:write", firstPermissions);
+        Assert.Equal(("kun.sample.crm", "1.0.0", "global"), ((string?)remote["id"], (string?)remote["version"], (string?)remote["scope"]));
+        Assert.Equal("/remotes/kun.sample.crm/mf-manifest.json", (string?)remote["manifest"]!["federation"]!["manifest"]);
+        Assert.Equal(["global|kun.sample.crm"], first["mounted"]!.AsArray().Select(item => (string)item!));
+        Assert.Contains("kun.sample.crm:customer:read", firstPermissions); Assert.DoesNotContain("kun.sample.crm:customer:write", firstPermissions);
         Assert.Equal(["/customers"], first["navigation"]!.AsArray().Select(item => (string)item!["route"]!));
 
         // 授权变更（身份侧在甲方加授 tenant.owner）：旧令牌在 bootstrap 与三条平台表面都是 401（不做权限判定），刷新会话换到新修订后恢复，权限与菜单随之更新。
@@ -409,7 +409,7 @@ public sealed partial class PlatformHostTests(PostgresFixture postgres) : CrmHos
         var renewed = await Bootstrap(browser, address, cookies);
         var ownerPermissions = await AssertConsistent(browser, address, renewed, A, "成员甲");
         Assert.Equal((long)refreshed["identityRevision"]!, (long)renewed["session"]!["identityRevision"]!);
-        Assert.Contains("qian.sample.crm:customer:write", ownerPermissions);
+        Assert.Contains("kun.sample.crm:customer:write", ownerPermissions);
         Assert.Equal(["/customers", "/customers/new"], renewed["navigation"]!.AsArray().Select(item => (string)item!["route"]!));
 
         // 切换到乙方：会话、租户、远程与权限都随之变化；未挂载的参考应用不出现，其远程清单地址也不在响应里。
@@ -420,7 +420,7 @@ public sealed partial class PlatformHostTests(PostgresFixture postgres) : CrmHos
         Assert.DoesNotContain("mf-manifest.json", text, StringComparison.Ordinal); Assert.DoesNotContain("/remotes/", text, StringComparison.Ordinal);
         Assert.Empty(switched["navigation"]!.AsArray());
         Assert.NotEqual(ownerPermissions, otherPermissions);
-        Assert.DoesNotContain("qian.sample.crm:customer:write", otherPermissions);
+        Assert.DoesNotContain("kun.sample.crm:customer:write", otherPermissions);
 
         static (string, string, string, string, string) Allowed(string actor, string target) => (actor, "allowed", AuthzEnforcement.CommandEntryPoint, target, "role_grant");
     }

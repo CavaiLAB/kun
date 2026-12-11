@@ -1,0 +1,18 @@
+{
+  "$schema": "https://kun.dev/schemas/ui/v2",
+  "federation": { "manifest": "/remotes/kun.sample.crm/mf-manifest.json", "exposes": ["CustomersPage", "CreateCustomerPage"] },
+  "engines": { "jiangxin": "^0.2.0" },
+  "pages": [
+    { "route": "/customers", "expose": "CustomersPage", "permission": "kun.sample.crm:customer:read", "nav": { "title": "客户", "icon": "users", "order": 10 } },
+    { "route": "/customers/new", "expose": "CreateCustomerPage", "permission": "kun.sample.crm:customer:write", "nav": { "title": "新建客户", "order": 20 } }
+  ],
+  "bridge": {
+    "slots": ["kun.shell.nav/v1", "kun.shell.command/v1"],
+    "navigate": ["/customers", "/customers/new"],
+    "notify": true,
+    "capabilities": [
+      { "id": "kun.sample.crm/customer.list", "permission": "kun.sample.crm:customer:read", "sideEffect": "read" },
+      { "id": "kun.sample.crm/customer.create", "permission": "kun.sample.crm:customer:write", "sideEffect": "write" }
+    ]
+  }
+}

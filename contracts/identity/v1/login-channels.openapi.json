@@ -140,7 +140,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -150,7 +150,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -1062,7 +1062,7 @@
         "content": {
           "application/problem+json": {
             "schema": {
-              "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+              "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
             }
           }
         }
@@ -1081,7 +1081,7 @@
         "content": {
           "application/problem+json": {
             "schema": {
-              "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+              "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
             }
           }
         }

@@ -12,11 +12,11 @@ namespace Kun.Authorization.Rbac.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.EnsureSchema(
-                name: "plugin_qian_authz");
+                name: "plugin_kun_authz");
 
             migrationBuilder.CreateTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -39,7 +39,7 @@ namespace Kun.Authorization.Rbac.Migrations
 
             migrationBuilder.CreateTable(
                 name: "permission_catalogs",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 columns: table => new
                 {
                     plugin_id = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
@@ -53,7 +53,7 @@ namespace Kun.Authorization.Rbac.Migrations
 
             migrationBuilder.CreateTable(
                 name: "roles",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -69,7 +69,7 @@ namespace Kun.Authorization.Rbac.Migrations
 
             migrationBuilder.CreateTable(
                 name: "subject_identity_revisions",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -85,7 +85,7 @@ namespace Kun.Authorization.Rbac.Migrations
 
             migrationBuilder.CreateTable(
                 name: "tenant_authz_revisions",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -99,7 +99,7 @@ namespace Kun.Authorization.Rbac.Migrations
 
             migrationBuilder.CreateTable(
                 name: "tenant_policy_installs",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -115,7 +115,7 @@ namespace Kun.Authorization.Rbac.Migrations
 
             migrationBuilder.CreateTable(
                 name: "permission_definitions",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 columns: table => new
                 {
                     plugin_id = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
@@ -133,7 +133,7 @@ namespace Kun.Authorization.Rbac.Migrations
                     table.ForeignKey(
                         name: "FK_permission_definitions_permission_catalogs_plugin_id_version",
                         columns: x => new { x.plugin_id, x.version },
-                        principalSchema: "plugin_qian_authz",
+                        principalSchema: "plugin_kun_authz",
                         principalTable: "permission_catalogs",
                         principalColumns: new[] { "plugin_id", "version" },
                         onDelete: ReferentialAction.Cascade);
@@ -141,7 +141,7 @@ namespace Kun.Authorization.Rbac.Migrations
 
             migrationBuilder.CreateTable(
                 name: "policy_packs",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 columns: table => new
                 {
                     plugin_id = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
@@ -156,7 +156,7 @@ namespace Kun.Authorization.Rbac.Migrations
                     table.ForeignKey(
                         name: "FK_policy_packs_permission_catalogs_plugin_id_version",
                         columns: x => new { x.plugin_id, x.version },
-                        principalSchema: "plugin_qian_authz",
+                        principalSchema: "plugin_kun_authz",
                         principalTable: "permission_catalogs",
                         principalColumns: new[] { "plugin_id", "version" },
                         onDelete: ReferentialAction.Cascade);
@@ -164,7 +164,7 @@ namespace Kun.Authorization.Rbac.Migrations
 
             migrationBuilder.CreateTable(
                 name: "resource_types",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 columns: table => new
                 {
                     plugin_id = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
@@ -178,7 +178,7 @@ namespace Kun.Authorization.Rbac.Migrations
                     table.ForeignKey(
                         name: "FK_resource_types_permission_catalogs_plugin_id_version",
                         columns: x => new { x.plugin_id, x.version },
-                        principalSchema: "plugin_qian_authz",
+                        principalSchema: "plugin_kun_authz",
                         principalTable: "permission_catalogs",
                         principalColumns: new[] { "plugin_id", "version" },
                         onDelete: ReferentialAction.Cascade);
@@ -186,7 +186,7 @@ namespace Kun.Authorization.Rbac.Migrations
 
             migrationBuilder.CreateTable(
                 name: "grants",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -205,7 +205,7 @@ namespace Kun.Authorization.Rbac.Migrations
                     table.ForeignKey(
                         name: "FK_grants_roles_role_id",
                         column: x => x.role_id,
-                        principalSchema: "plugin_qian_authz",
+                        principalSchema: "plugin_kun_authz",
                         principalTable: "roles",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Cascade);
@@ -213,7 +213,7 @@ namespace Kun.Authorization.Rbac.Migrations
 
             migrationBuilder.CreateTable(
                 name: "role_assignments",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -231,7 +231,7 @@ namespace Kun.Authorization.Rbac.Migrations
                     table.ForeignKey(
                         name: "FK_role_assignments_roles_role_id",
                         column: x => x.role_id,
-                        principalSchema: "plugin_qian_authz",
+                        principalSchema: "plugin_kun_authz",
                         principalTable: "roles",
                         principalColumn: "id",
                         onDelete: ReferentialAction.Cascade);
@@ -239,32 +239,32 @@ namespace Kun.Authorization.Rbac.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_grants_role_id",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 table: "grants",
                 column: "role_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_grants_tenant_id_role_id_plugin_id_permission_code_source",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 table: "grants",
                 columns: new[] { "tenant_id", "role_id", "plugin_id", "permission_code", "source" },
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_outbox_messages_status_occurred_at",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 table: "outbox_messages",
                 columns: new[] { "status", "occurred_at" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_role_assignments_role_id",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 table: "role_assignments",
                 column: "role_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_role_assignments_tenant_id_role_id_subject_type_subject_id",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 table: "role_assignments",
                 columns: new[] { "tenant_id", "role_id", "subject_type", "subject_id" },
                 unique: true)
@@ -272,7 +272,7 @@ namespace Kun.Authorization.Rbac.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_roles_tenant_id_code",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 table: "roles",
                 columns: new[] { "tenant_id", "code" },
                 unique: true)
@@ -280,19 +280,19 @@ namespace Kun.Authorization.Rbac.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_subject_identity_revisions_tenant_id",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 table: "subject_identity_revisions",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_tenant_authz_revisions_tenant_id",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 table: "tenant_authz_revisions",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_tenant_policy_installs_tenant_id",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 table: "tenant_policy_installs",
                 column: "tenant_id");
         }
@@ -302,47 +302,47 @@ namespace Kun.Authorization.Rbac.Migrations
         {
             migrationBuilder.DropTable(
                 name: "grants",
-                schema: "plugin_qian_authz");
+                schema: "plugin_kun_authz");
 
             migrationBuilder.DropTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_authz");
+                schema: "plugin_kun_authz");
 
             migrationBuilder.DropTable(
                 name: "permission_definitions",
-                schema: "plugin_qian_authz");
+                schema: "plugin_kun_authz");
 
             migrationBuilder.DropTable(
                 name: "policy_packs",
-                schema: "plugin_qian_authz");
+                schema: "plugin_kun_authz");
 
             migrationBuilder.DropTable(
                 name: "resource_types",
-                schema: "plugin_qian_authz");
+                schema: "plugin_kun_authz");
 
             migrationBuilder.DropTable(
                 name: "role_assignments",
-                schema: "plugin_qian_authz");
+                schema: "plugin_kun_authz");
 
             migrationBuilder.DropTable(
                 name: "subject_identity_revisions",
-                schema: "plugin_qian_authz");
+                schema: "plugin_kun_authz");
 
             migrationBuilder.DropTable(
                 name: "tenant_authz_revisions",
-                schema: "plugin_qian_authz");
+                schema: "plugin_kun_authz");
 
             migrationBuilder.DropTable(
                 name: "tenant_policy_installs",
-                schema: "plugin_qian_authz");
+                schema: "plugin_kun_authz");
 
             migrationBuilder.DropTable(
                 name: "permission_catalogs",
-                schema: "plugin_qian_authz");
+                schema: "plugin_kun_authz");
 
             migrationBuilder.DropTable(
                 name: "roles",
-                schema: "plugin_qian_authz");
+                schema: "plugin_kun_authz");
         }
     }
 }

@@ -14,7 +14,7 @@ public class AuditDbContext : KunStrictDbContext
     private bool PlatformMode { get; }
 
     /// <summary>独立审计 schema。</summary>
-    public const string Schema = "plugin_qian_audit";
+    public const string Schema = "plugin_kun_audit";
     internal DbSet<AuditEntryRow> Entries => Set<AuditEntryRow>();
     internal DbSet<AuditChainRow> Chains => Set<AuditChainRow>();
     private string? CurrentTenant => TenantIdForModelCacheKey;
@@ -37,14 +37,14 @@ public class AuditDbContext : KunStrictDbContext
             entity.Property(x => x.CapabilityId).HasMaxLength(384); entity.Property(x => x.ContractVersion).HasMaxLength(100);
             entity.Property(x => x.InputHash).HasMaxLength(64); entity.Property(x => x.Channel).HasMaxLength(16); entity.Property(x => x.Resource).HasMaxLength(512);
             entity.Property(x => x.Result).HasMaxLength(64); entity.Property(x => x.TraceId).HasMaxLength(32);
-            entity.HasAnnotation("Qian:MultiTenant", true); entity.HasQueryFilter(x => PlatformMode ? x.TenantId == null : x.TenantId != null && x.TenantId == CurrentTenant);
+            entity.HasAnnotation("Kun:MultiTenant", true); entity.HasQueryFilter(x => PlatformMode ? x.TenantId == null : x.TenantId != null && x.TenantId == CurrentTenant);
         });
         modelBuilder.Entity<AuditChainRow>(entity =>
         {
             entity.ToTable("audit_chain_state"); entity.HasKey(x => x.ChainKey);
             entity.Property(x => x.ChainKey).HasMaxLength(64); entity.Property(x => x.TenantId).HasMaxLength(36).IsRequired(false);
             entity.Property(x => x.TipHash).HasMaxLength(64); entity.Property(x => x.TipSequence).HasColumnName("tip_seq");
-            entity.HasAnnotation("Qian:MultiTenant", true); entity.HasQueryFilter(x => PlatformMode ? x.TenantId == null : x.TenantId != null && x.TenantId == CurrentTenant);
+            entity.HasAnnotation("Kun:MultiTenant", true); entity.HasQueryFilter(x => PlatformMode ? x.TenantId == null : x.TenantId != null && x.TenantId == CurrentTenant);
         });
     }
 }

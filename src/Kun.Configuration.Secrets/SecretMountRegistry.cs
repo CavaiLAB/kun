@@ -6,7 +6,7 @@ namespace Kun.Configuration.Secrets;
 
 internal static class SecretMountRegistry
 {
-    internal const string Gate = "pg_catalog.hashtextextended('qian.config.secrets:mounts', 0)";
+    internal const string Gate = "pg_catalog.hashtextextended('kun.config.secrets:mounts', 0)";
     internal const string State = SecretStoreStorage.Schema + ".mount_configuration";
     internal const string References = SecretStoreStorage.Schema + ".mounted_references";
 

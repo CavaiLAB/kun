@@ -20,7 +20,7 @@ public sealed class GeneratorDiagnosticTests
         using Kun.Runtime;
         using Kun.Plugin.Sdk;
         namespace Example;
-        [KunPlugin("qian.example")]
+        [KunPlugin("kun.example")]
         public sealed class Plugin : IKunPlugin
         {
             public IReadOnlyList<ServiceKey> Inject => [];
@@ -39,7 +39,7 @@ public sealed class GeneratorDiagnosticTests
     [InlineData("partial record Request", "record Request", "partial")]
     [InlineData("Description = \"创建当前租户的一条客户记录。\"", "Description = \"短\"", "描述")]
     [InlineData("[JsonSerializable(typeof(Request))]", "", "显式登记")]
-    [InlineData("[KunPlugin(\"qian.example\")]", "", "唯一归属")]
+    [InlineData("[KunPlugin(\"kun.example\")]", "", "唯一归属")]
     public void 错误声明产生明确编译诊断(string before, string after, string expected)
     {
         var result = Generate(Source.Replace(before, after, StringComparison.Ordinal));
@@ -76,12 +76,12 @@ public sealed class GeneratorDiagnosticTests
     }
 
     [Theory]
-    [InlineData("qian.example", "qian.example", true)]
-    [InlineData("qian.example", "qian.missing", false)]
+    [InlineData("kun.example", "kun.example", true)]
+    [InlineData("kun.example", "kun.missing", false)]
     [InlineData("INVALID", "INVALID", false)]
     public void 能力归属必须指向合法且唯一的入口(string entryId, string owner, bool valid)
     {
-        var source = Source.Replace("[KunPlugin(\"qian.example\")]", "[KunPlugin(\"" + entryId + "\")]", StringComparison.Ordinal)
+        var source = Source.Replace("[KunPlugin(\"kun.example\")]", "[KunPlugin(\"" + entryId + "\")]", StringComparison.Ordinal)
             .Replace("Description =", "ComponentId = \"" + owner + "\", Description =", StringComparison.Ordinal);
         var result = Generate(source);
         if (valid) Assert.Empty(result.Diagnostics); else Assert.Contains(result.Diagnostics, d => d.Id == "KUNSDK001");
@@ -91,15 +91,15 @@ public sealed class GeneratorDiagnosticTests
     public void 多组件的能力必须明确归属_不凭类型所在程序集猜测()
     {
         var source = Source + """
-            [KunPlugin("qian.second")] public sealed class Second : IKunPlugin {
+            [KunPlugin("kun.second")] public sealed class Second : IKunPlugin {
                 public IReadOnlyList<ServiceKey> Inject => [];
                 public ValueTask ApplyAsync(IPluginContext ctx, JsonElement config, CancellationToken ct) => ValueTask.CompletedTask;
             }
             """;
         Assert.Equal("KUNSDK001", Assert.Single(Generate(source).Diagnostics).Id);
-        var explicitOwner = Generate(source.Replace("Description =", "ComponentId = \"qian.example\", Description =", StringComparison.Ordinal));
+        var explicitOwner = Generate(source.Replace("Description =", "ComponentId = \"kun.example\", Description =", StringComparison.Ordinal));
         Assert.Empty(explicitOwner.Diagnostics); Assert.Single(explicitOwner.GeneratedTrees);
-        var duplicateId = source.Replace("qian.second", "qian.example", StringComparison.Ordinal);
+        var duplicateId = source.Replace("kun.second", "kun.example", StringComparison.Ordinal);
         Assert.Equal("KUNSDK001", Assert.Single(Generate(duplicateId).Diagnostics).Id);
     }
 

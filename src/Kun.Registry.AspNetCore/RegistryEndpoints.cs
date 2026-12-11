@@ -61,7 +61,7 @@ public static class RegistryEndpoints
         return endpoints;
 
         static void BindWrite(RouteHandlerBuilder route) => route.RequireAuthorization()
-            .WithMetadata(new PlatformHttpContract("qian.registry"), new Kun.Authorization.RequiresPermissionAttribute(RegistryDefinition.ScopeWritePermission))
+            .WithMetadata(new PlatformHttpContract("kun.registry"), new Kun.Authorization.RequiresPermissionAttribute(RegistryDefinition.ScopeWritePermission))
             .Produces<RegistryScopePatchResult>().Produces<ErrorDetail>(400, ErrorDetailJson.MediaType)
             .Produces<ErrorDetail>(401, ErrorDetailJson.MediaType).Produces<ErrorDetail>(403, ErrorDetailJson.MediaType)
             .Produces<ErrorDetail>(404, ErrorDetailJson.MediaType).Produces<ErrorDetail>(409, ErrorDetailJson.MediaType);

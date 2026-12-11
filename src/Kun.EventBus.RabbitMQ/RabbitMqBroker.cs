@@ -49,7 +49,7 @@ internal sealed partial class RabbitMqBroker(Func<string> amqpUri, ILogger<Rabbi
                 Uri = new Uri(amqpUri()),
                 AutomaticRecoveryEnabled = true,
                 TopologyRecoveryEnabled = true,
-                ClientProvidedName = "qian.events.publisher",
+                ClientProvidedName = "kun.events.publisher",
                 RequestedConnectionTimeout = TimeSpan.FromSeconds(5),
             };
             _connection = await factory.CreateConnectionAsync(cancellationToken).ConfigureAwait(false);

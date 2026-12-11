@@ -14,7 +14,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Kun.Identity.Client.Tests;
 
-// 验收 1：对强制 PKCE 的真实 qian-identity 完成服务端换码并建立 qian.sid 会话；篡改 nonce、iss 或重放 state 的回调一律拒绝。
+// 验收 1：对强制 PKCE 的真实 kun-identity 完成服务端换码并建立 kun.sid 会话；篡改 nonce、iss 或重放 state 的回调一律拒绝。
 // 另覆盖刷新的单飞（发行方的 refresh 轮换零容忍复用）、登出的防伪校验与组件卸载，以及会话主体经网关签发器铸成 S2S 后下游接受。
 public sealed class RelyingPartyTests(PostgresFixture postgres, RedisFixture redis) : IClassFixture<PostgresFixture>, IClassFixture<RedisFixture>, IDisposable
 {
@@ -131,7 +131,7 @@ public sealed class RelyingPartyTests(PostgresFixture postgres, RedisFixture red
     }
 
     [Fact]
-    public async Task 强制PKCE换码_建立qian_sid会话_主体取自访问令牌的规范身份_重放state被拒()
+    public async Task 强制PKCE换码_建立kun_sid会话_主体取自访问令牌的规范身份_重放state被拒()
     {
         var address = RelyingParty.ReserveAddress();
         await using var identity = await IdentityServerHost.Start(postgres, new Uri(address, "auth/callback"));
@@ -687,15 +687,15 @@ public sealed class RelyingPartyTests(PostgresFixture postgres, RedisFixture red
         using var gateway = new GatewayKeys();
         await using var rp = await RelyingParty.Start(identity, redis.ConnectionString, address, _tls,
             configure: services => services.AddSingleton(provider => gateway.Issuer(provider.GetRequiredService<IHostEnvironment>())));
-        await using var platform = await Downstream.Start(gateway, "qian-platform");
-        await using var other = await Downstream.Start(gateway, "qian-identity");
+        await using var platform = await Downstream.Start(gateway, "jiangxin-platform");
+        await using var other = await Downstream.Start(gateway, "kun-identity");
         var (browser, _) = RelyingParty.Browser(_tls);
         using var __ = browser;
         await SignIn(identity, browser, address);
         using var me = await browser.GetAsync(new Uri(address, "me"), Ct);
         var session = (await me.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("session").GetString();
-        // 网关形态：RP 宿主把 qian.session 认证出的主体交给 Kun 网关签发器，为 qian-platform 签发。
-        var token = await browser.GetStringAsync(new Uri(address, "gateway/qian-platform"), Ct);
+        // 网关形态：RP 宿主把 kun.session 认证出的主体交给 Kun 网关签发器，为 jiangxin-platform 签发。
+        var token = await browser.GetStringAsync(new Uri(address, "gateway/jiangxin-platform"), Ct);
         var accepted = await platform.WhoAmI(token);
         Assert.Equal(identity.Person.ToString("D"), accepted.GetProperty("subject").GetString());
         Assert.Equal("User", accepted.GetProperty("kind").GetString());
@@ -703,7 +703,7 @@ public sealed class RelyingPartyTests(PostgresFixture postgres, RedisFixture red
         Assert.Equal(identity.Membership.ToString("D"), accepted.GetProperty("membership").GetString());
         Assert.Equal(session, accepted.GetProperty("session").GetString());
         Assert.True(accepted.GetProperty("revision").GetInt64() >= 0);
-        // qian-platform 把收到的令牌原样转给 qian-identity（透传上一跳令牌）：受众不是后者，拒绝。
+        // jiangxin-platform 把收到的令牌原样转给 kun-identity（透传上一跳令牌）：受众不是后者，拒绝。
         Assert.Equal(HttpStatusCode.Unauthorized, await platform.Forward(token, other));
         await other.AssertRejected(token);
     }

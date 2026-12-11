@@ -20,9 +20,9 @@ namespace Kun.Tenancy.Signup;
 public static partial class TenancySignupEndpoints
 {
     /// <summary>
-    /// 映射平台运营接口（规格 §5.2）：列表与计数、详情、通过、驳回、重试，以及状态机元数据。宿主认证之后从 global 的 <c>qian.tenancy.signup</c> 上下文解析；
+    /// 映射平台运营接口（规格 §5.2）：列表与计数、详情、通过、驳回、重试，以及状态机元数据。宿主认证之后从 global 的 <c>kun.tenancy.signup</c> 上下文解析；
     /// 只收人类平台用户（无 tenant_id、无委托、非 Agent），经 Authz 超管旁路放行并在平台审计链各记一条旁路记录；须排除租户入口中间件。
-    /// 权限点 <c>qian.tenancy.signup:application:read|approve|reject</c>，重试按 approve 授权。
+    /// 权限点 <c>kun.tenancy.signup:application:read|approve|reject</c>，重试按 approve 授权。
     /// </summary>
     public static IEndpointRouteBuilder MapKunTenancySignupOperations(this IEndpointRouteBuilder endpoints, Func<HttpContext, IPluginContext> source)
     {

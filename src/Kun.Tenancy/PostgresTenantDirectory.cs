@@ -17,7 +17,7 @@ internal sealed class PostgresTenantDirectory(IDataService data, ITenantContext 
     {
         if (tenant.TenantId is not null) throw Error(PlatformErrors.AuthzDenied);
         var lifecycle = OrganizationLifecycle ?? throw new InvalidOperationException("租户状态机未装配。");
-        using var origin = EventEnvelopeScope.Begin(new EventOrigin("qian.tenancy", EventActor.User(actor)));
+        using var origin = EventEnvelopeScope.Begin(new EventOrigin("kun.tenancy", EventActor.User(actor)));
         var workspace = await GetAsync(code, cancellationToken).ConfigureAwait(false);
         if (workspace is null)
         {
@@ -79,7 +79,7 @@ internal sealed class PostgresTenantDirectory(IDataService data, ITenantContext 
         using var scope = tenant.BeginScope(row.Id);
         await using var session = await data.OpenAsync<TenancyDbContext>(ct).ConfigureAwait(false);
         await using var transaction = await session.Context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-        using var origin = EventEnvelopeScope.Begin(new EventOrigin("qian.tenancy", EventEnvelopeScope.Current?.Actor ?? EventActor.Service("qian.tenancy")));
+        using var origin = EventEnvelopeScope.Begin(new EventOrigin("kun.tenancy", EventEnvelopeScope.Current?.Actor ?? EventActor.Service("kun.tenancy")));
         var created = new TenantChange(TenancyEvents.Created, row); row.Raise(created);
         session.Context.Tenants.Add(row);
         try { await TenantChange.Save(session, created, ct).ConfigureAwait(false); }

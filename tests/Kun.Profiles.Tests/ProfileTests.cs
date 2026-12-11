@@ -56,9 +56,9 @@ public sealed class ProfileTests
     }
 
     [Theory]
-    // 警告只来自仍带骨架标记的条目；qian.data / qian.events / qian.config / qian.files / qian.identity.client 经真实安装后不再是骨架，
-    // qian.tenancy / qian.authz / qian.audit / qian.registry / qian.capabilities / qian.lifecycle 以平台宿主的 profile 装配与集成测试为启动证据去标（R144），
-    // qian.identity.server / qian.tenancy.signup 以平台宿主同进程身份分支的装配与集成测试为启动证据去标（R150 ①），identity profile 的骨架警告随之 5→3。
+    // 警告只来自仍带骨架标记的条目；kun.data / kun.events / kun.config / kun.files / kun.identity.client 经真实安装后不再是骨架，
+    // kun.tenancy / kun.authz / kun.audit / kun.registry / kun.capabilities / kun.lifecycle 以平台宿主的 profile 装配与集成测试为启动证据去标（R144），
+    // kun.identity.server / kun.tenancy.signup 以平台宿主同进程身份分支的装配与集成测试为启动证据去标（R150 ①），identity profile 的骨架警告随之 5→3。
     [InlineData("platform", 21, 11)]
     [InlineData("gateway", 6, 5)]
     [InlineData("identity", 9, 3)]
@@ -70,13 +70,13 @@ public sealed class ProfileTests
         Assert.True(result.IsValid, JsonSerializer.Serialize(result, Json));
         Assert.Equal(count, result.Snapshot!.Entries.Count);
         Assert.Equal(skeletons, result.Diagnostics.Count(d => d.Severity == "warning"));
-        if (profile != "platform") Assert.DoesNotContain(result.Snapshot.Entries, e => e.Plugin.StartsWith("qian.registry@", StringComparison.Ordinal) || e.Plugin.StartsWith("qian.lifecycle@", StringComparison.Ordinal) || e.Plugin.StartsWith("qian.capabilities@", StringComparison.Ordinal));
+        if (profile != "platform") Assert.DoesNotContain(result.Snapshot.Entries, e => e.Plugin.StartsWith("kun.registry@", StringComparison.Ordinal) || e.Plugin.StartsWith("kun.lifecycle@", StringComparison.Ordinal) || e.Plugin.StartsWith("kun.capabilities@", StringComparison.Ordinal));
     }
 
     [Fact]
     public void Gateway原生profile仅装配声明兼容的代码组件()
     {
-        var file = Path.Combine(Root, "profiles/gateway/qian.profile.yml");
+        var file = Path.Combine(Root, "profiles/gateway/kun.profile.yml");
         var definition = new SurfaceValidator().Parse(file, File.ReadAllText(file));
         Assert.True(definition.Syntax!.Data.GetProperty("build").GetProperty("aot").GetBoolean());
         var shipped = new ProfileLoader(new SurfaceValidator()).Load(new ProfileLoadOptions { WorkingDirectory = Root, Profile = "gateway", IncludeHomePatch = false });
@@ -84,7 +84,7 @@ public sealed class ProfileTests
         Assert.All(shipped.Snapshot!.Entries.Where(entry => entry.Manifest.TryGetProperty("runtime", out _)),
             entry => Assert.True(entry.Manifest.GetProperty("x-aot").GetBoolean()));
         var identity = Assert.Single(shipped.Snapshot!.Entries, e => e.Id == "identity");
-        Assert.StartsWith("qian.identity.client@", identity.Plugin, StringComparison.Ordinal);
+        Assert.StartsWith("kun.identity.client@", identity.Plugin, StringComparison.Ordinal);
         Assert.Equal("module", identity.Manifest.GetProperty("runtime").GetProperty("form").GetString());
         Assert.True(identity.Manifest.GetProperty("x-aot").GetBoolean());
     }
@@ -96,8 +96,8 @@ public sealed class ProfileTests
         Assert.True(result.IsValid, JsonSerializer.Serialize(result, Json));
         var data = Assert.Single(result.Snapshot!.Entries, entry => entry.Id == "data");
         var audit = Assert.Single(result.Snapshot.Entries, entry => entry.Id == "audit");
-        Assert.StartsWith("qian.data.native@", data.Plugin, StringComparison.Ordinal);
-        Assert.StartsWith("qian.audit.native@", audit.Plugin, StringComparison.Ordinal);
+        Assert.StartsWith("kun.data.native@", data.Plugin, StringComparison.Ordinal);
+        Assert.StartsWith("kun.audit.native@", audit.Plugin, StringComparison.Ordinal);
         var bindings = data.Config.GetProperty("connections").EnumerateArray().Select(value => value.GetString()).ToArray();
         Assert.Contains(audit.Config.GetProperty("tenantBinding").GetString(), bindings);
         Assert.Contains(audit.Config.GetProperty("platformBinding").GetString(), bindings);
@@ -122,7 +122,7 @@ public sealed class ProfileTests
         Assert.Empty(empty.Diagnostics);
         Assert.Empty(empty.Snapshot!.Entries);
         Assert.Empty(empty.Snapshot.MountOrder);
-        Assert.Equal("qian.bundle.minimal@1.0.1", Assert.Single(empty.Snapshot.Layers, layer => layer.Kind == "bundle").Reference);
+        Assert.Equal("kun.bundle.minimal@1.0.1", Assert.Single(empty.Snapshot.Layers, layer => layer.Kind == "bundle").Reference);
         using var services = new ServiceCollection().BuildServiceProvider();
         await using var runtime = new PluginLoader(services);
         await runtime.MountAsync([], TestContext.Current.CancellationToken);
@@ -157,7 +157,7 @@ public sealed class ProfileTests
 
     private static void WriteReport(JsonObject report)
     {
-        var file = Environment.GetEnvironmentVariable("QIAN_PROFILE_REPORT");
+        var file = Environment.GetEnvironmentVariable("KUN_PROFILE_REPORT");
         if (string.IsNullOrEmpty(file)) return;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
         File.WriteAllText(file, report.ToJsonString(Json));
@@ -170,7 +170,7 @@ public sealed class ProfileTests
     }
     private sealed class Fixture : IDisposable
     {
-        internal string Directory { get; } = Path.Combine(Path.GetTempPath(), "qian-profile-" + Guid.NewGuid().ToString("N"));
+        internal string Directory { get; } = Path.Combine(Path.GetTempPath(), "kun-profile-" + Guid.NewGuid().ToString("N"));
         internal ProfileLoadOptions Options { get; }
         internal Fixture(JsonElement item)
         {
@@ -187,7 +187,7 @@ public sealed class ProfileTests
                 if (file.Value.ValueKind == JsonValueKind.Object) File.WriteAllBytes(target, Convert.FromBase64String(file.Value.GetProperty("base64").GetString()!));
                 else File.WriteAllText(target, file.Value.GetString());
             }
-            if (item.TryGetProperty("missingHome", out var absent) && absent.GetBoolean()) File.Delete(Path.Combine(Directory, "home/qian.patch.yml"));
+            if (item.TryGetProperty("missingHome", out var absent) && absent.GetBoolean()) File.Delete(Path.Combine(Directory, "home/kun.patch.yml"));
             Options = new ProfileLoadOptions
             {
                 WorkingDirectory = Directory,

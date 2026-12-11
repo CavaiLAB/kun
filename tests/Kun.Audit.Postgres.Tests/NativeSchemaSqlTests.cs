@@ -19,13 +19,13 @@ public sealed class NativeSchemaSqlTests(PostgresFixture postgres) : IClassFixtu
             CREATE ROLE audit_native_template_owner NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
             """, db)) await create.ExecuteNonQueryAsync(ct);
         await NativeAuditStorage.MigrateAsync(db, roles, ct);
-        await using var query = new NpgsqlCommand("SELECT pg_get_expr(p.polqual,p.polrelid) FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='plugin_qian_audit' AND c.relname='audit_entries' AND p.polname='qian_audit_native_guard'", db);
+        await using var query = new NpgsqlCommand("SELECT pg_get_expr(p.polqual,p.polrelid) FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='plugin_kun_audit' AND c.relname='audit_entries' AND p.polname='kun_audit_native_guard'", db);
         var guard = (string)(await query.ExecuteScalarAsync(ct))!;
         Assert.Equal(NativeAuditStorage.ExpectedGuard(roles), guard);
         await NativeAuditStorage.MigrateAsync(db, roles, ct);
         Assert.Equal(guard, await query.ExecuteScalarAsync(ct));
-        if (Environment.GetEnvironmentVariable("QIAN_AUDIT_GUARD_CAPTURE") is { Length: > 0 } destination) await File.WriteAllTextAsync(destination, guard, ct);
-        await using var owners = new NpgsqlCommand("SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_roles r ON r.oid=p.proowner WHERE n.nspname='plugin_qian_audit' AND p.proname IN ('native_context','native_tip','native_append') AND r.rolname='audit_native_template_owner'", db);
+        if (Environment.GetEnvironmentVariable("KUN_AUDIT_GUARD_CAPTURE") is { Length: > 0 } destination) await File.WriteAllTextAsync(destination, guard, ct);
+        await using var owners = new NpgsqlCommand("SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_roles r ON r.oid=p.proowner WHERE n.nspname='plugin_kun_audit' AND p.proname IN ('native_context','native_tip','native_append') AND r.rolname='audit_native_template_owner'", db);
         Assert.Equal(3L, await owners.ExecuteScalarAsync(ct));
     }
 }

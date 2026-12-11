@@ -132,11 +132,11 @@ def verify_consumer(config, packages, version, stage, artifacts, sdk):
                 result = run_probe(["dotnet", "run", "--project", "Probe.csproj", "-c", "Release", "--no-restore"], directory, env)
                 report = json.loads(result.strip().splitlines()[-1])
                 plugin, data = report["probe"], report["data"]
-                if (plugin["ComponentId"], plugin["RuntimeEntry"], plugin["Provides"]) != ("qian.release-probe", "ReleaseProbe.ProbePlugin, ReleaseProbe", ["ReleaseProbe"]):
+                if (plugin["ComponentId"], plugin["RuntimeEntry"], plugin["Provides"]) != ("kun.release-probe", "ReleaseProbe.ProbePlugin, ReleaseProbe", ["ReleaseProbe"]):
                     raise FeedError("平台消费者的组件元数据与提供的服务不符")
                 caps = plugin["Capabilities"]
-                if len(caps) != 1 or caps[0]["Id"] != "qian.release-probe/probe.read" or caps[0]["Metadata"].get("requiredScopes") != ["qian.release-probe:read"]:
+                if len(caps) != 1 or caps[0]["Id"] != "kun.release-probe/probe.read" or caps[0]["Metadata"].get("requiredScopes") != ["kun.release-probe:read"]:
                     raise FeedError("平台消费者的能力契约与声明不符")
-                if (data["ComponentId"], data["RuntimeEntry"], data["Provides"]) != ("qian.data", "Kun.Data.DataPlugin, Kun.Data", ["Data"]):
+                if (data["ComponentId"], data["RuntimeEntry"], data["Provides"]) != ("kun.data", "Kun.Data.DataPlugin, Kun.Data", ["Data"]):
                     raise FeedError("平台消费者读取的数据组件元数据与声明不符")
             print(f"{kind} 消费者运行成功，核对 {len(restored)} 个包的来源与版本")

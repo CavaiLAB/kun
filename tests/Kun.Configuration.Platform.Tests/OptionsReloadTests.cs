@@ -23,8 +23,8 @@ public sealed partial class OptionsReloadTests(ApolloFixture apollo) : IClassFix
     public async Task Apollo发布越界值_宿主保留旧值_指标加一_告警事件发出_修正后恢复()
     {
         var ct = TestContext.Current.CancellationToken;
-        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "qian-reload-" + Guid.NewGuid().ToString("N"))).FullName;
-        var appId = "qian-reload-" + Guid.NewGuid().ToString("N");
+        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "kun-reload-" + Guid.NewGuid().ToString("N"))).FullName;
+        var appId = "kun-reload-" + Guid.NewGuid().ToString("N");
         using var metrics = new FailureMeter(typeof(SampleOptions).FullName!);
         try
         {
@@ -36,7 +36,7 @@ public sealed partial class OptionsReloadTests(ApolloFixture apollo) : IClassFix
             }).Build();
             using var owner = (IDisposable)root;
             var services = new ServiceCollection().AddKunConfiguration(root);
-            services.AddKunOptions<SampleOptions>("Sample", Bind, plugin: "qian.sample", schema: SampleJson.Default.SampleOptions);
+            services.AddKunOptions<SampleOptions>("Sample", Bind, plugin: "kun.sample", schema: SampleJson.Default.SampleOptions);
             services.AddSingleton<IValidateOptions<SampleOptions>, SampleOptionsValidator>();
             await using var provider = services.BuildServiceProvider();
             var monitor = provider.GetRequiredService<IOptionsMonitor<SampleOptions>>();
@@ -45,7 +45,7 @@ public sealed partial class OptionsReloadTests(ApolloFixture apollo) : IClassFix
             await using var runtime = new PluginLoader(provider);
             var observer = new ReloadObserver();
             await runtime.MountAsync([
-                new PluginDefinition(new PluginEntry("config", "qian.config.apollo", "1.0.0", ScopeKey.Global, 0,
+                new PluginDefinition(new PluginEntry("config", "kun.config.apollo", "1.0.0", ScopeKey.Global, 0,
                     JsonSerializer.SerializeToElement(new { appId, env = "UAT", meta = apollo.ConfigServiceUri.AbsoluteUri, namespaces = s_application })),
                     new ApolloConfigurationPlugin(), [ConfigDefinition.Key]),
                 new PluginDefinition(new PluginEntry("observer", "test.reload-observer", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
@@ -60,11 +60,11 @@ public sealed partial class OptionsReloadTests(ApolloFixture apollo) : IClassFix
             Assert.Equal("1000", root["Sample:PageSize"]);
             Assert.Equal(10, monitor.CurrentValue.PageSize);
             Assert.False(pushed.Reader.TryRead(out _));
-            Assert.Equal((typeof(SampleOptions).FullName, "", "Sample", 1, "CONFIG_RELOAD_REJECTED", "qian.sample"),
+            Assert.Equal((typeof(SampleOptions).FullName, "", "Sample", 1, "CONFIG_RELOAD_REJECTED", "kun.sample"),
                 (alert.OptionsType, alert.OptionsName, alert.Section, alert.Failures, alert.Code, alert.Plugin));
             Assert.DoesNotContain("1000", JsonSerializer.Serialize(alert, SampleJson.Default.ConfigReloadFailed), StringComparison.Ordinal);
             Assert.Equal(1, metrics.Count);
-            Assert.Equal(["qian.sample"], metrics.Plugins);
+            Assert.Equal(["kun.sample"], metrics.Plugins);
 
             await apollo.PublishAsync(appId, "application", new Dictionary<string, string> { ["Sample:PageSize"] = "25" }, cancellationToken: ct);
             Assert.Equal(25, await pushed.Reader.ReadAsync(ct).AsTask().WaitAsync(TimeSpan.FromSeconds(30), ct));
@@ -124,10 +124,10 @@ public sealed partial class OptionsReloadTests(ApolloFixture apollo) : IClassFix
     {
         var root = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Sample:PageSize"] = "42" }).Build();
         var services = new ServiceCollection().AddKunConfiguration(root);
-        services.AddKunOptions<SampleOptions>("Sample", Bind, schema: SampleJson.Default.SampleOptions, plugin: "qian.sample");
+        services.AddKunOptions<SampleOptions>("Sample", Bind, schema: SampleJson.Default.SampleOptions, plugin: "kun.sample");
         using var provider = services.BuildServiceProvider();
         var schema = Assert.Single(provider.GetServices<OptionsSchema>());
-        Assert.Equal(("Sample", typeof(SampleOptions).FullName, "qian.sample"), (schema.Section, schema.OptionsType, schema.Plugin));
+        Assert.Equal(("Sample", typeof(SampleOptions).FullName, "kun.sample"), (schema.Section, schema.OptionsType, schema.Plugin));
         var exported = schema.Export();
         Assert.Equal("https://json-schema.org/draft/2020-12/schema", exported["$schema"]!.GetValue<string>());
         Assert.Equal("integer", exported["properties"]!["pageSize"]!["type"]!.GetValue<string>());
@@ -180,7 +180,7 @@ public sealed partial class OptionsReloadTests(ApolloFixture apollo) : IClassFix
             _type = type;
             _listener.InstrumentPublished = (instrument, listener) =>
             {
-                if (instrument.Meter.Name == "Kun.Configuration.Platform" && instrument.Name == "qian.config.reload.failed") listener.EnableMeasurementEvents(instrument);
+                if (instrument.Meter.Name == "Kun.Configuration.Platform" && instrument.Name == "kun.config.reload.failed") listener.EnableMeasurementEvents(instrument);
             };
             _listener.SetMeasurementEventCallback<long>((_, value, tags, _) =>
             {

@@ -25,9 +25,9 @@ updated: 2026-12-02
 
 - 给大模型读的：网站构建时生成 `llms.txt` 与 `llms-full.txt`，带给大模型的读法与「从这里开始」一节，每页另有 `.md`（[S1-DOCS-003](S1-DOCS-003.md)、[S1-DOCS-010](S1-DOCS-010.md)）。先不接进 DSH，等 Web 端的工作区服务（第二张表第 7 条，照建议，[S1-DEC-050](S1-DEC-050.md)）。
 - 能跑的示例：网站「开始」里三篇使用文档的代码在 `samples/docs/`，平时跟着源码编译运行，发版时用刚发布的包再跑一遍（[S1-DOCS-012](S1-DOCS-012.md)）；`samples/` 下还有目录、订单与参考应用几个示例。
-- 公开契约：`contracts/identity/v1/` 的目录查询与新增成员，`plugins/qian.tenancy`、`plugins/qian.tenancy.signup`、`plugins/qian.registry` 的 `contracts/http-v1.openapi.json`，`contracts/v0/` 的错误、事件信封与能力目录的 Schema。登录与会话的接口还没有进契约（[S1-IDP-031](S1-IDP-031.md)）。
+- 公开契约：`contracts/identity/v1/` 的目录查询与新增成员，`plugins/kun.tenancy`、`plugins/kun.tenancy.signup`、`plugins/kun.registry` 的 `contracts/http-v1.openapi.json`，`contracts/v0/` 的错误、事件信封与能力目录的 Schema。登录与会话的接口还没有进契约（[S1-IDP-031](S1-IDP-031.md)）。
 - 能力目录：运行时的 `GET /api/capabilities` 与 `GET /api/capabilities/openapi.json`，列出已装组件的能力并聚合成 OpenAPI。
-- 命令行：`qian`（`packages/qian-cli`），没有发布到 npm，要从本仓库构建（网站「写一个组件」一篇写了怎么构建）。
+- 命令行：`kun`（`packages/kun-cli`），没有发布到 npm，要从本仓库构建（网站「写一个组件」一篇写了怎么构建）。
 - MCP：组件可以带 `.mcp.json` 表面，随组件安装；本仓库自己没有 MCP 服务器。网站 MCP 一页写的「文档检索 MCP」是 S1 可选，没有做；每租户的能力门面排在 S4。
 
 本任务先把上面这些整理成一个入口（网站上的一页，`llms.txt` 里对应一节），再列出缺什么、各自建任务。整理时看到的缺口，开工时核对：

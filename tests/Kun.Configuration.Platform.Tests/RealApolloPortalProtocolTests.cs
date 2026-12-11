@@ -25,16 +25,16 @@ public sealed class RealApolloPortalProtocolTests(RealApolloPortalFixture apollo
         Assert.Equal("{\"default\":false}", await Published());
         Assert.Equal(HttpStatusCode.Forbidden, await apollo.TryPublishAsync(apollo.EditToken, ct));
         await apollo.PublishManuallyAsync(ct);
-        await apollo.WaitForPublishedAsync(apollo.AppId, "qian.common.flags", "flag.preview", "{\"default\":true}", ct);
+        await apollo.WaitForPublishedAsync(apollo.AppId, "kun.common.flags", "flag.preview", "{\"default\":true}", ct);
         Assert.Equal("{\"default\":true}", await Published());
-        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "qian-flags-portal-" + Guid.NewGuid().ToString("N"))).FullName;
+        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "kun-flags-portal-" + Guid.NewGuid().ToString("N"))).FullName;
         try
         {
             var root = new ConfigurationBuilder().AddKunConfigurationSources(new KunConfigurationOptions
             {
                 BasePath = directory,
                 Arguments = ["--Apollo:AppId=" + apollo.AppId, "--Apollo:Env=UAT",
-                    "--Apollo:ConfigServer:0=" + apollo.ConfigServiceUri, "--Apollo:Namespaces:0=qian.common.flags"]
+                    "--Apollo:ConfigServer:0=" + apollo.ConfigServiceUri, "--Apollo:Namespaces:0=kun.common.flags"]
             }).Build();
             await using var host = await FlagManagementTestHost.Create(postgres, apollo.PortalUri, apollo.AppId, apollo.EditToken, ct, root);
             var request = new FeatureFlagDraft { Name = "managed-preview", Rule = new FeatureFlagPolicy { Default = true }, Confirmed = true, IdempotencyKey = Guid.NewGuid() };
@@ -62,7 +62,7 @@ public sealed class RealApolloPortalProtocolTests(RealApolloPortalFixture apollo
 
         async Task<HttpStatusCode> Write(string token)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Put, "openapi/v1/envs/UAT/apps/" + apollo.AppId + "/clusters/default/namespaces/qian.common.flags/items/flag.preview?createIfNotExists=true");
+            using var request = new HttpRequestMessage(HttpMethod.Put, "openapi/v1/envs/UAT/apps/" + apollo.AppId + "/clusters/default/namespaces/kun.common.flags/items/flag.preview?createIfNotExists=true");
             request.Headers.TryAddWithoutValidation("Authorization", token);
             request.Content = JsonContent.Create(new { key = "flag.preview", value = "{\"default\":true}", comment = "fixture", dataChangeCreatedBy = "apollo", dataChangeLastModifiedBy = "apollo" });
             using var result = await client.SendAsync(request, ct);
@@ -75,7 +75,7 @@ public sealed class RealApolloPortalProtocolTests(RealApolloPortalFixture apollo
         }
         async Task<string?> Published()
         {
-            var value = await config.GetFromJsonAsync<JsonElement>("configs/" + apollo.AppId + "/default/qian.common.flags", ct);
+            var value = await config.GetFromJsonAsync<JsonElement>("configs/" + apollo.AppId + "/default/kun.common.flags", ct);
             return value.GetProperty("configurations").GetProperty("flag.preview").GetString();
         }
     }

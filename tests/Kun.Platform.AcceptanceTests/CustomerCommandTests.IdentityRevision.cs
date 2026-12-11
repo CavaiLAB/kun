@@ -48,7 +48,7 @@ public sealed partial class IdentityAuthzTests
         current = new DirectUser(DirectPrincipal(new DelegationActor { Subject = AgentId, Kind = PrincipalKind.Agent }, 7));
         var delegated = await Assert.ThrowsAsync<ErrorException>(() => Send("revision-delegated"));
         Assert.Equal(PlatformErrors.AuthzDenied, delegated.Error.Code);
-        Assert.Equal("0", await Text("SELECT count(*) FROM plugin_qian_sample_crm.customers WHERE name IN ('revision-stale', 'revision-delegated')"));
+        Assert.Equal("0", await Text("SELECT count(*) FROM plugin_kun_sample_crm.customers WHERE name IN ('revision-stale', 'revision-delegated')"));
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed partial class IdentityAuthzTests
         var authz = Runtime(host).Loader.GetContext("authz", ScopeKey.Global);
         var (person, phone) = await NewPerson(host, "成员甲"); var member = await Join(host, A, person.Id, "成员甲");
         var subject = person.Id.ToString("D");
-        Task<string?> MemberRevision() => Text($"SELECT identity_revision FROM plugin_qian_identity.memberships WHERE id = '{member.Id:D}'::uuid");
+        Task<string?> MemberRevision() => Text($"SELECT identity_revision FROM plugin_kun_identity.memberships WHERE id = '{member.Id:D}'::uuid");
         // 与 HTTP / gRPC / 命令入口同一个执行端口；主体、租户与修订只取自已签发的访问令牌。
         async Task<AuthorizationDecision> Enforce(string accessToken)
         {
@@ -67,7 +67,7 @@ public sealed partial class IdentityAuthzTests
             using var scope = tenant.BeginScope(Guid.ParseExact(A, "D"));
             return await Runtime(host).AuthzSource().Enforcement().EnforceAsync(new EnforcementRequest(
                 new AuthorizationSubject(token.Subject, token.GetClaim("tenant_id").Value, token.GetClaim("principal_kind").Value), TokenRevision(accessToken), token.TryGetClaim("act", out _),
-                CustomerRead, null, "api", AuthzEnforcement.CommandEntryPoint, "qian.sample.crm/customer.list"), Ct);
+                CustomerRead, null, "api", AuthzEnforcement.CommandEntryPoint, "kun.sample.crm/customer.list"), Ct);
         }
 
         // 生产路径的授予端口（开通编排同款）授予 tenant.user（含 customer:read）与 tenant.developer：每次授予提交后递增该成员在 A 的修订。
@@ -93,7 +93,7 @@ public sealed partial class IdentityAuthzTests
         var stale = await Enforce(first.AccessToken);
         Assert.Equal((false, AuthzEnforcement.StaleIdentityRevision), (stale.Allow, stale.Reason));
         Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(3), $"撤销授予 {elapsed.Elapsed.TotalMilliseconds:F0} ms 后旧令牌才在两侧失效，超过 3 秒。");
-        Assert.Equal("3", await Text($"SELECT identity_revision FROM plugin_qian_authz.subject_identity_revisions WHERE tenant_id = '{A}' AND subject_type = 'user' AND subject_id = '{subject}'"));
+        Assert.Equal("3", await Text($"SELECT identity_revision FROM plugin_kun_authz.subject_identity_revisions WHERE tenant_id = '{A}' AND subject_type = 'user' AND subject_id = '{subject}'"));
 
         // refresh：会话没有被吊销，换到带新修订的令牌，身份侧与 PEP 都放行；拒绝进了决策日志。
         var refreshed = await RefreshAccessToken(host, first.RefreshToken!);
@@ -102,7 +102,7 @@ public sealed partial class IdentityAuthzTests
         var renewed = await Enforce(refreshed);
         Assert.True(renewed.Allow, renewed.Reason);
         using (tenant.BeginScope(Guid.ParseExact(A, "D")))
-            Assert.Contains((subject, "denied", AuthzEnforcement.CommandEntryPoint, "qian.sample.crm/customer.list", AuthzEnforcement.StaleIdentityRevision), await Decisions(host, A));
+            Assert.Contains((subject, "denied", AuthzEnforcement.CommandEntryPoint, "kun.sample.crm/customer.list", AuthzEnforcement.StaleIdentityRevision), await Decisions(host, A));
 
         // 非 user 主体、不是 Person 的 user 主体、在本租户没有成员身份的 Person：授予照常提交，不递增任何修订、不报错。
         var stranger = (await NewPerson(host, "路人")).Person;
@@ -114,6 +114,6 @@ public sealed partial class IdentityAuthzTests
             await grants.AssignAsync("tenant.user", "user", stranger.Id.ToString("D"), "acceptance", Ct);
         }
         Assert.Equal("3", await MemberRevision());
-        Assert.Equal("0", await Text($"SELECT count(*) FROM plugin_qian_identity.memberships WHERE person_id = '{stranger.Id:D}'::uuid"));
+        Assert.Equal("0", await Text($"SELECT count(*) FROM plugin_kun_identity.memberships WHERE person_id = '{stranger.Id:D}'::uuid"));
     }
 }

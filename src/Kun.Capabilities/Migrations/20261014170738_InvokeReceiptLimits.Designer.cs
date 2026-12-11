@@ -20,7 +20,7 @@ namespace Kun.Capabilities.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasDefaultSchema("plugin_qian_capabilities")
+                .HasDefaultSchema("plugin_kun_capabilities")
                 .HasAnnotation("ProductVersion", "10.0.0")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
@@ -90,7 +90,7 @@ namespace Kun.Capabilities.Migrations
                     b.HasIndex("Status", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_status_occurred_at");
 
-                    b.ToTable("outbox_messages", "plugin_qian_capabilities");
+                    b.ToTable("outbox_messages", "plugin_kun_capabilities");
                 });
 
             modelBuilder.Entity("Kun.Capabilities.InvokeReceiptRow", b =>
@@ -146,14 +146,14 @@ namespace Kun.Capabilities.Migrations
                     b.HasIndex("TenantId", "ExpiresAt")
                         .HasDatabaseName("ix_invoke_receipts_tenant_id_expires_at");
 
-                    b.ToTable("invoke_receipts", "plugin_qian_capabilities", t =>
+                    b.ToTable("invoke_receipts", "plugin_kun_capabilities", t =>
                         {
                             t.HasCheckConstraint("ck_invoke_receipts_response_size", "octet_length(response) <= 1048576");
 
                             t.HasCheckConstraint("ck_invoke_receipts_withheld", "withheld IS NULL OR (response IS NULL AND withheld IN ('response_too_large', 'data_classification'))");
                         });
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Capabilities.NavigationPreferenceRow", b =>
@@ -205,9 +205,9 @@ namespace Kun.Capabilities.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_navigation_preferences_tenant_id");
 
-                    b.ToTable("navigation_preferences", "plugin_qian_capabilities");
+                    b.ToTable("navigation_preferences", "plugin_kun_capabilities");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 #pragma warning restore 612, 618
         }

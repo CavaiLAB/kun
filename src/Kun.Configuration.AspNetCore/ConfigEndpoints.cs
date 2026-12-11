@@ -32,7 +32,7 @@ public static partial class ConfigEndpoints
 
     /// <summary>
     /// 映射 <c>GET /api/config/schemas/{plugin}</c>（Schema 原文，对已认证调用方可读）与 <c>GET /api/config/values/{plugin}</c>
-    /// （平台配置节 qian.plugin.&lt;组件 id&gt; 的当前值：只对平台主体开放，经执行端口判定持有 <see cref="ConfigDefinition.ValuesReadPermission"/>
+    /// （平台配置节 kun.plugin.&lt;组件 id&gt; 的当前值：只对平台主体开放，经执行端口判定持有 <see cref="ConfigDefinition.ValuesReadPermission"/>
     /// 后返回，敏感键只给键名）。两者只认 Registry 预装集合中由制品捕获的组件文件；未预装、没有文件快照或没有 Schema 的组件为 404。
     /// </summary>
     public static IEndpointRouteBuilder MapKunConfig(this IEndpointRouteBuilder endpoints, Func<HttpContext, IPluginContext> source)
@@ -58,9 +58,9 @@ public static partial class ConfigEndpoints
     }
 
     // 平台私有 namespace（PRD 7.8）合并进 IConfiguration 后的配置节名，与 Apollo namespace 骨架的键名约定一致。
-    private const string NamespacePrefix = "qian.plugin.";
+    private const string NamespacePrefix = "kun.plugin.";
 
-    private static RouteHandlerBuilder Bind(RouteHandlerBuilder route) => route.RequireAuthorization().WithMetadata(new PlatformHttpContract("qian.config"))
+    private static RouteHandlerBuilder Bind(RouteHandlerBuilder route) => route.RequireAuthorization().WithMetadata(new PlatformHttpContract("kun.config"))
         .Produces<ErrorDetail>(401, ErrorDetailJson.MediaType).Produces<ErrorDetail>(403, ErrorDetailJson.MediaType).Produces<ErrorDetail>(404, ErrorDetailJson.MediaType);
 
     private static async Task<IResult> Respond(HttpContext http, Func<HttpContext, IPluginContext> source, string plugin, bool values,
@@ -145,7 +145,7 @@ public static partial class ConfigEndpoints
     private static partial void LogDenied(ILogger logger, string reason, string subject, string permission);
 }
 
-/// <summary>一个组件在平台配置节 qian.plugin.&lt;组件 id&gt; 下的当前值；条目按键排序（不区分大小写，与配置键一致），敏感键只给键名。</summary>
+/// <summary>一个组件在平台配置节 kun.plugin.&lt;组件 id&gt; 下的当前值；条目按键排序（不区分大小写，与配置键一致），敏感键只给键名。</summary>
 public sealed record ConfigValueList(string Plugin, string Section, IReadOnlyList<ConfigValueItem> Items)
 {
     /// <inheritdoc />

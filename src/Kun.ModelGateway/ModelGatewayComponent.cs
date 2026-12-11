@@ -8,14 +8,14 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Kun.ModelGateway;
 
 /// <summary>平台模型管理组件；批准出口只来自受信任的部署配置。</summary>
-[KunPlugin("qian.model-gateway")]
+[KunPlugin("kun.model-gateway")]
 [KunConfigSchema(ConfigSchema)]
 [DelegatePlugin(typeof(ModelGatewayImplementation))]
 [Provides(typeof(ModelGatewayComponent), nameof(CatalogKey))]
 public sealed class ModelGatewayComponent : IKunPlugin
 {
     internal const string ConfigSchema = """
-    {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false,"properties":{"approvedUpstreams":{"type":"array","maxItems":256,"items":{"type":"object","additionalProperties":false,"required":["id","provider","baseUrl"],"properties":{"id":{"type":"string"},"provider":{"enum":["openai-compatible","gpustack","gpuworks"]},"baseUrl":{"type":"string"},"credentialRef":{"type":"string","x-qian-sensitive":true},"managementBaseUrl":{"type":"string"},"managementCredentialRef":{"type":"string","x-qian-sensitive":true}}}}}}
+    {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false,"properties":{"approvedUpstreams":{"type":"array","maxItems":256,"items":{"type":"object","additionalProperties":false,"required":["id","provider","baseUrl"],"properties":{"id":{"type":"string"},"provider":{"enum":["openai-compatible","gpustack","gpuworks"]},"baseUrl":{"type":"string"},"credentialRef":{"type":"string","x-kun-sensitive":true},"managementBaseUrl":{"type":"string"},"managementCredentialRef":{"type":"string","x-kun-sensitive":true}}}}}}
     """;
     /// <summary>当前挂载的模型目录。</summary>
     public static readonly ServiceKey CatalogKey = ModelGatewayDefinition.Key;

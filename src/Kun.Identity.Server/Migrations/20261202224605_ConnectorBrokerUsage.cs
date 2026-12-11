@@ -13,21 +13,21 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.AddColumn<DateTimeOffset>(
                 name: "refresh_retry_after",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connection_grants",
                 type: "timestamp with time zone",
                 nullable: true);
 
             migrationBuilder.AddColumn<DateTimeOffset>(
                 name: "refresh_started_at",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connection_grants",
                 type: "timestamp with time zone",
                 nullable: true);
 
             migrationBuilder.CreateTable(
                 name: "connection_stream_slots",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(36)", maxLength: 36, nullable: false),
@@ -43,7 +43,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateTable(
                 name: "connection_usage",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(36)", maxLength: 36, nullable: false),
@@ -62,7 +62,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateTable(
                 name: "connection_usage_days",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     date = table.Column<DateOnly>(type: "date", nullable: false),
@@ -75,19 +75,19 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_connection_stream_slots_tenant_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connection_stream_slots",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_connection_usage_tenant_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connection_usage",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_connection_usage_tenant_id_date_connector_id",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connection_usage",
                 columns: new[] { "tenant_id", "date", "connector_id" });
         }
@@ -97,24 +97,24 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.DropTable(
                 name: "connection_stream_slots",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropTable(
                 name: "connection_usage",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropTable(
                 name: "connection_usage_days",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
 
             migrationBuilder.DropColumn(
                 name: "refresh_retry_after",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connection_grants");
 
             migrationBuilder.DropColumn(
                 name: "refresh_started_at",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "connection_grants");
         }
     }

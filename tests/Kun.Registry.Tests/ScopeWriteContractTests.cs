@@ -27,10 +27,10 @@ public sealed class ScopeWriteContractTests
         app.UseKunErrors(); app.UseKunRegistryAliases();
         app.MapKunRegistry(_ => throw new InvalidOperationException("契约编译不会执行端点。"));
         await app.StartAsync(Ct);
-        var contract = await app.Services.GetRequiredService<IHttpContractSource>().CompileDocumentAsync("qian.registry", Ct);
+        var contract = await app.Services.GetRequiredService<IHttpContractSource>().CompileDocumentAsync("kun.registry", Ct);
         const string path = "/api/registry/tenants/{tenant}/patches/{scope}/{entry}";
         var operation = contract.GetProperty("paths").GetProperty(path).GetProperty("put");
-        Assert.Equal(RegistryDefinition.ScopeWritePermission, operation.GetProperty("x-qian-permission").GetString());
+        Assert.Equal(RegistryDefinition.ScopeWritePermission, operation.GetProperty("x-kun-permission").GetString());
         Assert.Equal(2, contract.GetProperty("paths").EnumerateObject().Count());
         var document = JsonNode.Parse(contract.GetRawText())!;
         var schema = document["paths"]![path]!["put"]!["requestBody"]!["content"]!["application/json"]!["schema"]!;
@@ -40,20 +40,20 @@ public sealed class ScopeWriteContractTests
         Assert.False(schema["additionalProperties"]!.GetValue<bool>());
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "Kun.slnx"))) root = root.Parent;
-        var file = Path.Combine(root!.FullName, "plugins/qian.registry/contracts/http-v1.openapi.json");
-        if (Environment.GetEnvironmentVariable("QIAN_UPDATE_REGISTRY_CONTRACT") == "1")
+        var file = Path.Combine(root!.FullName, "plugins/kun.registry/contracts/http-v1.openapi.json");
+        if (Environment.GetEnvironmentVariable("KUN_UPDATE_REGISTRY_CONTRACT") == "1")
         { Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllText(file, JsonSerializer.Serialize(contract, ContractJson) + "\n"); }
         Assert.True(JsonElement.DeepEquals(JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(file)), contract), "真实端点与发布契约漂移。");
-        var tool = Environment.GetEnvironmentVariable("QIAN_OASDIFF_PATH") ?? throw new InvalidOperationException("缺少真实 oasdiff 契约检查器。");
+        var tool = Environment.GetEnvironmentVariable("KUN_OASDIFF_PATH") ?? throw new InvalidOperationException("缺少真实 oasdiff 契约检查器。");
         var probe = new OasDiffOpenApiProbe(tool);
         await using var runtime = new PluginLoader(app.Services);
         var inner = new ContractMarker();
-        var entry = new PluginEntry("registry", "qian.registry", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { }));
-        await runtime.MountAsync([new PluginDefinition(entry, new OpenApiContractPlugin(inner, probe, "qian.registry.http/v1", contract, contract), [])], Ct);
+        var entry = new PluginEntry("registry", "kun.registry", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { }));
+        await runtime.MountAsync([new PluginDefinition(entry, new OpenApiContractPlugin(inner, probe, "kun.registry.http/v1", contract, contract), [])], Ct);
         Assert.Equal(PluginState.Ready, runtime.GetState("registry", ScopeKey.Global)); Assert.Equal(1, inner.Applied);
         await runtime.UnmountAsync("registry", ScopeKey.Global, Ct);
         document["paths"]![path]!.AsObject().Remove("put");
-        await runtime.MountAsync([new PluginDefinition(entry, new OpenApiContractPlugin(inner, probe, "qian.registry.http/v1", contract, JsonSerializer.SerializeToElement(document)), [])], Ct);
+        await runtime.MountAsync([new PluginDefinition(entry, new OpenApiContractPlugin(inner, probe, "kun.registry.http/v1", contract, JsonSerializer.SerializeToElement(document)), [])], Ct);
         Assert.Equal(PluginState.Failed, runtime.GetState("registry", ScopeKey.Global)); Assert.Equal(1, inner.Applied);
         Assert.Equal("PRECONDITION_FAILED", Assert.IsType<ErrorException>(runtime.GetFailure("registry", ScopeKey.Global)).Error.Code.Code);
     }

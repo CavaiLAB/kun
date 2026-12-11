@@ -279,21 +279,21 @@ internal static class OrgConsoleModel
         model.Entity<OrgSpaceRow>(e =>
         {
             e.ToTable("org_spaces");
-            e.HasAnnotation("Qian:CrossTenantManagement", true);
+            e.HasAnnotation("Kun:CrossTenantManagement", true);
             e.HasKey(x => x.TenantId);
             e.HasIndex(x => x.Code).IsUnique();
         });
         model.Entity<OrgNodeMetaRow>(e =>
         {
             e.ToTable("org_node_meta");
-            e.HasAnnotation("Qian:CrossTenantManagement", true);
+            e.HasAnnotation("Kun:CrossTenantManagement", true);
             e.HasKey(x => x.OrganizationId);
             e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
         });
         model.Entity<OrgPositionMetaRow>(e =>
         {
             e.ToTable("org_position_meta");
-            e.HasAnnotation("Qian:CrossTenantManagement", true);
+            e.HasAnnotation("Kun:CrossTenantManagement", true);
             e.HasKey(x => x.PositionId);
             e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
             e.Property(x => x.ConstraintsJson).HasColumnType("jsonb");
@@ -301,7 +301,7 @@ internal static class OrgConsoleModel
         model.Entity<OrgRbacConfigRow>(e =>
         {
             e.ToTable("org_rbac_config");
-            e.HasAnnotation("Qian:CrossTenantManagement", true);
+            e.HasAnnotation("Kun:CrossTenantManagement", true);
             e.HasKey(x => x.TenantId);
             e.Property(x => x.Revision).IsConcurrencyToken();
             e.Property(x => x.Document).HasColumnType("jsonb");
@@ -309,14 +309,14 @@ internal static class OrgConsoleModel
         model.Entity<OrgInvitationRow>(e =>
         {
             e.ToTable("org_invitations");
-            e.HasAnnotation("Qian:CrossTenantManagement", true);
+            e.HasAnnotation("Kun:CrossTenantManagement", true);
             e.HasIndex(x => x.TokenHash).IsUnique();
             e.HasIndex(x => new { x.TenantId, x.CreatedAt });
         });
         model.Entity<OrgJoinApplicationRow>(e =>
         {
             e.ToTable("org_join_applications");
-            e.HasAnnotation("Qian:CrossTenantManagement", true);
+            e.HasAnnotation("Kun:CrossTenantManagement", true);
             e.HasIndex(x => new { x.InvitationId, x.PersonId }).IsUnique();
             e.HasIndex(x => new { x.PersonId, x.Status });
             e.HasIndex(x => new { x.TenantId, x.Status });
@@ -434,7 +434,7 @@ internal static class OrgConsoleModel
         model.Entity<TenantPluginPolicyRow>(e =>
         {
             e.ToTable("tenant_plugin_policies");
-            e.HasAnnotation("Qian:CrossTenantManagement", true);
+            e.HasAnnotation("Kun:CrossTenantManagement", true);
             e.HasKey(x => new { x.TenantId, x.PackageId });
             e.Property(x => x.TenantId).HasMaxLength(36);
             e.Property(x => x.PackageId).HasMaxLength(80);
@@ -448,7 +448,7 @@ internal static class OrgConsoleModel
         model.Entity<MarketplaceSubmissionRow>(e =>
         {
             e.ToTable("marketplace_submissions");
-            e.HasAnnotation("Qian:CrossTenantManagement", true);
+            e.HasAnnotation("Kun:CrossTenantManagement", true);
             e.HasKey(x => x.Id);
             e.Property(x => x.Id).ValueGeneratedNever();
             e.Property(x => x.TenantId).HasMaxLength(36);
@@ -472,7 +472,7 @@ internal static class OrgConsoleModel
         model.Entity<MemberPluginInstallationRow>(e =>
         {
             e.ToTable("member_plugin_installations");
-            e.HasAnnotation("Qian:CrossTenantManagement", true);
+            e.HasAnnotation("Kun:CrossTenantManagement", true);
             e.HasKey(x => new { x.TenantId, x.MembershipId, x.PackageId });
             e.Property(x => x.TenantId).HasMaxLength(36);
             e.Property(x => x.PackageId).HasMaxLength(80);

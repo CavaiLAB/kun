@@ -19,7 +19,7 @@ using Xunit;
 
 namespace Kun.IntegrationTests.Identity;
 
-/// <summary>Real HTTP/RSA protocol fixture for the RP boundary; this is not the still-unimplemented Qian identity server acceptance.</summary>
+/// <summary>Real HTTP/RSA protocol fixture for the RP boundary; this is not the still-unimplemented Kun identity server acceptance.</summary>
 public sealed class OidcBrowserFlowTests
 {
     [Fact]

@@ -4,9 +4,9 @@
 
 ## 推导规则
 
-- 用 `ProfileLoader` 装配 `profiles/` 下的 profile（不含 home 层），找出 `qian.config.apollo` 条目：其 `appId` 即宿主 AppId，`namespaces` 即宿主订阅的 namespace。没有 Apollo 条目的 profile（standalone、minimal）不推导。
-- global 条目中配置 Schema 有属性的组件，各得一个私有 namespace `qian.plugin.<组件 id>`；配置组件自身（`qian.config`、`qian.config.*`）的条目是引导配置，不进 Apollo。
-- 键名约定 `qian.plugin.<组件 id>:<属性路径>`，路径用冒号分层，数组用非负整数下标。Kun 的 Apollo 客户端不转换键名，各 namespace 合并进同一个 `IConfiguration`，带上 namespace 名才不会与其它组件或 `application` 撞键；组件以 `ReadSection("qian.plugin.<组件 id>")` 读取。
+- 用 `ProfileLoader` 装配 `profiles/` 下的 profile（不含 home 层），找出 `kun.config.apollo` 条目：其 `appId` 即宿主 AppId，`namespaces` 即宿主订阅的 namespace。没有 Apollo 条目的 profile（standalone、minimal）不推导。
+- global 条目中配置 Schema 有属性的组件，各得一个私有 namespace `kun.plugin.<组件 id>`；配置组件自身（`kun.config`、`kun.config.*`）的条目是引导配置，不进 Apollo。
+- 键名约定 `kun.plugin.<组件 id>:<属性路径>`，路径用冒号分层，数组用非负整数下标。Kun 的 Apollo 客户端不转换键名，各 namespace 合并进同一个 `IConfiguration`，带上 namespace 名才不会与其它组件或 `application` 撞键；组件以 `ReadSection("kun.plugin.<组件 id>")` 读取。
 - Apollo 的 namespace 名上限 32 个字符、键名上限 128 个字符；超出时给 warning，不参与线上比对。
 
 ## 用法
@@ -22,7 +22,7 @@ dotnet tools/Kun.Configuration.Tool/bin/Release/net10.0/Kun.Configuration.Tool.d
 
 ```bash
 dotnet tools/Kun.Configuration.Tool/bin/Release/net10.0/Kun.Configuration.Tool.dll . --profile platform \
-  --compare http://apollo-config.apollo:8080 [--app-id qian-platform] [--cluster default] [--access-key-env QIAN_APOLLO_ACCESS_KEY]
+  --compare http://apollo-config.apollo:8080 [--app-id jiangxin-platform] [--cluster default] [--access-key-env KUN_APOLLO_ACCESS_KEY]
 ```
 
 逐个拉取 `GET /configs/{appId}/{cluster}/{namespace}`，按 namespace 骨架判定：

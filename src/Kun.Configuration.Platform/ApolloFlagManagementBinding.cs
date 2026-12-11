@@ -33,7 +33,7 @@ public sealed class ApolloFlagManagementBinding
     private static bool Safe(string value) => value is { Length: > 0 and <= 100 } && value.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-' or '_' or '@');
 }
 
-/// <summary>宿主引导适配；实际可调用能力只在 qian.config.flags 挂载期间存在。</summary>
+/// <summary>宿主引导适配；实际可调用能力只在 kun.config.flags 挂载期间存在。</summary>
 public static class FeatureFlagManagementHosting
 {
     /// <summary>复制受信任绑定表；不读取 Apollo 自身返回的地址或 Token 引用。</summary>

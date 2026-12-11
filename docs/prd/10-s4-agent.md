@@ -32,7 +32,7 @@ S4 退出标准：**Agent 能发现、调用、编排乃至生成平台能力与
 | 能力 | 归属 | 说明 |
 |---|---|---|
 | 【经 S1-DEC-041 D7 修订：标了要人确认的能力由平台自己停下来等人点，是本行的例外，见 10.3 与 ADR-016 §9】Agent 推理引擎、Sub-agent、Workflow 编排、路由器、记忆四层、Execution Trace、Skills 引擎、工具协议与门禁（ToolSpec / ToolPolicy / RiskGate / confirm） | **下游智能体平台** | 平台不写任何 Agent loop |
-| 沙箱 | 下游智能体平台已接的 CubeSandbox（E2B 兼容 API） | 平台只做对接层 `qian.sandbox` |
+| 沙箱 | 下游智能体平台已接的 CubeSandbox（E2B 兼容 API） | 平台只做对接层 `kun.sandbox` |
 | 【经 ADR-024 标注（2026-11-27）：平台不装 Higress；模型请求由平台自己的模型入口转发，是提议；本行不改】【经 S1-DEC-049 标注（2026-11-27）：模型请求由平台自己的模型入口转发，已定（ADR-024 §10）；本行不改】模型数据面 | **Higress**（共用，10.5） | Higress 对租户无感；租户/配额/计量在平台侧 |
 | 身份/审计/Outbox 基座 | **Kun**（共用） | S2S claim 同形、事件信封同形 |
 | 能力提供方 + 业务主数据权威（租户、组织、元数据、数据、流程） | **平台** | 以 MCP + 事件暴露；租户主数据权威归平台（Q15） |
@@ -46,15 +46,15 @@ S4 退出标准：**Agent 能发现、调用、编排乃至生成平台能力与
 
 | 单元 / 插件 | 形态 | 职责 | 级别 |
 |---|---|---|---|
-| `qian.mcp-facade` | service（可放非 AOT 独立服务，若 C# MCP SDK 过不了 Kun 的 AOT 门禁；`runtime.form: service`，自带 profile） | 每租户逻辑 MCP 门面：由 `ctx.Tools` 的租户 scope 视图派生工具 / resources（§07 7.2.1），经 Higress MCP 路由暴露 | P0 |
+| `kun.mcp-facade` | service（可放非 AOT 独立服务，若 C# MCP SDK 过不了 Kun 的 AOT 门禁；`runtime.form: service`，自带 profile） | 每租户逻辑 MCP 门面：由 `ctx.Tools` 的租户 scope 视图派生工具 / resources（§07 7.2.1），经 Higress MCP 路由暴露 | P0 |
 | `extensions`（`Kun.Runtime` 装载器的 Agent 入口） | 运行时能力 | 模型在策略（`policyHint`、租户管理员批准）下挂载与卸载组件到 Agent 会话 scope（`agent-session:<id>`），会话结束逆序撤销；挂载到应用 scope 需应用管理员确认、租户 scope 需租户管理员确认（R36） | P1 |
-| `qian.identity`（S4 增量） | module | Agent 客户端类型、RFC 8693 令牌交换与 `act` 链、CIMD、租户自助 Agent 授权管理页（P2） | P0 |
-| `qian.metadata`（S4 增量） | module | Agent 用的元数据生成闭环（人用版 S2 已有）：Agent 生成的组件落为草稿组件文件夹并经 §07 7.2.2 同一校验器、`generatedBy / promptHash / 审核人`、AI 生成内容标识 | P0 |
-| `qian.skills` | 打包能力 | `skills/<name>/SKILL.md` 自 S1 起即是组件表面（§07 7.2.2，agentskills.io 格式）；S4 增加 Skills over MCP 分发与摘要清单 | P1 |
-| `qian.sandbox` | 对接层 | 代码模式：契约生成的强类型 SDK 在 CubeSandbox 执行 | P2 |
-| `qian.model-gateway`（S4 完整） | service adapter | 10.5 | P0 |
-| `qian.operations`（S4 增量） | module | Tasks / MRTR 映射、A2A Task 中断态；急停与监督收件箱（P2） | P1 / P2 |
-| `qian.shell`（S4 增量） | ui | `智能体交互组件`、MCP Apps 视图（P2）、WebMCP（P2） | P2 |
+| `kun.identity`（S4 增量） | module | Agent 客户端类型、RFC 8693 令牌交换与 `act` 链、CIMD、租户自助 Agent 授权管理页（P2） | P0 |
+| `kun.metadata`（S4 增量） | module | Agent 用的元数据生成闭环（人用版 S2 已有）：Agent 生成的组件落为草稿组件文件夹并经 §07 7.2.2 同一校验器、`generatedBy / promptHash / 审核人`、AI 生成内容标识 | P0 |
+| `kun.skills` | 打包能力 | `skills/<name>/SKILL.md` 自 S1 起即是组件表面（§07 7.2.2，agentskills.io 格式）；S4 增加 Skills over MCP 分发与摘要清单 | P1 |
+| `kun.sandbox` | 对接层 | 代码模式：契约生成的强类型 SDK 在 CubeSandbox 执行 | P2 |
+| `kun.model-gateway`（S4 完整） | service adapter | 10.5 | P0 |
+| `kun.operations`（S4 增量） | module | Tasks / MRTR 映射、A2A Task 中断态；急停与监督收件箱（P2） | P1 / P2 |
+| `kun.shell`（S4 增量） | ui | `智能体交互组件`、MCP Apps 视图（P2）、WebMCP（P2） | P2 |
 
 ### 10.2 发现 / 调用 / 编排 / 生成四条路径与每租户 MCP 门面（P0 · S4）
 
@@ -129,7 +129,7 @@ S4 退出标准：**Agent 能发现、调用、编排乃至生成平台能力与
 
 #### 范围与边界
 
-- ✅ 产物形态：`template` 或 `managed` 的 `package` 组件（数据模型、表单、列表、流程、菜单、角色模板、种子数据），**生成格式 = 导入格式**（§08 8.1）；代码只能落 `function` Wasm。产物落为**草稿组件文件夹**（`.qian-plugin/plugin.json` + `forms/` `lists/` `flows/` `pages/` + 可选 `skills/`），经 §07 7.2.2 的同一校验器与 7.2.3 TCK，再进 marketplace 条目（ADR-020 D20.9）。
+- ✅ 产物形态：`template` 或 `managed` 的 `package` 组件（数据模型、表单、列表、流程、菜单、角色模板、种子数据），**生成格式 = 导入格式**（§08 8.1）；代码只能落 `function` Wasm。产物落为**草稿组件文件夹**（`.kun-plugin/plugin.json` + `forms/` `lists/` `flows/` `pages/` + 可选 `skills/`），经 §07 7.2.2 的同一校验器与 7.2.3 TCK，再进 marketplace 条目（ADR-020 D20.9）。
 - ✅ `extensions`：模型在策略下经同一装载器把组件挂载到 Agent 会话 scope（`agent-session:<id>`），会话结束即逆序撤销；挂载到应用 scope 需应用管理员确认、租户 scope 需租户管理员确认（R36）；S1 的装载器不开放给模型。
 - ✅ 闭环：Agent 提交 patch/包 → Schema 与语义校验（控件目录、Field Type Catalog、节点 Schema 全部是数据，Agent 只能产出目录内类型）→ TCK（清单、契约、幂等、越权探测）→ 预览（表单/列表渲染、流程节点树）→ 差异审阅（JSON Patch + 人读摘要）→ 人工确认 → 安装/发布 → 可回滚。校验是发布前的强制门禁。
 - ✅ 元数据记录 `generatedBy / promptHash / 审核人`；按《人工智能生成合成内容标识办法》做显式/隐式标识。
@@ -142,7 +142,7 @@ S4 退出标准：**Agent 能发现、调用、编排乃至生成平台能力与
 - [ ] 输入「做一个报销申请应用：报销单含明细子表、金额公式、部门主管审批、财务复核」，Agent 产出 package 通过校验与 TCK，预览可见，人工确认后安装到租户并可完整走一遍审批；元数据带 `generatedBy / promptHash`。**测法**：S4 退出标准第 4 条端到端。
 - [ ] 产物中出现目录外控件类型或含 `module` 组件时，在校验步被拒且错误可被 Agent 据以自纠正（结构化、带允许值）。**测法**：坏样例。
 - [ ] 安装到两个租户后，其中一个租户的 `tenantEditable` 修改在包升级后保留（复用 §08 退出标准第 2 条脚本）。**测法**：脚本复用。
-- [ ] Agent 产出的草稿组件文件夹不过 §07 7.2.2 校验器时被拒并返回带文件路径与 JSON Pointer 的错误；通过后 `qian add` 到沙箱租户 scope 可用，会话结束后 `extensions` 挂载的组件被逆序撤销且 `dump-config` 无残留。**测法**：坏样例 + scope 断言。
+- [ ] Agent 产出的草稿组件文件夹不过 §07 7.2.2 校验器时被拒并返回带文件路径与 JSON Pointer 的错误；通过后 `kun add` 到沙箱租户 scope 可用，会话结束后 `extensions` 挂载的组件被逆序撤销且 `dump-config` 无残留。**测法**：坏样例 + scope 断言。
 
 ### 10.5 模型服务网关（P0 · 本期唯一详细规划的 AI 范围）
 
@@ -161,7 +161,7 @@ S4 退出标准：**Agent 能发现、调用、编排乃至生成平台能力与
 3. **一把 key 对应一个消费者**（一个平台或一个 Agent 工具），由 Higress 消费者签发；GPUStack 与云 API 的 key 只有 Higress 持有。
 4. **Higress 是逻辑模型名的唯一真源**：映射、fallback、配额都只在这一层配，GPUStack 里不做任何路由。
 
-与 ADR-010 的关系：`qian.gateway`（Kun.Gateway 加固）是业务 API 边界（外部 JWT → S2S），Higress 只管模型与 MCP 流量；两套网关职责从 S1 画清、不互相承担；Higress 对租户无感，租户/配额/计量在平台侧归集。
+与 ADR-010 的关系：`kun.gateway`（Kun.Gateway 加固）是业务 API 边界（外部 JWT → S2S），Higress 只管模型与 MCP 流量；两套网关职责从 S1 画清、不互相承担；Higress 对租户无感，租户/配额/计量在平台侧归集。
 
 #### 10.5.2 组件清单与阶段
 
@@ -176,7 +176,7 @@ S4 退出标准：**Agent 能发现、调用、编排乃至生成平台能力与
 | GPUStack Worker | 拉起 vLLM / SGLang / 自定义后端 | 每台 GPU 机器一个 | 第 1 阶段 | **缺** |
 | Prometheus + Grafana（或日志服务） | AI 大盘、按消费者 Token 统计、计费数据源 | 同集群 | 第 1 阶段 | **已有** 官方 AI 大盘 + Loki 90 天访问日志 |
 | 价格表 + 账单脚本 | ai-statistics 数据算金额，出周账单 | 一个定时任务（走 §07 调度） | 第 2 阶段 | **缺** |
-| 对象存储（MinIO / OSS） | 多模态输入输出文件，预签名 URL | 与 GPU 同机房 | 第 3 阶段 | 复用 `qian.files` 的 S3/OSS provider |
+| 对象存储（MinIO / OSS） | 多模态输入输出文件，预签名 URL | 与 GPU 同机房 | 第 3 阶段 | 复用 `kun.files` 的 S3/OSS provider |
 | 开发者门户（HiMarket，可选） | 自助注册、订阅模型产品、领凭证、看用量 | 同集群 | 第 3 阶段 | **缺**；平台超过 5 个或需自助领 key 时再评估 |
 | 视频任务服务（自建） | 统一提交/查状态/取结果，适配各视频供应商 | 普通服务，注册为 Higress 路由 | 第 4 阶段 | **缺**；本期不做 |
 
@@ -225,7 +225,7 @@ provider:
     embed-default: "<如 bge-m3>"
 ```
 
-**（4）消费者（一平台一个，一 Agent 工具一个）**：用 key-auth 创建，例如 `platform-qian`（平台自身：AI 建表、公式建议等 S4 功能）、`platform-<其他内部平台>`、`agent-<下游智能体平台工具名>`、`billing-admin`（只用于配额管理接口）。key-auth 同时识别 `Authorization: Bearer` 与 `x-api-key`，OpenAI SDK 与 Anthropic SDK 用同一把 key。消费者授权在路由上勾选，勾了哪些路由就是该消费者的模型白名单。沿用现网 key-auth 双形态 consumer。
+**（4）消费者（一平台一个，一 Agent 工具一个）**：用 key-auth 创建，例如 `platform-kun`（平台自身：AI 建表、公式建议等 S4 功能）、`platform-<其他内部平台>`、`agent-<下游智能体平台工具名>`、`billing-admin`（只用于配额管理接口）。key-auth 同时识别 `Authorization: Bearer` 与 `x-api-key`，OpenAI SDK 与 Anthropic SDK 用同一把 key。消费者授权在路由上勾选，勾了哪些路由就是该消费者的模型白名单。沿用现网 key-auth 双形态 consumer。
 
 **（5）配额与限流（都要 Redis）**
 - ai-quota：每个消费者一个固定 token 配额；`admin_consumer` 设为 `billing-admin`，经 `<路由>/quota/refresh`、`/quota/delta`、`/quota` 三个管理接口刷新、增减、查询；月初由账单脚本按预算换算后刷新。
@@ -266,7 +266,7 @@ openrouter/*:        { markup: 1.1 }
 - **账单脚本**（每周跑，月初结账；以 §07 调度器任务承载）：拉取上一周期聚合表 → 金额 = Σ（输入 token × 输入单价 + 输出 token × 输出单价）+ Σ（按次请求数 × 单价）→ 按消费者出账单（附 top 模型与 fallback 占比）→ 月初按预算换算 token 数调用 `/quota/refresh`。
 - **配额换算取舍**：ai-quota 按 token 不按金额。先用简单做法（按该消费者上月加权平均单价换算，误差 10–20%，对内部结算够用）上线；有超支争议再切精确做法（脚本每小时算实际金额，超预算把配额刷成 0，相当于金额停机）。
 - **对账**：每月拿 GPUStack Usage 总 token 与 Higress 按 gpustack 供应商汇总的 token 对一次，差异 > 2% 说明有请求绕过网关或丢了流式 usage。
-- **与平台计量的衔接**（§09 9.12）：Higress 消费者 = 平台级粒度；租户/项目级归集在平台侧——平台的模型调用经 `platform-qian` 消费者，由 `qian.model-gateway` 在请求侧打 `tenant_id / project_id?` 标签（请求头或自有日志）并把用量写入平台计量事件；Usage Ledger 是否与下游智能体平台共用待拍板（Q15）。
+- **与平台计量的衔接**（§09 9.12）：Higress 消费者 = 平台级粒度；租户/项目级归集在平台侧——平台的模型调用经 `platform-kun` 消费者，由 `kun.model-gateway` 在请求侧打 `tenant_id / project_id?` 标签（请求头或自有日志）并把用量写入平台计量事件；Usage Ledger 是否与下游智能体平台共用待拍板（Q15）。
 
 #### 10.5.6 多模态接入路径（第 3–4 阶段，按需）
 
@@ -289,7 +289,7 @@ openrouter/*:        { markup: 1.1 }
 - **OpenAI SDK**：`base_url="https://gw.example.com/v1"`，`model="chat-default"`，流式请求**必带** `stream_options={"include_usage": True}`，否则 token 统计缺最后一段。
 - **Anthropic SDK**：`base_url="https://gw.example.com"`（不带 `/v1`，SDK 自己拼），`model="chat-strong"`；`cache_control` 原样到达 Anthropic，prompt caching 生效。
 - **Agent 运行时（下游智能体平台及其他）**：按 API 形态拆两个 provider、同一把 key：`openai-completions` 形态 baseUrl 带 `/v1`，`anthropic-messages` 形态不带；每个逻辑模型声明 `reasoning / input 模态 / contextWindow / maxTokens`。
-- **平台自身**（`qian.model-gateway` 的 .NET 客户端）：只用逻辑模型名；用途槽位（如 `form-generation → chat-default`、`embedding → embed-default`）在平台配置 Schema 中声明，不在代码写死。
+- **平台自身**（`kun.model-gateway` 的 .NET 客户端）：只用逻辑模型名；用途槽位（如 `form-generation → chat-default`、`embedding → embed-default`）在平台配置 Schema 中声明，不在代码写死。
 - **发 key 时一并交付**：网关地址、key、被授权的逻辑模型列表、每分钟 token 上限与月配额、`/v1/models` 可自助列出可用模型、出问题联系谁（日志按消费者名检索）。
 - 已知坑：个别 Agent 运行时的 custom provider 指向网关后会先探测 Ollama 风格端点，404 后曾静默挂起——接入时验证第一条请求 30 秒内返回。
 
@@ -298,7 +298,7 @@ openrouter/*:        { markup: 1.1 }
 | 阶段 | 内容 | 放行标准 | 本期 |
 |---|---|---|---|
 | 第 1 阶段：文本链路打通（约 1 周） | 装/复用 Higress + Redis；GPUStack Server + 1 台 Worker；部署 chat-default 与 embed-default；签发 `higress-gateway` key；配 4 个供应商、chat-default / chat-strong / embed-default 三条路由与映射；1 个测试消费者，OpenAI 与 Anthropic SDK 各跑通一次流式；停掉 GPUStack 确认 fallback；AI 大盘可见消费者与模型维度 token | 连续 24 小时压测无 5xx；fallback 切换客户端无感知 | **必做** |
-| 第 2 阶段：给平台发 key（约 1 周） | 每平台一个消费者并按需勾选路由；ai-quota 与 ai-token-ratelimit 上线，`billing-admin` 能刷新配额；价格表进 git，账单脚本出第一份周账单；接入平台（`platform-qian`）与一个 Agent 工具试点；日志按消费者可检索单次请求 | 第一份账单与 GPUStack Usage 对得上，差异 < 2% | **必做** |
+| 第 2 阶段：给平台发 key（约 1 周） | 每平台一个消费者并按需勾选路由；ai-quota 与 ai-token-ratelimit 上线，`billing-admin` 能刷新配额；价格表进 git，账单脚本出第一份周账单；接入平台（`platform-kun`）与一个 Agent 工具试点；日志按消费者可检索单次请求 | 第一份账单与 GPUStack Usage 对得上，差异 < 2% | **必做** |
 | 第 3 阶段：多模态与门户（约 2 周） | 对象存储预签名流程；图片生成、TTS、ASR 直通验证（OpenAI 先行，GPUStack 后端跟上）；vision-default 上线；评估开发者门户 | 三种多模态请求用量出现在账单，图片按次计费正确 | 可选（Q17） |
 | 第 4 阶段：视频、MCP、审核（按需） | 视频任务服务；第一批 MCP Server 在 Higress 托管并被 Agent 接入；文本审核插件；评估自建视频生成 | Agent 工具通过同一把 key 同时拿到模型和工具 | MCP 托管（含 Higress ≥ 2.2.4）为 S4 启动前置，排在 S3 末（R14）；视频本期不做 |
 
@@ -349,17 +349,17 @@ openrouter/*:        { markup: 1.1 }
 | OpenRouter 出网白名单放行 | 缺 | 第 1 阶段随出口策略补齐 |
 | SSO / S2S 交给 Higress | 不做 | ADR-015：S1 不把 SSO/S2S 交给 Higress；Agent 鉴权在 S4 走 MCP 授权（10.2/10.3） |
 
-#### 10.5.11 平台侧交付（`qian.model-gateway`）
+#### 10.5.11 平台侧交付（`kun.model-gateway`）
 
 【经 ADR-024 标注（2026-11-27）：第 1 件「注册进 Higress」不再成立，见 ADR-024 D24.4、D24.5；「只做以下四件事，不另写模型代理层」放不放开，随 ADR-024 的提议一，没有裁定；下面验收里经 Higress、消费者与账单脚本的几条随之不成立。平台一侧要做的，以模型服务的契约草案为准（提议）。本段与下面的验收不改】【经 S1-DEC-049 标注（2026-11-27）：「只做以下四件事，不另写模型代理层」放开，模型请求由平台自己的模型入口转发（原表第 5 条照建议，ADR-024 §10.4）。本段与下面的验收不改】平台 **只做**以下四件事，不另写模型代理层：
 
 1. **GPUStack 作为 OpenAI 兼容上游注册进 Higress**（McpBridge / 供应商配置经 GitOps 落地）。
-2. **Provider Adapter**（`model-gateway` 组合包，`runtime.form: service`，默认挂在 `platform` profile，可选独立 profile `model-gateway`（镜像 `qian-model-gateway-adapter`），S1 已预留，R31）：发现 GPUStack 模型部署、健康探测、生命周期（上线/下线/替换）同步到 Higress 映射的变更提案（人工批准后入 git），不直接改数据面。
+2. **Provider Adapter**（`model-gateway` 组合包，`runtime.form: service`，默认挂在 `platform` profile，可选独立 profile `model-gateway`（镜像 `kun-model-gateway-adapter`），S1 已预留，R31）：发现 GPUStack 模型部署、健康探测、生命周期（上线/下线/替换）同步到 Higress 映射的变更提案（人工批准后入 git），不直接改数据面。
 3. **填写 `model-capabilities` 契约**（对齐下游智能体平台）：模型目录含逻辑名、类型（chat / embedding / rerank / vision / tts / asr）、能力标签（工具调用、视觉、推理、缓存）、上下文长度、最大输出、配额、可用租户；用途槽位（`form-generation`、`flow-generation`、`embedding`、`ocr` 等）→ 逻辑名的映射放平台配置 Schema。
-4. **租户/配额/计量在平台侧**：平台的所有模型调用经 `platform-qian` 消费者；`qian.model-gateway` 客户端为每次调用打 `tenant_id / project_id?` 并写计量事件（§09 9.12）；租户级配额与预算告警在平台执行，Higress 对租户无感；密钥全部 secretRef（ADR-007）。
+4. **租户/配额/计量在平台侧**：平台的所有模型调用经 `platform-kun` 消费者；`kun.model-gateway` 客户端为每次调用打 `tenant_id / project_id?` 并写计量事件（§09 9.12）；租户级配额与预算告警在平台执行，Higress 对租户无感；密钥全部 secretRef（ADR-007）。
 
 **验收标准**
-- [ ] 以 `platform-qian` 消费者用 OpenAI SDK 与 Anthropic SDK 各跑通流式调用，`usage` 进入 ai-statistics；账单脚本输出与 AI 大盘一致。**测法**：第 1–2 阶段放行脚本。
+- [ ] 以 `platform-kun` 消费者用 OpenAI SDK 与 Anthropic SDK 各跑通流式调用，`usage` 进入 ai-statistics；账单脚本输出与 AI 大盘一致。**测法**：第 1–2 阶段放行脚本。
 - [ ] `GET /model-gateway/catalog` 返回按 `model-capabilities` 契约的目录，租户 A 只看到其可用模型；用途槽位 `form-generation` 改指向另一逻辑名后，S4 的 AI 建表调用随之切换且无需改代码。**测法**：配置切换 + 接口。
 - [ ] 租户 A 当月模型用量 ≥ 预算时平台返回 `MODEL_BUDGET_EXCEEDED` 并发告警，租户 B 不受影响；Higress 消费者配额未触发。**测法**：注入用量。
 - [ ] 任意平台代码、配置、日志中不出现 GPUStack 或云供应商 key 明文；GPUStack 端口对网关之外的 Pod 不可达。**测法**：密钥扫描 + NetworkPolicy 探测。
@@ -372,7 +372,7 @@ openrouter/*:        { markup: 1.1 }
 | 自建 Agent 运行时（推理引擎、Sub-agent、Workflow 编排、路由器） | ADR-016：复用下游智能体平台 | S4 经 MCP/HTTP 对接下游智能体平台 |
 | 【经 S1-DEC-041 D7 修订：标了要人确认的能力由平台自己停下来等人点，是本行的例外，见 10.3 与 ADR-016 §9】自建沙箱、记忆、技能引擎、工具门禁运行时 | 同上 | CubeSandbox、下游智能体平台记忆四层、Skills、ToolPolicy/RiskGate |
 | 【经 ADR-024 标注（2026-11-27）：ADR-015 D15.5 部分被 ADR-024 取代，绕过 Higress 那一半没有了对象；自写模型代理层放不放开，随 ADR-024 的提议一（模型请求由平台自己的模型入口转发），没有裁定；本行不改】【经 S1-DEC-049 标注（2026-11-27）：自写模型代理层放开，模型请求由平台自己的模型入口转发（原表第 5 条照建议，ADR-024 §10.4）；本行不改】自写模型代理层（绕过 Higress） | ADR-015 | Higress 是唯一模型与 MCP chokepoint |
-| 把 SSO / S2S 交给 Higress | ADR-015 / ADR-010 | 业务鉴权在 `qian.gateway` 与 `qian.identity` |
+| 把 SSO / S2S 交给 Higress | ADR-015 / ADR-010 | 业务鉴权在 `kun.gateway` 与 `kun.identity` |
 | 视频/3D/音乐生成任务服务、HiMarket 开发者门户 | 本期范围外（Q17 先 LLM + Embedding） | 第 3–4 阶段按需 |
 | 智能体管理、提示词库、知识库、MCP 工具目录 UI（参考平台 AI 中心形态） | 归下游智能体平台的 AI 资产控制面 | 平台的能力注册表是其唯一来源 |
 | 「每插件一个 MCP Server、每操作一个工具」全量平铺 | 工具列表膨胀、提示缓存命中差 | 意图级工具 + 目录搜索 + 代码模式 |
@@ -386,10 +386,10 @@ openrouter/*:        { markup: 1.1 }
 
 1. **GPU 归属与接入范围**（Q17 默认先 LLM + Embedding，GPU 归属由产品负责人定）：决定第 1 阶段能否起 GPUStack Worker；过渡方案是 chat-default 主路暂指 OpenRouter。Rerank 是否随 Embedding 一并接入（成本极低）待确认。
 2. **Usage Ledger / 租户 API Key 是否与下游智能体平台共用**（Q15）：决定 10.5.5 的租户归集落在平台自有 Ledger 还是下游智能体平台；本章按平台自有写。
-3. **Provider Adapter 由谁维护**（D15 待拍板）：平台团队还是 MaaS 基础设施团队；影响 `qian-model-gateway-adapter` 的发布节奏。
+3. **Provider Adapter 由谁维护**（D15 待拍板）：平台团队还是 MaaS 基础设施团队；影响 `kun-model-gateway-adapter` 的发布节奏。
 4. **MCP 托管的阶段对齐**：已裁决（R14）——Higress ≥ 2.2.4 升级与开启 MCP 托管列为 S4 启动前置，放在 S3 末（ROADMAP S3 核心交付「S4 启动前置」行与 S3-M3）。
-5. **按 `Mcp-Method / Mcp-Name` 头路由限流的配置方式**与 **C# MCP SDK 能否过 Kun AOT 门禁**需 PoC；结论决定 `qian.mcp-facade` 的部署形态。
+5. **按 `Mcp-Method / Mcp-Name` 头路由限流的配置方式**与 **C# MCP SDK 能否过 Kun AOT 门禁**需 PoC；结论决定 `kun.mcp-facade` 的部署形态。
 6. **下游智能体平台协议对齐计划**（其 MCP 客户端钉旧版且只有 stdio）：谁牵头、何时切到 2026-07-28；否则 S4 发现/调用路径只能靠 `server/discover` 兼容。
 7. **是否与下游智能体平台共用同一 Higress 实例**（Q16 默认共用集群、独立节点池）：影响消费者命名空间与配额隔离。
 8. **MaaS 现网推理层切换到 GPUStack 的窗口**与「仓外是否已有 GPUStack 控制面」需与基础设施团队确认。
-9. **组件模型 v2 对本章的影响（ADR-020）**：(a) 已裁决（R36）——`extensions` 的自动挂载边界：Agent 会话 scope 自动、应用 scope 需应用管理员确认、租户 scope 需租户管理员确认；Agent 会话 scope 的生命周期与审计字段随 specs/component-model.md 定稿；(b) 草稿组件文件夹的存放：沿 R36 租户私有市场默认平台托管（Agent 产物上传为组件文件夹，平台生成私有 marketplace 条目），进入官方市场前的审核流水线归 §09 9.1 审核台；(c) 已拍板（ADR-020 §7 第 1 条）：TS 侧公共 API 为 `@cavailab/qian-runtime`、S1 内部以固定版本 vendor 的 Cordis 作为实现，`智能体交互组件` 与 MCP Apps 视图作为 `@cavailab/qian-runtime` 插件树成员交付，不依赖实现选择；(d) 每租户 MCP 门面派生自 `ctx.Tools` scope 视图后，10.3 的 `ToolGrant` 哈希与 §07 `schemaSha256` 需同一计算口径（与 §09 9.14 第 8 条合并处理）。
+9. **组件模型 v2 对本章的影响（ADR-020）**：(a) 已裁决（R36）——`extensions` 的自动挂载边界：Agent 会话 scope 自动、应用 scope 需应用管理员确认、租户 scope 需租户管理员确认；Agent 会话 scope 的生命周期与审计字段随 specs/component-model.md 定稿；(b) 草稿组件文件夹的存放：沿 R36 租户私有市场默认平台托管（Agent 产物上传为组件文件夹，平台生成私有 marketplace 条目），进入官方市场前的审核流水线归 §09 9.1 审核台；(c) 已拍板（ADR-020 §7 第 1 条）：TS 侧公共 API 为 `@cavailab/kun-runtime`、S1 内部以固定版本 vendor 的 Cordis 作为实现，`智能体交互组件` 与 MCP Apps 视图作为 `@cavailab/kun-runtime` 插件树成员交付，不依赖实现选择；(d) 每租户 MCP 门面派生自 `ctx.Tools` scope 视图后，10.3 的 `ToolGrant` 哈希与 §07 `schemaSha256` 需同一计算口径（与 §09 9.14 第 8 条合并处理）。

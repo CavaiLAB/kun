@@ -7,7 +7,7 @@
         {
           "code": "REQUIRED",
           "kind": "field",
-          "owner": "qian.runtime",
+          "owner": "kun.runtime",
           "retryable": false,
           "title": {
             "zh-CN": "缺少必填项"
@@ -30,7 +30,7 @@
           "kind": "business",
           "status": 400,
           "type": "https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED",
-          "owner": "qian.files",
+          "owner": "kun.files",
           "retryable": false,
           "title": {
             "en": "Quota exceeded",
@@ -54,7 +54,7 @@
           "kind": "protocol",
           "status": 409,
           "type": "https://kun.zcclaw.cn/problems/protocol/QUOTA_EXCEEDED",
-          "owner": "qian.files",
+          "owner": "kun.files",
           "retryable": false,
           "title": {
             "en": "Quota exceeded",
@@ -77,7 +77,7 @@
           "code": "QUOTA_EXCEEDED",
           "kind": "business",
           "status": 422,
-          "owner": "qian.files",
+          "owner": "kun.files",
           "retryable": false,
           "title": {
             "en": "Quota exceeded",
@@ -101,7 +101,7 @@
           "kind": "business",
           "status": 422,
           "type": "https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED",
-          "owner": "qian.files",
+          "owner": "kun.files",
           "retryable": false,
           "title": {
             "en": "Quota exceeded"
@@ -124,7 +124,7 @@
           "kind": "business",
           "status": 422,
           "type": "https://kun.zcclaw.cn/problems/business/QUOTA_EXCEEDED",
-          "owner": "qian.files",
+          "owner": "kun.files",
           "retryable": false,
           "title": {
             "zh_CN": "超出配额",

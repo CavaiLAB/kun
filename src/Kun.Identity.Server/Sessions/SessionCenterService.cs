@@ -54,7 +54,7 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
     // 谁在吊销：调用方（管理接口、租户运营）已打开的事件作用域优先，否则以本组件的服务主体。
     private static string RevokedByActor()
     {
-        if (EventEnvelopeScope.Current?.Actor is not { } actor) return "service:qian.identity";
+        if (EventEnvelopeScope.Current?.Actor is not { } actor) return "service:kun.identity";
         return (actor.Kind switch { EventActorKind.User => "user:", EventActorKind.Agent => "agent:", _ => "service:" }) + actor.Id;
     }
 
@@ -71,7 +71,7 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
                 case "service": return EventActor.Service(id);
             }
         }
-        return EventActor.Service("qian.identity");
+        return EventActor.Service("kun.identity");
     }
 
     // 某 Person 当前有效的会话行，按建立时间升序。数据库是事实来源；不限租户的全量读取顺带修复 Redis 索引。
@@ -254,7 +254,7 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
         await _context.SessionIndex.ForgetAsync(item.PersonId, [(item.Id, item.ExpiresAt)], _context.Now, ct).ConfigureAwait(false);
 
         // 事件与完成标记同事务，并在会话所属租户的作用域内入队；平台会话（无租户）在无租户作用域内入队。
-        using var scopeTenant = _context.TenantScope(item.TenantId); using var origin = EventEnvelopeScope.Begin(new EventOrigin("qian.identity", ActorOf(item.RevokedBy)));
+        using var scopeTenant = _context.TenantScope(item.TenantId); using var origin = EventEnvelopeScope.Begin(new EventOrigin("kun.identity", ActorOf(item.RevokedBy)));
         await using var data = await _context.OpenAsync(ct).ConfigureAwait(false);
         var db = data.Context;
         await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
@@ -374,7 +374,7 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
     /// <summary>管理侧吊销：指定会话或某 Person 的全部会话（可限定在一个租户内）。actor 写进事件信封。返回吊销的会话数。</summary>
     internal async Task<int> RevokeForAsync(Guid actorPersonId, Guid personId, Guid? sessionId, Guid? tenantId, string reason, CancellationToken ct)
     {
-        using var origin = EventEnvelopeScope.Begin(new EventOrigin("qian.identity", EventActor.User(actorPersonId.ToString("D"))));
+        using var origin = EventEnvelopeScope.Begin(new EventOrigin("kun.identity", EventActor.User(actorPersonId.ToString("D"))));
         using var neutral = _context.TenantScope(null);
         await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
         var revoked = await RevokeSerializedAsync(session.Context, personId, sessionId, reason, tenantId, ct).ConfigureAwait(false);
@@ -400,7 +400,7 @@ internal sealed partial class SessionCenterService : IAccountSessionValidator, I
     /// </summary>
     internal async Task<bool> EndClientSessionAsync(Guid personId, Guid sessionId, string clientId, CancellationToken ct)
     {
-        using var origin = EventEnvelopeScope.Begin(new EventOrigin("qian.identity", EventActor.User(personId.ToString("D"))));
+        using var origin = EventEnvelopeScope.Begin(new EventOrigin("kun.identity", EventActor.User(personId.ToString("D"))));
         using var neutral = _context.TenantScope(null);
         await using var session = await _context.OpenAsync(ct).ConfigureAwait(false);
         var own = await session.Context.Sessions.AsNoTracking()

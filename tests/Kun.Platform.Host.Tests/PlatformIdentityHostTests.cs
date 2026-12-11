@@ -30,29 +30,29 @@ using Org.BouncyCastle.Security;
 namespace Kun.Platform.Host.Tests;
 
 // staging 首次部署的同进程形状（S1-DEP-011，R143；装配方式 R150 ①）：生产平台宿主 hosts/Kun.Platform.Host 并入身份分支（Identity:InProcess=true），网关是独立进程，
-// 用网关宿主 appsettings.json 的生产路由表。数据库从空库开始，角色照部署侧的建角色脚本建好（应用登录沿用基线的 qian_app，库的 CONNECT 收回 PUBLIC 后逐个授予），
+// 用网关宿主 appsettings.json 的生产路由表。数据库从空库开始，角色照部署侧的建角色脚本建好（应用登录沿用基线的 kun_app，库的 CONNECT 收回 PUBLIC 后逐个授予），
 // 之后的一切都走生产入口：迁移 Job（--migrate-only，管理员连接做离线 DDL，迁移属主执行包内迁移）→ 首个平台运营账号的引导 Job（--bootstrap-operator）→ 在线副本。
 // 没有开发路由、开发种子与开发期发件箱；只有开通申请审核那一段为了拿到验证码，在宿主起来之后另挂一个测试发件端口（生产在 D4 下没有发件端口，R150 ④）。
 public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : PlatformTestFixture(postgres), IClassFixture<PostgresFixture>
 {
-    private const string GatewayClientId = "qian-gateway", DesktopClientId = "desktop", DesktopDisplayName = "桌面端";
+    private const string GatewayClientId = "jiangxin-gateway", DesktopClientId = "desktop", DesktopDisplayName = "桌面端";
     private static readonly string[] LoginMethodIds = ["password", "wechat", "sms", "email", "sso"];
-    private const string Resource = "https://api.qian.test";
-    private const string S2sIssuer = "https://gateway.qian.test/s2s";
-    private const string Migrator = "qian_migrator", AuthzRole = "qian_platform_authz", AuditRole = "qian_platform_audit", AuditWriter = "qian_audit_writer";
-    private const string GatewayTenantRole = "qian_gateway_audit_tenant", GatewayPlatformRole = "qian_gateway_audit_platform", GatewayWriter = "qian_gateway_audit_writer";
+    private const string Resource = "https://api.kun.test";
+    private const string S2sIssuer = "https://gateway.kun.test/s2s";
+    private const string Migrator = "kun_migrator", AuthzRole = "kun_platform_authz", AuditRole = "kun_platform_audit", AuditWriter = "kun_audit_writer";
+    private const string GatewayTenantRole = "kun_gateway_audit_tenant", GatewayPlatformRole = "kun_gateway_audit_platform", GatewayWriter = "kun_gateway_audit_writer";
     private const string OperatorName = "ops", OperatorInitial = "Bootstrap-Horse-2026", OperatorPassword = "Operator-Horse-2026";
     private const string AdminInitial = "Initial-Horse-2026", AdminPassword = "Admin-Horse-2026";
     // 同进程形状下宿主预装的 system 级组件：platform profile 启用的条目加身份扩展换装与新增的两个。
-    internal static readonly string[] PreinstalledSystem = ["qian.audit", "qian.authz", "qian.capabilities", "qian.config", "qian.data", "qian.events", "qian.identity.server",
-        "qian.lifecycle", "qian.registry", "qian.tenancy", "qian.tenancy.signup"];
+    internal static readonly string[] PreinstalledSystem = ["kun.audit", "kun.authz", "kun.capabilities", "kun.config", "kun.data", "kun.events", "kun.identity.server",
+        "kun.lifecycle", "kun.registry", "kun.tenancy", "kun.tenancy.signup"];
 
     [Fact]
     public async Task 同进程形状_迁移Job可重复_引导Job只建一次首个平台运营_运营经外壳登录开户激活_租户管理员登录选租户进工作台_另一租户看不到_没有发件端口发码503_开通申请审核通过_授权变更后旧修订401换令牌后恢复_桌面端公开客户端取码换码刷新()
     {
         using var tls = GatewayTestHost.Certificate(); using var gatewayPort = LoopbackPort.Reserve(); using var platformPort = LoopbackPort.Reserve();
         var shell = new Uri($"https://localhost:{gatewayPort.Port}/"); var issuer = new Uri($"http://127.0.0.1:{platformPort.Port}/");
-        var directory = Directory.CreateTempSubdirectory("qian-staging-shape-");
+        var directory = Directory.CreateTempSubdirectory("jiangxin-staging-shape-");
         try
         {
             await using var redis = new RedisFixture(); await redis.InitializeAsync(TestContext.Current.CancellationToken);
@@ -69,20 +69,20 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
             using var signing = RSA.Create(2048);
             await using var gateway = await GatewayTestHost.Start(gatewayPort, tls, issuer.AbsoluteUri, GatewayClientId, Resource, clientSecret, redis.ConnectionString, S2sIssuer,
                 routes, clusters, signing, map: app => app.MapKunShellBootstrap(),
-                rateLimits: new GatewayRateLimits { KeyPrefix = "qian:staging-shape:" + Guid.NewGuid().ToString("N"), IpPermitLimit = 10_000, TenantPermitLimit = 10_000, UserPermitLimit = 10_000 });
+                rateLimits: new GatewayRateLimits { KeyPrefix = "kun:staging-shape:" + Guid.NewGuid().ToString("N"), IpPermitLimit = 10_000, TenantPermitLimit = 10_000, UserPermitLimit = 10_000 });
             settings["S2S:JwksUri"] = new Uri(gateway.HttpAddress, ".well-known/jwks.json").AbsoluteUri;
 
             // 一、迁移 Job（--migrate-only）跑两遍：第二遍不改动也不报错。之后每个业务 schema 都在、租户表强制 RLS、包内迁移有历史、两个平台登录与网关审计角色的授权就位；
             //     运行期的应用登录只有增删改查，不能建表，迁移历史只读。
-            string[] legacySchemas = ["plugin_qian_tenancy", "plugin_qian_authz", "plugin_qian_audit", "plugin_qian_registry"];
+            string[] legacySchemas = ["plugin_kun_tenancy", "plugin_kun_authz", "plugin_kun_audit", "plugin_kun_registry"];
             for (var round = 0; round < 3; round++)
             {
                 await using var job = Build(["--migrate-only", .. args], settings);
                 if (round == 1)
                 {
                     // 模拟旧部署的属主及无历史状态，保留原生审计策略、角色授权和一条租户数据。
-                    await Admin(Postgres, "INSERT INTO plugin_qian_tenancy.tenants(id, code, name, isolation, status, created_at) VALUES ('30231759-f2ab-42e8-b181-0be65be5ef63', 'baseline', '迁移前', 'row', 'active', now())");
-                    await Admin(Postgres, "ALTER TABLE plugin_qian_authz.roles DROP COLUMN platform_permissions");
+                    await Admin(Postgres, "INSERT INTO plugin_kun_tenancy.tenants(id, code, name, isolation, status, created_at) VALUES ('30231759-f2ab-42e8-b181-0be65be5ef63', 'baseline', '迁移前', 'row', 'active', now())");
+                    await Admin(Postgres, "ALTER TABLE plugin_kun_authz.roles DROP COLUMN platform_permissions");
                     foreach (var schema in legacySchemas)
                     {
                         await Admin(Postgres, $"DROP TABLE {schema}.\"__EFMigrationsHistory\"; ALTER SCHEMA {schema} OWNER TO CURRENT_USER");
@@ -94,41 +94,41 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
                 foreach (var schema in legacySchemas)
                 {
                     var applied = await Strings($"SELECT \"MigrationId\" FROM {schema}.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\"");
-                    if (schema == "plugin_qian_authz")
+                    if (schema == "plugin_kun_authz")
                         Assert.Equal(["20261130151156_InitialAuthz", "20261210223500_PlatformRolePermissions"], applied);
                     else
                         Assert.Single(applied);
                     Assert.Empty(await Strings($"SELECT tablename FROM pg_tables WHERE schemaname = '{schema}' AND tableowner <> '{Migrator}'"));
-                    Assert.Equal(["true|false"], await Strings($"SELECT has_table_privilege('qian_app', '{schema}.\"__EFMigrationsHistory\"', 'SELECT')::text || '|' || has_table_privilege('qian_app', '{schema}.\"__EFMigrationsHistory\"', 'UPDATE')::text"));
+                    Assert.Equal(["true|false"], await Strings($"SELECT has_table_privilege('kun_app', '{schema}.\"__EFMigrationsHistory\"', 'SELECT')::text || '|' || has_table_privilege('kun_app', '{schema}.\"__EFMigrationsHistory\"', 'UPDATE')::text"));
                 }
             }
-            Assert.Equal(["迁移前"], await Strings("SELECT name FROM plugin_qian_tenancy.tenants WHERE code = 'baseline'"));
-            await Admin(Postgres, "DELETE FROM plugin_qian_tenancy.tenants WHERE code = 'baseline'");
-            Assert.Equal(["plugin_qian_audit", "plugin_qian_authz", "plugin_qian_capabilities", "plugin_qian_identity", "plugin_qian_lifecycle", "plugin_qian_registry",
-                "plugin_qian_tenancy", "plugin_qian_tenancy_signup"],
-                await Strings("SELECT nspname FROM pg_namespace WHERE nspname LIKE 'plugin_qian_%' AND nspname <> 'plugin_qian_data' ORDER BY 1"));
+            Assert.Equal(["迁移前"], await Strings("SELECT name FROM plugin_kun_tenancy.tenants WHERE code = 'baseline'"));
+            await Admin(Postgres, "DELETE FROM plugin_kun_tenancy.tenants WHERE code = 'baseline'");
+            Assert.Equal(["plugin_kun_audit", "plugin_kun_authz", "plugin_kun_capabilities", "plugin_kun_identity", "plugin_kun_lifecycle", "plugin_kun_registry",
+                "plugin_kun_tenancy", "plugin_kun_tenancy_signup"],
+                await Strings("SELECT nspname FROM pg_namespace WHERE nspname LIKE 'plugin_kun_%' AND nspname <> 'plugin_kun_data' ORDER BY 1"));
             // 企业组织管理与插件市场分发安装表经模型显式声明跨租户；其余 tenant_id 非空表仍须强制行级安全。
-            Assert.Equal(["plugin_qian_identity.member_plugin_installations", "plugin_qian_identity.org_invitations",
-                "plugin_qian_identity.org_join_applications", "plugin_qian_identity.org_node_meta",
-                "plugin_qian_identity.org_position_meta", "plugin_qian_identity.org_rbac_config",
-                "plugin_qian_identity.org_spaces", "plugin_qian_identity.tenant_plugin_policies"], await Strings("""
+            Assert.Equal(["plugin_kun_identity.member_plugin_installations", "plugin_kun_identity.org_invitations",
+                "plugin_kun_identity.org_join_applications", "plugin_kun_identity.org_node_meta",
+                "plugin_kun_identity.org_position_meta", "plugin_kun_identity.org_rbac_config",
+                "plugin_kun_identity.org_spaces", "plugin_kun_identity.tenant_plugin_policies"], await Strings("""
                 SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-                WHERE c.relkind = 'r' AND n.nspname LIKE 'plugin\_qian\_%' AND c.relname NOT LIKE '\_\_%'
+                WHERE c.relkind = 'r' AND n.nspname LIKE 'plugin\_kun\_%' AND c.relname NOT LIKE '\_\_%'
                   AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND a.attnotnull AND NOT a.attisdropped)
                   AND NOT (c.relrowsecurity AND c.relforcerowsecurity)
                 ORDER BY n.nspname, c.relname
                 """));
             Assert.NotEmpty(await Strings("""
                 SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-                WHERE n.nspname = 'plugin_qian_tenancy' AND c.relrowsecurity AND c.relforcerowsecurity
+                WHERE n.nspname = 'plugin_kun_tenancy' AND c.relrowsecurity AND c.relforcerowsecurity
                 """));
-            Assert.NotEmpty(await Strings("SELECT \"MigrationId\" FROM plugin_qian_identity.\"__EFMigrationsHistory\""));
-            Assert.NotEmpty(await Strings("SELECT \"MigrationId\" FROM plugin_qian_tenancy_signup.\"__EFMigrationsHistory\""));
-            Assert.Equal(["qian_audit_native_guard"], await Strings("SELECT DISTINCT polname FROM pg_policy WHERE polname = 'qian_audit_native_guard'"));
+            Assert.NotEmpty(await Strings("SELECT \"MigrationId\" FROM plugin_kun_identity.\"__EFMigrationsHistory\""));
+            Assert.NotEmpty(await Strings("SELECT \"MigrationId\" FROM plugin_kun_tenancy_signup.\"__EFMigrationsHistory\""));
+            Assert.Equal(["kun_audit_native_guard"], await Strings("SELECT DISTINCT polname FROM pg_policy WHERE polname = 'kun_audit_native_guard'"));
             Assert.Equal(["true|false|false"], await Strings($"""
-                SELECT has_table_privilege('{PostgresFixture.AppRoleName}', 'plugin_qian_tenancy.tenants', 'INSERT')::text || '|' ||
-                       has_schema_privilege('{PostgresFixture.AppRoleName}', 'plugin_qian_tenancy', 'CREATE')::text || '|' ||
-                       has_table_privilege('{PostgresFixture.AppRoleName}', 'plugin_qian_identity."__EFMigrationsHistory"', 'INSERT')::text
+                SELECT has_table_privilege('{PostgresFixture.AppRoleName}', 'plugin_kun_tenancy.tenants', 'INSERT')::text || '|' ||
+                       has_schema_privilege('{PostgresFixture.AppRoleName}', 'plugin_kun_tenancy', 'CREATE')::text || '|' ||
+                       has_table_privilege('{PostgresFixture.AppRoleName}', 'plugin_kun_identity."__EFMigrationsHistory"', 'INSERT')::text
                 """));
 
             // 二、系统组件修订的安装 Job（--install-system-revisions，R151 ①）：签名清单照 scripts/sign-system-revisions.py 的口径由测试的 Ed25519 钥生成（公钥在 Secret 挂载里，
@@ -139,7 +139,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
             await File.WriteAllTextAsync(incomplete, partial.ToJsonString(), Ct);
             Assert.Equal(1, await PlatformHost.RunAsync([PlatformSystemRevisions.Argument, .. args], PlatformIdentity.Extend,
                 builder => Configure(builder, new Dictionary<string, string?>(settings) { [PlatformSystemRevisions.SignaturesFileKey] = incomplete }, port: null)));
-            Assert.Equal(["0"], await Strings("SELECT count(*)::text FROM plugin_qian_lifecycle.plugin_revisions"));
+            Assert.Equal(["0"], await Strings("SELECT count(*)::text FROM plugin_kun_lifecycle.plugin_revisions"));
             for (var round = 0; round < 2; round++)
             {
                 await using var job = Build([PlatformSystemRevisions.Argument, .. args], settings);
@@ -147,16 +147,16 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
             }
             // 签名脚本签仓库（镜像）里全部 system 级 module 组件，Job 只装宿主预装的那些。
             Assert.Subset(signatures["artifacts"]!.AsArray().Select(item => (string)item!["plugin"]!).ToHashSet(StringComparer.Ordinal), PreinstalledSystem.ToHashSet(StringComparer.Ordinal));
-            Assert.Equal(PreinstalledSystem, await Strings("SELECT plugin_id FROM plugin_qian_lifecycle.plugin_revisions WHERE state = 'Active' ORDER BY 1"));
+            Assert.Equal(PreinstalledSystem, await Strings("SELECT plugin_id FROM plugin_kun_lifecycle.plugin_revisions WHERE state = 'Active' ORDER BY 1"));
             Assert.Equal([$"11|{signatures["keyId"]}|{signatures["keyId"]}"], await Strings("""
-                SELECT count(*)::text || '|' || min(signed_by) || '|' || max(signed_by) FROM plugin_qian_lifecycle.plugin_revisions
+                SELECT count(*)::text || '|' || min(signed_by) || '|' || max(signed_by) FROM plugin_kun_lifecycle.plugin_revisions
                 """));
 
             // 三、引导 Job（--bootstrap-operator）：首次建平台身份 ops 并授平台超管，平台审计链记一条；再跑一次即拒绝（退出码 1），库里仍只有一个平台超管。
             await using (var job = Build([PlatformOperatorBootstrap.Argument, .. args], settings)) await PlatformOperatorBootstrap.RunAsync(job, Ct);
             Assert.Equal(1, await PlatformHost.RunAsync([PlatformOperatorBootstrap.Argument, .. args], PlatformIdentity.Extend, builder => Configure(builder, settings, port: null)));
             Assert.Equal(["1"], await Strings("""
-                SELECT count(*)::text FROM plugin_qian_authz.role_assignments a JOIN plugin_qian_authz.roles r ON r.id = a.role_id
+                SELECT count(*)::text FROM plugin_kun_authz.role_assignments a JOIN plugin_kun_authz.roles r ON r.id = a.role_id
                 WHERE r.code = 'platform.superadmin' AND a.tenant_id IS NULL
                 """));
 
@@ -168,11 +168,11 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
             Assert.True(runtime.IsReady);
             Assert.Equal(["audit", "authz", "capabilities", "config", "data", "events", "identity", "lifecycle", "registry", "tenancy", "tenancy.signup"],
                 runtime.Profile.Entries.Select(entry => entry.Id).Order(StringComparer.Ordinal));
-            var identityVersion = JsonNode.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins", "qian.identity.server", ".qian-plugin", "plugin.json")))!["version"]!.GetValue<string>();
-            Assert.Equal($"qian.identity.server@{identityVersion}", runtime.Profile.Entries.Single(entry => entry.Id == "identity").Plugin);
+            var identityVersion = JsonNode.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins", "kun.identity.server", ".kun-plugin", "plugin.json")))!["version"]!.GetValue<string>();
+            Assert.Equal($"kun.identity.server@{identityVersion}", runtime.Profile.Entries.Single(entry => entry.Id == "identity").Plugin);
             foreach (var entry in runtime.Profile.Entries) Assert.False(entry.Manifest.TryGetProperty("x-skeleton", out _), entry.Id);
             var trail = await PlatformChain(runtime);
-            var bootstrapRecord = Assert.Single(trail, record => record.CapabilityId == "qian.authz:platform-role:bootstrap");
+            var bootstrapRecord = Assert.Single(trail, record => record.CapabilityId == "kun.authz:platform-role:bootstrap");
             Assert.Equal(("service", "platform-bootstrap", "job", "allowed"), (bootstrapRecord.ActorType, bootstrapRecord.ActorId, bootstrapRecord.Channel, bootstrapRecord.Result));
             using (var anonymous = new HttpClient())
             {
@@ -190,7 +190,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
             await gateway.CompleteLogin(operatorBrowser);
             var console = await Bootstrap(operatorBrowser, shell);
             Assert.False((bool)console["managed"]!);
-            Assert.Equal(["global|qian.tenancy", "global|qian.tenancy.signup"], console["mounted"]!.AsArray().Select(item => (string)item!).Order(StringComparer.Ordinal));
+            Assert.Equal(["global|kun.tenancy", "global|kun.tenancy.signup"], console["mounted"]!.AsArray().Select(item => (string)item!).Order(StringComparer.Ordinal));
             Assert.Equal(["/tenant-applications", "/tenants"], console["navigation"]!.AsArray().Select(item => (string)item!["route"]!).Order(StringComparer.Ordinal));
 
             // 六、运营开户（经网关的运营簇）：新建管理员账号 → 开户（开通编排第 05 步经同进程的身份端口建管理员成员，第 07 步授 tenant.owner）→ 激活。甲乙两个租户。
@@ -262,8 +262,8 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
                 using var webMethods = JsonDocument.Parse(await anonymous.GetStringAsync(new Uri(issuer, "api/identity/login-methods?client_id=" + GatewayClientId), Ct));
                 Assert.Equal("web", webMethods.RootElement.GetProperty("surface").GetString());
             }
-            Assert.Contains(await PlatformChain(runtime), record => record.CapabilityId == "qian.authz/superadmin.bypass" && record.Resource == "/api/integrations/login-methods" &&
-                record.Payload.GetProperty("permission").GetString() == "qian.identity.server:integration:write" && record.ActorType == "user" && record.TenantId is null);
+            Assert.Contains(await PlatformChain(runtime), record => record.CapabilityId == "kun.authz/superadmin.bypass" && record.Resource == "/api/integrations/login-methods" &&
+                record.Payload.GetProperty("permission").GetString() == "kun.identity.server:integration:write" && record.ActorType == "user" && record.TenantId is null);
             var adminA = await NewAdmin(operatorBrowser, shell, operatorCsrf, "甲方管理员", "acmeadmin");
             var adminB = await NewAdmin(operatorBrowser, shell, operatorCsrf, "乙方管理员", "betaadmin");
             var tenantA = await OpenTenant(operatorBrowser, shell, operatorCsrf, runtime, "acme", "甲方科技", adminA);
@@ -346,9 +346,9 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
             // 十、授权变更后旧修订 401（S1-DEC-027）：运营经本宿主把甲方管理员换成另一个账号。tenant.owner 的撤销在同一进程里递增原管理员的身份修订并抬高 PEP 下限，
             //     原管理员手里的会话（旧修订）再经网关调平台表面一律 401；换令牌（刷新会话）拿到新修订后恢复 200。
             //     身份修订按成员计（令牌修订 = 自然人修订 + 本租户成员修订）：比对甲方租户里原管理员成员的修订与 Authz 记下的 PEP 下限。
-            var membershipRevision = $"SELECT identity_revision::text FROM plugin_qian_identity.memberships WHERE tenant_id = '{tenantA}' AND person_id = '{adminA}'";
+            var membershipRevision = $"SELECT identity_revision::text FROM plugin_kun_identity.memberships WHERE tenant_id = '{tenantA}' AND person_id = '{adminA}'";
             var floor = $"""
-                SELECT identity_revision::text FROM plugin_qian_authz.subject_identity_revisions WHERE tenant_id = '{tenantA}' AND subject_type = 'user' AND subject_id = '{adminA}'
+                SELECT identity_revision::text FROM plugin_kun_authz.subject_identity_revisions WHERE tenant_id = '{tenantA}' AND subject_type = 'user' AND subject_id = '{adminA}'
                 """;
             var before = long.Parse(Assert.Single(await Strings(membershipRevision)), System.Globalization.CultureInfo.InvariantCulture);
             var successor = await NewAdmin(operatorBrowser, shell, operatorCsrf, "甲方新管理员", "acmenext");
@@ -370,7 +370,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
             foreach (var forwarded in new[] { true, false })
             {
                 using var probe = new HttpClient(new HttpClientHandler { CookieContainer = new CookieContainer(), UseCookies = true, AllowAutoRedirect = false });
-                var agent = "qian-proxy-probe/" + (forwarded ? "forwarded" : "direct");
+                var agent = "kun-proxy-probe/" + (forwarded ? "forwarded" : "direct");
                 using var csrf = await probe.GetAsync(new Uri(issuer, "api/identity/csrf"), Ct); csrf.EnsureSuccessStatusCode();
                 var token = await csrf.Content.ReadFromJsonAsync<JsonElement>(Ct);
                 using var login = new HttpRequestMessage(HttpMethod.Post, new Uri(issuer, "api/identity/login"))
@@ -382,9 +382,9 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
                 if (forwarded) { login.Headers.Add("X-Forwarded-For", "198.51.100.7, 203.0.113.9, 192.0.2.10"); login.Headers.Add("X-Forwarded-Proto", "https"); }
                 using var response = await probe.SendAsync(login, Ct);
                 Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
-                var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"), value => value.StartsWith(".AspNetCore.qian.identity.signin=", StringComparison.Ordinal));
+                var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"), value => value.StartsWith(".AspNetCore.kun.identity.signin=", StringComparison.Ordinal));
                 Assert.Equal(forwarded, cookie.Contains("; secure", StringComparison.OrdinalIgnoreCase));
-                Assert.Equal([forwarded ? "203.0.113.9" : "127.0.0.1"], await Strings($"SELECT remote_address FROM plugin_qian_identity.sessions WHERE user_agent = '{agent}'"));
+                Assert.Equal([forwarded ? "203.0.113.9" : "127.0.0.1"], await Strings($"SELECT remote_address FROM plugin_kun_identity.sessions WHERE user_agent = '{agent}'"));
             }
 
             // 十一之二、经网关退出登录（S1-IDP-046）：一次 POST /auth/logout，网关先请身份分支结束这次登录对应的账号会话，再删自己的会话。
@@ -394,7 +394,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
                 Assert.Equal("authenticated", await SignIn(leaving, issuer, OperatorName, OperatorPassword, null, null));
                 await gateway.CompleteLogin(leaving);
                 using (var me = await leaving.GetAsync(new Uri(issuer, "api/identity/me"), Ct)) Assert.Equal(HttpStatusCode.OK, me.StatusCode);
-                var loggedOut = Assert.Single(await Strings("SELECT count(*)::text FROM plugin_qian_identity.sessions WHERE revoke_reason = 'logout'"));
+                var loggedOut = Assert.Single(await Strings("SELECT count(*)::text FROM plugin_kun_identity.sessions WHERE revoke_reason = 'logout'"));
                 var leavingCsrf = await Csrf(leaving, shell);
                 using (var logout = new HttpRequestMessage(HttpMethod.Post, new Uri(shell, "auth/logout")))
                 {
@@ -403,10 +403,10 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
                     Assert.True(done.StatusCode == HttpStatusCode.NoContent, (int)done.StatusCode + " " + await done.Content.ReadAsStringAsync(Ct));
                 }
                 // 网关的会话没了，身份分支里的那次登录也结束了：账号 Cookie 不再被认可，会话行记的原因是 logout。
-                Assert.Null(leavingCookies.GetCookies(shell)["qian.sid"]);
+                Assert.Null(leavingCookies.GetCookies(shell)["kun.sid"]);
                 using (var gone = await leaving.GetAsync(new Uri(issuer, "api/identity/me"), Ct)) Assert.Equal(HttpStatusCode.Unauthorized, gone.StatusCode);
                 Assert.Equal([(int.Parse(loggedOut, System.Globalization.CultureInfo.InvariantCulture) + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)],
-                    await Strings("SELECT count(*)::text FROM plugin_qian_identity.sessions WHERE revoke_reason = 'logout'"));
+                    await Strings("SELECT count(*)::text FROM plugin_kun_identity.sessions WHERE revoke_reason = 'logout'"));
             }
 
             // 十二、桌面端这样的公开客户端（S1-IDP-044）：Identity:Clients:1 以 ClientType=public 登记，协议库里是不带密钥的公开本机应用，Kun 的客户端镜像记为 public。
@@ -414,7 +414,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
             //      账号停用之后刷新失败。桌面端登录后有自己的一份账号会话（S1-IDP-047），吊销自己的刷新令牌时只结束这一份。
             Assert.Equal(["public|native||public"], await Strings($"""
                 SELECT o.client_type || '|' || coalesce(o.application_type, '') || '|' || coalesce(o.client_secret, '') || '|' || c.type
-                FROM plugin_qian_identity.open_iddict_applications o JOIN plugin_qian_identity.clients c ON c.client_id = o.client_id WHERE o.client_id = '{DesktopClientId}'
+                FROM plugin_kun_identity.open_iddict_applications o JOIN plugin_kun_identity.clients c ON c.client_id = o.client_id WHERE o.client_id = '{DesktopClientId}'
                 """));
             using (var desktop = new HttpClient(new HttpClientHandler { CookieContainer = new CookieContainer(), UseCookies = true, AllowAutoRedirect = false }))
             {
@@ -431,7 +431,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
                 var secondSid = new JsonWebToken(second.GetProperty("access_token").GetString()).GetClaim("sid").Value;
                 Assert.Equal([$"{DesktopClientId}|desktop|true|desktop"], await Strings($"""
                     SELECT s.client_id || '|' || s.device_type || '|' || (s.origin_session_id IS NOT NULL)::text || '|' || c.device_type
-                    FROM plugin_qian_identity.sessions s JOIN plugin_qian_identity.clients c ON c.client_id = s.client_id WHERE s.id = '{secondSid}'
+                    FROM plugin_kun_identity.sessions s JOIN plugin_kun_identity.clients c ON c.client_id = s.client_id WHERE s.id = '{secondSid}'
                     """));
                 // 桌面端退出登录：吊销自己的刷新令牌。它自己那份会话随即结束（原因 logout），刷新被拒；浏览器里的登录还在。
                 var third = await DesktopSignIn(desktop, issuer);
@@ -440,7 +440,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
                 using (var revoked = await client.PostAsync(new Uri(issuer, "connect/revocation"), new FormUrlEncodedContent(new Dictionary<string, string>
                 { ["token"] = third.GetProperty("refresh_token").GetString()!, ["token_type_hint"] = "refresh_token", ["client_id"] = DesktopClientId }), Ct))
                     Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
-                Assert.Equal(["logout"], await Strings($"SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = '{thirdSid}'"));
+                Assert.Equal(["logout"], await Strings($"SELECT revoke_reason FROM plugin_kun_identity.sessions WHERE id = '{thirdSid}'"));
                 await DesktopToken(issuer, new() { ["grant_type"] = "refresh_token", ["client_id"] = DesktopClientId, ["refresh_token"] = third.GetProperty("refresh_token").GetString()! },
                     HttpStatusCode.BadRequest);
                 using (var me = await desktop.GetAsync(new Uri(issuer, "api/identity/me"), Ct)) Assert.Equal(HttpStatusCode.OK, me.StatusCode);
@@ -464,7 +464,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
             ["client_id"] = clientId,
             ["redirect_uri"] = redirect,
             ["response_type"] = "code",
-            ["scope"] = "openid offline_access qian.api",
+            ["scope"] = "openid offline_access kun.api",
             ["nonce"] = Guid.NewGuid().ToString("N"),
             ["code_challenge_method"] = "S256",
             ["code_challenge"] = WebEncoders.Base64UrlEncode(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(verifier)))
@@ -532,7 +532,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
         foreach (var purpose in new[] { "Signing", "Encryption" })
         {
             using var key = RSA.Create(2048);
-            using var certificate = new CertificateRequest("CN=Qian staging identity " + purpose, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+            using var certificate = new CertificateRequest("CN=Kun staging identity " + purpose, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
                 .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
             files["Identity:" + purpose + "Certificate"] = certificate.ExportCertificatePem();
             files["Identity:" + purpose + "Key"] = key.ExportPkcs8PrivateKeyPem();
@@ -560,7 +560,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
             ["Migrations:GatewayAudit:FunctionOwner"] = GatewayWriter,
             ["Bootstrap:Username"] = OperatorName,
             ["Bootstrap:DisplayName"] = "平台运营",
-            // Lifecycle 信任根：公钥在 Secret 挂载 <MountRoot>/qian/trust-platform/public-key（平台宿主的固定绑定），签名清单由 ConfigMap 挂载。
+            // Lifecycle 信任根：公钥在 Secret 挂载 <MountRoot>/kun/trust-platform/public-key（平台宿主的固定绑定），签名清单由 ConfigMap 挂载。
             ["Trust:PlatformKeys:0:PublicKey"] = "secretRef://platform/trust/platform",
             [PlatformSystemRevisions.SignaturesFileKey] = await SystemRevisionSignatures(directory)
         };
@@ -586,7 +586,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
     private static string Pages(string directory, string name)
     {
         var pages = Directory.CreateDirectory(Path.Combine(directory, name)).FullName;
-        File.WriteAllText(Path.Combine(pages, "index.html"), "<!doctype html><title>Qian</title>");
+        File.WriteAllText(Path.Combine(pages, "index.html"), "<!doctype html><title>Kun</title>");
         return pages;
     }
 
@@ -596,12 +596,12 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
     {
         var key = new Ed25519PrivateKeyParameters(new SecureRandom());
         var spki = Convert.FromHexString("302a300506032b6570032100").Concat(key.GeneratePublicKey().GetEncoded()).ToArray();
-        var trust = Directory.CreateDirectory(Path.Combine(directory, "qian", "trust-platform")).FullName;
+        var trust = Directory.CreateDirectory(Path.Combine(directory, "kun", "trust-platform")).FullName;
         await File.WriteAllTextAsync(Path.Combine(trust, "public-key"), "-----BEGIN PUBLIC KEY-----\n" + Convert.ToBase64String(spki) + "\n-----END PUBLIC KEY-----\n", Ct);
         var artifacts = new List<object>();
         foreach (var folder in Directory.EnumerateDirectories(Path.Combine(RepositoryRoot(), "plugins")).Order(StringComparer.Ordinal))
         {
-            var manifestPath = Path.Combine(folder, ".qian-plugin", "plugin.json");
+            var manifestPath = Path.Combine(folder, ".kun-plugin", "plugin.json");
             if (!File.Exists(manifestPath)) continue;
             using var manifest = JsonDocument.Parse(await File.ReadAllBytesAsync(manifestPath, Ct));
             var root = manifest.RootElement;

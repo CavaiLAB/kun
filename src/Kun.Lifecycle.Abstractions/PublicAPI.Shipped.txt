@@ -297,8 +297,8 @@ Kun.Lifecycle.UiGrants.Equals(Kun.Lifecycle.UiGrants? other) -> bool
 Kun.Lifecycle.UiGrants.UiGrants(System.Collections.Generic.IReadOnlyList<string!>! ConnectSrc) -> void
 const Kun.Lifecycle.DeploymentHealthStates.Healthy = "Healthy" -> string!
 const Kun.Lifecycle.DeploymentHealthStates.Progressing = "Progressing" -> string!
-const Kun.Lifecycle.LifecycleDefinition.DiagnosticsReadPermission = "qian.lifecycle:diagnostics:read" -> string!
-const Kun.Lifecycle.LifecycleDefinition.InstallApprovePermission = "qian.lifecycle:install:approve" -> string!
+const Kun.Lifecycle.LifecycleDefinition.DiagnosticsReadPermission = "kun.lifecycle:diagnostics:read" -> string!
+const Kun.Lifecycle.LifecycleDefinition.InstallApprovePermission = "kun.lifecycle:install:approve" -> string!
 const Kun.Lifecycle.LifecycleEvents.PluginActivated = "lifecycle.plugin.activated.v1" -> string!
 const Kun.Lifecycle.LifecycleEvents.TenantPluginUpgraded = "lifecycle.tenant-plugin.upgraded.v1" -> string!
 const Kun.Lifecycle.LifecycleHooks.TenantProvision = "tenant-provision" -> string!

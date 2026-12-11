@@ -7,8 +7,8 @@ using Microsoft.Extensions.Options;
 
 namespace Kun.EventBus.EntityFrameworkCore;
 
-/// <summary>qian.events 的真实 Provider：挂载时核对组件配置与宿主装配一致，提供 Events 服务键；卸载撤销服务与错误码。</summary>
-[KunPlugin("qian.events")]
+/// <summary>kun.events 的真实 Provider：挂载时核对组件配置与宿主装配一致，提供 Events 服务键；卸载撤销服务与错误码。</summary>
+[KunPlugin("kun.events")]
 [KunConfigSchema(ComponentConfiguration.Schema)]
 public sealed class EventsPlugin : IKunPlugin
 {

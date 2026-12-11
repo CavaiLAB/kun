@@ -14,7 +14,7 @@ public sealed class PlatformIdentityClientTests
 {
     private const string Resource = "https://api.example.test";
     private static readonly string[] Granted = [Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.Endpoints.EndSession, Permissions.Endpoints.Revocation,
-        Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "qian.api"];
+        Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "kun.api"];
 
     [Fact]
     public void 服务客户端只接受客户端凭据并绑定单一租户()
@@ -38,7 +38,7 @@ public sealed class PlatformIdentityClientTests
             Assert.Equal(ClientTypes.Confidential, registration.Application.ClientType);
             Assert.Equal("fixture-secret", registration.Application.ClientSecret);
             Assert.Empty(registration.Application.RedirectUris);
-            Assert.Equal([Permissions.Endpoints.Token, Permissions.GrantTypes.ClientCredentials, Permissions.Prefixes.Scope + "qian.api"],
+            Assert.Equal([Permissions.Endpoints.Token, Permissions.GrantTypes.ClientCredentials, Permissions.Prefixes.Scope + "kun.api"],
                 registration.Application.Permissions.Order(StringComparer.Ordinal));
             settings["TenantId"] = Guid.Empty.ToString("D");
             Assert.Throws<InvalidOperationException>(() => PlatformIdentity.ServiceClient(Section(settings)));
@@ -91,7 +91,7 @@ public sealed class PlatformIdentityClientTests
             ["DisplayName"] = "桌面端",
             ["RedirectUri"] = redirect,
             ["Resource"] = Resource,
-            ["Scopes:0"] = "qian.desktop"
+            ["Scopes:0"] = "kun.desktop"
         }));
         var application = registration.Application;
         // 公开客户端登记为显式同意：每一次授权请求都要人确认，没有配置项能改（S1-IDP-045）。
@@ -99,7 +99,7 @@ public sealed class PlatformIdentityClientTests
             (application.ClientId, application.ClientType, application.ApplicationType, application.ClientSecret, application.ConsentType, application.DisplayName));
         Assert.Equal([redirect], application.RedirectUris.Select(uri => uri.OriginalString));
         Assert.Empty(application.PostLogoutRedirectUris);
-        Assert.Equal(Granted.Append(Permissions.Prefixes.Scope + "qian.desktop").Order(StringComparer.Ordinal), application.Permissions.Order(StringComparer.Ordinal));
+        Assert.Equal(Granted.Append(Permissions.Prefixes.Scope + "kun.desktop").Order(StringComparer.Ordinal), application.Permissions.Order(StringComparer.Ordinal));
         Assert.DoesNotContain(Permissions.GrantTypes.ClientCredentials, application.Permissions);
         Assert.Equal([Resource], registration.Resources);
     }

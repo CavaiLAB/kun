@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/schemas/mcp/v2",
+  "$id": "https://kun.dev/schemas/mcp/v2",
   "type": "object",
   "additionalProperties": false,
   "patternProperties": {
@@ -8,7 +8,7 @@
   },
   "properties": {
     "$schema": {
-      "const": "https://qian.dev/schemas/mcp/v2"
+      "const": "https://kun.dev/schemas/mcp/v2"
     },
     "mcpServers": {
       "type": "object",

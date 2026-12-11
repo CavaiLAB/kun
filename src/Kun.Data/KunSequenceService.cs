@@ -22,7 +22,7 @@ public sealed class KunSequenceOptions
 public static class KunSequenceExtensions
 {
     /// <summary>
-    /// 登记序号服务及其表所在的 qian.data 系统上下文（schema plugin_qian_data）。<paramref name="configure"/> 只需配置连接（如 UseNpgsql），
+    /// 登记序号服务及其表所在的 kun.data 系统上下文（schema plugin_kun_data）。<paramref name="configure"/> 只需配置连接（如 UseNpgsql），
     /// schema 由本方法固定；表结构随包内迁移交付，宿主先以 <see cref="IDataMigrator"/> 迁移，启动时只校验。
     /// </summary>
     public static IServiceCollection AddKunSequences(this IServiceCollection services, Action<IServiceProvider, DbContextOptionsBuilder> configure,

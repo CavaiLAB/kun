@@ -47,7 +47,7 @@ public sealed class DirectoryLockingTests(PostgresFixture postgres) : IClassFixt
         var summary = string.Join("；", failures.GroupBy(text => text, StringComparer.Ordinal).Select(group => group.Key + " ×" + group.Count().ToString(CultureInfo.InvariantCulture)));
         Assert.False(failures.Any(text => text.Contains("40P01", StringComparison.Ordinal)), "出现死锁：" + summary);
         Assert.True(failures.IsEmpty, "并发写入失败：" + summary);
-        Assert.Equal("active", await host.Text("SELECT status FROM plugin_qian_identity.memberships WHERE id=@id", ("id", member.Id)));
+        Assert.Equal("active", await host.Text("SELECT status FROM plugin_kun_identity.memberships WHERE id=@id", ("id", member.Id)));
     }
 
     // 重新启用先锁成员行再读：另一笔不取目录锁、直接改成员行的写入（等同 BumpIdentityRevisionAsync）持有行锁时，重新启用等它提交，
@@ -67,7 +67,7 @@ public sealed class DirectoryLockingTests(PostgresFixture postgres) : IClassFixt
             return await command.ExecuteScalarAsync(Ct);
         }
         await Run("SELECT set_config('app.current_tenant_id', @tenant, true)", ("tenant", tenant.Id.ToString("D")));
-        Assert.Equal(member.Id, await Run("UPDATE plugin_qian_identity.memberships SET identity_revision = identity_revision + 1 WHERE id = @id RETURNING id", ("id", member.Id)));
+        Assert.Equal(member.Id, await Run("UPDATE plugin_kun_identity.memberships SET identity_revision = identity_revision + 1 WHERE id = @id RETURNING id", ("id", member.Id)));
         var xid = Convert.ToString(await Run("SELECT pg_current_xact_id()::text"), CultureInfo.InvariantCulture)!;
         var rejoin = Task.Run(() => Join(host, tenant, person.Id), Ct);
         // 等重新启用确实停在这笔事务持有的行锁上（pg_locks 里出现等待这个事务号的请求），再提交。
@@ -79,6 +79,6 @@ public sealed class DirectoryLockingTests(PostgresFixture postgres) : IClassFixt
         }
         await transaction.CommitAsync(Ct);
         Assert.Equal(AccountStatuses.Active, (await rejoin).Status);
-        Assert.Equal("active", await host.Text("SELECT status FROM plugin_qian_identity.memberships WHERE id=@id", ("id", member.Id)));
+        Assert.Equal("active", await host.Text("SELECT status FROM plugin_kun_identity.memberships WHERE id=@id", ("id", member.Id)));
     }
 }

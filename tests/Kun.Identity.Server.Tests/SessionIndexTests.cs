@@ -69,7 +69,7 @@ public sealed class SessionIndexTests(PostgresFixture postgres, RedisFixture red
         Assert.NotNull(await host.Service.Sessions.ValidateAsync(session, person.Id, member.Id, Ct));
 
         // 只在 PostgreSQL 里吊销（模拟旁路尚未写墓碑）：校验仍然失效——索引从不放行任何会话。
-        await host.Exec("UPDATE plugin_qian_identity.sessions SET revoked_at = now(), revoke_reason = 'manual', revocation_processed_at = now() WHERE id = @s::uuid", ("s", Id(session)));
+        await host.Exec("UPDATE plugin_kun_identity.sessions SET revoked_at = now(), revoke_reason = 'manual', revocation_processed_at = now() WHERE id = @s::uuid", ("s", Id(session)));
         Assert.False(db.KeyExists(RedisSessionIndex.TombstoneKey(session)));
         Assert.Null(await host.Service.Sessions.ValidateAsync(session, person.Id, member.Id, Ct));
 
@@ -154,7 +154,7 @@ public sealed class SessionIndexOutageTests(PostgresFixture postgres, RedisFixtu
         await host.Service.RevokeSessionsAsync(new SessionRevocation(person.Id, first.SessionId, "admin_revoke", "test"), Ct);
         Assert.Null(await host.Service.Sessions.ValidateAsync(first.SessionId, person.Id, member.Id, Ct));
         await Eventually(async () => await Revoked(host, first.SessionId) is not null, Settle, "没有 Redis 时的 session_revoked 事件");
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoked_at IS NOT NULL AND revocation_processed_at IS NULL"));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE revoked_at IS NOT NULL AND revocation_processed_at IS NULL"));
 
         // 降级告警限频（熔断 5 秒）：不会每个请求一条；日志里没有会话标识。
         var warnings = host.Logs.Entries.Where(entry => entry.Message.Contains("会话索引（Redis）不可用", StringComparison.Ordinal)).ToArray();

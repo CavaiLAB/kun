@@ -239,15 +239,15 @@
 | 方法与路径 | 作用 | 谁能调 | 权限点 |
 |---|---|---|---|
 | `GET /api/connections` | 本人的连接，形状同第 5.3 节 | 本人 | 不要 |
-| `GET /api/connections/admin/connectors` | 本租户可用的连接器与启用状态 | 本租户的管理员 | `qian.identity.server:connection:read` |
-| `PUT /api/connections/admin/connectors/{connectorId}` | 给本租户打开或关掉 | 本租户的管理员 | `qian.identity.server:connection:manage` |
-| `GET /api/connections/admin/grants` | 本租户成员的连接 | 本租户的管理员 | `qian.identity.server:connection:read` |
-| `POST /api/connections/admin/grants/{grantId}:revoke` | 收回一个成员的连接 | 本租户的管理员 | `qian.identity.server:connection:manage` |
-| `GET /api/connections/admin/usage` | 本租户的计数合计（D25.14），只按连接器合计（D25.16） | 本租户的管理员 | `qian.identity.server:connection:read` |
+| `GET /api/connections/admin/connectors` | 本租户可用的连接器与启用状态 | 本租户的管理员 | `kun.identity.server:connection:read` |
+| `PUT /api/connections/admin/connectors/{connectorId}` | 给本租户打开或关掉 | 本租户的管理员 | `kun.identity.server:connection:manage` |
+| `GET /api/connections/admin/grants` | 本租户成员的连接 | 本租户的管理员 | `kun.identity.server:connection:read` |
+| `POST /api/connections/admin/grants/{grantId}:revoke` | 收回一个成员的连接 | 本租户的管理员 | `kun.identity.server:connection:manage` |
+| `GET /api/connections/admin/usage` | 本租户的计数合计（D25.14），只按连接器合计（D25.16） | 本租户的管理员 | `kun.identity.server:connection:read` |
 
 两个权限点在身份服务的清单里声明，授给 `tenant.owner` 与 `tenant.admin`（ADR-025 取舍十三；「管理员」的读法见 ADR-025 §2.3）。
 
-计数的查询按三种人分开，依据是 D25.14：成员看自己的，在账号页用的那组（第 5.8 节）；本租户的管理员看合计（第 6.8 节）；平台运营这一步不看。平台运营没有查看入口、以后要加另行定，是整理者的读法；落到这里，运营受众（`qian-operations`）下不挂任何计数接口。
+计数的查询按三种人分开，依据是 D25.14：成员看自己的，在账号页用的那组（第 5.8 节）；本租户的管理员看合计（第 6.8 节）；平台运营这一步不看。平台运营没有查看入口、以后要加另行定，是整理者的读法；落到这里，运营受众（`jiangxin-operations`）下不挂任何计数接口。
 
 ### 6.2 认人
 
@@ -493,7 +493,7 @@ Kun 自己回的错误是 ErrorDetail（`application/problem+json`）；对方�
 
 ## 9 错误码
 
-新增七个，在 `Kun.Identity.Abstractions` 的 `IdentityErrors` 里定义，随 `IdentityErrors.Register` 经 `Kun.Errors` 登记（S1-IDP-051，已有）。前六个是业务类，是 ADR-025 取舍十六；业务类的状态码只能是 409 或 422，见 [ErrorDetail](../../../contracts/v0/error-detail.schema.json)。最后一个是地址不放行，起草时是提议，定稿时定的（ADR-025 取舍十八）：名字 `CONNECTION_ADDRESS_NOT_ALLOWED`，协议类，502，不可原样重试。理由：调用方改不了，不当业务错误；出在身份服务替调用方连对方的那一段，与登记没核对过时的 502 `BAD_GATEWAY` 同一类，单列一个码好让平台一眼看出是地址规则挡的，而 `BAD_GATEWAY` 可重试、这个重试也没用。七个码都归 `qian.identity`，文案里没有占位符，标题与文案以 `IdentityErrors` 为准，导出样例在 `contracts/v0/fixtures/error-catalog.valid.json`。
+新增七个，在 `Kun.Identity.Abstractions` 的 `IdentityErrors` 里定义，随 `IdentityErrors.Register` 经 `Kun.Errors` 登记（S1-IDP-051，已有）。前六个是业务类，是 ADR-025 取舍十六；业务类的状态码只能是 409 或 422，见 [ErrorDetail](../../../contracts/v0/error-detail.schema.json)。最后一个是地址不放行，起草时是提议，定稿时定的（ADR-025 取舍十八）：名字 `CONNECTION_ADDRESS_NOT_ALLOWED`，协议类，502，不可原样重试。理由：调用方改不了，不当业务错误；出在身份服务替调用方连对方的那一段，与登记没核对过时的 502 `BAD_GATEWAY` 同一类，单列一个码好让平台一眼看出是地址规则挡的，而 `BAD_GATEWAY` 可重试、这个重试也没用。七个码都归 `kun.identity`，文案里没有占位符，标题与文案以 `IdentityErrors` 为准，导出样例在 `contracts/v0/fixtures/error-catalog.valid.json`。
 
 | 码 | 状态 | 什么时候 | 调用方该怎么办 |
 |---|---|---|---|
@@ -511,15 +511,15 @@ Kun 自己回的错误是 ErrorDetail（`application/problem+json`）；对方�
 
 ## 10 审计与计数
 
-连接、断开、收回、刷新失败记进审计（D25.3），经审计组件记进租户的审计；启用状态的开与关一项是 ADR-025 取舍十四。动作名与带的字段起草时是提议，写的是 `identity.connection.connected` 这样的事件式名字。定稿时定的：照身份服务现有审计的写法对齐，即审计记录的能力编号写成 `qian.identity.server/<名字>`（现有的如 `qian.identity.server/directory.member.add`），结果写在记录的 `result` 里，补充的字段放在 `payload`，字段名照现有审计用小驼峰：
+连接、断开、收回、刷新失败记进审计（D25.3），经审计组件记进租户的审计；启用状态的开与关一项是 ADR-025 取舍十四。动作名与带的字段起草时是提议，写的是 `identity.connection.connected` 这样的事件式名字。定稿时定的：照身份服务现有审计的写法对齐，即审计记录的能力编号写成 `kun.identity.server/<名字>`（现有的如 `kun.identity.server/directory.member.add`），结果写在记录的 `result` 里，补充的字段放在 `payload`，字段名照现有审计用小驼峰：
 
 | 能力编号 | `result` | 什么时候 | 主体 | `payload` 带什么 |
 |---|---|---|---|---|
-| `qian.identity.server/connection.connect` | `success` | 连接成功，包括重连 | 成员本人 | `connectorId`、`grantId`、`scopes` |
-| `qian.identity.server/connection.disconnect` | `success` | 本人断开，本地删完 | 成员本人 | `connectorId`、`grantId`、`upstreamRevocation` |
-| `qian.identity.server/connection.revoke` | `success` | 管理员收回；租户关掉连接器、成员从目录删除时的连带收回，本地删完 | 管理员；连带收回是身份组件自己（`service`） | `connectorId`、`grantId`、`membershipId`（被收回的成员）、`reason`（`admin`、`tenant_disabled`、`member_removed`）、`upstreamRevocation` |
-| `qian.identity.server/connection.refresh` | `failure` | 一次刷新没成功；刷新成功不记 | 身份组件自己（`service`），代这个成员（记录的 `on_behalf_of`） | `connectorId`、`grantId`、`cause`（`oauth_error`、`upstream_unavailable`、`address_not_allowed`、`token_write_failed`），`cause` 是 `oauth_error` 时另带 `oauthError` |
-| `qian.identity.server/connection.enable`、`qian.identity.server/connection.disable` | `success` | 管理员打开、关掉；状态没变不记 | 管理员 | `connectorId`、`revisionBefore`、`revisionAfter`，关掉时另带 `revoking` |
+| `kun.identity.server/connection.connect` | `success` | 连接成功，包括重连 | 成员本人 | `connectorId`、`grantId`、`scopes` |
+| `kun.identity.server/connection.disconnect` | `success` | 本人断开，本地删完 | 成员本人 | `connectorId`、`grantId`、`upstreamRevocation` |
+| `kun.identity.server/connection.revoke` | `success` | 管理员收回；租户关掉连接器、成员从目录删除时的连带收回，本地删完 | 管理员；连带收回是身份组件自己（`service`） | `connectorId`、`grantId`、`membershipId`（被收回的成员）、`reason`（`admin`、`tenant_disabled`、`member_removed`）、`upstreamRevocation` |
+| `kun.identity.server/connection.refresh` | `failure` | 一次刷新没成功；刷新成功不记 | 身份组件自己（`service`），代这个成员（记录的 `on_behalf_of`） | `connectorId`、`grantId`、`cause`（`oauth_error`、`upstream_unavailable`、`address_not_allowed`、`token_write_failed`），`cause` 是 `oauth_error` 时另带 `oauthError` |
+| `kun.identity.server/connection.enable`、`kun.identity.server/connection.disable` | `success` | 管理员打开、关掉；状态没变不记 | 管理员 | `connectorId`、`revisionBefore`、`revisionAfter`，关掉时另带 `revoking` |
 
 `oauthError` 只收 OAuth 规范里列的错误码，其余一律记成 `other`（ADR-025 §5.2 的提议，定稿时定的）。`reason` 与 `upstreamRevocation` 的取值与契约里的同名取值相同（`tenant_disabled` 见第 6.5 节，吊销结果见第 5.7 节）。
 
@@ -596,5 +596,5 @@ Kun 自己回的错误是 ErrorDetail（`application/problem+json`）；对方�
 | 第 7.4、7.6 节的数值 | 提议，实现任务定 | 不写进契约，由 S1-IDP-050 定 | ADR-025 §12.2 第 5 条已经这样写 |
 | 第 7.7 节地址核对的细节 | 提议 | 照做 | 都是加固的技术细节，S1-IDP-049 的验收已经照它们写 |
 | 第七个错误码 | `CONNECTION_ADDRESS_NOT_ALLOWED`，502，提议 | 名字与状态码照提议，协议类，不可原样重试（第 9 节） | 调用方改不了；单列一个码，平台一眼看出是地址规则挡的 |
-| 审计的动作名与字段 | `identity.connection.*`，提议 | 能力编号 `qian.identity.server/connection.*`，结果写在 `result`，字段用小驼峰（第 10 节） | 照身份服务现有审计的写法 |
+| 审计的动作名与字段 | `identity.connection.*`，提议 | 能力编号 `kun.identity.server/connection.*`，结果写在 `result`，字段用小驼峰（第 10 节） | 照身份服务现有审计的写法 |
 | 日志与指标（ADR-025 §5.2） | 提议 | 照做，由 S1-IDP-050 落实（第 10 节） | 平台运营这一步不看计数（D25.14），日志与指标不能变成看计数的入口 |

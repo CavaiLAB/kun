@@ -49,7 +49,7 @@ public sealed class DocumentGenerator(IProfileLoader profiles) : IDocumentGenera
         Paths.Within(full, root, allowRoot: true);
         return full;
     }
-    private static string Header(string title, string profile) => $"# {title}\n\n由 `qian docs generate` 派生；profile：{Code(profile)}。请修改输入后重新生成。\n\n";
+    private static string Header(string title, string profile) => $"# {title}\n\n由 `kun docs generate` 派生；profile：{Code(profile)}。请修改输入后重新生成。\n\n";
     private static string ConfigCatalog(string root, ProfileSnapshot snapshot)
     {
         var output = new StringBuilder(Header("配置目录", snapshot.Name));
@@ -78,7 +78,7 @@ public sealed class DocumentGenerator(IProfileLoader profiles) : IDocumentGenera
     {
         if (node is JsonObject map)
         {
-            if (map["x-qian-sensitive"] is JsonValue sensitive && sensitive.TryGetValue<bool>(out var flag) && flag)
+            if (map["x-kun-sensitive"] is JsonValue sensitive && sensitive.TryGetValue<bool>(out var flag) && flag)
                 foreach (var name in new[] { "default", "examples", "const", "enum" }) map.Remove(name);
             foreach (var child in map) RedactSchema(child.Value);
         }

@@ -6,7 +6,7 @@ Kun.ModelGateway.ModelGatewayComponent
 Kun.ModelGateway.ModelGatewayComponent.ApplyAsync(Kun.Runtime.IPluginContext! ctx, System.Text.Json.JsonElement config, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
 Kun.ModelGateway.ModelGatewayComponent.Inject.get -> System.Collections.Generic.IReadOnlyList<Kun.Runtime.ServiceKey>!
 Kun.ModelGateway.ModelGatewayComponent.ModelGatewayComponent() -> void
-const Kun.ModelGateway.ModelCatalogDbContext.Schema = "plugin_qian_model_gateway" -> string!
+const Kun.ModelGateway.ModelCatalogDbContext.Schema = "plugin_kun_model_gateway" -> string!
 static Kun.ModelGateway.ModelCatalogEndpoints.MapAvailableModels(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, System.Func<Kun.Runtime.IPluginContext!>! source) -> void
 static Kun.ModelGateway.ModelCatalogEndpoints.MapModelOperations(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, System.Func<Kun.Runtime.IPluginContext!>! source) -> void
 static readonly Kun.ModelGateway.ModelGatewayComponent.CatalogKey -> Kun.Runtime.ServiceKey

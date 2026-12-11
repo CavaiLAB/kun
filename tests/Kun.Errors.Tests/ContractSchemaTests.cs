@@ -22,7 +22,7 @@ public sealed class ContractSchemaTests
 
         Assert.Empty(Contracts.Validate(Contracts.MetaSchema, root));
         Assert.Equal(Contracts.MetaSchemaUri, root.GetProperty("$schema").GetString());
-        Assert.Equal($"https://qian.dev/contracts/v0/{name}.schema.json", root.GetProperty("$id").GetString());
+        Assert.Equal($"https://kun.dev/contracts/v0/{name}.schema.json", root.GetProperty("$id").GetString());
         // R53 / R80 / R119：S1-AGT-005 已满足冻结前提，不得移除标记或退回 draft。
         Assert.Equal("frozen", root.GetProperty("x-status").GetString());
         Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("title").GetString()));

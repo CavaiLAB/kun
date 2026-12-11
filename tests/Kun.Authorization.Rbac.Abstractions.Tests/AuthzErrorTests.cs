@@ -48,7 +48,7 @@ public sealed class AuthzErrorTests
     public void Conflicting_catalog_registration_rolls_back_partial_work()
     {
         var catalog = ErrorCatalog.CreateDefault();
-        var conflict = ErrorCode.Business("PARTIAL_SUCCESS", 422, "qian.other",
+        var conflict = ErrorCode.Business("PARTIAL_SUCCESS", 422, "kun.other",
             new Dictionary<string, string> { ["zh-CN"] = "冲突" }, new Dictionary<string, string> { ["zh-CN"] = "冲突" });
         using var handle = catalog.Register(conflict);
         var before = catalog.ExportJson();

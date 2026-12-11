@@ -13,7 +13,7 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.CreateTable(
                 name: "consent_requests",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     binding_hash = table.Column<byte[]>(type: "bytea", nullable: false),
@@ -37,13 +37,13 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_consent_requests_expires_at",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "consent_requests",
                 column: "expires_at");
 
             migrationBuilder.CreateIndex(
                 name: "ix_consent_requests_flow_hash",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "consent_requests",
                 column: "flow_hash",
                 unique: true);
@@ -54,7 +54,7 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.DropTable(
                 name: "consent_requests",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
         }
     }
 }

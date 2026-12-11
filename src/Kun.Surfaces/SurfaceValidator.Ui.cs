@@ -25,8 +25,8 @@ public sealed partial class SurfaceValidator
             foreach (var (page, pointer) in Items("pages"))
             {
                 Expose(page, pointer); Route(page, pointer);
-                slots.Add("qian.shell.nav/v1:" + Text(page, "route"));
-                if (hasBridge && !allowedSlots.Contains("qian.shell.nav/v1")) Error(doc.File, pointer, SurfaceErrors.Policy, "桥接未允许页面导航插槽。");
+                slots.Add("kun.shell.nav/v1:" + Text(page, "route"));
+                if (hasBridge && !allowedSlots.Contains("kun.shell.nav/v1")) Error(doc.File, pointer, SurfaceErrors.Policy, "桥接未允许页面导航插槽。");
             }
             var widgetTypes = new HashSet<string>(StringComparer.Ordinal);
             foreach (var (widget, pointer) in Items("widgets"))
@@ -45,7 +45,7 @@ public sealed partial class SurfaceValidator
                 Expose(contribution, pointer); var slot = Text(contribution, "slot");
                 if (!slots.Add(slot + ":" + Text(contribution, "id"))) Error(doc.File, pointer + "/id", SurfaceErrors.Name, "同一插槽的 UI 贡献标识重复。");
                 if (!allowedSlots.Contains(slot)) Error(doc.File, pointer + "/slot", SurfaceErrors.Policy, "桥接未允许此插槽。");
-                if (slot == "qian.shell.nav/v1") Route(contribution, pointer);
+                if (slot == "kun.shell.nav/v1") Route(contribution, pointer);
             }
             if (hasBridge)
             {

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.model-gateway",
+  "version": "1.8.0",
+  "description": "管理模型上游、经评审的出口与已开放的模型目录。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "model-gateway",
+    "category": "platform"
+  },
+  "inject": [
+    "Config",
+    "Data"
+  ],
+  "provides": [
+    "ModelCatalog"
+  ],
+  "policy": {
+    "tier": "system",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false,
+    "permissions": {
+      "secrets": [
+        {
+          "name": "models/*",
+          "scope": "platform"
+        }
+      ]
+    }
+  },
+  "scopes": [
+    "global"
+  ],
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.ModelGateway.ModelGatewayComponent, Kun.ModelGateway",
+    "configSchema": "./schemas/config.schema.json"
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [],
+    "metadata": {
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "kun.model-gateway",
+        "source": "Kun.ModelGateway.ModelGatewayComponent, Kun.ModelGateway",
+        "sha256": "fd0425df92bb2b66ef839ad3963c359dee891cccad928cf6387a8d31bd2761cb",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
+}

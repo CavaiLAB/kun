@@ -4,7 +4,7 @@ using Kun.Errors;
 
 namespace Kun.Tenancy.Signup;
 
-// 配置声明的代码真相源；组件目录中的 schemas/config.schema.json 由 qian-plugin sync 派生。缺省值与 TenancySignupOptions 一致（单元测试核对）。
+// 配置声明的代码真相源；组件目录中的 schemas/config.schema.json 由 kun-plugin sync 派生。缺省值与 TenancySignupOptions 一致（单元测试核对）。
 internal static class ComponentConfiguration
 {
     internal const string Schema = """
@@ -27,7 +27,7 @@ internal static class ComponentConfiguration
                   "uniqueItems": true,
                   "maxItems": 1000,
                   "items": { "type": "string", "pattern": "^[a-z0-9]{1,64}$" },
-                  "default": ["admin", "api", "app", "assets", "console", "default", "help", "internal", "login", "mail", "platform", "portal", "public", "qian", "root", "signup", "static", "support", "system", "test", "www"]
+                  "default": ["admin", "api", "app", "assets", "console", "default", "help", "internal", "login", "mail", "platform", "portal", "public", "kun", "root", "signup", "static", "support", "system", "test", "www"]
                 }
               }
             },
@@ -70,7 +70,7 @@ internal static class ComponentConfiguration
 internal sealed partial record TenancySignupOptions
 {
     internal static readonly IReadOnlyList<string> DefaultReserved =
-        ["admin", "api", "app", "assets", "console", "default", "help", "internal", "login", "mail", "platform", "portal", "public", "qian", "root", "signup", "static", "support", "system", "test", "www"];
+        ["admin", "api", "app", "assets", "console", "default", "help", "internal", "login", "mail", "platform", "portal", "public", "kun", "root", "signup", "static", "support", "system", "test", "www"];
     internal int TrialDays { get; init; } = 30;
     internal int DefaultUsers { get; init; } = 20;
     internal int CodeMinLength { get; init; } = 3;

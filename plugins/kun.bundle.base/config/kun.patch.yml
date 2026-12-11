@@ -1,0 +1,98 @@
+- id: registry
+  plugin: kun.registry
+  config:
+    store: pg
+- id: lifecycle
+  plugin: kun.lifecycle
+  config: {}
+- id: capabilities
+  plugin: kun.capabilities
+  config: {}
+- id: hooks
+  plugin: kun.hooks
+  config: {}
+- id: tenancy
+  plugin: kun.tenancy
+  config:
+    resolver:
+      mode: production
+      allowHeaderFallback: false
+    initializationCapabilities: []
+- id: identity
+  plugin: kun.identity.client
+  config:
+    issuer: https://id.example.internal
+    clientId: jiangxin-platform
+    clientSecret: secretRef://platform/identity/client-secret
+- id: authz
+  plugin: kun.authz
+  config:
+    advancedMode: false
+- id: data
+  plugin: kun.data
+  config:
+    dialect: pg
+    connection: secretRef://platform/pg/jiangxin-platform
+    rls:
+      enforce: true
+- id: files
+  plugin: kun.files
+  config:
+    storage:
+      kind: local
+      root: /var/lib/kun/files
+      endpoint: https://platform.example.internal/files/blobs/
+    quota:
+      perTenantBytes: 10737418240
+- id: config
+  plugin: kun.config.apollo
+  config:
+    meta: http://apollo-config.apollo:8080
+    appId: jiangxin-platform
+    namespaces:
+    - application
+    - kun.common.trust
+- id: events
+  plugin: kun.events
+  config:
+    broker: secretRef://platform/rabbitmq/url
+    outbox:
+      lock: redis
+- id: audit
+  plugin: kun.audit
+  config:
+    chain:
+      store: pg
+- id: observability
+  plugin: kun.observability
+  config:
+    otlp: http://otel-collector.observability:4317
+- id: notify
+  plugin: kun.notify
+  config:
+    channels:
+    - inbox
+    - email
+    - sms
+- id: notify.inbox
+  plugin: kun.notify.channel.inbox
+  config: {}
+- id: notify.email
+  plugin: kun.notify.channel.email
+  config:
+    smtp: secretRef://platform/smtp/url
+- id: notify.sms
+  plugin: kun.notify.channel.sms
+  config:
+    provider: secretRef://platform/sms/credential
+- id: scheduler
+  plugin: kun.scheduler
+  config:
+    store: pg
+- id: realtime
+  plugin: kun.realtime
+  config:
+    transport: sse
+- id: entitlement
+  plugin: kun.entitlement
+  config: {}

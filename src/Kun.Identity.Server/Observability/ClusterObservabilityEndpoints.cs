@@ -98,7 +98,7 @@ internal static class ClusterObservabilityEndpoints
                 var decision = await source().Inject<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey)
                     .AuthorizeAsync(new SuperadminAccess(
                         new AuthorizationSubject(principal.Subject, null, "user"),
-                        "qian.identity.server:integration:" + action,
+                        "kun.identity.server:integration:" + action,
                         null,
                         http.Request.Path,
                         "api"), http.RequestAborted).ConfigureAwait(false);

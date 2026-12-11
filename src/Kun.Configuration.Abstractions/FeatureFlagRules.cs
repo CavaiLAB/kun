@@ -7,7 +7,7 @@ namespace Kun.Configuration;
 public static class FeatureFlagRules
 {
     /// <summary>约定的开关命名空间。</summary>
-    public const string Namespace = "qian.common.flags";
+    public const string Namespace = "kun.common.flags";
     /// <summary>规则键前缀。</summary>
     public const string Prefix = "flag.";
     private const int MaximumRules = 1024;

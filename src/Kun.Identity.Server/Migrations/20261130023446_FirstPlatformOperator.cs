@@ -12,7 +12,7 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.AddColumn<bool>(
                 name: "first_operator",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "persons",
                 type: "boolean",
                 nullable: false,
@@ -20,7 +20,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_persons_first_operator",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "persons",
                 column: "first_operator",
                 unique: true,
@@ -32,12 +32,12 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.DropIndex(
                 name: "ix_persons_first_operator",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "persons");
 
             migrationBuilder.DropColumn(
                 name: "first_operator",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "persons");
         }
     }

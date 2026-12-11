@@ -22,7 +22,7 @@ internal static class PlatformSystemRevisions
 {
     internal const string Argument = "--install-system-revisions";
     internal const string SignaturesFileKey = "SystemRevisions:SignaturesFile";
-    internal const string Format = "qian.system-revisions.signatures/v1";
+    internal const string Format = "kun.system-revisions.signatures/v1";
     private const string Actor = "platform-release";
 
     internal static bool IsRequested(IEnumerable<string> args) => args.Contains(Argument, StringComparer.Ordinal);
@@ -93,7 +93,7 @@ internal static class PlatformSystemRevisions
         element.TryGetProperty(parent, out var section) && section.ValueKind == JsonValueKind.Object && section.TryGetProperty(name, out var value) &&
         value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
-    // 签名清单：{"format":"qian.system-revisions.signatures/v1","keyId":"sha256:…","source":"…","artifacts":[{"plugin","version","digest","signature"}]}。
+    // 签名清单：{"format":"kun.system-revisions.signatures/v1","keyId":"sha256:…","source":"…","artifacts":[{"plugin","version","digest","signature"}]}。
     // signature 是对 D4 目录摘要 32 字节原始值的 Ed25519 签名（Base64，64 字节）；验签由 Lifecycle 对信任根做，这里只核对形状与重复。
     private sealed class Signatures
     {

@@ -45,7 +45,7 @@ public abstract partial class CrmHostFixture
         return message;
     }
 
-    // 与网关签给平台表面的 S2S 同形（RS256、网关 issuer、受众 qian-platform、60 秒）；主体、租户、成员与身份修订取自会话快照，actor 给出时多一个 act。
+    // 与网关签给平台表面的 S2S 同形（RS256、网关 issuer、受众 jiangxin-platform、60 秒）；主体、租户、成员与身份修订取自会话快照，actor 给出时多一个 act。
     private protected static string SurfaceToken(RunningApp host, JsonNode session, object? actor)
     {
         var claims = new Dictionary<string, object?>

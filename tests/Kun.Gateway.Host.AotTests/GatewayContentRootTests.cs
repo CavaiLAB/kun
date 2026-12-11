@@ -10,7 +10,7 @@ public sealed class GatewayContentRootTests
     public void 从别的工作目录启动_内容根仍是程序目录_读到交付的路由表(bool contentRootArgument)
     {
         // 测试输出目录里有网关宿主交付的 appsettings.json（见项目文件），它就是这个进程的程序目录。
-        var elsewhere = Directory.CreateTempSubdirectory("qian-gateway-cwd-").FullName;
+        var elsewhere = Directory.CreateTempSubdirectory("jiangxin-gateway-cwd-").FullName;
         // 当前目录里放另一份路由表：内容根要是跟着当前目录或 --contentRoot 走，读到的就是这一份。
         File.WriteAllText(Path.Combine(elsewhere, "appsettings.json"),
             """{"Gateway":{"Routes":[{"Id":"elsewhere","Path":"/elsewhere/{**rest}","Cluster":"elsewhere","RateLimiterPolicy":"user"}]}}""");

@@ -12,5 +12,5 @@ Kun.Files.KunFilesOptions.Clock.set -> void
 Kun.Files.KunFilesOptions.KunFilesOptions() -> void
 Kun.Files.KunFilesOptions.LocalSigningKey.get -> System.ReadOnlyMemory<byte>
 Kun.Files.KunFilesOptions.LocalSigningKey.set -> void
-const Kun.Files.FilesDbContext.Schema = "plugin_qian_files" -> string!
+const Kun.Files.FilesDbContext.Schema = "plugin_kun_files" -> string!
 static Kun.Files.KunFilesExtensions.AddKunFiles(this Kun.Mediator.KunMediatorBuilder! builder, System.Func<System.IServiceProvider!, Kun.Runtime.IPluginContext!>! source, System.Action<Kun.Files.KunFilesOptions!>? configure = null, string! channel = "api") -> Kun.Mediator.KunMediatorBuilder!

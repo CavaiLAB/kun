@@ -1,0 +1,6 @@
+[
+  { "role": "tenant.owner", "grant": ["kun.files:file:*"] },
+  { "role": "tenant.admin", "grant": ["kun.files:file:*"] },
+  { "role": "tenant.developer", "grant": ["kun.files:file:read", "kun.files:file:write"] },
+  { "role": "tenant.user", "grant": ["kun.files:file:read", "kun.files:file:write"] }
+]

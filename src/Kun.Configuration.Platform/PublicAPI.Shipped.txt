@@ -24,7 +24,7 @@ Kun.Configuration.Platform.FeatureFlagManagementPlugin.FeatureFlagManagementPlug
 Kun.Configuration.Platform.FeatureFlagManagementPlugin.Inject.get -> System.Collections.Generic.IReadOnlyList<Kun.Runtime.ServiceKey>!
 Kun.Configuration.Platform.KunConfigurationExtensions
 const Kun.Configuration.Platform.FeatureFlagDraftStorage.GuardPolicy = "flags_platform_guard" -> string!
-const Kun.Configuration.Platform.FeatureFlagDraftStorage.Schema = "plugin_qian_config_flags" -> string!
+const Kun.Configuration.Platform.FeatureFlagDraftStorage.Schema = "plugin_kun_config_flags" -> string!
 const Kun.Configuration.Platform.FeatureFlagDraftStorage.Table = "draft_receipts" -> string!
 static Kun.Configuration.Platform.FeatureFlagDraftStorage.ExpectedGuard(string! platformRole) -> string!
 static Kun.Configuration.Platform.FeatureFlagDraftStorage.MigrateAsync(System.Data.Common.DbConnection! connection, string! platformRole, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!

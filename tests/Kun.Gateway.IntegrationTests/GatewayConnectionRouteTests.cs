@@ -35,7 +35,7 @@ namespace Kun.Gateway.IntegrationTests;
 /// </summary>
 public sealed class GatewayConnectionRouteTests(PostgresFixture postgres, RedisFixture redis) : IClassFixture<PostgresFixture>, IClassFixture<RedisFixture>
 {
-    private const string Issuer = "https://gateway.qian.test/s2s";
+    private const string Issuer = "https://gateway.kun.test/s2s";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -125,7 +125,7 @@ public sealed class GatewayConnectionRouteTests(PostgresFixture postgres, RedisF
             Assert.NotEqual(h.AccessToken, authorization[7..]);
             var s2s = new JsonWebToken(authorization[7..]);
             Assert.Equal(Issuer, s2s.Issuer);
-            Assert.Equal("qian-platform", Assert.Single(s2s.Audiences));
+            Assert.Equal("jiangxin-platform", Assert.Single(s2s.Audiences));
             Assert.Null(seen.Header("Cookie"));
             Assert.Null(seen.Header("Forwarded"));
             Assert.True(IPAddress.TryParse(seen.Header("X-Forwarded-For"), out var peer) && IPAddress.IsLoopback(peer));
@@ -153,7 +153,7 @@ public sealed class GatewayConnectionRouteTests(PostgresFixture postgres, RedisF
         // 转发组件缺省的活动超时是 100 秒，测试不等这么久：把 cluster 上的活动超时设成 1 秒顶替它，下游的流中间先静默 3 秒、再静默 6 秒。
         // 代发路由没写超时，流式路由的缺省（10 分钟）不受 cluster 的约束；同一 cluster 上的 /api/connections/{**rest} 照旧 1 秒被掐断；
         // 测试另加的流式路由写了 4 秒，熬过 3 秒的静默、在 6 秒的静默里被掐断。
-        GatewayRoute explicitTimeout = new("streams-explicit", "/api/streams/{**rest}", "qian-platform") { RateLimiterPolicy = "user", Streaming = true, ActivityTimeoutSeconds = 4 };
+        GatewayRoute explicitTimeout = new("streams-explicit", "/api/streams/{**rest}", "jiangxin-platform") { RateLimiterPolicy = "user", Streaming = true, ActivityTimeoutSeconds = 4 };
         await Run(async h =>
         {
             var timer = Stopwatch.StartNew();
@@ -290,20 +290,20 @@ public sealed class GatewayConnectionRouteTests(PostgresFixture postgres, RedisF
                 using var response = await h.Bearer.SendAsync(request, Ct);
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             }
-            Assert.Equal(("mcp", "qian-identity"), RouteAndAudience(await h.Upstream.Next(Ct)));
+            Assert.Equal(("mcp", "kun-identity"), RouteAndAudience(await h.Upstream.Next(Ct)));
             await Unauthenticated(h.Browser, HttpMethod.Post, Mcp(h, "demo"), "拆分部署下会话 POST", Json());
             string[] connections = ["api/connections", "api/connections/", "api/connections/admin/grants"];
             foreach (var path in connections)
             {
                 using var response = await h.Browser.GetAsync(new Uri(h.Gateway.Address, path), Ct);
                 Assert.True(response.StatusCode == HttpStatusCode.OK, path + " " + response.StatusCode);
-                Assert.Equal(("other", "qian-identity"), RouteAndAudience(await h.Upstream.Next(Ct)));
+                Assert.Equal(("other", "kun-identity"), RouteAndAudience(await h.Upstream.Next(Ct)));
             }
             using (var response = await h.Browser.GetAsync(new Uri(h.Gateway.Address, "api/connectionsx"), Ct))
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.Equal(("other", "qian-platform"), RouteAndAudience(await h.Upstream.Next(Ct)));
+            Assert.Equal(("other", "jiangxin-platform"), RouteAndAudience(await h.Upstream.Next(Ct)));
             Assert.Empty(h.Upstream.Requests);
-        }, connectionsCluster: "qian-identity");
+        }, connectionsCluster: "kun-identity");
 
         static (string Route, string Audience) RouteAndAudience(Seen seen) => (seen.Route, Assert.Single(new JsonWebToken(seen.Header("Authorization")![7..]).Audiences));
     }
@@ -322,7 +322,7 @@ public sealed class GatewayConnectionRouteTests(PostgresFixture postgres, RedisF
         await using var identity = await IdentityServerHost.Start(postgres, new Uri(address, "auth/callback"));
         await using var upstream = await Upstream.Start();
         var routes = Delivered();
-        GatewayCluster[] clusters = [new("qian-platform", upstream.Address), new("qian-operations", upstream.Address)];
+        GatewayCluster[] clusters = [new("jiangxin-platform", upstream.Address), new("jiangxin-operations", upstream.Address)];
         // 照要求的顺序装的网关：在这里登录，拿到会话 Cookie 与访问令牌。
         await using var gateway = await GatewayTestHost.Start(reservation, tls, identity.Issuer, IdentityServerHost.ClientId, IdentityServerHost.Resource,
             identity.Secret, redis.ConnectionString, Issuer, routes, clusters, key);
@@ -380,11 +380,11 @@ public sealed class GatewayConnectionRouteTests(PostgresFixture postgres, RedisF
         var routes = Delivered().Select(route => connectionsCluster is not null && route.Id is "connections-mcp" or "connections"
             ? route with { Cluster = connectionsCluster } : route).ToList();
         routes.InsertRange(routes.FindIndex(route => route.Id == "platform"), extra ?? []);
-        var clusters = new List<GatewayCluster> { new("qian-platform", upstream.Address), new("qian-operations", upstream.Address) };
+        var clusters = new List<GatewayCluster> { new("jiangxin-platform", upstream.Address), new("jiangxin-operations", upstream.Address) };
         if (connectionsCluster is not null) clusters.Add(new(connectionsCluster, upstream.Address));
         await using var gateway = await GatewayTestHost.Start(reservation, tls, identity.Issuer, IdentityServerHost.ClientId, IdentityServerHost.Resource,
             identity.Secret, redis.ConnectionString, Issuer, routes, clusters, key,
-            configure: services => { if (clusterIdle is { } idle) services.AddSingleton<IProxyConfigFilter>(new ClusterIdle("qian-platform", idle)); });
+            configure: services => { if (clusterIdle is { } idle) services.AddSingleton<IProxyConfigFilter>(new ClusterIdle("jiangxin-platform", idle)); });
         var (browserClient, cookies) = GatewayTestHost.Browser(tls); using var browser = browserClient;
         await identity.SignInAsync(browser); await gateway.CompleteLogin(browser);
         var session = cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]; Assert.NotNull(session);

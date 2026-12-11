@@ -5,7 +5,7 @@ namespace Kun.Sample.Crm;
 /// <summary>参考应用自己的最小只读服务策略：只授予配置中的客户端读取当前租户客户的能力。</summary>
 internal sealed class CrmReadPolicy(string clientId) : IPermissionChecker
 {
-    internal const string Permission = "qian.sample.crm:customer:read";
+    internal const string Permission = "kun.sample.crm:customer:read";
 
     public ValueTask<PermissionDecision> CheckAsync(PermissionRequest request, CancellationToken cancellationToken = default)
     {

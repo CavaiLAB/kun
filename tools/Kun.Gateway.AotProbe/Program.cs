@@ -30,7 +30,7 @@ var configuration = new ConfigurationBuilder().AddKunConfigurationSources(new Ku
 {
     BasePath = AppContext.BaseDirectory,
     Arguments = args,
-    EnvironmentPrefix = "QIAN_PROBE_"
+    EnvironmentPrefix = "KUN_PROBE_"
 }).Build();
 using var configurationOwner = (IDisposable)configuration;
 var builder = WebApplication.CreateSlimBuilder(args);
@@ -48,8 +48,8 @@ builder.Services.AddKunIdentityClient(new IdentityClientOptions
     Resource = Required("Identity:Resource"), RedirectUri = new Uri(Required("Identity:RedirectUri"))
 });
 builder.Services.AddSingleton<IProxyConfigProvider>(new InMemoryConfigProvider(
-    [new RouteConfig { RouteId = "probe", ClusterId = "qian-platform", Match = new RouteMatch { Path = "/api/{**rest}" } }],
-    [new ClusterConfig { ClusterId = "qian-platform", Destinations = new Dictionary<string, DestinationConfig>
+    [new RouteConfig { RouteId = "probe", ClusterId = "jiangxin-platform", Match = new RouteMatch { Path = "/api/{**rest}" } }],
+    [new ClusterConfig { ClusterId = "jiangxin-platform", Destinations = new Dictionary<string, DestinationConfig>
         { ["platform"] = new() { Address = Required("Platform:Address") } } }]));
 builder.Services.AddKunGateway(new GatewayConfiguration
     {
@@ -57,7 +57,7 @@ builder.Services.AddKunGateway(new GatewayConfiguration
         IdentityAudience = Required("Identity:Resource"),
         ExternalJwksUri = Required("Identity:JwksUri"),
         Issuer = Required("Gateway:Issuer"),
-        InternalAudience = "qian-platform",
+        InternalAudience = "jiangxin-platform",
         SigningKeyPath = Required("Gateway:SigningKeyPath"),
         PublicKeyPath = Required("Gateway:PublicKeyPath"),
         KeyOverlapPeriod = TimeSpan.FromMinutes(10),
@@ -70,10 +70,10 @@ using var empty = JsonDocument.Parse("{}");
 using var apollo = JsonDocument.Parse(Required("Apollo:PluginConfiguration"));
 using var identity = JsonDocument.Parse(Required("Identity:PluginConfiguration"));
 await loader.MountAsync([
-    Definition("data", "qian.data", new DataPlugin(), empty.RootElement, DataDefinition.Key),
-    Definition("config", "qian.config.apollo", new ApolloConfigurationPlugin(), apollo.RootElement, ConfigDefinition.Key),
-    Definition("identity", "qian.identity.client", new IdentityClientComponent(), identity.RootElement, IdentityDefinition.Key),
-    Definition("audit", "qian.audit", new AuditComponent(), empty.RootElement, AuditDefinition.Key, CommandPolicies.AuditKey)
+    Definition("data", "kun.data", new DataPlugin(), empty.RootElement, DataDefinition.Key),
+    Definition("config", "kun.config.apollo", new ApolloConfigurationPlugin(), apollo.RootElement, ConfigDefinition.Key),
+    Definition("identity", "kun.identity.client", new IdentityClientComponent(), identity.RootElement, IdentityDefinition.Key),
+    Definition("audit", "kun.audit", new AuditComponent(), empty.RootElement, AuditDefinition.Key, CommandPolicies.AuditKey)
 ]);
 foreach (var id in new[] { "data", "config", "identity", "audit" })
     if (loader.GetState(id, ScopeKey.Global) != PluginState.Ready)
@@ -84,8 +84,8 @@ var auditTenant = Guid.ParseExact(Required("Audit:Tenant"), "D");
 using (tenant.BeginScope(auditTenant))
 {
     var audit = loader.GetContext("audit", ScopeKey.Global).Audit();
-    var record = new AuditRecord(Guid.NewGuid(), auditTenant.ToString("D"), "service", "qian.gateway.aot-probe", null,
-        "qian.gateway:aot:probe", "1", new string('a', 64), "api", null, "success", new string('a', 32),
+    var record = new AuditRecord(Guid.NewGuid(), auditTenant.ToString("D"), "service", "kun.gateway.aot-probe", null,
+        "kun.gateway:aot:probe", "1", new string('a', 64), "api", null, "success", new string('a', 32),
         DateTimeOffset.UtcNow, empty.RootElement);
     var appended = await audit.AppendAsync(record);
     var read = await audit.ReadAsync(appended.Sequence - 1, 1);

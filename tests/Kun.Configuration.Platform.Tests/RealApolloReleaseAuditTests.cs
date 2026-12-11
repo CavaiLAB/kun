@@ -33,9 +33,9 @@ public sealed class RealApolloReleaseAuditTests(RealApolloPortalFixture apollo, 
     [Fact]
     public async Task 真实Apollo发布一次_平台审计链多一条已应用记录_链校验通过_持久化记录不含配置值()
     {
-        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "qian-release-real-" + Guid.NewGuid().ToString("N"))).FullName;
-        var appId = "qian-release-" + Guid.NewGuid().ToString("N")[..12];
-        var role = "qian_audit_platform_" + Guid.NewGuid().ToString("N")[..8];
+        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "kun-release-real-" + Guid.NewGuid().ToString("N"))).FullName;
+        var appId = "kun-release-" + Guid.NewGuid().ToString("N")[..12];
+        var role = "kun_audit_platform_" + Guid.NewGuid().ToString("N")[..8];
         try
         {
             var platformConnection = await CreatePlatformRole(role);
@@ -59,9 +59,9 @@ public sealed class RealApolloReleaseAuditTests(RealApolloPortalFixture apollo, 
 
             await using var runtime = new PluginLoader(host.Services); var reader = new AuditReader();
             await runtime.MountAsync([
-                Define("data", "qian.data", new DataPlugin(), [DataDefinition.Key], new { }),
-                Define("audit", "qian.audit", new AuditPlugin(), [AuditDefinition.Key], new { chain = new { store = "pg", platformRole = role } }),
-                Define("config", "qian.config.apollo", new ApolloConfigurationPlugin(), [ConfigDefinition.Key],
+                Define("data", "kun.data", new DataPlugin(), [DataDefinition.Key], new { }),
+                Define("audit", "kun.audit", new AuditPlugin(), [AuditDefinition.Key], new { chain = new { store = "pg", platformRole = role } }),
+                Define("config", "kun.config.apollo", new ApolloConfigurationPlugin(), [ConfigDefinition.Key],
                     new { appId, env = "UAT", meta = apollo.ConfigServiceUri.AbsoluteUri, namespaces = s_application }),
                 Define("reader", "test.audit-reader", reader, [], new { })], Ct);
             Assert.Equal(PluginState.Ready, runtime.GetState("config", ScopeKey.Global));
@@ -82,7 +82,7 @@ public sealed class RealApolloReleaseAuditTests(RealApolloPortalFixture apollo, 
             Assert.Equal(new AuditChainVerification(true, entries.Count, null, null), verification);
 
             await using var connection = new NpgsqlConnection(postgres.ConnectionString); await connection.OpenAsync(Ct);
-            await using var rows = new NpgsqlCommand("SELECT string_agg(to_jsonb(e)::text, '') FROM plugin_qian_audit.audit_entries e WHERE tenant_id IS NULL", connection);
+            await using var rows = new NpgsqlCommand("SELECT string_agg(to_jsonb(e)::text, '') FROM plugin_kun_audit.audit_entries e WHERE tenant_id IS NULL", connection);
             var persisted = (string)(await rows.ExecuteScalarAsync(Ct))!;
             Assert.DoesNotContain("PageSize", persisted, StringComparison.Ordinal);
             Assert.Contains(ConfigEvents.ReleaseAppliedCapabilityId, persisted, StringComparison.Ordinal);
@@ -97,7 +97,7 @@ public sealed class RealApolloReleaseAuditTests(RealApolloPortalFixture apollo, 
         AuditChainEntry[] entries = [];
         while (DateTime.UtcNow < deadline)
         {
-            entries = (await audit.ReadPlatformAsync(producer, 0, 100, cancellationToken: Ct)).Where(entry => entry.Record.CapabilityId.StartsWith("qian.config/", StringComparison.Ordinal)
+            entries = (await audit.ReadPlatformAsync(producer, 0, 100, cancellationToken: Ct)).Where(entry => entry.Record.CapabilityId.StartsWith("kun.config/", StringComparison.Ordinal)
                 && entry.Record.Resource?.StartsWith("apollo://" + appId + "/", StringComparison.Ordinal) == true).ToArray();
             if (entries.Length >= count) return entries;
             await Task.Delay(200, Ct);
@@ -124,8 +124,8 @@ public sealed class RealApolloReleaseAuditTests(RealApolloPortalFixture apollo, 
     {
         using var scope = host.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
         var sql = db.GetService<IMigrator>().GenerateScript();
-        await Admin("DROP SCHEMA IF EXISTS plugin_qian_audit CASCADE;\n" + sql +
-            "\nGRANT USAGE ON SCHEMA plugin_qian_audit TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_audit TO qian_app;");
+        await Admin("DROP SCHEMA IF EXISTS plugin_kun_audit CASCADE;\n" + sql +
+            "\nGRANT USAGE ON SCHEMA plugin_kun_audit TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_audit TO kun_app;");
     }
 
     private static PluginDefinition Define(string id, string plugin, IKunPlugin implementation, IReadOnlyList<ServiceKey> provides, object config) =>

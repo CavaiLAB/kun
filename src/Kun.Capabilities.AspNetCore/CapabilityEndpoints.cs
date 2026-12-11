@@ -22,7 +22,7 @@ public static class CapabilityEndpoints
 
     /// <summary>登记认证目录、菜单、偏好、旧别名和实际调用。宿主须先配置身份、租户和 ErrorDetail 中间件。</summary>
     public static IEndpointRouteBuilder MapKunCapabilities(this IEndpointRouteBuilder endpoints, Func<HttpContext, IPluginContext> source)
-        => MapKunCapabilities(endpoints, source, new PluginEndpointBinding("capabilities", "qian.capabilities", CapabilitiesDefinition.Key));
+        => MapKunCapabilities(endpoints, source, new PluginEndpointBinding("capabilities", "kun.capabilities", CapabilitiesDefinition.Key));
 
     /// <summary>显式指定实际组件条目的端点绑定，需安装 SDK 的插件端点中间件。</summary>
     public static IEndpointRouteBuilder MapKunCapabilities(this IEndpointRouteBuilder endpoints, Func<HttpContext, IPluginContext> source, PluginEndpointBinding binding)
@@ -110,7 +110,7 @@ public static class CapabilityEndpoints
             }
             // Capabilities 或 Registry 尚未就绪、已停止时与不存在无法区分。
             catch (Exception error) when (error is ServiceNotReadyException or ObjectDisposedException) { throw new ErrorException(new Error(PlatformErrors.NotFound)); }
-        })).RequireAuthorization().WithMetadata(ConsoleInHandler, new PlatformHttpContract("qian.capabilities")).Produces<PlatformConsoleCatalog>();
+        })).RequireAuthorization().WithMetadata(ConsoleInHandler, new PlatformHttpContract("kun.capabilities")).Produces<PlatformConsoleCatalog>();
         return endpoints;
     }
 

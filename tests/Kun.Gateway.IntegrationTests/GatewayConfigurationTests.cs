@@ -26,7 +26,7 @@ public sealed class GatewayConfigurationTests
         var node = JsonNode.Parse(Valid)!.AsObject();
         switch (violation)
         {
-            case "issuer": node["identityIssuer"] = "https://user:password@id.qian.test/"; break;
+            case "issuer": node["identityIssuer"] = "https://user:password@id.kun.test/"; break;
             case "audience": node["identityAudience"] = ""; break;
             case "proxy": node["trustedProxyNetworks"] = new JsonArray("0.0.0.0/0"); break;
             case "cluster": node["routes"]![0]!["cluster"] = "unregistered"; break;
@@ -64,7 +64,7 @@ public sealed class GatewayConfigurationTests
         Assert.All(generated, item => Assert.Equal("Default", item.AuthorizationPolicy));
         var empty = new ServiceCollection();
         Assert.Throws<ArgumentException>(() => empty.AddKunGateway(configuration with
-        { Routes = [new GatewayRoute("missing", "/missing", "qian-platform") { RateLimiterPolicy = "" }] }));
+        { Routes = [new GatewayRoute("missing", "/missing", "jiangxin-platform") { RateLimiterPolicy = "" }] }));
         Assert.Empty(empty);
     }
 
@@ -163,18 +163,18 @@ public sealed class GatewayConfigurationTests
         var platform = ids.IndexOf("platform");
         Assert.InRange(ids.IndexOf("connections-mcp"), 0, platform - 1);
         Assert.InRange(ids.IndexOf("connections"), 0, platform - 1);
-        Assert.Equal(new GatewayRoute("connections-mcp", "/api/connections/{connectorId}/mcp", "qian-platform")
+        Assert.Equal(new GatewayRoute("connections-mcp", "/api/connections/{connectorId}/mcp", "jiangxin-platform")
         { RateLimiterPolicy = "user", Credential = "access-token", Streaming = true }, routes.Single(route => route.Id == "connections-mcp"));
-        Assert.Equal(new GatewayRoute("connections", "/api/connections/{**rest}", "qian-platform") { RateLimiterPolicy = "user" },
+        Assert.Equal(new GatewayRoute("connections", "/api/connections/{**rest}", "jiangxin-platform") { RateLimiterPolicy = "user" },
             routes.Single(route => route.Id == "connections"));
         Assert.InRange(ids.IndexOf("integration-notifications-stream"), 0, ids.IndexOf("integration-admin") - 1);
-        Assert.Equal(new GatewayRoute("integration-notifications-stream", "/api/integrations/notifications/stream", "qian-operations")
+        Assert.Equal(new GatewayRoute("integration-notifications-stream", "/api/integrations/notifications/stream", "jiangxin-operations")
         { RateLimiterPolicy = "user", Streaming = true }, routes.Single(route => route.Id == "integration-notifications-stream"));
         // 别的路由都没有用新属性：两种凭据都收，活动超时沿用 cluster 的。
         Assert.All(routes.Where(route => route.Id is not ("connections-mcp" or "integration-notifications-stream")), route => Assert.True(route is { Credential: null, Streaming: false, ActivityTimeoutSeconds: null }, route.Id));
         // 宿主把配置写成组件配置再严格读一遍（Program.cs 的做法），组件 Schema 也收这张表。
-        var configuration = new GatewayConfiguration("https://id.qian.test/", "https://api.qian.test", "https://gateway.qian.test/s2s", "/tmp/private.pem", "/tmp/public.pem",
-            [], routes, [new("qian-platform", "http://platform:8080/"), new("qian-operations", "http://platform:8080/")]);
+        var configuration = new GatewayConfiguration("https://id.kun.test/", "https://api.kun.test", "https://gateway.kun.test/s2s", "/tmp/private.pem", "/tmp/public.pem",
+            [], routes, [new("jiangxin-platform", "http://platform:8080/"), new("jiangxin-operations", "http://platform:8080/")]);
         using var json = JsonSerializer.SerializeToDocument(configuration, JsonSerializerOptions.Web);
         Assert.Equal(routes, GatewayHosting.ReadConfiguration(json.RootElement).Routes);
         Assert.True(JsonSchema.FromText(GeneratedMetadata.For<GatewayComponent>().ConfigSchema!.Value.GetRawText()).Evaluate(json.RootElement).IsValid);
@@ -189,8 +189,8 @@ public sealed class GatewayConfigurationTests
     {
         using var value = JsonDocument.Parse(Valid);
         var configuration = GatewayHosting.ReadConfiguration(value.RootElement);
-        Assert.Empty(configuration.TrustedProxyNetworks); Assert.Equal("qian-platform", Assert.Single(configuration.Clusters).Id);
-        using var duplicate = JsonDocument.Parse(Valid.Replace("\"issuer\":", "\"issuer\":\"https://wrong.qian.test\",\"issuer\":", StringComparison.Ordinal));
+        Assert.Empty(configuration.TrustedProxyNetworks); Assert.Equal("jiangxin-platform", Assert.Single(configuration.Clusters).Id);
+        using var duplicate = JsonDocument.Parse(Valid.Replace("\"issuer\":", "\"issuer\":\"https://wrong.kun.test\",\"issuer\":", StringComparison.Ordinal));
         Assert.Throws<ArgumentException>(() => GatewayHosting.ReadConfiguration(duplicate.RootElement));
     }
 
@@ -206,8 +206,8 @@ public sealed class GatewayConfigurationTests
     }
 
     private const string Valid = """
-    {"identityIssuer":"https://id.qian.test/","identityAudience":"https://api.qian.test","issuer":"https://gateway.qian.test/s2s",
+    {"identityIssuer":"https://id.kun.test/","identityAudience":"https://api.kun.test","issuer":"https://gateway.kun.test/s2s",
      "signingKeyPath":"/tmp/private.pem","publicKeyPath":"/tmp/public.pem","trustedProxyNetworks":[],
-     "routes":[{"id":"platform","path":"/api/{**rest}","cluster":"qian-platform","rateLimiterPolicy":"tenant"}],"clusters":[{"id":"qian-platform","address":"http://platform:8080/"}]}
+     "routes":[{"id":"platform","path":"/api/{**rest}","cluster":"jiangxin-platform","rateLimiterPolicy":"tenant"}],"clusters":[{"id":"jiangxin-platform","address":"http://platform:8080/"}]}
     """;
 }

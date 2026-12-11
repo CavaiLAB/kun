@@ -13,12 +13,12 @@ using Kun.Tenancy.Signup;
 namespace Kun.Platform.AcceptanceTests;
 
 // 开通申请的平台运营一侧（S1-TEN-019）：运营宿主上的列表、详情、通过、驳回、重试与状态机元数据；
-// 授权只走平台超管显式旁路（每次放行在平台审计链记一条），开通经 qian.tenancy 的开通编排与生命周期端口完成。
+// 授权只走平台超管显式旁路（每次放行在平台审计链记一条），开通经 kun.tenancy 的开通编排与生命周期端口完成。
 public sealed partial class TenantSignupTests
 {
     private const string Applications = "/api/signup/applications";
     private const string StateMachine = "/api/signup/meta/state-machine";
-    private const string Permission = "qian.tenancy.signup:application:";
+    private const string Permission = "kun.tenancy.signup:application:";
     private static readonly string[] AdministratorSteps = ["05:membership", "06:administrator", "07:owner"];
 
     private static string Detail(Guid id) => $"{Applications}/{id}";
@@ -90,7 +90,7 @@ public sealed partial class TenantSignupTests
         // 提交：认领原账号，不新建自然人；号码标为已验证，换成申请人的姓名与密码，原密码不能再登录。
         var id = (await Json(await Submit(browser, Body("claimco", company: "认领科技", name: "认领人", password: chosen)), HttpStatusCode.Created)).GetProperty("id").GetGuid();
         Assert.Equal(original.Id.ToString("D"), await Text($"SELECT person_id::text FROM {Schema}.applications WHERE id = '{id}'"));
-        Assert.Equal("1", await Text($"SELECT count(*) FROM plugin_qian_identity.person_identifiers WHERE value = '+86{phone}'"));
+        Assert.Equal("1", await Text($"SELECT count(*) FROM plugin_kun_identity.person_identifiers WHERE value = '+86{phone}'"));
         Assert.True(await accounts.IsIdentifierVerifiedAsync(phone, Ct));
         Assert.Equal("认领人", (await accounts.FindPersonAsync(phone, Ct))!.DisplayName);
         Assert.Equal(("INVALID_CREDENTIALS", "NO_AVAILABLE_TENANT"), (Failure(await SignIn(business, phone, previous)), Failure(await SignIn(business, phone, chosen))));
@@ -237,9 +237,9 @@ public sealed partial class TenantSignupTests
         Assert.False(Has(provisioning, "failureReason"));
         foreach (var step in AdministratorSteps) Assert.Equal("succeeded", Steps(provisioning)[step]);
         Assert.Equal("jiafang|甲方科技|trial|true|20", await Text("SELECT code || '|' || name || '|' || status || '|' || (abs(extract(epoch FROM valid_until - now()) - 30 * 86400) < 3600)::text || " +
-            $"'|' || (quotas->>'users') FROM plugin_qian_tenancy.tenants WHERE id = '{tenant}'"));
+            $"'|' || (quotas->>'users') FROM plugin_kun_tenancy.tenants WHERE id = '{tenant}'"));
         var jiaPerson = await accounts.FindPersonAsync(jiaPhone, Ct) ?? throw new InvalidOperationException("没有申请人甲。");
-        Assert.Equal($"{membership}|{jiaPerson.Id}|true|active", await Text($"SELECT string_agg(id::text || '|' || person_id::text || '|' || is_tenant_administrator::text || '|' || status, ',') FROM plugin_qian_identity.memberships WHERE tenant_id = '{tenant}'"));
+        Assert.Equal($"{membership}|{jiaPerson.Id}|true|active", await Text($"SELECT string_agg(id::text || '|' || person_id::text || '|' || is_tenant_administrator::text || '|' || status, ',') FROM plugin_kun_identity.memberships WHERE tenant_id = '{tenant}'"));
         Assert.Equal(jiaPerson.Id.ToString("D"), await Owners(tenant));
         var signedIn = await SignIn(business, jiaPhone, Password);
         Assert.Equal((SignInStatus.Authenticated, tenant, membership), (signedIn.Status, signedIn.Session!.TenantId, signedIn.Session.MembershipId));
@@ -254,7 +254,7 @@ public sealed partial class TenantSignupTests
         await Rejected(await Operate(client, HttpMethod.Post, Act(jiaId, "retry"), Root()), HttpStatusCode.Conflict, "SIGNUP_STATE_CONFLICT");
 
         // 租户号在审核前被占用：检查报错误；照原样通过 409（位置 #/code）；修正租户号后通过（试用、指定到期日与配额）。
-        await Admin($"INSERT INTO plugin_qian_tenancy.tenants(id, code, name, isolation, status, created_at) VALUES ('{Guid.CreateVersion7()}'::uuid, 'bingfang', '别家', 'row', 'active', now());");
+        await Admin($"INSERT INTO plugin_kun_tenancy.tenants(id, code, name, isolation, status, created_at) VALUES ('{Guid.CreateVersion7()}'::uuid, 'bingfang', '别家', 'row', 'active', now());");
         var bingDetail = await Json(await Operate(client, HttpMethod.Get, Detail(bingId), Root()), HttpStatusCode.OK);
         Assert.Equal([("code", "error", null), ("duplicateName", "warning", 1), ("existingMemberships", "pass", 0)], Checks(bingDetail));
         Assert.Equal("taken", bingDetail.GetProperty("checks")[0].GetProperty("reason").GetString());
@@ -264,7 +264,7 @@ public sealed partial class TenantSignupTests
         var bingApproved = await Json(await Operate(client, HttpMethod.Post, Act(bingId, "approve"), Root(), new { plan = "trial", code = "bingfang2", validUntil = until, users = 5 }), HttpStatusCode.OK);
         Assert.Equal(("approved", "bingfang2"), (bingApproved.GetProperty("status").GetString(), bingApproved.GetProperty("company").GetProperty("code").GetString()));
         Assert.Equal((until, 5), (bingApproved.GetProperty("review").GetProperty("validUntil").GetDateTimeOffset(), bingApproved.GetProperty("review").GetProperty("users").GetInt32()));
-        Assert.Equal("trial|true|5", await Text($"SELECT status || '|' || (valid_until = to_timestamp({until.ToUnixTimeSeconds()}))::text || '|' || (quotas->>'users') FROM plugin_qian_tenancy.tenants WHERE code = 'bingfang2'"));
+        Assert.Equal("trial|true|5", await Text($"SELECT status || '|' || (valid_until = to_timestamp({until.ToUnixTimeSeconds()}))::text || '|' || (quotas->>'users') FROM plugin_kun_tenancy.tenants WHERE code = 'bingfang2'"));
 
         // 驳回：原因必填且对申请人可见，审核备注只给运营；驳回释放租户号，同一申请人可以另交新申请。
         var rejected = await Json(await Operate(client, HttpMethod.Post, Act(dingId, "reject"), Root(), new { reason = "资料不全", note = "内部备注：营业执照模糊" }), HttpStatusCode.OK);
@@ -291,7 +291,7 @@ public sealed partial class TenantSignupTests
             yiApproved.GetProperty("review").GetProperty("note").GetString()));
         Assert.False(Has(yiApproved.GetProperty("review"), "validUntil"));
         var yiTenant = yiApproved.GetProperty("provisioning").GetProperty("tenantId").GetGuid();
-        Assert.Equal("yifang|active|true|20", await Text($"SELECT code || '|' || status || '|' || (valid_until IS NULL)::text || '|' || (quotas->>'users') FROM plugin_qian_tenancy.tenants WHERE id = '{yiTenant}'"));
+        Assert.Equal("yifang|active|true|20", await Text($"SELECT code || '|' || status || '|' || (valid_until IS NULL)::text || '|' || (quotas->>'users') FROM plugin_kun_tenancy.tenants WHERE id = '{yiTenant}'"));
         Assert.Equal(sent, ops.Outbox.Results.Count);
         // 既有账号作为新租户的管理员：原有的成员身份保留，新增一个（身份组件的成员归属查询）。
         var expectedTenants = new[] { Guid.Parse(A), yiTenant };
@@ -343,8 +343,8 @@ public sealed partial class TenantSignupTests
         await Rejected(await Operate(client, HttpMethod.Post, Act(id, "retry"), Root()), HttpStatusCode.Conflict, "SIGNUP_STATE_CONFLICT");
 
         // 注入故障：开通编排第 06 步（写管理员指针）失败；第 05 步（管理员成员）已成功。
-        await Admin("CREATE FUNCTION plugin_qian_tenancy.signup_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected fault'; END $$; " +
-            "CREATE TRIGGER signup_fault BEFORE INSERT ON plugin_qian_tenancy.tenant_admins FOR EACH ROW EXECUTE FUNCTION plugin_qian_tenancy.signup_fault();");
+        await Admin("CREATE FUNCTION plugin_kun_tenancy.signup_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected fault'; END $$; " +
+            "CREATE TRIGGER signup_fault BEFORE INSERT ON plugin_kun_tenancy.tenant_admins FOR EACH ROW EXECUTE FUNCTION plugin_kun_tenancy.signup_fault();");
         var failed = await Json(await Operate(client, HttpMethod.Post, Act(id, "approve"), Root(), new { plan = "trial" }), HttpStatusCode.OK);
         Assert.Equal("failed", failed.GetProperty("status").GetString());
         var provisioning = failed.GetProperty("provisioning");
@@ -353,7 +353,7 @@ public sealed partial class TenantSignupTests
         var steps = Steps(provisioning);
         Assert.Equal(("succeeded", "failed"), (steps["05:membership"], steps["06:administrator"]));
         Assert.False(steps.ContainsKey("07:owner"));
-        Assert.Equal("pending", await Text($"SELECT status FROM plugin_qian_tenancy.tenants WHERE id = '{tenant}'"));
+        Assert.Equal("pending", await Text($"SELECT status FROM plugin_kun_tenancy.tenants WHERE id = '{tenant}'"));
         // 运营列表里是开通失败（仍算进行中，带检查）；申请人看到的仍是开通中，没有内部原因；还不能登录新租户，也没有结果通知。
         var row = Assert.Single((await Json(await Operate(client, HttpMethod.Get, Applications + "?status=failed", Root()), HttpStatusCode.OK)).GetProperty("items").EnumerateArray());
         Assert.Equal(id, row.GetProperty("id").GetGuid());
@@ -365,7 +365,7 @@ public sealed partial class TenantSignupTests
         Assert.Empty(ops.Outbox.Results);
 
         // 排除故障后重试：沿用同一租户与管理员成员，只续跑没成功的步骤，再激活；请求体非空在旁路之前拒绝。
-        await Admin("DROP TRIGGER signup_fault ON plugin_qian_tenancy.tenant_admins; DROP FUNCTION plugin_qian_tenancy.signup_fault();");
+        await Admin("DROP TRIGGER signup_fault ON plugin_kun_tenancy.tenant_admins; DROP FUNCTION plugin_kun_tenancy.signup_fault();");
         await Rejected(await Operate(client, HttpMethod.Post, Act(id, "retry"), Root(), new Dictionary<string, object?> { ["tenantId"] = A }), HttpStatusCode.BadRequest, "BAD_REQUEST");
         var retried = await Json(await Operate(client, HttpMethod.Post, Act(id, "retry"), Root()), HttpStatusCode.OK);
         Assert.Equal("approved", retried.GetProperty("status").GetString());
@@ -373,9 +373,9 @@ public sealed partial class TenantSignupTests
         Assert.Equal((tenant, membership, 2), (after.GetProperty("tenantId").GetGuid(), after.GetProperty("membershipId").GetGuid(), after.GetProperty("attempts").GetInt32()));
         Assert.False(Has(after, "failureReason"));
         foreach (var step in AdministratorSteps) Assert.Equal("succeeded", Steps(after)[step]);
-        Assert.Equal("1|trial", await Text("SELECT count(*)::text || '|' || min(status) FROM plugin_qian_tenancy.tenants WHERE code = 'retryco'"));
-        Assert.Equal($"{membership}|{person.Id}", await Text($"SELECT string_agg(id::text || '|' || person_id::text, ',') FROM plugin_qian_identity.memberships WHERE tenant_id = '{tenant}'"));
-        Assert.Equal(membership.ToString(), await Text($"SELECT membership_id::text FROM plugin_qian_tenancy.tenant_admins WHERE tenant_id = '{tenant}'"));
+        Assert.Equal("1|trial", await Text("SELECT count(*)::text || '|' || min(status) FROM plugin_kun_tenancy.tenants WHERE code = 'retryco'"));
+        Assert.Equal($"{membership}|{person.Id}", await Text($"SELECT string_agg(id::text || '|' || person_id::text, ',') FROM plugin_kun_identity.memberships WHERE tenant_id = '{tenant}'"));
+        Assert.Equal(membership.ToString(), await Text($"SELECT membership_id::text FROM plugin_kun_tenancy.tenant_admins WHERE tenant_id = '{tenant}'"));
         Assert.Equal(person.Id.ToString("D"), await Owners(tenant));
         var signedIn = await SignIn(business, phone, Password);
         Assert.Equal((SignInStatus.Authenticated, tenant, membership), (signedIn.Status, signedIn.Session!.TenantId, signedIn.Session.MembershipId));
@@ -384,7 +384,7 @@ public sealed partial class TenantSignupTests
 
         // 已通过再重试 409，什么都不变。平台链：重试（待审核）、通过、重试、再重试各一条，请求体被拒的那次没有。
         await Rejected(await Operate(client, HttpMethod.Post, Act(id, "retry"), Root()), HttpStatusCode.Conflict, "SIGNUP_STATE_CONFLICT");
-        Assert.Equal("1", await Text($"SELECT count(*) FROM plugin_qian_identity.memberships WHERE tenant_id = '{tenant}'"));
+        Assert.Equal("1", await Text($"SELECT count(*) FROM plugin_kun_identity.memberships WHERE tenant_id = '{tenant}'"));
         Assert.Equal(4, (await Bypasses(business)).Count(record => record.Payload.GetProperty("permission").GetString() == Permission + "approve" &&
             record.Resource == "signup/applications/" + id.ToString("D")));
     }
@@ -413,8 +413,8 @@ public sealed partial class TenantSignupTests
         Assert.Equal<(string?, string?)>([("skipped", "identity_unavailable"), ("succeeded", null), ("succeeded", null)], AdministratorSteps.Select(step => steps[step]));
         var tenant = provisioning.GetProperty("tenantId").GetGuid(); var membership = provisioning.GetProperty("membershipId").GetGuid();
         // 没有激活，管理员成员也没有建；申请人看到的仍是开通中、没有内部原因，还不能登录，也没有结果通知。
-        Assert.Equal("pending", await Text($"SELECT status FROM plugin_qian_tenancy.tenants WHERE id = '{tenant}'"));
-        Assert.Equal("0", await Text($"SELECT count(*) FROM plugin_qian_identity.memberships WHERE tenant_id = '{tenant}'"));
+        Assert.Equal("pending", await Text($"SELECT status FROM plugin_kun_tenancy.tenants WHERE id = '{tenant}'"));
+        Assert.Equal("0", await Text($"SELECT count(*) FROM plugin_kun_identity.memberships WHERE tenant_id = '{tenant}'"));
         var waiting = Assert.Single((await Json(await applicant.Send(HttpMethod.Get, Mine), HttpStatusCode.OK)).GetProperty("items").EnumerateArray());
         Assert.Equal("provisioning", waiting.GetProperty("status").GetString());
         Assert.DoesNotContain(Strings(waiting), value => value.Contains("identity_unavailable", StringComparison.Ordinal));
@@ -429,8 +429,8 @@ public sealed partial class TenantSignupTests
         Assert.Equal((tenant, membership, 2), (after.GetProperty("tenantId").GetGuid(), after.GetProperty("membershipId").GetGuid(), after.GetProperty("attempts").GetInt32()));
         Assert.False(Has(after, "failureReason"));
         foreach (var step in AdministratorSteps) Assert.Equal("succeeded", Steps(after)[step]);
-        Assert.Equal("trial", await Text($"SELECT status FROM plugin_qian_tenancy.tenants WHERE id = '{tenant}'"));
-        Assert.Equal($"{membership}|{person.Id}", await Text($"SELECT string_agg(id::text || '|' || person_id::text, ',') FROM plugin_qian_identity.memberships WHERE tenant_id = '{tenant}'"));
+        Assert.Equal("trial", await Text($"SELECT status FROM plugin_kun_tenancy.tenants WHERE id = '{tenant}'"));
+        Assert.Equal($"{membership}|{person.Id}", await Text($"SELECT string_agg(id::text || '|' || person_id::text, ',') FROM plugin_kun_identity.memberships WHERE tenant_id = '{tenant}'"));
         var signedIn = await SignIn(business, phone, Password);
         Assert.Equal((SignInStatus.Authenticated, tenant, membership), (signedIn.Status, signedIn.Session!.TenantId, signedIn.Session.MembershipId));
         Assert.Single(ops.Outbox.Results, message => message.Id == id && message.Kind == SignupResultKind.Approved);
@@ -452,12 +452,12 @@ public sealed partial class TenantSignupTests
             .Where(record => record.Payload.ValueKind == JsonValueKind.Object && record.Payload.TryGetProperty("permission", out var permission) &&
                 permission.GetString()!.StartsWith(Permission, StringComparison.Ordinal))];
 
-    private Task<string?> Owners(Guid tenant) => Text("SELECT string_agg(a.subject_id, ',' ORDER BY a.subject_id) FROM plugin_qian_authz.role_assignments a " +
-        $"JOIN plugin_qian_authz.roles r ON a.role_id = r.id WHERE a.tenant_id = '{tenant}' AND r.code = 'tenant.owner'");
+    private Task<string?> Owners(Guid tenant) => Text("SELECT string_agg(a.subject_id, ',' ORDER BY a.subject_id) FROM plugin_kun_authz.role_assignments a " +
+        $"JOIN plugin_kun_authz.roles r ON a.role_id = r.id WHERE a.tenant_id = '{tenant}' AND r.code = 'tenant.owner'");
 
     private const string MembershipHiddenEntry = "signup.membership-hidden";
 
-    private static PluginDefinition MembershipHiddenDefinition() => new(new PluginEntry(MembershipHiddenEntry, "qian.tests.membership-hidden", "1.0.0", ScopeKey.Global, 0,
+    private static PluginDefinition MembershipHiddenDefinition() => new(new PluginEntry(MembershipHiddenEntry, "kun.tests.membership-hidden", "1.0.0", ScopeKey.Global, 0,
         JsonSerializer.SerializeToElement(new { })), new MembershipHiddenPlugin(), []);
 
     // 新开通的租户里看不到身份组件的成员开户端口：开通第 04 步的「租户已开通」通知到达时，对该租户 scope 加 restrict 隐去它；卸下本插件即撤销。

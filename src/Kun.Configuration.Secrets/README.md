@@ -1,6 +1,6 @@
 # 密钥解析与可写密钥库
 
-本目录是 Config seam 的密钥 Provider，Definition 在 `Kun.Configuration.Abstractions`。表面包含文件存储、公开引用解析、声明与审批策略、访问审计端口，以及可写密钥库的服务端（S1-CFG-010 的第一步：写入、轮换、删除端口，缺省的加密表后端，访问审计，见下面「可写密钥库」）；不包含模型可调用的明文读取工具，也还没有管理接口。默认随 `platform` 的 `qian.config` / `qian.config.apollo` 装配，也可在独立宿主使用。完整代码安装和私有 NuGet 锁步发布仍由 SDK/CLI 任务交付；当前不能声称 `qian add` 已完成代码安装。
+本目录是 Config seam 的密钥 Provider，Definition 在 `Kun.Configuration.Abstractions`。表面包含文件存储、公开引用解析、声明与审批策略、访问审计端口，以及可写密钥库的服务端（S1-CFG-010 的第一步：写入、轮换、删除端口，缺省的加密表后端，访问审计，见下面「可写密钥库」）；不包含模型可调用的明文读取工具，也还没有管理接口。默认随 `platform` 的 `kun.config` / `kun.config.apollo` 装配，也可在独立宿主使用。完整代码安装和私有 NuGet 锁步发布仍由 SDK/CLI 任务交付；当前不能声称 `kun add` 已完成代码安装。
 
 ## 引用与存储
 
@@ -39,7 +39,7 @@ S1-CFG-010 的服务端一半（已有）：按引用写入、轮换、删除，
 
 ### 加密
 
-密文表 `plugin_qian_config_secrets.secret_versions` 保存当前版本与显式保留的上一版本：平台与开发引用的 `tenant_id` 为空，租户引用写租户 id。信封加密：每个版本一把随机数据密钥，用选定的算法加密值；数据密钥由主密钥（`ISecretMasterKey`）包裹后存进同一行，行里记着主密钥编号与算法名，主密钥不进库。值与数据密钥两层都把租户、scope、路径、版本号与算法作关联数据：把行挪到别的租户、路径或版本，或者换成别的行的材料，都解不开，报 `SECRET_INTEGRITY_FAILED`；行里的算法名或主密钥编号不是已配置的，报 `SECRET_UNAVAILABLE`。库被整个拿走而主密钥不在时读不出明文。
+密文表 `plugin_kun_config_secrets.secret_versions` 保存当前版本与显式保留的上一版本：平台与开发引用的 `tenant_id` 为空，租户引用写租户 id。信封加密：每个版本一把随机数据密钥，用选定的算法加密值；数据密钥由主密钥（`ISecretMasterKey`）包裹后存进同一行，行里记着主密钥编号与算法名，主密钥不进库。值与数据密钥两层都把租户、scope、路径、版本号与算法作关联数据：把行挪到别的租户、路径或版本，或者换成别的行的材料，都解不开，报 `SECRET_INTEGRITY_FAILED`；行里的算法名或主密钥编号不是已配置的，报 `SECRET_UNAVAILABLE`。库被整个拿走而主密钥不在时读不出明文。
 
 - 算法：`ISecretCipher`，缺省 `SecretCiphers.Aes256Gcm`（AES-256-GCM，32 字节密钥、12 字节随机数、16 字节标签）。`EncryptedSecretStoreOptions.Cipher` 选新写入与轮换用的算法，读时按行里的算法名取，AES-256-GCM 始终能读；SM4 等别的算法按这个接口另加，本包不带。
 - 包裹格式（格式 1）：格式字节、算法名（带长度）、32 字节随机盐、随机数、密文、标签。包裹密钥每次用 HKDF-SHA256 从主密钥、随机盐与「固定标签、格式头、上下文」派生，只用一次，不直接拿主密钥加密；格式头与上下文同时作认证加密的附加数据。解包按格式字节与算法名取实现，格式损坏报 `SECRET_INTEGRITY_FAILED`，合法但本副本未配置的算法报 `SECRET_UNAVAILABLE`；以后换包裹算法加新的格式，旧行照旧能读。
@@ -75,7 +75,7 @@ S1-CFG-010 的服务端一半（已有）：按引用写入、轮换、删除，
 
 ## 配置扫描
 
-`SecretSafety` 同时用于 Apollo 候选快照与 [CI 工具](../../tools/Kun.Configuration.Secrets.Tool/README.md)。Schema 的 `x-qian-sensitive: true`（兼容旧 `sensitive: true`）只接受合法公开引用。支持本地 `$ref`、属性、模式属性、数组和组合/条件分支；各分支敏感标记保守取并集。外部或无法解释的 Schema 引用报错，不静默跳过。它不是完整 JSON Schema 验证器。
+`SecretSafety` 同时用于 Apollo 候选快照与 [CI 工具](../../tools/Kun.Configuration.Secrets.Tool/README.md)。Schema 的 `x-kun-sensitive: true`（兼容旧 `sensitive: true`）只接受合法公开引用。支持本地 `$ref`、属性、模式属性、数组和组合/条件分支；各分支敏感标记保守取并集。外部或无法解释的 Schema 引用报错，不静默跳过。它不是完整 JSON Schema 验证器。
 
 模式属性的键按 ECMA-262 不带标志的语义解释，即 JSON Schema 2020-12 的规定：`\d`、`\w` 只认 ASCII，`\s` 为 ECMA-262 的空白与行终止符。判定与配置键一样不区分大小写：与键名相等（OrdinalIgnoreCase）的任一写法能匹配就算匹配，所以 `Endpoints:Legacy_billing` 同样落在 `^legacy_` 下。只接受各方言含义相同的写法，规则见 [共享内部源文件](../Common/README.md)。词边界、内联选项、Unicode 属性、环视、反向引用等不支持的写法，以及语法错误、超出规模上限的写法和匹配超时，都报 `CONFIG_SECRET_SCHEMA_INVALID`，不会跳过敏感标记。
 

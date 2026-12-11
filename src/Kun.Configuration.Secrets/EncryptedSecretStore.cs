@@ -397,7 +397,7 @@ public sealed class EncryptedSecretStore
     private static async ValueTask LockAsync(INativeDataSession session, SecretLocator locator, CancellationToken cancellationToken)
     {
         await using var command = Command(session, "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(@lock, 0))",
-            ("lock", "qian.config.secrets:" + locator.Reference));
+            ("lock", "kun.config.secrets:" + locator.Reference));
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 

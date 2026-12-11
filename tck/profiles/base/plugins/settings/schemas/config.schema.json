@@ -31,7 +31,7 @@
     },
     "secret": {
       "type": "string",
-      "x-qian-sensitive": true
+      "x-kun-sensitive": true
     }
   }
 }

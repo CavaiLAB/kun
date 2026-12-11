@@ -23,9 +23,9 @@ public sealed class ReleaseAuditTests(ApolloFixture apollo) : IClassFixture<Apol
     public async Task 快照接受与拒绝写平台审计_拒绝不随重试重复_审计就绪前暂存并按序补写_记录不含配置值()
     {
         var ct = TestContext.Current.CancellationToken;
-        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "qian-release-" + Guid.NewGuid().ToString("N"))).FullName;
-        var appId = "qian-release-" + Guid.NewGuid().ToString("N");
-        using var schema = JsonDocument.Parse("""{"properties":{"Service":{"properties":{"credential":{"x-qian-sensitive":true}}}}}""");
+        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "kun-release-" + Guid.NewGuid().ToString("N"))).FullName;
+        var appId = "kun-release-" + Guid.NewGuid().ToString("N");
+        using var schema = JsonDocument.Parse("""{"properties":{"Service":{"properties":{"credential":{"x-kun-sensitive":true}}}}}""");
         var retries = new RetryLog();
         try
         {
@@ -40,7 +40,7 @@ public sealed class ReleaseAuditTests(ApolloFixture apollo) : IClassFixture<Apol
             using var owner = (IDisposable)root;
             await using var provider = new ServiceCollection().AddKunConfiguration(root).BuildServiceProvider();
             await using var runtime = new PluginLoader(provider);
-            await runtime.MountAsync([new PluginDefinition(new PluginEntry("config", "qian.config.apollo", "1.0.0", ScopeKey.Global, 0,
+            await runtime.MountAsync([new PluginDefinition(new PluginEntry("config", "kun.config.apollo", "1.0.0", ScopeKey.Global, 0,
                 JsonSerializer.SerializeToElement(new { appId, env = "UAT", meta = apollo.ConfigServiceUri.AbsoluteUri, namespaces = s_application })),
                 new ApolloConfigurationPlugin(), [ConfigDefinition.Key])], ct);
 

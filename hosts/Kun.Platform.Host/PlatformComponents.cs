@@ -19,7 +19,7 @@ namespace Kun.Platform.Host;
 public sealed class PlatformComponent
 {
     /// <summary>新建目录项。</summary>
-    /// <param name="plugin">组件 id，如 <c>qian.tenancy</c>。</param>
+    /// <param name="plugin">组件 id，如 <c>kun.tenancy</c>。</param>
     /// <param name="entry">清单 <c>runtime.entry</c> 的期望值，如 <c>Kun.Tenancy.TenancyComponent, Kun.Tenancy</c>。</param>
     /// <param name="create">挂载时创建 Provider 实例。</param>
     /// <param name="register">组合时向宿主 DI 登记该组件需要的服务（数据上下文等）；条目被禁用时不调用。</param>

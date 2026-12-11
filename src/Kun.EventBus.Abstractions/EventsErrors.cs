@@ -7,13 +7,13 @@ public static class EventsErrors
 {
     /// <summary>宿主或组件配置不满足事件发布的装配要求。</summary>
     public static readonly ErrorCode Misconfigured = ErrorCode.Protocol(
-        "EVENTS_MISCONFIGURED", 500, "qian.events",
+        "EVENTS_MISCONFIGURED", 500, "kun.events",
         new Dictionary<string, string> { ["zh-CN"] = "事件组件装配错误" },
         new Dictionary<string, string> { ["zh-CN"] = "事件组件未满足装配要求：{reason}" });
 
     /// <summary>无法为集成事件生成合法信封，事件不会写入 Outbox。</summary>
     public static readonly ErrorCode PublishRejected = ErrorCode.Protocol(
-        "EVENTS_PUBLISH_REJECTED", 500, "qian.events",
+        "EVENTS_PUBLISH_REJECTED", 500, "kun.events",
         new Dictionary<string, string> { ["zh-CN"] = "集成事件发布被拒绝" },
         new Dictionary<string, string> { ["zh-CN"] = "集成事件发布被拒绝：{reason}" });
 
@@ -22,7 +22,7 @@ public static class EventsErrors
     /// handler 抛出携带本错误码的 <see cref="KunEventsException"/> 即表示「重试也不会成功」。
     /// </summary>
     public static readonly ErrorCode ConsumeRejected = ErrorCode.Protocol(
-        "EVENTS_CONSUME_REJECTED", 500, "qian.events",
+        "EVENTS_CONSUME_REJECTED", 500, "kun.events",
         new Dictionary<string, string> { ["zh-CN"] = "集成事件消费被拒绝" },
         new Dictionary<string, string> { ["zh-CN"] = "集成事件消费被拒绝：{reason}" });
 }

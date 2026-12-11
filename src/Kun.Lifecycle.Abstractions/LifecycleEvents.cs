@@ -63,15 +63,15 @@ public static class LifecycleErrors
     public static readonly ErrorCode MountFailed = Rule("LIFECYCLE_MOUNT_FAILED", "挂载失败", "Mount failed",
         "条目 {entryId} 挂载失败，原因码 {reasonCode}；原因见 /api/lifecycle/diagnostics。", "Entry {entryId} failed to mount with reason code {reasonCode}; see /api/lifecycle/diagnostics.");
     /// <summary>当前状态不允许该操作。</summary>
-    public static readonly ErrorCode StateConflict = ErrorCode.Business("LIFECYCLE_STATE_CONFLICT", 409, "qian.lifecycle",
+    public static readonly ErrorCode StateConflict = ErrorCode.Business("LIFECYCLE_STATE_CONFLICT", 409, "kun.lifecycle",
         new Dictionary<string, string> { ["zh-CN"] = "生命周期状态冲突", ["en"] = "Lifecycle state conflict" },
         new Dictionary<string, string> { ["zh-CN"] = "{reason}", ["en"] = "{reason}" });
     /// <summary>生命周期输入或组件配置的字段错误；放在 INPUT_INVALID 的 errors 中，pointer 指向出错的字段。</summary>
-    public static readonly ErrorCode Invalid = ErrorCode.Field("LIFECYCLE_INPUT_INVALID", "qian.lifecycle",
+    public static readonly ErrorCode Invalid = ErrorCode.Field("LIFECYCLE_INPUT_INVALID", "kun.lifecycle",
         new Dictionary<string, string> { ["zh-CN"] = "生命周期输入无效", ["en"] = "Invalid lifecycle input" },
         new Dictionary<string, string> { ["zh-CN"] = "{reason}", ["en"] = "{reason}" });
     /// <summary>同一租户同一组件的另一个操作正在进行。</summary>
-    public static readonly ErrorCode InProgress = ErrorCode.Business("LIFECYCLE_IN_PROGRESS", 409, "qian.lifecycle",
+    public static readonly ErrorCode InProgress = ErrorCode.Business("LIFECYCLE_IN_PROGRESS", 409, "kun.lifecycle",
         new Dictionary<string, string> { ["zh-CN"] = "操作进行中", ["en"] = "Operation in progress" },
         new Dictionary<string, string> { ["zh-CN"] = "同一组件的另一个生命周期操作正在进行，请稍后重试。", ["en"] = "Another lifecycle operation for this component is in progress. Retry later." },
         retryable: true);
@@ -80,7 +80,7 @@ public static class LifecycleErrors
     /// 生命周期操作必须入审计链（ADR-009 D9.8），按 fail-closed 拒绝且不改状态，宿主日志另有告警（事件 7 / 8）；operation 为被拒绝的操作名。
     /// 管理面批准 API 缺审计时仍与不存在同为 404（R32），只记告警。
     /// </summary>
-    public static readonly ErrorCode AuditUnavailable = ErrorCode.Protocol("LIFECYCLE_AUDIT_UNAVAILABLE", 503, "qian.lifecycle",
+    public static readonly ErrorCode AuditUnavailable = ErrorCode.Protocol("LIFECYCLE_AUDIT_UNAVAILABLE", 503, "kun.lifecycle",
         new Dictionary<string, string> { ["zh-CN"] = "审计服务不可用", ["en"] = "Audit service unavailable" },
         new Dictionary<string, string>
         {
@@ -102,7 +102,7 @@ public static class LifecycleErrors
         catch { foreach (var registration in registrations.AsEnumerable().Reverse()) registration.Dispose(); throw; }
     }
 
-    private static ErrorCode Rule(string code, string zhTitle, string enTitle, string zhMessage, string enMessage) => ErrorCode.Business(code, 422, "qian.lifecycle",
+    private static ErrorCode Rule(string code, string zhTitle, string enTitle, string zhMessage, string enMessage) => ErrorCode.Business(code, 422, "kun.lifecycle",
         new Dictionary<string, string> { ["zh-CN"] = zhTitle, ["en"] = enTitle }, new Dictionary<string, string> { ["zh-CN"] = zhMessage, ["en"] = enMessage });
 
     private sealed class Registration(List<IDisposable> registrations) : IDisposable

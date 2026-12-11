@@ -1,0 +1,59 @@
+- id: identity
+  plugin: kun.identity.server
+  config:
+    issuer: https://id.example.internal/
+- id: identity.connector.oidc
+  plugin: kun.identity.connector.oidc
+  config:
+    name: oidc
+    issuer: https://idp.example.internal/
+    clientId: kun-identity
+    clientSecret: secretRef://platform/identity/oidc/client-secret
+- id: identity.connector.wecom
+  plugin: kun.identity.connector.wecom
+  config: {}
+- id: tenancy
+  plugin: kun.tenancy
+  config:
+    resolver:
+      mode: production
+      allowHeaderFallback: false
+- id: tenancy.signup
+  plugin: kun.tenancy.signup
+  config: {}
+- id: data
+  plugin: kun.data
+  config:
+    dialect: pg
+    connection: secretRef://platform/pg/jiangxin-platform
+    rls:
+      enforce: true
+- id: config
+  plugin: kun.config.apollo
+  config:
+    meta: http://apollo-config.apollo:8080
+    appId: kun-identity
+    namespaces:
+    - application
+    - kun.common.trust
+- id: events
+  plugin: kun.events
+  config:
+    broker: secretRef://platform/rabbitmq/url
+    outbox:
+      lock: redis
+- id: audit
+  plugin: kun.audit
+  config:
+    chain:
+      store: pg
+- id: files
+  plugin: kun.files
+  config:
+    storage:
+      kind: local
+      root: /var/lib/kun/files
+      endpoint: https://id.example.internal/files/blobs/
+    quota:
+      perTenantBytes: 10737418240
+  disabled: true

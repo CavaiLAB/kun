@@ -34,17 +34,17 @@ public interface IDataConnectionRegistry
     Task<DataConnectionTestResult> TestAsync(Guid id, CancellationToken cancellationToken = default);
 }
 
-/// <summary>数据组件端点使用的权限点（&lt;component-id&gt;:&lt;resource&gt;:&lt;action&gt;），与 plugins/qian.data/metadata/permissions.json 一致。</summary>
+/// <summary>数据组件端点使用的权限点（&lt;component-id&gt;:&lt;resource&gt;:&lt;action&gt;），与 plugins/kun.data/metadata/permissions.json 一致。</summary>
 public static class DataPermissions
 {
     /// <summary>读取基准类型、方言与映射。</summary>
-    public const string TypeRead = "qian.data:type:read";
+    public const string TypeRead = "kun.data:type:read";
     /// <summary>删除基准类型（系统类型始终拒绝）。</summary>
-    public const string TypeDelete = "qian.data:type:delete";
+    public const string TypeDelete = "kun.data:type:delete";
     /// <summary>查看本租户的数据连接档案。</summary>
-    public const string ConnectionRead = "qian.data:connection:read";
+    public const string ConnectionRead = "kun.data:connection:read";
     /// <summary>新建、修改、删除本租户的数据连接档案。</summary>
-    public const string ConnectionWrite = "qian.data:connection:write";
+    public const string ConnectionWrite = "kun.data:connection:write";
     /// <summary>对数据连接执行连通测试（会从平台出网）。</summary>
-    public const string ConnectionTest = "qian.data:connection:test";
+    public const string ConnectionTest = "kun.data:connection:test";
 }

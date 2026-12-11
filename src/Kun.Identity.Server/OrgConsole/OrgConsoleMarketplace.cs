@@ -255,7 +255,7 @@ internal sealed partial class OrgConsoleService
                 Location = "https://market.dsh.internal/official",
                 DefaultTrustLevel = "verified_official",
                 Enabled = true,
-                PublicKeysJson = "[\"ed25519:qian-official-root-2026\"]",
+                PublicKeysJson = "[\"ed25519:kun-official-root-2026\"]",
                 Revision = 1,
                 UpdatedAt = now
             },
@@ -276,7 +276,7 @@ internal sealed partial class OrgConsoleService
                 Id = "community-curated",
                 DisplayName = "受控社区精选源",
                 SourceType = "community",
-                Location = "https://registry.qian.internal/community-curated",
+                Location = "https://registry.kun.internal/community-curated",
                 DefaultTrustLevel = "sandbox_declarative",
                 Enabled = true,
                 PublicKeysJson = "[]",
@@ -1684,7 +1684,7 @@ internal sealed partial class OrgConsoleService
         var tags = new List<string>();
         string? explicitCategory = null;
 
-        var manifest = (files ?? []).FirstOrDefault(f => f.Path is ".qian-plugin/plugin.json" or ".claude-plugin/plugin.json" or "plugin.json");
+        var manifest = (files ?? []).FirstOrDefault(f => f.Path is ".kun-plugin/plugin.json" or ".claude-plugin/plugin.json" or "plugin.json");
         if (manifest is not null && !string.IsNullOrWhiteSpace(manifest.Content))
         {
             try

@@ -12,11 +12,11 @@ namespace Kun.Tenancy.Signup.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.EnsureSchema(
-                name: "plugin_qian_tenancy_signup");
+                name: "plugin_kun_tenancy_signup");
 
             migrationBuilder.CreateTable(
                 name: "applications",
-                schema: "plugin_qian_tenancy_signup",
+                schema: "plugin_kun_tenancy_signup",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -57,7 +57,7 @@ namespace Kun.Tenancy.Signup.Migrations
 
             migrationBuilder.CreateTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_tenancy_signup",
+                schema: "plugin_kun_tenancy_signup",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -80,7 +80,7 @@ namespace Kun.Tenancy.Signup.Migrations
 
             migrationBuilder.CreateTable(
                 name: "sessions",
-                schema: "plugin_qian_tenancy_signup",
+                schema: "plugin_kun_tenancy_signup",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -98,7 +98,7 @@ namespace Kun.Tenancy.Signup.Migrations
 
             migrationBuilder.CreateTable(
                 name: "verifications",
-                schema: "plugin_qian_tenancy_signup",
+                schema: "plugin_kun_tenancy_signup",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -118,26 +118,26 @@ namespace Kun.Tenancy.Signup.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_applications_number",
-                schema: "plugin_qian_tenancy_signup",
+                schema: "plugin_kun_tenancy_signup",
                 table: "applications",
                 column: "number",
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_applications_person_id_submitted_at",
-                schema: "plugin_qian_tenancy_signup",
+                schema: "plugin_kun_tenancy_signup",
                 table: "applications",
                 columns: new[] { "person_id", "submitted_at" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_applications_status_submitted_at",
-                schema: "plugin_qian_tenancy_signup",
+                schema: "plugin_kun_tenancy_signup",
                 table: "applications",
                 columns: new[] { "status", "submitted_at" });
 
             migrationBuilder.CreateIndex(
                 name: "ux_applications_open_code",
-                schema: "plugin_qian_tenancy_signup",
+                schema: "plugin_kun_tenancy_signup",
                 table: "applications",
                 column: "code",
                 unique: true,
@@ -145,7 +145,7 @@ namespace Kun.Tenancy.Signup.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ux_applications_open_person",
-                schema: "plugin_qian_tenancy_signup",
+                schema: "plugin_kun_tenancy_signup",
                 table: "applications",
                 column: "person_id",
                 unique: true,
@@ -153,32 +153,32 @@ namespace Kun.Tenancy.Signup.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_outbox_messages_status_occurred_at",
-                schema: "plugin_qian_tenancy_signup",
+                schema: "plugin_kun_tenancy_signup",
                 table: "outbox_messages",
                 columns: new[] { "status", "occurred_at" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_sessions_expires_at",
-                schema: "plugin_qian_tenancy_signup",
+                schema: "plugin_kun_tenancy_signup",
                 table: "sessions",
                 column: "expires_at");
 
             migrationBuilder.CreateIndex(
                 name: "ix_sessions_token_hash",
-                schema: "plugin_qian_tenancy_signup",
+                schema: "plugin_kun_tenancy_signup",
                 table: "sessions",
                 column: "token_hash",
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "ix_verifications_phone_created_at",
-                schema: "plugin_qian_tenancy_signup",
+                schema: "plugin_kun_tenancy_signup",
                 table: "verifications",
                 columns: new[] { "phone", "created_at" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_verifications_source_created_at",
-                schema: "plugin_qian_tenancy_signup",
+                schema: "plugin_kun_tenancy_signup",
                 table: "verifications",
                 columns: new[] { "source", "created_at" });
         }
@@ -188,19 +188,19 @@ namespace Kun.Tenancy.Signup.Migrations
         {
             migrationBuilder.DropTable(
                 name: "applications",
-                schema: "plugin_qian_tenancy_signup");
+                schema: "plugin_kun_tenancy_signup");
 
             migrationBuilder.DropTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_tenancy_signup");
+                schema: "plugin_kun_tenancy_signup");
 
             migrationBuilder.DropTable(
                 name: "sessions",
-                schema: "plugin_qian_tenancy_signup");
+                schema: "plugin_kun_tenancy_signup");
 
             migrationBuilder.DropTable(
                 name: "verifications",
-                schema: "plugin_qian_tenancy_signup");
+                schema: "plugin_kun_tenancy_signup");
         }
     }
 }

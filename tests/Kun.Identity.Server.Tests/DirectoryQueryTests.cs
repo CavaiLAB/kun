@@ -25,7 +25,7 @@ public sealed class DirectoryQueryTests(PostgresFixture postgres) : IClassFixtur
     {
         var tenant = host.Tenants.Add(code);
         var members = new Dictionary<string, Membership>(); var phones = new Dictionary<string, string>();
-        foreach (var (key, name) in new[] { ("zhangsan", "张三"), ("lisi", "李四"), ("wangwu", "王五"), ("zhaoliu", "赵六"), ("qianqi", "钱七"), ("sunba", "孙八"), ("zhoujiu", "周九"), ("nobody", "吴十") })
+        foreach (var (key, name) in new[] { ("zhangsan", "张三"), ("lisi", "李四"), ("wangwu", "王五"), ("zhaoliu", "赵六"), ("kunqi", "钱七"), ("sunba", "孙八"), ("zhoujiu", "周九"), ("nobody", "吴十") })
         {
             var (person, phone) = await CreatePerson(host, name);
             members[key] = await Join(host, tenant, person.Id, name, admin: key == "zhangsan", account: key); phones[key] = phone;
@@ -40,16 +40,16 @@ public sealed class DirectoryQueryTests(PostgresFixture postgres) : IClassFixtur
         var director = await d.Directory.CreatePositionAsync(new("研发总监", rd.Id, ceo.Id, IsResponsible: true, ResponsibleMembershipId: members["lisi"].Id), Ct);
         var lead = await d.Directory.CreatePositionAsync(new("前端组长", fe.Id, director.Id, IsResponsible: true), Ct);
         var engineer = await d.Directory.CreatePositionAsync(new("前端工程师", fe.Id, lead.Id), Ct);
-        var salesManager = await d.Directory.CreatePositionAsync(new("销售经理", sales.Id, IsResponsible: true, ResponsibleMembershipId: members["qianqi"].Id), Ct);
+        var salesManager = await d.Directory.CreatePositionAsync(new("销售经理", sales.Id, IsResponsible: true, ResponsibleMembershipId: members["kunqi"].Id), Ct);
         var salesStaff = await d.Directory.CreatePositionAsync(new("销售专员", sales.Id), Ct);
         await d.Directory.UpdateOrganizationAsync(hq.Id, new("总部", "company", ManagerMembershipId: members["zhangsan"].Id, ResponsiblePositionId: ceo.Id), Ct);
         await d.Directory.UpdateOrganizationAsync(rd.Id, new("研发中心", "dept", hq.Id, ManagerMembershipId: members["lisi"].Id, ResponsiblePositionId: director.Id), Ct);
         await d.Directory.UpdateOrganizationAsync(fe.Id, new("前端组", "team", rd.Id, ResponsiblePositionId: lead.Id), Ct);
-        await d.Directory.UpdateOrganizationAsync(sales.Id, new("销售部", "dept", hq.Id, ManagerMembershipId: members["qianqi"].Id, ResponsiblePositionId: salesManager.Id), Ct);
+        await d.Directory.UpdateOrganizationAsync(sales.Id, new("销售部", "dept", hq.Id, ManagerMembershipId: members["kunqi"].Id, ResponsiblePositionId: salesManager.Id), Ct);
         await d.Directory.SetRelationsAsync(members["zhangsan"].Id, [new("organization", hq.Id, true), new("position", ceo.Id, true)], Ct);
         await d.Directory.SetRelationsAsync(members["lisi"].Id, [new("organization", rd.Id, true), new("position", director.Id, true)], Ct);
         await d.Directory.SetRelationsAsync(members["zhaoliu"].Id, [new("organization", fe.Id, true), new("position", engineer.Id, true), new("position", salesStaff.Id)], Ct);
-        await d.Directory.SetRelationsAsync(members["qianqi"].Id, [new("organization", sales.Id, true), new("position", salesManager.Id, true)], Ct);
+        await d.Directory.SetRelationsAsync(members["kunqi"].Id, [new("organization", sales.Id, true), new("position", salesManager.Id, true)], Ct);
         await d.Directory.SetRelationsAsync(members["sunba"].Id, [new("organization", rd.Id, true)], Ct);
         await d.Directory.SetRelationsAsync(members["zhoujiu"].Id, [new("position", salesStaff.Id, true)], Ct);
         await d.Directory.SetRelationsAsync(members["wangwu"].Id, [new("organization", fe.Id, true)], Ct);
@@ -74,7 +74,7 @@ public sealed class DirectoryQueryTests(PostgresFixture postgres) : IClassFixtur
             (w.Positions["ceo"], w.Orgs["hq"], w.M("zhangsan"), null)], Levels(chain));
         // 指定本人担任的另一个岗位：销售专员没有父岗位，从销售部的责任岗位回溯，再到总部。
         var other = await d.Directory.GetSuperiorsAsync(w.M("zhaoliu"), w.Positions["salesStaff"], Ct);
-        Assert.Equal([(w.Positions["salesManager"], w.Orgs["sales"], w.M("qianqi"), null), (w.Positions["ceo"], w.Orgs["hq"], w.M("zhangsan"), null)], Levels(other));
+        Assert.Equal([(w.Positions["salesManager"], w.Orgs["sales"], w.M("kunqi"), null), (w.Positions["ceo"], w.Orgs["hq"], w.M("zhangsan"), null)], Levels(other));
         await Rejected("NOT_FOUND", () => d.Directory.GetSuperiorsAsync(w.M("zhaoliu"), w.Positions["ceo"], Ct).AsTask());
         await Rejected("NOT_FOUND", () => d.Directory.GetSuperiorsAsync(w.M("zhaoliu"), Guid.NewGuid(), Ct).AsTask());
         // 验收 1 后半句：主归属（主岗位）变了，结果随之变化。
@@ -96,18 +96,18 @@ public sealed class DirectoryQueryTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal(((Guid?)null, (Guid?)null, 0), (empty.StartPositionId, empty.StartOrganizationId, empty.Items.Count));
         // 本人担任责任岗位：链从父岗位起，不含本人那一级；平铺岗位回溯时跳过本组织（自己就是那个责任岗位）。
         Assert.Equal([(w.Positions["ceo"], w.Orgs["hq"], w.M("zhangsan"), null)], Levels(await d.Directory.GetSuperiorsAsync(w.M("lisi"), cancellationToken: Ct)));
-        Assert.Equal([(w.Positions["ceo"], w.Orgs["hq"], w.M("zhangsan"), null)], Levels(await d.Directory.GetSuperiorsAsync(w.M("qianqi"), cancellationToken: Ct)));
+        Assert.Equal([(w.Positions["ceo"], w.Orgs["hq"], w.M("zhangsan"), null)], Levels(await d.Directory.GetSuperiorsAsync(w.M("kunqi"), cancellationToken: Ct)));
         Assert.Empty((await d.Directory.GetSuperiorsAsync(w.M("zhangsan"), cancellationToken: Ct)).Items);
         await Rejected("NOT_FOUND", () => d.Directory.GetSuperiorsAsync(Guid.NewGuid(), cancellationToken: Ct).AsTask());
         // 父链上的非责任岗位不算一级：销售实习生 → 销售专员（非责任）→ 到顶，从销售部的责任岗位回溯。
         var intern = await d.Directory.CreatePositionAsync(new("销售实习生", w.Orgs["sales"], w.Positions["salesStaff"]), Ct);
         await d.Directory.SetRelationsAsync(w.M("nobody"), [new("position", intern.Id, true)], Ct);
-        Assert.Equal([(w.Positions["salesManager"], w.Orgs["sales"], w.M("qianqi"), null), (w.Positions["ceo"], w.Orgs["hq"], w.M("zhangsan"), null)],
+        Assert.Equal([(w.Positions["salesManager"], w.Orgs["sales"], w.M("kunqi"), null), (w.Positions["ceo"], w.Orgs["hq"], w.M("zhangsan"), null)],
             Levels(await d.Directory.GetSuperiorsAsync(w.M("nobody"), cancellationToken: Ct)));
         // 起点只认主岗位标记，不看行的先后：分两条语句先插非主岗位、后插主岗位，读回时非主岗位在前。
         await d.Directory.SetRelationsAsync(w.M("nobody"), [], Ct);
         foreach (var (position, primary) in new[] { (w.Positions["engineer"], false), (w.Positions["salesStaff"], true) })
-            await host.Exec("INSERT INTO plugin_qian_identity.member_relations (id, tenant_id, membership_id, target_type, position_id, is_primary) VALUES (@id, @tenant, @member, 'position', @position, @primary)",
+            await host.Exec("INSERT INTO plugin_kun_identity.member_relations (id, tenant_id, membership_id, target_type, position_id, is_primary) VALUES (@id, @tenant, @member, 'position', @position, @primary)",
                 ("id", Guid.CreateVersion7()), ("tenant", w.Tenant.Id.ToString("D")), ("member", w.M("nobody")), ("position", position), ("primary", primary));
         Assert.Equal(w.Positions["salesStaff"], (await d.Directory.GetSuperiorsAsync(w.M("nobody"), cancellationToken: Ct)).StartPositionId);
     }
@@ -121,7 +121,7 @@ public sealed class DirectoryQueryTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal((w.M("lisi"), w.Orgs["rd"]), Manager(await d.Directory.GetManagerAsync(w.M("zhaoliu"), Ct)));
         Assert.Equal((w.M("zhangsan"), w.Orgs["hq"]), Manager(await d.Directory.GetManagerAsync(w.M("lisi"), Ct)));
         Assert.Equal(((Guid?)null, (Guid?)null), ManagerOrNone(await d.Directory.GetManagerAsync(w.M("zhangsan"), Ct)));
-        Assert.Equal((w.M("qianqi"), w.Orgs["sales"]), Manager(await d.Directory.GetManagerAsync(w.M("zhoujiu"), Ct)));
+        Assert.Equal((w.M("kunqi"), w.Orgs["sales"]), Manager(await d.Directory.GetManagerAsync(w.M("zhoujiu"), Ct)));
         Assert.Equal(((Guid?)null, (Guid?)null), ManagerOrNone(await d.Directory.GetManagerAsync(w.M("nobody"), Ct)));
         // 部门负责人：责任岗位的现任责任人与主管字段；空缺给原因；没设责任岗位时两项都没有。
         var rd = await d.Directory.GetOrganizationHeadAsync(w.Orgs["rd"], Ct);
@@ -133,25 +133,25 @@ public sealed class DirectoryQueryTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal(((Guid?)null, (Guid?)null, (string?)null, (Guid?)null), (bare.ResponsiblePositionId, bare.Responsible?.Id, bare.Vacancy, bare.Manager?.Id));
         await Rejected("NOT_FOUND", () => d.Directory.GetOrganizationHeadAsync(Guid.NewGuid(), Ct).AsTask());
         // @下属 / @子孙：张三在李四、钱七的第 1 级，孙八、周九的第 2 级，赵六与王五（直属前端组、没有岗位）的第 3 级；不含本人。
-        Assert.Equal(Ids(w, "lisi", "qianqi"), Ids(await d.Directory.GetSubordinatesAsync(w.M("zhangsan"), 1, cancellationToken: Ct)));
-        Assert.Equal(Ids(w, "lisi", "qianqi", "sunba", "zhoujiu"), Ids(await d.Directory.GetSubordinatesAsync(w.M("zhangsan"), 2, cancellationToken: Ct)));
-        Assert.Equal(Ids(w, "lisi", "qianqi", "sunba", "zhoujiu", "zhaoliu", "wangwu"), Ids(await d.Directory.GetSubordinatesAsync(w.M("zhangsan"), cancellationToken: Ct)));
+        Assert.Equal(Ids(w, "lisi", "kunqi"), Ids(await d.Directory.GetSubordinatesAsync(w.M("zhangsan"), 1, cancellationToken: Ct)));
+        Assert.Equal(Ids(w, "lisi", "kunqi", "sunba", "zhoujiu"), Ids(await d.Directory.GetSubordinatesAsync(w.M("zhangsan"), 2, cancellationToken: Ct)));
+        Assert.Equal(Ids(w, "lisi", "kunqi", "sunba", "zhoujiu", "zhaoliu", "wangwu"), Ids(await d.Directory.GetSubordinatesAsync(w.M("zhangsan"), cancellationToken: Ct)));
         // 赵六、王五的第 1 级是空缺的前端组长，所以只在李四的子孙里，不在李四的直属下属里。
         Assert.Equal(Ids(w, "sunba"), Ids(await d.Directory.GetSubordinatesAsync(w.M("lisi"), 1, cancellationToken: Ct)));
         Assert.Equal(Ids(w, "sunba", "zhaoliu", "wangwu"), Ids(await d.Directory.GetSubordinatesAsync(w.M("lisi"), cancellationToken: Ct)));
         Assert.Empty(await d.Directory.GetSubordinatesAsync(w.M("zhaoliu"), cancellationToken: Ct));
-        // 按账号分页：lisi、qianqi、sunba、zhoujiu 的第 4 个。
+        // 按账号分页：lisi、kunqi、sunba、zhoujiu 的第 4 个。
         Assert.Equal(Ids(w, "zhoujiu"), Ids(await d.Directory.GetSubordinatesAsync(w.M("zhangsan"), 2, offset: 3, limit: 1, cancellationToken: Ct)));
         await Rejected("INPUT_INVALID", () => d.Directory.GetSubordinatesAsync(w.M("zhangsan"), 0, cancellationToken: Ct).AsTask());
         // 直属主管以主组织优先，不看主岗位所属组织：吴十的主组织是销售部、主岗位是前端组的前端工程师，主管取销售部的钱七
         // （若从前端组起算，前端组未设主管，会上溯到研发中心的李四）。
         await d.Directory.SetRelationsAsync(w.M("nobody"), [new("organization", w.Orgs["sales"], true), new("position", w.Positions["engineer"], true)], Ct);
-        Assert.Equal((w.M("qianqi"), w.Orgs["sales"]), Manager(await d.Directory.GetManagerAsync(w.M("nobody"), Ct)));
+        Assert.Equal((w.M("kunqi"), w.Orgs["sales"]), Manager(await d.Directory.GetManagerAsync(w.M("nobody"), Ct)));
         // 下属不含本人：钱七改以销售专员为主岗位、仍担任责任岗位销售经理，于是自己出现在自己上级链的第 1 级（本人就是责任人照常返回），
         // 他的直属下属却只有主岗位为销售专员的周九，没有他自己。
-        await d.Directory.SetRelationsAsync(w.M("qianqi"), [new("organization", w.Orgs["sales"], true), new("position", w.Positions["salesStaff"], true), new("position", w.Positions["salesManager"])], Ct);
-        Assert.Equal(w.M("qianqi"), (await d.Directory.GetSuperiorsAsync(w.M("qianqi"), cancellationToken: Ct)).Items[0].Responsible!.Id);
-        Assert.Equal(Ids(w, "zhoujiu"), Ids(await d.Directory.GetSubordinatesAsync(w.M("qianqi"), 1, cancellationToken: Ct)));
+        await d.Directory.SetRelationsAsync(w.M("kunqi"), [new("organization", w.Orgs["sales"], true), new("position", w.Positions["salesStaff"], true), new("position", w.Positions["salesManager"])], Ct);
+        Assert.Equal(w.M("kunqi"), (await d.Directory.GetSuperiorsAsync(w.M("kunqi"), cancellationToken: Ct)).Items[0].Responsible!.Id);
+        Assert.Equal(Ids(w, "zhoujiu"), Ids(await d.Directory.GetSubordinatesAsync(w.M("kunqi"), 1, cancellationToken: Ct)));
         // 只有 active 算在任：主管兼责任人李四被锁定后视同未设——赵六上级链的研发总监一级成了 inactive 空缺，主管越过李四到张三，
         // 研发中心的负责人空缺且没有主管，李四不再有下属；恢复后照常。
         await host.Accounts.SetMembershipStatusAsync(w.M("lisi"), AccountStatuses.Locked, "managers", Ct);
@@ -217,7 +217,7 @@ public sealed class DirectoryQueryTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal(("unassigned", w.Positions["lead"]), (head.Body.GetProperty("vacancy").GetString(), head.Body.GetProperty("responsible_position_id").GetGuid()));
         var boss = host.NewBrowser(); await boss.Login(w.Phones["zhangsan"], Password, tenant: w.Tenant.Id);
         var direct = await boss.Json(HttpMethod.Get, "api/directory/me/subordinates?depth=1");
-        Assert.Equal(Ids(w, "lisi", "qianqi"), direct.Body.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("membership").GetProperty("id").GetGuid()).Order().ToArray());
+        Assert.Equal(Ids(w, "lisi", "kunqi"), direct.Body.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("membership").GetProperty("id").GetGuid()).Order().ToArray());
         Assert.Equal(6, (await boss.Json(HttpMethod.Get, "api/directory/me/subordinates")).Body.GetProperty("items").GetArrayLength());
         Assert.Equal(HttpStatusCode.BadRequest, (await boss.Json(HttpMethod.Get, "api/directory/me/subordinates?depth=0")).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await boss.Json(HttpMethod.Get, "api/directory/me/subordinates?depth=x")).Status);
@@ -231,7 +231,7 @@ public sealed class DirectoryQueryTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal(HttpStatusCode.Forbidden, (await operations.Json(HttpMethod.Get, "api/directory/me/subordinates")).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await operations.Json(HttpMethod.Get, $"api/directory/members/{w.M("zhaoliu"):D}/superiors")).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await host.NewBrowser().Json(HttpMethod.Get, $"api/directory/orgs/{w.Orgs["fe"]:D}/head")).Status);
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.memberships WHERE person_id=@person", ("person", platform.Id)));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.memberships WHERE person_id=@person", ("person", platform.Id)));
     }
 
     [Fact]
@@ -256,14 +256,14 @@ public sealed class DirectoryQueryTests(PostgresFixture postgres) : IClassFixtur
         Assert.Empty(await Find("members?q=%25"));
         Assert.Empty(await Find("members?q=_"));
         // 按账号、成员 id 排序后分页；组织范围与关键字可同时用。
-        Assert.Equal([w.M("lisi"), w.M("qianqi")], await Find("members?q=i&limit=2"));
+        Assert.Equal([w.M("lisi"), w.M("kunqi")], await Find("members?q=i&limit=2"));
         Assert.Equal([w.M("wangwu")], await Find($"orgs/{w.Orgs["fe"]:D}/members?q=" + Uri.EscapeDataString("王")));
         Assert.Equal([w.M("zhaoliu")], await Find($"orgs/{w.Orgs["rd"]:D}/members?descendants=true&q=zhao"));
         Assert.Empty(await Find($"orgs/{w.Orgs["rd"]:D}/members?q=zhao"));
         // 按 id 批量：本租户成员按账号排序返回；别的租户、不存在、已从目录删除的 id 直接省略。
         using (host.Tenant.BeginScope(w.Tenant.Id)) await host.Service.Directory.DeleteMemberAsync(w.M("nobody"), "search", Ct);
         Assert.Equal([w.M("lisi"), w.M("zhaoliu")], await Find($"members?ids={w.M("zhaoliu"):D}&ids={outside.Id:D}&ids={Guid.NewGuid():D}&ids={w.M("nobody"):D}&ids={w.M("lisi"):D}"));
-        Assert.Equal([w.M("qianqi")], await Find($"members?person_ids={w.Members["qianqi"].PersonId:D}&person_ids={stranger.Id:D}"));
+        Assert.Equal([w.M("kunqi")], await Find($"members?person_ids={w.Members["kunqi"].PersonId:D}&person_ids={stranger.Id:D}"));
         // 参数校验：条件互斥、数量与重复、格式、长度、单值参数重复。
         foreach (var bad in new[] { $"members?q=zhang&ids={w.M("lisi"):D}", $"members?ids={w.M("lisi"):D}&person_ids={w.Members["lisi"].PersonId:D}", $"members?ids={w.M("lisi"):D}&ids={w.M("lisi"):D}",
             "members?" + string.Join('&', Enumerable.Range(0, 101).Select(_ => $"ids={Guid.NewGuid():D}")), "members?q=" + Uri.EscapeDataString("   "), "members?q=" + new string('长', 65),

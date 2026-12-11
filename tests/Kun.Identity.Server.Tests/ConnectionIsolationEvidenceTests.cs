@@ -48,11 +48,11 @@ public sealed class ConnectionIsolationEvidenceTests(PostgresFixture postgres) :
         switch (operation)
         {
             case "admin":
-                var grant = await first.Host.Text("SELECT id::text FROM plugin_qian_identity.connection_grants WHERE membership_id=@member AND connector_id='example-mcp'", ("member", first.Bob.Member.Id));
+                var grant = await first.Host.Text("SELECT id::text FROM plugin_kun_identity.connection_grants WHERE membership_id=@member AND connector_id='example-mcp'", ("member", first.Bob.Member.Id));
                 using (var reply = await admin.PostAsync($"/api/connections/admin/grants/{grant}:revoke", null, Ct)) Assert.Equal(HttpStatusCode.OK, reply.StatusCode);
                 break;
             case "disable":
-                await first.Host.Exec("UPDATE plugin_qian_identity.connection_grants SET access_expires_at=now() WHERE membership_id=@member AND connector_id='example-mcp'", ("member", first.Bob.Member.Id));
+                await first.Host.Exec("UPDATE plugin_kun_identity.connection_grants SET access_expires_at=now() WHERE membership_id=@member AND connector_id='example-mcp'", ("member", first.Bob.Member.Id));
                 using (var reply = await admin.PutAsJsonAsync(Setting, new { enabled = false, expected_revision = 1 }, Ct))
                 {
                     Assert.Equal(HttpStatusCode.OK, reply.StatusCode);
@@ -104,13 +104,13 @@ public sealed class ConnectionIsolationEvidenceTests(PostgresFixture postgres) :
         first.Upstream.McpReply = http => { Interlocked.Increment(ref forwarded); return Task.CompletedTask; };
         var client = peer.GatewayMemberClient(peer.Alice);
         await Rejected(client, Mcp, HttpStatusCode.BadGateway, "CONNECTION_ADDRESS_NOT_ALLOWED");
-        await first.Host.Exec("UPDATE plugin_qian_identity.connection_grants SET access_expires_at=now()");
+        await first.Host.Exec("UPDATE plugin_kun_identity.connection_grants SET access_expires_at=now()");
         await Rejected(client, Mcp, HttpStatusCode.BadGateway, "CONNECTION_ADDRESS_NOT_ALLOWED");
         Assert.Equal(0, forwarded);
         Assert.Equal(0, first.Upstream.RefreshCalls);
         var failure = Assert.Single(await first.ConnectionAuditsAsync(), r => r.CapabilityId == ConnectionAudit.RefreshCapability);
         Assert.Equal("address_not_allowed", failure.Payload.GetProperty("cause").GetString());
-        Assert.Equal("2/2/0", await first.Host.Text("SELECT requests || '/' || refused || '/' || upstream_errors FROM plugin_qian_identity.connection_usage"));
+        Assert.Equal("2/2/0", await first.Host.Text("SELECT requests || '/' || refused || '/' || upstream_errors FROM plugin_kun_identity.connection_usage"));
         Assert.Contains(measurement, x => x.Name == "kun.connections.requests");
         Assert.Contains(measurement, x => x.Name == "kun.connections.refused");
         Assert.All(measurement, x => Assert.True(x.Safe));
@@ -133,7 +133,7 @@ public sealed class ConnectionIsolationEvidenceTests(PostgresFixture postgres) :
         await h.Host.Service.Connections.ProcessPendingRevocationsAsync(10, Ct);
         Assert.Single(h.Upstream.Revocations);
         Assert.Equal(0, h.Secrets.TenantReferenceCount);
-        Assert.Equal("0", await h.Host.Text("SELECT count(*) FROM plugin_qian_identity.connection_grants"));
+        Assert.Equal("0", await h.Host.Text("SELECT count(*) FROM plugin_kun_identity.connection_grants"));
         var audit = Assert.Single(await h.ConnectionAuditsAsync(), r => r.CapabilityId == ConnectionAudit.RevokeCapability);
         Assert.Equal("failed", audit.Payload.GetProperty("upstreamRevocation").GetString());
         Assert.Equal("tenant_disabled", audit.Payload.GetProperty("reason").GetString());
@@ -168,8 +168,8 @@ public sealed class ConnectionIsolationEvidenceTests(PostgresFixture postgres) :
         complete.Dispose();
         Assert.Equal("failed", failed.GetProperty("status").GetString());
         Assert.Equal("CONNECTION_ADDRESS_NOT_ALLOWED", failed.GetProperty("error").GetProperty("code").GetString());
-        Assert.Equal("0", await h.Host.Text("SELECT count(*) FROM plugin_qian_identity.connection_grants WHERE membership_id=@id", ("id", h.Alice.Member.Id)));
-        await h.Host.Exec("UPDATE plugin_qian_identity.connection_grants SET access_expires_at=now() WHERE membership_id=@id", ("id", h.Bob.Member.Id));
+        Assert.Equal("0", await h.Host.Text("SELECT count(*) FROM plugin_kun_identity.connection_grants WHERE membership_id=@id", ("id", h.Alice.Member.Id)));
+        await h.Host.Exec("UPDATE plugin_kun_identity.connection_grants SET access_expires_at=now() WHERE membership_id=@id", ("id", h.Bob.Member.Id));
         await Rejected(h.GatewayMemberClient(h.Bob), Mcp, HttpStatusCode.BadGateway, "CONNECTION_ADDRESS_NOT_ALLOWED");
         Assert.Equal(0, h.Upstream.RefreshCalls);
         Assert.Single(h.Upstream.TokenExchanges);

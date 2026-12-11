@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kun.EventBus.IntegrationTests;
 
-/// <summary>qian.record.changed.v1 按本组件的模型发布：登记的是载荷，信封由写入端生成，after Hook 视图从收到的信封派生。</summary>
+/// <summary>kun.record.changed.v1 按本组件的模型发布：登记的是载荷，信封由写入端生成，after Hook 视图从收到的信封派生。</summary>
 public sealed class RecordEventEnvelopeTests
 {
     private const string Tenant = "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b20";
@@ -29,7 +29,7 @@ public sealed class RecordEventEnvelopeTests
         using var provider = Services();
         using var scope = provider.CreateScope();
         var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
-        var origin = new EventOrigin("qian.dynamic-data", EventActor.Agent("agent-client-1", "person-1")) { CausationId = Guid.CreateVersion7() };
+        var origin = new EventOrigin("kun.dynamic-data", EventActor.Agent("agent-client-1", "person-1")) { CausationId = Guid.CreateVersion7() };
         using var before = JsonDocument.Parse("{\"name\":\"张三\"}");
         using var after = JsonDocument.Parse("{\"name\":\"张四\"}");
         using (tenant.BeginScope(Guid.ParseExact(Tenant, "D")))
@@ -45,12 +45,12 @@ public sealed class RecordEventEnvelopeTests
         var root = document.RootElement;
         Assert.Equal(RecordChangedPayload.EventType, message.EventTypeId);
         Assert.False(root.GetProperty("payload").TryGetProperty("event_id", out _));
-        Assert.Empty(EnvelopeSchemas.ValidateQian(root));
+        Assert.Empty(EnvelopeSchemas.ValidateKun(root));
         Assert.True(RecordEnvelope.Value.Evaluate(root, Strict).IsValid, message.Payload);
         var change = RecordChangedEvent.FromEnvelope(KunEventEnvelope.Parse(message.Payload));
         Assert.Equal(message.Id, change.EventId);
         Assert.Equal(Guid.Parse(Tenant), change.TenantId);
-        Assert.Equal("qian.dynamic-data", change.Envelope.Producer);
+        Assert.Equal("kun.dynamic-data", change.Envelope.Producer);
         Assert.Equal(origin.CausationId, change.Envelope.CausationId);
         Assert.Equal(("crm.customer", "customer-1", "updated"), (change.Payload.EntityCode, change.Payload.RecordId, change.Payload.Op));
         Assert.Equal("张四", change.Payload.After!.Value.GetProperty("name").GetString());
@@ -65,7 +65,7 @@ public sealed class RecordEventEnvelopeTests
         // Agent 代表用户行事，载荷却只写了被代表的用户、丢了委托关系。
         var payload = new RecordChangedPayload("crm.customer", "customer-1", "created", Guid.Parse(Tenant), new RecordActor("user", "person-1"), ["name"]);
         using (tenant.BeginScope(Guid.ParseExact(Tenant, "D")))
-        using (EventEnvelopeScope.Begin(new EventOrigin("qian.dynamic-data", EventActor.Agent("agent-client-1", "person-1"))))
+        using (EventEnvelopeScope.Begin(new EventOrigin("kun.dynamic-data", EventActor.Agent("agent-client-1", "person-1"))))
         {
             Assert.Throws<InvalidOperationException>(() => payload.EnsureConsistentContext(tenant));
             // 跳过核对直接入队时写入端照常生成信封，消费端派生视图时仍会拒绝。

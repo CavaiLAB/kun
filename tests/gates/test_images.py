@@ -20,7 +20,7 @@ import images  # noqa: E402
 
 
 def dump(entries, layers=None, diagnostics=None):
-    return {"profile": "standalone", "layers": layers or [{"index": 0, "kind": "bundle", "path": "plugins/b/config/qian.patch.yml"}],
+    return {"profile": "standalone", "layers": layers or [{"index": 0, "kind": "bundle", "path": "plugins/b/config/kun.patch.yml"}],
             "entries": entries, "mountOrder": [entry["id"] for entry in entries], "diagnostics": diagnostics or []}
 
 
@@ -62,7 +62,7 @@ class DriftTests(unittest.TestCase):
         self.assertEqual(images.diff_json({"a/b~c": 1}, {"a/b~c": 2}), [("/a~1b~0c", 1, 2)])
 
     def test_trace_ids_are_ignored_but_diagnostic_content_is_compared(self):
-        diagnostic = {"file": "plugins/b/config/qian.patch.yml", "severity": "warning", "error": {"code": "INPUT_INVALID", "trace_id": "a"}}
+        diagnostic = {"file": "plugins/b/config/kun.patch.yml", "severity": "warning", "error": {"code": "INPUT_INVALID", "trace_id": "a"}}
         other = json.loads(json.dumps(diagnostic)); other["error"]["trace_id"] = "b"
         self.assertEqual(images.diff_json(images.normalize_dump(dump([], diagnostics=[diagnostic])),
                                           images.normalize_dump(dump([], diagnostics=[other]))), [])

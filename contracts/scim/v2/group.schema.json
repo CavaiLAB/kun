@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/contracts/scim/v2/group.schema.json",
+  "$id": "https://kun.dev/contracts/scim/v2/group.schema.json",
   "title": "SCIM 2.0 Group",
   "description": "SCIM 2.0 Group 资源的 JSON 表示，由 group.scim-schema.json 推导，单测逐属性比对。",
   "type": "object",

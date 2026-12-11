@@ -1,23 +1,23 @@
 # platform 生产宿主
 
-入口是本目录 `Program.cs`，可执行项目为 `Kun.Platform.Host.csproj`，是 platform profile 的生产启动项目（S1-DEP-009），随 qian-platform 镜像发布。它按仓库交付的 platform profile 装配平台插件树，只认网关签发的 S2S，承载面向用户的平台表面（能力目录、导航、外壳目录、平台控制台目录、有效权限）与平台运营接口（租户运营）。组件的契约与安全行为以各组件的主文档为准，本宿主只做组合。staging 首次部署（S1-DEP-011，R143 / R150）用同一宿主并入身份分支：配置 `Identity:InProcess=true` 后，身份服务与开通申请组件进同一插件树，见下文「同进程身份分支」；不配置时宿主保持 S1-DEP-009 的形状。
+入口是本目录 `Program.cs`，可执行项目为 `Kun.Platform.Host.csproj`，是 platform profile 的生产启动项目（S1-DEP-009），随 jiangxin-platform 镜像发布。它按仓库交付的 platform profile 装配平台插件树，只认网关签发的 S2S，承载面向用户的平台表面（能力目录、导航、外壳目录、平台控制台目录、有效权限）与平台运营接口（租户运营）。组件的契约与安全行为以各组件的主文档为准，本宿主只做组合。staging 首次部署（S1-DEP-011，R143 / R150）用同一宿主并入身份分支：配置 `Identity:InProcess=true` 后，身份服务与开通申请组件进同一插件树，见下文「同进程身份分支」；不配置时宿主保持 S1-DEP-009 的形状。
 
 ## 装配
 
 `Program.cs` 只调用 `PlatformHost.RunAsync`。装配拆成可组合的四步，后续宿主任务经扩展登记复用，不改 `Program.cs`：
 
-1. `CreateBuilder`：配置源依次是 `appsettings.json`（及环境名文件）、`QIAN_` 前缀环境变量、命令行；内容根是程序目录。
+1. `CreateBuilder`：配置源依次是 `appsettings.json`（及环境名文件）、`KUN_` 前缀环境变量、命令行；内容根是程序目录。
 2. `AddKunPlatform`：读设置、收扩展登记、合成 profile、登记宿主 DI 与插件树运行时。
 3. `UseKunPlatform`：ErrorDetail → 网关 S2S 认证 → 按令牌 `tenant_id` 进入租户 scope（平台身份不进任何租户）→ 授权 → 插件端点可见性 → 授权 PEP（生产模式）。
 4. `MapKunPlatform`：健康端点、平台表面、运营接口与扩展端点。
 
-profile 的合成顺序是：platform profile 的组合包（base / shell / model-gateway）→ 宿主 overlay [`platform.overlay.yml`](platform.overlay.yml) → 扩展 overlay → 环境 overlay（`--patch <文件>`，可重复，或 `Profile:Patches`）。宿主 overlay 只做两件与环境无关的事：关掉本宿主没有 Provider 的条目，以及让 data 条目不带 `connection`（本宿主按登录分别绑定数据上下文）。config 条目暂用读宿主配置根的 `qian.config`，Apollo 联调归 S1-DEP-005。
+profile 的合成顺序是：platform profile 的组合包（base / shell / model-gateway）→ 宿主 overlay [`platform.overlay.yml`](platform.overlay.yml) → 扩展 overlay → 环境 overlay（`--patch <文件>`，可重复，或 `Profile:Patches`）。宿主 overlay 只做两件与环境无关的事：关掉本宿主没有 Provider 的条目，以及让 data 条目不带 `connection`（本宿主按登录分别绑定数据上下文）。config 条目暂用读宿主配置根的 `kun.config`，Apollo 联调归 S1-DEP-005。
 
 合成后的每个启用条目都必须在宿主目录里有 Provider（内置目录见 `PlatformComponents.BuiltIn`，扩展经 `AddComponent` 登记），且组件清单的 `runtime.entry` 与目录项一致；没有 Provider 的启用条目让宿主拒绝启动，不会静默跳过。每个条目的组件文件夹就是它的预装制品：
 
 - 第一遍按清单声明校验组件文件夹，用 metadata 编译权限目录，交给 Authz 的 Provider。
 - 第二遍用实际 Provider 再校验一次（清单 `inject` 必须等于 Provider 的依赖，清单 `provides` 必须都在定义里），得到交给 Registry 的预装绑定。命令型工具的绑定只认组件代码派生的能力（入口程序集里 SDK 生成的元数据），不在其中即拒绝。
-- 声明了 UI 清单的条目包上导航包装：清单 `scopes` 只含 `global` 的平台组件（如 `qian.tenancy`）进平台控制台目录，其余进租户的外壳目录与菜单。
+- 声明了 UI 清单的条目包上导航包装：清单 `scopes` 只含 `global` 的平台组件（如 `kun.tenancy`）进平台控制台目录，其余进租户的外壳目录与菜单。
 
 全部条目 Ready、Registry 启动监听之后 `/readyz` 才返回 `ready`。停机先停 HTTP，再逆序卸载插件树。
 
@@ -31,7 +31,7 @@ profile 的合成顺序是：platform profile 的组合包（base / shell / mode
 | `AddComponentDirectory` / `AddPatch` | 额外的组件根目录与扩展 overlay（例如把 module 应用的条目加进全局 scope）。 |
 | `AddEvents` / `AddMediator` | 并进同一次 `AddKunEventBus` / `AddKunMediator`（Kun 的事件类型表只认第一次；中介者的登记可以叠加，这里收在一处）。module 应用的能力处理器经 `PlatformRuntime.Tenant(id)` 取租户视角的上下文。 |
 | `AddLifecycleHooks` | Lifecycle 的 module 钩子。 |
-| `AddOperations` | 运营接口：`map` 映射到运营端点组，组里的端点只收受众 `qian-operations`；`prefix` 声明这组端点所在的路径范围（与网关路由表里指向运营簇的前缀对应，不以斜杠结尾）。S1-DEP-011 用它挂开通申请的运营接口。 |
+| `AddOperations` | 运营接口：`map` 映射到运营端点组，组里的端点只收受众 `jiangxin-operations`；`prefix` 声明这组端点所在的路径范围（与网关路由表里指向运营簇的前缀对应，不以斜杠结尾）。S1-DEP-011 用它挂开通申请的运营接口。 |
 | `MapEndpoints` | 其它端点（走平台受众），不能放在运营前缀下。 |
 
 运营端点组与声明的运营前缀在启动时核对：组里的端点必须在某个运营前缀下，运营前缀下的端点必须都在组里（与路由一样不区分大小写），不一致即拒绝启动。
@@ -42,7 +42,7 @@ profile 的合成顺序是：platform profile 的组合包（base / shell / mode
 
 `Program.cs` 把 [`PlatformIdentity`](PlatformIdentity.cs) 的 `Extend` 与 `Configure` 交给 `RunAsync`。两者只在 `Identity:InProcess=true` 时生效（R150 ①）：
 
-- `Extend`：经 `AddComponent` 登记 `qian.identity.server` 与 `qian.tenancy.signup` 的目录项与数据上下文；内置扩展 overlay [`identity.overlay.yml`](identity.overlay.yml) 把 `identity` 条目由 `qian.identity.client` 换成 `qian.identity.server`、启用它，并加 `tenancy.signup` 条目，issuer 由环境 overlay 给；身份事件并进同一次 `AddEvents` / `AddMediator`；开通申请的运营接口经 `AddOperations` 挂在 `/api/signup/applications`、`/api/signup/meta` 两个运营前缀下（受众 `qian-operations`）。
+- `Extend`：经 `AddComponent` 登记 `kun.identity.server` 与 `kun.tenancy.signup` 的目录项与数据上下文；内置扩展 overlay [`identity.overlay.yml`](identity.overlay.yml) 把 `identity` 条目由 `kun.identity.client` 换成 `kun.identity.server`、启用它，并加 `tenancy.signup` 条目，issuer 由环境 overlay 给；身份事件并进同一次 `AddEvents` / `AddMediator`；开通申请的运营接口经 `AddOperations` 挂在 `/api/signup/applications`、`/api/signup/meta` 两个运营前缀下（受众 `jiangxin-operations`）。
 - `Configure`：身份分支以 `IStartupFilter` 排在平台管线之前，按路径接手 `/api/identity/**`、`/connect/**`、`/.well-known/**`、认证页族 `/login`、申请人接口（`/api/signup/verifications`、`/session`、`/code-availability`、`/me/**`），给出公开页构建产物时还有 `/signup/**`。这些请求不经平台管线（网关 S2S、租户 scope、授权 PEP），各自用身份服务与开通申请组件的认证。目录接口 `/api/directory/**` 不在分支里，由网关以 S2S 转来、走平台管线。
 
 同进程后，经本宿主做的授权变更由 Authz 经进程内的身份账号端口递增该成员在租户内的身份修订，并抬高 PEP 的修订下限（S1-DEC-027 / S1-AZ-009）：旧令牌经网关调平台表面一律 401，网关换令牌后恢复。本宿主不登记身份侧的授权事件订阅，避免双递增。
@@ -53,7 +53,7 @@ profile 的合成顺序是：platform profile 的组合包（base / shell / mode
 
 只装网关 S2S 的两个 JWT 方案，共用网关的签发方与 JWKS（`S2S:JwksUri`，网关的 `/.well-known/jwks.json`，未知 kid 时刷新）：
 
-- 受众按路由实际匹配到的端点选，不按路径写法（R144）：运营端点组（租户运营接口，以及经 `AddOperations` 挂上的端点）只收受众 `qian-operations`，其余端点只收 `qian-platform`。端点路由不区分大小写、忽略结尾斜杠，所以 `/api/Tenancy/tenants/` 与 `/api/tenancy/tenants` 是同一个端点、受众相同；认证排在路由之后。受众错配、多受众、签发方不符、过期或未生效、非 RS256、签名不符都是 401。
+- 受众按路由实际匹配到的端点选，不按路径写法（R144）：运营端点组（租户运营接口，以及经 `AddOperations` 挂上的端点）只收受众 `jiangxin-operations`，其余端点只收 `jiangxin-platform`。端点路由不区分大小写、忽略结尾斜杠，所以 `/api/Tenancy/tenants/` 与 `/api/tenancy/tenants` 是同一个端点、受众相同；认证排在路由之后。受众错配、多受众、签发方不符、过期或未生效、非 RS256、签名不符都是 401。
 - 没有匹配到端点的请求（404，方法不符的 405）不执行任何处理器，按声明的运营前缀（`/api/tenancy` 与经 `AddOperations` 声明的前缀，不区分大小写）选运营受众，其余选平台受众：网关签运营受众转来的这类请求得到 404 / 405，不会被外壳当成会话失效的 401。
 - 兜底授权策略要求已认证：没有声明授权要求的扩展端点也拒绝匿名；带组件端点绑定却没有声明权限点的端点由 PEP 按生产模式缺省拒绝（已认证也 403）。
 - 不认浏览器 Cookie，也不认身份服务签发的外部访问令牌；载荷即主体快照，接受 user / service / agent 主体。
@@ -68,13 +68,13 @@ profile 的合成顺序是：platform profile 的组合包（base / shell / mode
 
 | 键 | 说明 |
 |---|---|
-| `Root`（环境变量 `QIAN_Root`，镜像里是 `/app/qian`） | profile 与组件目录的根，必须是绝对路径。 |
+| `Root`（环境变量 `KUN_Root`，镜像里是 `/app/kun`） | profile 与组件目录的根，必须是绝对路径。 |
 | `S2S:Issuer` / `S2S:JwksUri` | 网关的 S2S 签发方与 JWKS 地址。JWKS 必须是 https；集群内走网关的 HTTP 端口时显式设 `S2S:AllowHttpJwks=true`。`S2S:ClockSkewSeconds` 0–60，缺省 0。 |
 | `ConnectionFiles:App` | 应用登录（受限角色，按租户 RLS）的连接串 Secret 文件；Tenancy、Authz、Audit、Registry、Capabilities、Lifecycle 与 module 应用都用它。 |
 | `ConnectionFiles:PlatformAuthz` / `ConnectionFiles:PlatformAudit` | authz 条目配置了 `platformRole`、audit 条目配置了 `chain.platformRole` 时，两个平台登录的连接串文件。 |
 | `ConnectionFiles:Migrations` | 迁移属主的连接串文件，只在 `--migrate-only` 时读。 |
 | `ConnectionFiles:Redis` / `ConnectionFiles:EventsBroker` | events 按 Outbox、broker 配置读取。身份服务启用验证码或微信扫码时也使用 `ConnectionFiles:Redis` 共享挑战和限流状态。 |
-| `Secrets:MountRoot`、`Trust:PlatformKeys` | 平台信任根公钥的 Secret 挂载点与引用（Lifecycle 核验系统制品签名时解析，每次解析写平台审计链）。宿主固定把 `secretRef://platform/trust/platform` 绑到 `<MountRoot>/qian/trust-platform/public-key`，配置写 `Trust:PlatformKeys:0:PublicKey: secretRef://platform/trust/platform`。 |
+| `Secrets:MountRoot`、`Trust:PlatformKeys` | 平台信任根公钥的 Secret 挂载点与引用（Lifecycle 核验系统制品签名时解析，每次解析写平台审计链）。宿主固定把 `secretRef://platform/trust/platform` 绑到 `<MountRoot>/kun/trust-platform/public-key`，配置写 `Trust:PlatformKeys:0:PublicKey: secretRef://platform/trust/platform`。 |
 | `Profile:Patches`、`Profile:ComponentDirectories`、`Profile:HostOverlay` | 环境 overlay、额外组件目录、宿主 overlay 路径（缺省为程序目录下的 `platform.overlay.yml`）。 |
 | `ConnectionFiles:MigrationAdmin`、`Migrations:AppRole`、`Migrations:AuditWriterRole`、`Migrations:GatewayAudit:{TenantRole,PlatformRole,FunctionOwner}` | 只在 `--migrate-only` 时读：数据库管理员连接（离线 DDL 与授权，见下文「Job」）、应用登录的角色名、审计同事务函数属主（独立 NOLOGIN 角色）、网关原生审计的三个角色。不给 `MigrationAdmin` 时只执行包内迁移。 |
 | `Identity:InProcess` | 为 `true` 时并入身份分支（S1-DEP-011）。 |
@@ -85,7 +85,7 @@ profile 的合成顺序是：platform profile 的组合包（base / shell / mode
 | `Identity:PagesRoot`、`Identity:SignupPagesRoot` | 认证页族与开通申请公开页的构建产物目录（必须带 `index.html`；镜像里在 `/app/web` 下）。认证页族必填，公开页可省。 |
 | `Identity:SigningCertificate` / `Identity:SigningKey`、`Identity:EncryptionCertificate` / `Identity:EncryptionKey` | 身份服务签名与加密证书、私钥的 PEM Secret 文件（RSA，绝对路径）。 |
 | `Identity:Clients:N:{ClientId,ClientType,SecretFile,RedirectUri,Resource,DisplayName,DeviceType,Scopes}` | 官方客户端：授权码 + PKCE 与 refresh，不开客户端凭据，回调与 resource 精确登记。可选的 `DeviceType` 是端类型（会话列表与单端模式按它算；小写字母开头，最长 16 位，只含小写字母、数字、`_` 与 `-`）：不写时机密客户端是 `pc`，公开客户端是 `desktop`。端类型是 `desktop` 的客户端发起的登录用登录方式里「客户端」那一列，其余用「网页」那一列（见[身份服务说明](../../src/Kun.Identity.Server/README.md)「登录方式的后台配置」）。`ClientType` 缺省为 `confidential`（网关 BFF）：密钥只从 Secret 文件读，可选的同级字段 `PostLogoutRedirectUri` 精确登记退出后的回跳地址。`ClientType` 为 `public` 时登记不带密钥的公开客户端，见下文「登记桌面端这样的公开客户端」。 |
-| `Identity:ServiceClients:N:{ClientId,TenantId,SecretFile,Resource}` | 登记单一租户的服务身份。它通过 `client_credentials` 请求 `qian.api` 与指定的资源，密钥从 Secret 文件读取。 |
+| `Identity:ServiceClients:N:{ClientId,TenantId,SecretFile,Resource}` | 登记单一租户的服务身份。它通过 `client_credentials` 请求 `kun.api` 与指定的资源，密钥从 Secret 文件读取。 |
 | `Identity:Connections:EgressProxy` | 连接器生产独立出口的地址。远端用 HTTPS，本机出口可用回环 IP 的 HTTP。未配置时生产连接器拒绝出网。 |
 | `Identity:Connections:Connectors:N:{Id,DisplayName,Resource,Issuer,ClientId,ClientSecretRef,TokenEndpointAuthMethod,Scopes,AllowedInternalAddresses}` | 连接器代持授权（ADR-025）的连接器登记，连接器是第三方的 MCP 服务。启动时只校验字段、不访问对方，不合规宿主起不来。`Resource` 与 `Issuer` 要是 HTTPS；对方解析到回环、链路本地、私有网段等内网地址时，只有逐个 IP 写在这一项的 `AllowedInternalAddresses` 里才连；云元数据地址一律不连，写进名单启动失败。字段与规则见[身份服务说明](../../src/Kun.Identity.Server/README.md)「连接器代持授权：登记、出网与核对」。现在只有登记、出网与元数据核对，授权流程与接口还没有做，登记了也没有人去连。 |
 | `Identity:DataProtectionKeysDirectory` | 账号 Cookie 与防伪令牌的数据保护密钥目录。只读根文件系统下必须给出可写目录；多副本时须共享。 |
@@ -101,13 +101,13 @@ profile 的合成顺序是：platform profile 的组合包（base / shell / mode
 
 ```yaml
 - id: authz
-  config: { advancedMode: false, platformRole: qian_platform_authz }
+  config: { advancedMode: false, platformRole: kun_platform_authz }
 - id: audit
-  config: { chain: { store: pg, platformRole: qian_platform_audit } }
+  config: { chain: { store: pg, platformRole: kun_platform_audit } }
 ```
 
 ```bash
-dotnet run --project hosts/Kun.Platform.Host -c Release -- --urls http://0.0.0.0:8080 --patch /etc/qian/platform/environment.yml
+dotnet run --project hosts/Kun.Platform.Host -c Release -- --urls http://0.0.0.0:8080 --patch /etc/kun/platform/environment.yml
 ```
 
 ### 登记桌面端这样的公开客户端
@@ -122,7 +122,7 @@ dotnet run --project hosts/Kun.Platform.Host -c Release -- --urls http://0.0.0.0
 - 每次登录都要人在浏览器里确认（RFC 8252 §8.6，S1-IDP-045）。公开客户端的每一次授权请求，身份服务都先把人带到同源的确认页 `/login/consent`，点了「允许」才签发授权码；浏览器里已经登录也一样，不记住上次的选择。
   - 没有配置项能关掉：宿主把公开客户端的同意类型登记为 `explicit`，机密客户端照旧是 `implicit`、不出确认页。
   - 确认页上显示的应用名字是这里登记的 `DisplayName`（没给就显示 `ClientId`），所以给公开客户端写一个人看得懂的名字。
-  - 确认页由 `Identity:PagesRoot` 指向的认证页构建产物提供。产物里要有这一页；本仓库里冻结的认证页（`packages/qian-identity-ui`）没有，用它时公开客户端登录不了。
+  - 确认页由 `Identity:PagesRoot` 指向的认证页构建产物提供。产物里要有这一页；本仓库里冻结的认证页（`packages/kun-identity-ui`）没有，用它时公开客户端登录不了。
   - `prompt=none` 的请求不会静默通过，回 `consent_required`。接口与记录的细节见[身份服务说明](../../src/Kun.Identity.Server/README.md)「协议与客户端边界」。
 - 登录后它在身份服务里有自己的一份账号会话（S1-IDP-047），不挂在浏览器那次登录的会话上。
   - 浏览器里退出、切换工作空间，不影响它；它退出登录（吊销自己的刷新令牌）时只结束自己这一份，不动浏览器里的登录。
@@ -139,23 +139,23 @@ dotnet run --project hosts/Kun.Platform.Host -c Release -- --urls http://0.0.0.0
 {
   "Identity": {
     "Clients": [
-      { "ClientId": "qian-gateway", "SecretFile": "/var/run/secrets/qian/platform/gateway-client-secret", "RedirectUri": "https://console.example.com/auth/callback", "Resource": "https://api.example.com" },
+      { "ClientId": "jiangxin-gateway", "SecretFile": "/var/run/secrets/kun/platform/gateway-client-secret", "RedirectUri": "https://console.example.com/auth/callback", "Resource": "https://api.example.com" },
       { "ClientId": "jiangxin-desktop", "ClientType": "public", "DisplayName": "桌面端", "RedirectUri": "http://127.0.0.1/callback", "Resource": "https://api.example.com" }
     ]
   }
 }
 ```
 
-用环境变量时写成 `QIAN_Identity__Clients__1__ClientType=public`，其余各项同理。
+用环境变量时写成 `KUN_Identity__Clients__1__ClientType=public`，其余各项同理。
 
 ### Job
 
 三个 Job 与在线副本用同一镜像、同一份配置与 Secret，只多一个开关；跑完退出（成功 0，失败 1），不监听 HTTP。部署顺序是迁移 → 系统组件修订 → （首次）引导首个平台运营账号 → 在线副本。
 
 ```bash
-dotnet run --project hosts/Kun.Platform.Host -c Release -- --migrate-only --patch /etc/qian/platform/environment.yml
-dotnet run --project hosts/Kun.Platform.Host -c Release -- --install-system-revisions --patch /etc/qian/platform/environment.yml
-dotnet run --project hosts/Kun.Platform.Host -c Release -- --bootstrap-operator --patch /etc/qian/platform/environment.yml
+dotnet run --project hosts/Kun.Platform.Host -c Release -- --migrate-only --patch /etc/kun/platform/environment.yml
+dotnet run --project hosts/Kun.Platform.Host -c Release -- --install-system-revisions --patch /etc/kun/platform/environment.yml
+dotnet run --project hosts/Kun.Platform.Host -c Release -- --bootstrap-operator --patch /etc/kun/platform/environment.yml
 ```
 
 - `--migrate-only` 由受限迁移属主执行各业务包随附的 EF Core 迁移。配置 `ConnectionFiles:MigrationAdmin` 时，管理员先比对历史离线库的表、约束、索引与 RLS 状态，为已知版本登记基线并移交属主。结构未知会终止迁移。包内迁移完成后，管理员授予应用登录业务表与序列权限，迁移历史表只读，并执行平台登录、审计函数属主和网关原生审计的授权脚本。重跑保留已安装的原生审计守卫。[宿主迁移入口](PlatformMigrations.cs)
@@ -174,16 +174,16 @@ dotnet run --project hosts/Kun.Platform.Host -c Release -- --bootstrap-operator 
 | 路径 | 受众 | 说明 |
 |---|---|---|
 | `GET /healthz`、`GET /readyz` | 匿名 | 存活与就绪探针，不回显组件细节。 |
-| `/api/capabilities/**` | `qian-platform` | 能力目录、通用执行入口、导航、外壳目录（`MapKunCapabilities`）。 |
-| `GET /api/capabilities/console` | `qian-platform` | 平台控制台目录（`MapKunPlatformConsole`），只给平台身份。 |
-| `/api/authz/**` | `qian-platform` | 有效权限（`MapKunAuthz`）。 |
-| `/api/tenancy/**` | `qian-operations` | 租户运营接口（`MapKunTenancy`，在运营端点组里），平台超管显式旁路，放行写平台审计链。 |
-| `/api/signup/applications/**`、`/api/signup/meta/**` | `qian-operations` | 开通申请的运营接口（身份分支并入时，`MapKunTenancySignupOperations`），同样经超管旁路、写平台审计链。 |
+| `/api/capabilities/**` | `jiangxin-platform` | 能力目录、通用执行入口、导航、外壳目录（`MapKunCapabilities`）。 |
+| `GET /api/capabilities/console` | `jiangxin-platform` | 平台控制台目录（`MapKunPlatformConsole`），只给平台身份。 |
+| `/api/authz/**` | `jiangxin-platform` | 有效权限（`MapKunAuthz`）。 |
+| `/api/tenancy/**` | `jiangxin-operations` | 租户运营接口（`MapKunTenancy`，在运营端点组里），平台超管显式旁路，放行写平台审计链。 |
+| `/api/signup/applications/**`、`/api/signup/meta/**` | `jiangxin-operations` | 开通申请的运营接口（身份分支并入时，`MapKunTenancySignupOperations`），同样经超管旁路、写平台审计链。 |
 | `/api/identity/**`、`/connect/**`、`/.well-known/**`、`/login`、申请人接口、`/signup/**` | 身份分支自己的认证 | 身份分支并入时：OIDC 协议面、账号接口、认证页族、申请人接口与公开页（见上文）。 |
 
 表里的受众是对端点说的：路径的大小写与结尾斜杠变体路由到同一个端点，受众也相同。
 
-网关宿主的路由表（[`hosts/Kun.Gateway.Host/appsettings.json`](https://github.com/CavaiLAB/kun/blob/main/hosts/Kun.Gateway.Host/appsettings.json)）按簇转发：能力与有效权限进 `qian-platform`，租户运营进 `qian-operations`，两个簇指向本宿主的同一个服务地址；以后要拆只改簇地址。
+网关宿主的路由表（[`hosts/Kun.Gateway.Host/appsettings.json`](https://github.com/CavaiLAB/kun/blob/main/hosts/Kun.Gateway.Host/appsettings.json)）按簇转发：能力与有效权限进 `jiangxin-platform`，租户运营进 `jiangxin-operations`，两个簇指向本宿主的同一个服务地址；以后要拆只改簇地址。
 
 ## 与参考宿主的差异
 
@@ -207,7 +207,7 @@ dotnet run --project hosts/Kun.Platform.Host -c Release -- --bootstrap-operator 
 - 数据保护密钥在 staging 放在 Pod 的临时卷：重启即需重新登录；多副本前须改为共享目录。
 - 镜像上的实测与供应链检查归 S1-DEP-008。
 - 没有装配 OpenAPI 与 proto 的兼容检查器：组件升级时的契约兼容判定会拒绝执行（fail-closed），在镜像带上检查器之前不能在本宿主上做跨版本升级。
-- 平台组件以平台镜像预装为安装路径（R144 ③）；`qian add` 独立安装 tenancy / authz / audit 另见 S1-RT-040。
+- 平台组件以平台镜像预装为安装路径（R144 ③）；`kun add` 独立安装 tenancy / authz / audit 另见 S1-RT-040。
 
 ## 连接器凭据专库
 

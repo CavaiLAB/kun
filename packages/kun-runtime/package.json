@@ -1,0 +1,22 @@
+{
+  "name": "@kun/runtime",
+  "version": "0.2.1",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node scripts/prepare.mjs && tsc && node scripts/copy-vendor.mjs"
+  },
+  "dependencies": {
+    "cosmokit": "1.6.2"
+  },
+  "devDependencies": {
+    "typescript": "catalog:"
+  }
+}

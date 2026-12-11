@@ -21,7 +21,7 @@ SHARDS: Dict[str, Optional[List[str]]] = {
     "a": [
         "Kun.Configuration.Platform.Tests", "Kun.Scheduler.Tests", "Kun.Lifecycle.Tests", "Kun.Profiles.Tests", "Kun.Gateway.IntegrationTests", "Kun.Common.Tests", "Kun.Docs.Tests", "Kun.Capabilities.Tests", "Kun.Tenancy.Tests", "Kun.Surfaces.Tests", "Kun.ModelGateway.Tests", "Kun.Platform.Host.Tests",
     ],
-    # 跨组件验收沿用原 CRM 重型验收的分片，和身份服务分开。CRM 与 Registry 也在这里运行真实 qian CLI。
+    # 跨组件验收沿用原 CRM 重型验收的分片，和身份服务分开。CRM 与 Registry 也在这里运行真实 kun CLI。
     "b": ["Kun.Platform.AcceptanceTests", "Kun.Sample.Crm.Tests", "Kun.Registry.Tests", "Kun.EventBus.IntegrationTests", "Kun.Files.Tests"],
     # 身份、鉴权、审计、数据、容器夹具自测，以及今后新增的测试项目。
     "c": None,
@@ -47,9 +47,9 @@ COVERAGE_WRITTEN = re.compile(r"(.+)\.coverage\.cobertura(?:\.\d+)?\.xml\Z")
 
 TRX = "{http://microsoft.com/schemas/VisualStudio/TeamTest/2010}"
 FAILED = {"Failed", "Error", "Timeout", "Aborted"}
-IMAGE_DEFAULT = re.compile(r'"(QIAN_TEST_IMAGE_[A-Z0-9_]+)"\s*,\s*"([^"]+)"')
-IMAGE_VARIABLE = re.compile(r'"(QIAN_TEST_IMAGE_[A-Z0-9_]+)"')
-IMAGE_PROPERTY = re.compile(r'\bstatic\s+string\s+(\w+)\s*=>\s*\w+\(\s*"(QIAN_TEST_IMAGE_[A-Z0-9_]+)"')
+IMAGE_DEFAULT = re.compile(r'"(KUN_TEST_IMAGE_[A-Z0-9_]+)"\s*,\s*"([^"]+)"')
+IMAGE_VARIABLE = re.compile(r'"(KUN_TEST_IMAGE_[A-Z0-9_]+)"')
+IMAGE_PROPERTY = re.compile(r'\bstatic\s+string\s+(\w+)\s*=>\s*\w+\(\s*"(KUN_TEST_IMAGE_[A-Z0-9_]+)"')
 IMAGE_USE = re.compile(r"\bContainerImages\.(\w+)")
 TOP_LEVEL_TYPE = re.compile(r"^(?:(?:public|internal|sealed|abstract|static|partial)\s+)*(?:class|record|struct)\s+([A-Z]\w*)", re.MULTILINE)
 # 测试运行器的包：xunit.v3（元包、core 与各 mtp 变体）、xunit v2、Microsoft.NET.Test.Sdk、MSTest、NUnit、TUnit。

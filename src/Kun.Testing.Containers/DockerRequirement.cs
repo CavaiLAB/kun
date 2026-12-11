@@ -9,7 +9,7 @@ namespace Kun.Testing.Containers;
 public static class DockerRequirement
 {
     /// <summary>设为 <c>1</c> 或 <c>true</c> 时，即使不在 CI 上也要求 Docker（缺失即失败而不是跳过）。</summary>
-    public const string RequireVariable = "QIAN_REQUIRE_DOCKER";
+    public const string RequireVariable = "KUN_REQUIRE_DOCKER";
 
     /// <summary>CI 环境或明确设置 <see cref="RequireVariable"/> 时要求 Docker；CI 的空值、0、false 或 no 表示本机。</summary>
     /// <param name="getEnvironmentVariable">读取环境变量的函数，默认 <see cref="Environment.GetEnvironmentVariable(string)"/>；单测可替换。</param>

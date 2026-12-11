@@ -17,7 +17,7 @@ namespace Kun.Tenancy.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasDefaultSchema("plugin_qian_tenancy")
+                .HasDefaultSchema("plugin_kun_tenancy")
                 .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
@@ -87,7 +87,7 @@ namespace Kun.Tenancy.Migrations
                     b.HasIndex("Status", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_status_occurred_at");
 
-                    b.ToTable("outbox_messages", "plugin_qian_tenancy");
+                    b.ToTable("outbox_messages", "plugin_kun_tenancy");
                 });
 
             modelBuilder.Entity("Kun.Tenancy.TenantAdminRow", b =>
@@ -129,9 +129,9 @@ namespace Kun.Tenancy.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_tenant_admins_tenant_id");
 
-                    b.ToTable("tenant_admins", "plugin_qian_tenancy");
+                    b.ToTable("tenant_admins", "plugin_kun_tenancy");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Tenancy.TenantProvisionStepRow", b =>
@@ -167,9 +167,9 @@ namespace Kun.Tenancy.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_tenant_provision_steps_tenant_id");
 
-                    b.ToTable("tenant_provision_steps", "plugin_qian_tenancy");
+                    b.ToTable("tenant_provision_steps", "plugin_kun_tenancy");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
             modelBuilder.Entity("Kun.Tenancy.TenantRow", b =>
@@ -255,7 +255,7 @@ namespace Kun.Tenancy.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_tenants_code");
 
-                    b.ToTable("tenants", "plugin_qian_tenancy", t =>
+                    b.ToTable("tenants", "plugin_kun_tenancy", t =>
                         {
                             t.HasCheckConstraint("ck_tenants_code", "code ~ '^[a-z0-9]+$' AND length(code) <= 64");
 

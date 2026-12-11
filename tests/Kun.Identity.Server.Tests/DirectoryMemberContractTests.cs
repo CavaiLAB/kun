@@ -51,8 +51,8 @@ public sealed partial class DirectoryMemberContractTests
         Assert.All(operations, operation => Assert.Contains((operation.Method.ToUpperInvariant(), operation.Path), routes));
         var (_, _, add) = Assert.Single(operations);
         Assert.Equal("directory.members.add", add["operationId"]!.GetValue<string>());
-        Assert.Equal("write", add["x-qian-side-effect"]!.GetValue<string>());
-        Assert.Equal(DirectoryAddCapability.Definition.Id, add["x-qian-capability"]!.GetValue<string>());
+        Assert.Equal("write", add["x-kun-side-effect"]!.GetValue<string>());
+        Assert.Equal(DirectoryAddCapability.Definition.Id, add["x-kun-capability"]!.GetValue<string>());
         // 请求：与服务端绑定的请求体逐字段一致，必填是标识、显示名与初始密码，不允许多余字段（因此也没有租户字段）。
         var request = contract.Resolve(add["requestBody"]!["content"]!["application/json"]!["schema"]!);
         Assert.Equal(Bound(typeof(IdentityDirectoryEndpoints.AddMemberBody)), Names(request, "properties"));
@@ -97,7 +97,7 @@ public sealed partial class DirectoryMemberContractTests
             contract.GetProperty("idempotent").GetBoolean(), contract.GetProperty("dataClassification").GetString()));
         Assert.Equal((false, true), (contract.GetProperty("agent").GetProperty("expose").GetBoolean(), contract.GetProperty("agent").GetProperty("requiresConfirmation").GetBoolean()));
         Assert.Equal(DirectoryAddCapability.Permission, contract.GetProperty("requiredPermission").GetString());
-        var artifact = Path.Combine(DirectoryAgentContract.Root, "plugins/qian.identity.server");
+        var artifact = Path.Combine(DirectoryAgentContract.Root, "plugins/kun.identity.server");
         // 发布的工具契约：代码派生的每个元数据字段原样出现；幂等键必填，初始密码标敏感。
         var tool = JsonElement.Parse(File.ReadAllText(Path.Combine(artifact, "tools/directory.member.add.json")));
         foreach (var property in contract.EnumerateObject())

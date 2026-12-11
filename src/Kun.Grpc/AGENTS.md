@@ -4,7 +4,7 @@
 
 Host-layer integration with gRPC (Grpc.AspNetCore). Registers server interceptors for tracing, authentication, tenant scope, permissions and error mapping:
 
-- **`KunResultToRpcInterceptor`** — catches `ErrorException` (thrown by business code or by `Result<T>.EnsureSuccess()`) and translates it into an `RpcException` whose status code follows the HTTP status of the error code; the error code goes into `kun-error-code` and the UTF-8 HTTP error detail goes into `qian-error-bin`.
+- **`KunResultToRpcInterceptor`** — catches `ErrorException` (thrown by business code or by `Result<T>.EnsureSuccess()`) and translates it into an `RpcException` whose status code follows the HTTP status of the error code; the error code goes into `kun-error-code` and the UTF-8 HTTP error detail goes into `kun-error-bin`.
 - **`KunServerAuthInterceptor`** — enforces that every request has an authenticated primary identity with a subject before entering a handler or reading a stream frame. Unary, client streaming, server streaming and duplex all use this boundary.
 - **`KunTracingInterceptor`** — starts a diagnostic `Activity("grpc.server")` per RPC call, covering the full awaited lifetime of all four RPC shapes, tagged with `rpc.system=grpc`, `rpc.method`, `rpc.type` and `rpc.grpc.status_code`.
 

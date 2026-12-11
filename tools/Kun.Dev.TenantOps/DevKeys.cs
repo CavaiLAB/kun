@@ -9,11 +9,11 @@ namespace Kun.Dev.TenantOps;
 // 令牌形状与集成测试相同（冻结的 S2S claim 集），只被本机手测宿主接受，不代表 Identity 已签发或登录（IDP-002/003）。
 internal static class DevKeys
 {
-    internal const string Issuer = "qian-dev-local";
-    internal const string OperationsAudience = "qian-dev-tenant-ops";
-    internal const string BusinessAudience = "qian.sample.crm";
+    internal const string Issuer = "kun-dev-local";
+    internal const string OperationsAudience = "kun-dev-tenant-ops";
+    internal const string BusinessAudience = "kun.sample.crm";
     internal const string Superadmin = "root";
-    // 受限运营：持平台超管，但运营入口不给它 qian.tenancy:admin:reset-credential（见 DevLimitedOperator.cs）。
+    // 受限运营：持平台超管，但运营入口不给它 kun.tenancy:admin:reset-credential（见 DevLimitedOperator.cs）。
     internal const string LimitedOperator = "ops-limited";
     private const string KeyFile = "ops-signing-key.pem";
 

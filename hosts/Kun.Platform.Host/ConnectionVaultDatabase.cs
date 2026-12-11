@@ -13,12 +13,12 @@ internal static class ConnectionVaultDatabase
         await using var query = new NpgsqlCommand { Connection = db, Transaction = tx };
         if (initialize)
         {
-            query.CommandText = "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('qian.config.secrets:migration', 0))";
+            query.CommandText = "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('kun.config.secrets:migration', 0))";
             await query.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
         query.CommandText = """
             SELECT NOT EXISTS (SELECT FROM pg_catalog.pg_namespace
-              WHERE nspname NOT IN ('public', 'information_schema', 'kun_identity_vault', 'plugin_qian_config_secrets')
+              WHERE nspname NOT IN ('public', 'information_schema', 'kun_identity_vault', 'plugin_kun_config_secrets')
                 AND nspname NOT LIKE 'pg!_%' ESCAPE '!')
               AND NOT EXISTS (SELECT FROM pg_catalog.pg_depend d JOIN pg_catalog.pg_namespace n ON n.oid = d.refobjid
                 WHERE d.refclassid = 'pg_catalog.pg_namespace'::regclass AND n.nspname = 'public'
@@ -29,7 +29,7 @@ internal static class ConnectionVaultDatabase
         if (await query.ExecuteScalarAsync(ct).ConfigureAwait(false) is not true)
         {
             if (!initialize) throw InvalidDatabase();
-            query.CommandText = "SELECT pg_catalog.to_regnamespace('plugin_qian_config_secrets') IS NULL";
+            query.CommandText = "SELECT pg_catalog.to_regnamespace('plugin_kun_config_secrets') IS NULL";
             if (await query.ExecuteScalarAsync(ct).ConfigureAwait(false) is not true) throw InvalidDatabase();
             // 两个角色已经过 ExpectedGuard 的 PostgreSQL 标识符校验。
             query.CommandText = $$"""

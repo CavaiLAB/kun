@@ -8,11 +8,11 @@
 
 ### S1 技术底座
 
-> ADR-018 表述：开发人员用代码在平台上写出一个多租户应用：登录 / SSO、鉴权、数据存储、文件上传、配置、网关、事件、审计全部由平台提供；一个官方 module 插件能独立出修订、逐租户迁移、回切。ADR-020 §6 新增末句：在空白项目里 `qian add identity authz files` 后 30 分钟内跑通登录、权限检查与上传。
+> ADR-018 表述：开发人员用代码在平台上写出一个多租户应用：登录 / SSO、鉴权、数据存储、文件上传、配置、网关、事件、审计全部由平台提供；一个官方 module 插件能独立出修订、逐租户迁移、回切。ADR-020 §6 新增末句：在空白项目里 `kun add identity authz files` 后 30 分钟内跑通登录、权限检查与上传。
 
 | # | 可测项 | 测法 / 环境 | PASS 条件 |
 |---|---|---|---|
-| E1-1 | 参考应用（§06 S1 Demo）由一名未参与运行时开发的 .NET 开发者按文档独立完成 | 计时记录；staging 集群 | 从 `qian init` 到两个租户开通并验证 ≤ 4 工作小时 |
+| E1-1 | 参考应用（§06 S1 Demo）由一名未参与运行时开发的 .NET 开发者按文档独立完成 | 计时记录；staging 集群 | 从 `kun init` 到两个租户开通并验证 ≤ 4 工作小时 |
 | E1-2 | 参考应用源码不含租户过滤、权限判断、审计写入、Outbox 代码 | 静态扫描 + 代码评审 | 相关模式命中 0 处 |
 | E1-3 | 跨租户渗透测试 | 第三方或独立安全角色执行；范围含 HTTP API、gRPC（含流式）、消息消费、Saga、Outbox 发布、调度回调、文件下载；用例含请求头伪造、默认租户回退、跨租户句柄、RLS 绕过 | 0 漏洞（高 / 中危均为 0） |
 | E1-4 | 集成测试覆盖多副本消费 | ≥ 2 副本的消费端与 Outbox 发布器；注入 ≥ 10,000 条含租户的事件，期间随机重启副本 | 0 丢失；重复全部被幂等吸收；消费端租户上下文恢复率 100%；Outbox / Saga 无双发 |
@@ -22,11 +22,11 @@
 | E1-8 | 审计完整性 | 抽样 ≥ 1,000 条命令；哈希链校验工具 | 100% 可追到主体链、能力 ID、契约版本、来源通道；哈希链完整性 100% |
 | E1-9 | 修订、逐租户迁移与回切 | 一个官方 `runtime.form: module` 平台插件发布 v+1 修订；对 N 个租户中的子集升级（租户 scope patch）；再回切 | 未升级租户不受影响；回切后功能恢复；升级钩子重复执行结果一致（幂等）；全程无半升级态 |
 | E1-10 | 配置热更新安全 | Apollo 下发非法配置 | 保留上一份有效值并告警，服务不中断 |
-| E1-11 | 部署基线 | 发行 profile（可部署单元 = profile，ADR-020）：出镜像的 `platform` / `gateway` / `identity` 三个，`standalone` / `minimal` 不出镜像 | 全部具备 `/healthz` `/readyz`；default-deny NetworkPolicy 与 ResourceQuota 存在；发布事件按 digest 可追溯；RabbitMQ 集群内运行；每个 profile 的 `qian --profile <p> --dump-config` 与基线快照一致 |
+| E1-11 | 部署基线 | 发行 profile（可部署单元 = profile，ADR-020）：出镜像的 `platform` / `gateway` / `identity` 三个，`standalone` / `minimal` 不出镜像 | 全部具备 `/healthz` `/readyz`；default-deny NetworkPolicy 与 ResourceQuota 存在；发布事件按 digest 可追溯；RabbitMQ 集群内运行；每个 profile 的 `kun --profile <p> --dump-config` 与基线快照一致 |
 | E1-12 | 平台插件 TCK | `platform` profile base 组合包内全部平台插件（原「18 个系统插件」口径，ADR-020） | 三套 TCK（运行时语义 / 独立模式 / 组件一致性）通过率 100%；清单与代码一致性、文档新鲜度、依赖图断言、`dump-config` 漂移 CI 门禁启用（§14 C3 / C18–C20） |
 | E1-13 | 追踪与计量 | 一条跨网关 → 服务 → 事件总线的请求 | trace 完整可见；带 `tenant / plugin / principal-kind` 标签；覆盖率 ≥ 95% |
 | E1-14 | Kun 关键缺口修复实证 | 针对 ADR-001 列出的每一项缺口的回归测试 | 每项缺口对应至少一个失败→通过的测试 |
-| E1-15 | 一键安装（独立模式，ADR-020 §6） | 空白 ASP.NET Core 项目；`qian add identity authz files`；由未参与运行时开发的开发者按各包 README 操作并计时；不部署平台 | 从 `qian add` 到首个登录 / 权限检查 / 上传请求成功的中位时长 ≤ 30 分钟（建议值）；独立模式 TCK 通过；`dump-config` 不含 `qian.registry` / `qian.lifecycle` / `qian.capabilities` |
+| E1-15 | 一键安装（独立模式，ADR-020 §6） | 空白 ASP.NET Core 项目；`kun add identity authz files`；由未参与运行时开发的开发者按各包 README 操作并计时；不部署平台 | 从 `kun add` 到首个登录 / 权限检查 / 上传请求成功的中位时长 ≤ 30 分钟（建议值）；独立模式 TCK 通过；`dump-config` 不含 `kun.registry` / `kun.lifecycle` / `kun.capabilities` |
 
 ### S2 低代码构建
 
@@ -42,7 +42,7 @@
 | E2-6 | 数据权限与字段权限 | 属性测试「同角色 AND / 跨角色 OR / 全部数据放开」；字段读投影 / 写白名单 | 属性测试通过；API 层返回不含无权字段；写入无权字段被拒 |
 | E2-7 | 审批最小集 | 回归集：或签 / 会签（人数、比例）/ 依次；退回 × 撤回 × 拒绝 × 子流程交叉；超时催办 | 全部通过；会签阈值不可达时发 `node.stalled` 转人工；兜底链不落全局管理员 |
 | E2-8 | 元数据版本化 | 任意两个版本 diff；回滚；校验失败 | diff 可读；回滚后运行时读旧快照；校验错误带 JSON Pointer |
-| E2-9 | 元数据即能力 | 新建实体 | 能力目录自动出现 CRUD 能力；`qian.record.changed.v1` 事件发出且带 Schema |
+| E2-9 | 元数据即能力 | 新建实体 | 能力目录自动出现 CRUD 能力；`kun.record.changed.v1` 事件发出且带 Schema |
 | E2-10 | 一套引擎 | lint / 依赖检查 | 平台后台 CRUD 与低代码运行时复用同一表单 / 表格 / 弹层引擎；不存在第二套引擎（CI 门禁） |
 | E2-11 | Operation 统一 | 审批待办与导入导出 | 共享同一状态机与收件箱；`input_required` 携带 JSON Schema |
 | E2-12 | 表达式与脚本边界 | 公式 / 规则 / 联动 | 全部经 DSL 解释器或隔离沙箱；`eval` / `new Function` 0 处（CI 门禁） |
@@ -90,10 +90,10 @@ KPI 分四类：**采用**（有没有人用）、**效率**（用得快不快�
 | 类别 | 指标 | 测量方式 | 目标值 |
 |---|---|---|---|
 | 采用 | 使用 SDK 的内部项目数 | 制品库 / 官方市场中的非平台插件组件数 | ≥ 1（本团队外） |
-| 采用 | 官方市场组件数 | 官方市场仓库 `.qian/marketplace.json` 条目数（含无代码组件，按 `category` 拆分） | 记录基线（市场运营） |
-| 采用 | 外部宿主安装数 | `standalone` 模式下 `qian add` 装入本团队以外项目的次数：制品库与 npm / NuGet feed 下载统计；`qian` CLI 默认不带遥测，可选的匿名遥测（`qian telemetry on`）随 S3 隐私口径一起拍板（R43） | 待定（平台负责人） |
+| 采用 | 官方市场组件数 | 官方市场仓库 `.kun/marketplace.json` 条目数（含无代码组件，按 `category` 拆分） | 记录基线（市场运营） |
+| 采用 | 外部宿主安装数 | `standalone` 模式下 `kun add` 装入本团队以外项目的次数：制品库与 npm / NuGet feed 下载统计；`kun` CLI 默认不带遥测，可选的匿名遥测（`kun telemetry on`）随 S3 隐私口径一起拍板（R43） | 待定（平台负责人） |
 | 效率 | 开发者从零到两个租户开通的时长 | E1-1 计时 | ≤ 4 工作小时 |
-| 效率 | `qian add` 到首个请求成功的中位时长（独立模式） | E1-15 计时 | ≤ 30 分钟（建议值） |
+| 效率 | `kun add` 到首个请求成功的中位时长（独立模式） | E1-15 计时 | ≤ 30 分钟（建议值） |
 | 效率 | 一次官方插件修订从发布到全部租户迁移完成的时长 | 发布事件时间戳 | 待定（记录基线） |
 | 质量 | 平台插件三套 TCK 通过率 | CI | 100% |
 | 质量 | 跨租户渗透测试漏洞数 | E1-3 | 0 |
@@ -155,4 +155,4 @@ KPI 分四类：**采用**（有没有人用）、**效率**（用得快不快�
 ## 修订历史
 
 - 2026-10-06：草案 v1。
-- 2026-10-06：组件模型 v2 回填（ADR-020）——S1 退出准则加 ADR-020 §6 末句与 E1-15（`qian add identity authz files` ≤ 30 分钟）；E1-11 / E1-12 改 profile / 平台插件 / 三套 TCK 口径；S1 KPI 新增官方市场组件数、外部宿主安装数、`qian add` 到首个请求成功中位时长。
+- 2026-10-06：组件模型 v2 回填（ADR-020）——S1 退出准则加 ADR-020 §6 末句与 E1-15（`kun add identity authz files` ≤ 30 分钟）；E1-11 / E1-12 改 profile / 平台插件 / 三套 TCK 口径；S1 KPI 新增官方市场组件数、外部宿主安装数、`kun add` 到首个请求成功中位时长。

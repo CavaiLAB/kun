@@ -29,14 +29,14 @@ public sealed partial class IdentityAuthzTests
     [Fact]
     public async Task 新增成员能力经真实授权与审计执行_新成员获初始角色tenant_user_能力标write与confirm且不对Agent暴露_非管理员与跨租户无写入()
     {
-        const string id = "qian.identity.server/directory.member.add";
+        const string id = "kun.identity.server/directory.member.add";
         const string initial = "Initial-Pass-2026";
-        const string MemberCreate = "qian.identity.server:member:create";
+        const string MemberCreate = "kun.identity.server:member:create";
         await using var host = await Start(capabilities: true, identity: true);
         // 代码派生的元数据与发布表面一致：权限目录、工具契约与默认角色（member:create 给 tenant.owner / tenant.admin）。
         var metadata = ((IComponentCodeMetadataFactory)Activator.CreateInstance(typeof(IdentityServerComponent).Assembly.GetCustomAttribute<KunCodeMetadataAttribute>()!.FactoryType)!).Create();
         var contract = Assert.Single(metadata.Capabilities, item => item.Id == id);
-        var artifact = Path.Combine(RepositoryRoot(), "plugins/qian.identity.server");
+        var artifact = Path.Combine(RepositoryRoot(), "plugins/kun.identity.server");
         using var actualPermissions = JsonDocument.Parse(File.ReadAllText(Path.Combine(artifact, "metadata/permissions.json")));
         Assert.True(JsonElement.DeepEquals(metadata.Permissions, actualPermissions.RootElement));
         var tool = Directory.EnumerateFiles(Path.Combine(artifact, "tools"), "*.json").Select(file => JsonElement.Parse(File.ReadAllText(file)))
@@ -52,8 +52,8 @@ public sealed partial class IdentityAuthzTests
         using var actualRoles = JsonDocument.Parse(File.ReadAllText(Path.Combine(artifact, "metadata/roles.json")));
         var catalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata(metadata.ComponentId, "1.0.0", metadata.Permissions, actualRoles.RootElement);
         Assert.Equal(["tenant.admin", "tenant.owner"], catalog.Roles.Select(role => role.Role));
-        Assert.All(catalog.Roles, role => Assert.Equal(["qian.identity.server:connection:manage", "qian.identity.server:connection:read",
-            "qian.identity.server:member:create", "qian.identity.server:member:disable"], role.Grants.Order(StringComparer.Ordinal)));
+        Assert.All(catalog.Roles, role => Assert.Equal(["kun.identity.server:connection:manage", "kun.identity.server:connection:read",
+            "kun.identity.server:member:create", "kun.identity.server:member:disable"], role.Grants.Order(StringComparer.Ordinal)));
         Assert.Equal("Medium", Assert.Single(catalog.Permissions, item => item.Code == MemberCreate).Risk.ToString());
         using var registration = host.App.Services.GetRequiredService<IPermissionRegistry>().Register(catalog.Version, catalog.Permissions);
         await new PostgresPermissionCatalogStore(data).PutAsync(catalog, Ct);
@@ -76,9 +76,9 @@ public sealed partial class IdentityAuthzTests
         var permissions = host.App.Services.GetRequiredService<IPermissionChecker>();
         async Task<bool> Allowed(Guid person, string permission) =>
             (await permissions.CheckAsync(new PermissionRequest(new AuthorizationSubject(person.ToString("D"), A, "user"), permission), Ct)).Allow;
-        async Task<string> Roles(Guid person, string tenantId) => await Text("SELECT coalesce(string_agg(r.code, ',' ORDER BY r.code), '') FROM plugin_qian_authz.role_assignments a " +
-            $"JOIN plugin_qian_authz.roles r ON a.role_id = r.id WHERE a.tenant_id = '{tenantId}' AND a.subject_type = 'user' AND a.subject_id = '{person:D}'") ?? "";
-        async Task<string> Persons(string phone) => await Text($"SELECT count(*) FROM plugin_qian_identity.person_identifiers WHERE value = '+86{phone}'") ?? "";
+        async Task<string> Roles(Guid person, string tenantId) => await Text("SELECT coalesce(string_agg(r.code, ',' ORDER BY r.code), '') FROM plugin_kun_authz.role_assignments a " +
+            $"JOIN plugin_kun_authz.roles r ON a.role_id = r.id WHERE a.tenant_id = '{tenantId}' AND a.subject_type = 'user' AND a.subject_id = '{person:D}'") ?? "";
+        async Task<string> Persons(string phone) => await Text($"SELECT count(*) FROM plugin_kun_identity.person_identifiers WHERE value = '+86{phone}'") ?? "";
         await using var scope = host.App.Services.CreateAsyncScope();
         var accessor = host.App.Services.GetRequiredService<IHttpContextAccessor>(); var before = accessor.HttpContext;
         var current = new DirectoryCurrentUser(tenant, administrator.Principal!);
@@ -119,12 +119,12 @@ public sealed partial class IdentityAuthzTests
             Assert.Equal(["tenant.user"], first.Output.GetProperty("grantedRoles").EnumerateArray().Select(role => role.GetString()));
             var newPerson = first.Output.GetProperty("personId").GetGuid(); var newMember = first.Output.GetProperty("membershipId").GetGuid();
             Assert.Equal("tenant.user", await Roles(newPerson, A));
-            Assert.True(await Allowed(newPerson, "qian.sample.crm:customer:read")); Assert.False(await Allowed(newPerson, CustomerWrite));
+            Assert.True(await Allowed(newPerson, "kun.sample.crm:customer:read")); Assert.False(await Allowed(newPerson, CustomerWrite));
             Assert.False(await Allowed(newPerson, MemberCreate));
             // 授予人与事件来源都是发起新增的管理员。
-            Assert.Equal(admin.Id.ToString("D"), await Text("SELECT a.assigned_by FROM plugin_qian_authz.role_assignments a JOIN plugin_qian_authz.roles r ON a.role_id = r.id " +
+            Assert.Equal(admin.Id.ToString("D"), await Text("SELECT a.assigned_by FROM plugin_kun_authz.role_assignments a JOIN plugin_kun_authz.roles r ON a.role_id = r.id " +
                 $"WHERE a.tenant_id = '{A}' AND a.subject_type = 'user' AND a.subject_id = '{newPerson:D}' AND r.code = 'tenant.user'"));
-            var created = KunEventEnvelope.Parse((await Text("SELECT payload FROM plugin_qian_identity.outbox_messages WHERE event_type_id = 'directory.member.created.v1' " +
+            var created = KunEventEnvelope.Parse((await Text("SELECT payload FROM plugin_kun_identity.outbox_messages WHERE event_type_id = 'directory.member.created.v1' " +
                 $"AND payload LIKE '%{newMember:D}%'"))!);
             Assert.Equal((EventActorKind.User, admin.Id.ToString("D")), (created.Actor.Kind, created.Actor.Id));
             // 能力标 pii：回执只记「已执行」不存响应体（组件规格 §9.5），同键同输入得到 409 CAPABILITY_REPLAY_UNAVAILABLE、不再执行；改输入 409 CONFLICT。
@@ -134,12 +134,12 @@ public sealed partial class IdentityAuthzTests
             var changed = JsonSerializer.SerializeToElement(new { idempotencyKey = key, identifier = NewPhone(), displayName = "另一个人", initialPassword = initial });
             Assert.Equal("CONFLICT", (await Assert.ThrowsAsync<ErrorException>(() => service.InvokeAsync(caller, current, id, changed, key, Ct).AsTask())).Error.Code.Code);
             // 号码已被占用：返回 IDENTIFIER_IN_USE，甲方不授予任何角色；错误位置换成能力输入的字段。
-            var outsiderPhone = await Text($"SELECT value FROM plugin_qian_identity.person_identifiers WHERE person_id = '{outsider.Id:D}'");
+            var outsiderPhone = await Text($"SELECT value FROM plugin_kun_identity.person_identifiers WHERE person_id = '{outsider.Id:D}'");
             var taken = await Assert.ThrowsAsync<ErrorException>(() => service.InvokeAsync(caller, current, id,
                 JsonSerializer.SerializeToElement(new { idempotencyKey = Guid.CreateVersion7(), identifier = outsiderPhone, displayName = "老员工（甲方）", initialPassword = initial }), null, Ct).AsTask());
             Assert.Equal(("IDENTIFIER_IN_USE", "#/identifier"), (taken.Error.Code.Code, taken.Error.Pointer));
             Assert.Equal(("", ""), (await Roles(outsider.Id, A), await Roles(outsider.Id, B)));
-            Assert.Equal("0", await Text($"SELECT count(*) FROM plugin_qian_identity.memberships WHERE tenant_id = '{A}' AND person_id = '{outsider.Id:D}'"));
+            Assert.Equal("0", await Text($"SELECT count(*) FROM plugin_kun_identity.memberships WHERE tenant_id = '{A}' AND person_id = '{outsider.Id:D}'"));
             // 重复新增同样是已被占用。缺初始密码：标准入口先按输入 Schema 拒绝并指出字段，直接调用绑定在反序列化时拒绝（必填构造参数）；都不执行、不写审计。
             var duplicate = await Assert.ThrowsAsync<ErrorException>(() => service.InvokeAsync(caller, current, id,
                 JsonSerializer.SerializeToElement(new { idempotencyKey = Guid.CreateVersion7(), identifier = phone, displayName = "再加一次", initialPassword = initial }), null, Ct).AsTask());
@@ -168,7 +168,7 @@ public sealed partial class IdentityAuthzTests
     [Fact]
     public async Task 新增成员HTTP入口写目标租户审计_渠道ui_操作人是管理员_输入哈希不含初始密码_初始角色授予失败时整体回滚()
     {
-        const string id = "qian.identity.server/directory.member.add";
+        const string id = "kun.identity.server/directory.member.add";
         await using var host = await Start(capabilities: true, identity: true);
         var tenant = host.App.Services.GetRequiredService<ITenantContext>(); var loader = host.Identity.Loader!;
         var (admin, adminPhone) = await NewPerson(host, "甲管理员"); await Join(host, A, admin.Id, "甲管理员", administrator: true);
@@ -187,7 +187,7 @@ public sealed partial class IdentityAuthzTests
         using var body = JsonDocument.Parse(added.Text);
         var member = body.RootElement.GetProperty("membership").GetProperty("id").GetGuid(); var person = body.RootElement.GetProperty("membership").GetProperty("person_id").GetGuid();
         Assert.Equal(["tenant.user"], body.RootElement.GetProperty("granted_roles").EnumerateArray().Select(role => role.GetString()));
-        Assert.Equal(admin.Id.ToString("D"), await Text("SELECT a.assigned_by FROM plugin_qian_authz.role_assignments a JOIN plugin_qian_authz.roles r ON a.role_id = r.id " +
+        Assert.Equal(admin.Id.ToString("D"), await Text("SELECT a.assigned_by FROM plugin_kun_authz.role_assignments a JOIN plugin_kun_authz.roles r ON a.role_id = r.id " +
             $"WHERE a.tenant_id = '{A}' AND a.subject_type = 'user' AND a.subject_id = '{person:D}' AND r.code = 'tenant.user'"));
         var records = await Records();
         Assert.Equal(["started", "success"], records.Select(record => record.Result));
@@ -206,23 +206,23 @@ public sealed partial class IdentityAuthzTests
         Assert.Equal(["IDENTIFIER_IN_USE", "IDENTIFIER_IN_USE"], (await Records()).Where(record => record.Result == "failure").Select(record => record.Payload.GetProperty("code").GetString()));
         Assert.DoesNotContain("Pass-202", JsonSerializer.Serialize((await Records()).Select(record => new { record.Payload, record.InputHash })), StringComparison.Ordinal);
         // 甲方没有内置角色 tenant.user（挂授权组件之前开通的租户）：授予失败，什么都不落库，审计记失败；角色补上之后原样重试成功。
-        await Admin($"UPDATE plugin_qian_authz.roles SET code = 'tenant.user.gone' WHERE tenant_id = '{A}' AND code = 'tenant.user'");
+        await Admin($"UPDATE plugin_kun_authz.roles SET code = 'tenant.user.gone' WHERE tenant_id = '{A}' AND code = 'tenant.user'");
         var orphan = NewPhone();
-        async Task<string> Facts() => string.Join('|', await Text($"SELECT count(*) FROM plugin_qian_identity.person_identifiers WHERE value = '+86{orphan}'"),
-            await Text($"SELECT count(*) FROM plugin_qian_identity.memberships WHERE tenant_id = '{A}'"),
-            await Text($"SELECT coalesce(max(revision), 0) FROM plugin_qian_identity.directory_revisions WHERE tenant_id = '{A}'"),
-            await Text("SELECT count(*) FROM plugin_qian_identity.outbox_messages"));
+        async Task<string> Facts() => string.Join('|', await Text($"SELECT count(*) FROM plugin_kun_identity.person_identifiers WHERE value = '+86{orphan}'"),
+            await Text($"SELECT count(*) FROM plugin_kun_identity.memberships WHERE tenant_id = '{A}'"),
+            await Text($"SELECT coalesce(max(revision), 0) FROM plugin_kun_identity.directory_revisions WHERE tenant_id = '{A}'"),
+            await Text("SELECT count(*) FROM plugin_kun_identity.outbox_messages"));
         var before = await Facts();
         var failed = await browser.Post("api/directory/members", new { identifier = orphan, display_name = "授予会失败", initial_password = "Initial-Pass-2026" });
         Assert.Equal(404, failed.Status);
         Assert.Equal(before, await Facts());
         Assert.Equal("NOT_FOUND", (await Records())[^1].Payload.GetProperty("code").GetString());
-        await Admin($"UPDATE plugin_qian_authz.roles SET code = 'tenant.user' WHERE tenant_id = '{A}' AND code = 'tenant.user.gone'");
+        await Admin($"UPDATE plugin_kun_authz.roles SET code = 'tenant.user' WHERE tenant_id = '{A}' AND code = 'tenant.user.gone'");
         Assert.Equal(200, (await browser.Post("api/directory/members", new { identifier = orphan, display_name = "原样重试", initial_password = "Initial-Pass-2026" })).Status);
 
         // 恢复原成员后只保留 tenant.user（R163）：在职时另授 tenant.admin，从目录删除后同号重新新增，恢复的成员只有 tenant.user。
-        async Task<string> Roles(Guid subject) => await Text("SELECT coalesce(string_agg(r.code, ',' ORDER BY r.code), '') FROM plugin_qian_authz.role_assignments a " +
-            $"JOIN plugin_qian_authz.roles r ON a.role_id = r.id WHERE a.tenant_id = '{A}' AND a.subject_type = 'user' AND a.subject_id = '{subject:D}'") ?? "";
+        async Task<string> Roles(Guid subject) => await Text("SELECT coalesce(string_agg(r.code, ',' ORDER BY r.code), '') FROM plugin_kun_authz.role_assignments a " +
+            $"JOIN plugin_kun_authz.roles r ON a.role_id = r.id WHERE a.tenant_id = '{A}' AND a.subject_type = 'user' AND a.subject_id = '{subject:D}'") ?? "";
         using (tenant.BeginScope(Guid.ParseExact(A, "D")))
             await loader.GetContext("identity", ScopeKey.Global).Scoped(new ScopeKey("tenant", A)).Inject<ITenantRoleGrant>(TenantRoleGrant.Key)
                 .AssignAsync("tenant.admin", "user", person.ToString("D"), admin.Id.ToString("D"), Ct);

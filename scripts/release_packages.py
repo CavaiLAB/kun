@@ -68,7 +68,7 @@ METADATA_PROPS = ROOT / "src" / "Directory.Build.props"
 METADATA = ("Authors", "Copyright", "PackageProjectUrl", "RepositoryUrl")
 PREFIX = "Kun."
 # 停更包族的名字（见 docs/guides/package-migration.md）。描述里区分大小写地查，小写的运行期字面（组件 id、Cookie 名）不算。
-LEGACY_NAMES = ("Qian",)
+LEGACY_NAMES = ("Kun",)
 # 停发的包名仍可能存在于包源历史版本中，合并版清单不能再次使用。
 RETIRED_IDS = frozenset(name.casefold() for name in (
     "Kun.Audit", "Kun.Auditing", "Kun.Dapper", "Kun.Infrastructure",
@@ -456,7 +456,7 @@ def verify(packages: List[Package], directory: Path, version: str, commit: str,
             report.problems.append(f"{package.id} 缺少对朋友程序集所有者 {missing} 的精确依赖")
         for dependency, range_text in spec["dependencies"]:
             target = dependency.lower()
-            if target.startswith("qian."):
+            if target.startswith("kun."):
                 report.problems.append(f"{package.id} 依赖已停止使用的包 {dependency}，请引用现行包")
             if target in listed:
                 if target in exact and range_text != f"[{version}]":
@@ -539,7 +539,7 @@ def release_notes(packages: List[Package], version: str, changelog: str) -> str:
     if marker in body:
         guide = (ROOT / "docs/guides/package-migration.md").read_text(encoding="utf-8")
         section = re.search(r"^## 平台 0\.x 的包\n.*?(?=^## |\Z)", guide, re.MULTILINE | re.DOTALL)
-        if not section or "| `Qian." not in section.group():
+        if not section or "| `Kun." not in section.group():
             raise Failure("迁移指南缺少旧平台包对照表")
         body = body.replace(marker, section.group().strip(), 1)
     github = set(github_packages(packages, version))

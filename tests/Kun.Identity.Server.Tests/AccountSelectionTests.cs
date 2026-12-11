@@ -54,7 +54,7 @@ public sealed class AccountSelectionTests(PostgresFixture postgres) : IClassFixt
             Assert.DoesNotContain("prompt", resume, StringComparison.Ordinal);
             var query = QueryHelpers.ParseQuery(resume["/connect/authorize".Length..]);
             Assert.Equal("web", query["client_id"]); Assert.Equal(nonce, query["nonce"]); Assert.Equal("S256", query["code_challenge_method"]);
-            Assert.Equal("openid offline_access qian.api", query["scope"]);
+            Assert.Equal("openid offline_access kun.api", query["scope"]);
         }
         // 选择页的两步：切换 → 选 B（IDP-003 既有语义：新会话、旧会话吊销 reason=switch）。
         var begin = await browser.Json(HttpMethod.Post, "api/identity/session/switch", new { });
@@ -154,7 +154,7 @@ public sealed class AccountSelectionTests(PostgresFixture postgres) : IClassFixt
             ["client_id"] = "web",
             ["redirect_uri"] = host.Redirect,
             ["response_type"] = "code",
-            ["scope"] = "openid offline_access qian.api",
+            ["scope"] = "openid offline_access kun.api",
             ["nonce"] = nonce,
             ["code_challenge_method"] = "S256",
             ["code_challenge"] = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)))

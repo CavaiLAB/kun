@@ -5,7 +5,7 @@
     <Compile Include="../Kun.Plugin.Sdk.Tests/GeneratedMetadata.cs" Link="GeneratedMetadata.cs" />
     <ProjectReference Include="../../src/Kun.MultiTenancy/Kun.MultiTenancy.csproj" />
     <ProjectReference Include="../../src/Kun.Identity.Client/Kun.Identity.Client.csproj" />
-    <!-- 以下只为测试搭真实的发行方与密钥解析：qian-identity（内置账号模型）、Data、Events，以及 Config 的 secretRef 解析。 -->
+    <!-- 以下只为测试搭真实的发行方与密钥解析：kun-identity（内置账号模型）、Data、Events，以及 Config 的 secretRef 解析。 -->
     <ProjectReference Include="../../src/Kun.Identity.Server/Kun.Identity.Server.csproj" />
     <ProjectReference Include="../../src/Kun.Data/Kun.Data.csproj" />
     <ProjectReference Include="../../src/Kun.EventBus/Kun.EventBus.csproj" />

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/contracts/v0/capability-entry.schema.json",
+  "$id": "https://kun.dev/contracts/v0/capability-entry.schema.json",
   "title": "CapabilityEntry",
-  "description": "能力目录（qian.capabilities，PRD 7.2.1）中一条可调用能力（命令 / 查询）的条目，含 S1 全部落库的 Agent 字段（PRD 7.18 技术落点）。GET /api/capabilities 的条目、plugin.json tools 表面（tool/v2）派生出的落库行都是这个形状；tool/v2 文件另有 binding、无 id / plugin。事件与实体条目不用本 Schema。",
+  "description": "能力目录（kun.capabilities，PRD 7.2.1）中一条可调用能力（命令 / 查询）的条目，含 S1 全部落库的 Agent 字段（PRD 7.18 技术落点）。GET /api/capabilities 的条目、plugin.json tools 表面（tool/v2）派生出的落库行都是这个形状；tool/v2 文件另有 binding、无 id / plugin。事件与实体条目不用本 Schema。",
   "x-status": "frozen",
   "type": "object",
   "additionalProperties": false,
@@ -125,7 +125,7 @@
   ],
   "$defs": {
     "ComponentId": {
-      "description": "组件 id（反向域名风格，如 qian.files、qian.sample.crm）。",
+      "description": "组件 id（反向域名风格，如 kun.files、kun.sample.crm）。",
       "type": "string",
       "maxLength": 200,
       "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$"

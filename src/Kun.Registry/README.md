@@ -1,10 +1,10 @@
 # Kun.Registry
 
-注册表属于 `Registry` seam 的 Provider，只进入 `platform` 的 base 组合包；Definition 为 `Kun.Registry.Abstractions`。分发表面位于 `plugins/qian.registry`，代码字段与配置 Schema 已派生，清单已去掉 `x-skeleton`（R144 ③）：安装路径是平台镜像预装，启动证据是[平台生产宿主](../../hosts/Kun.Platform.Host/README.md)的 profile 装配与集成测试；消费者的 standalone profile 不独立安装这项平台插件（R34）。已提供 `RegistryPlugin` 与宿主 scope 同步服务，并接通真实 Data / Runtime；管理面 scope 视图与条件写入（HTTP 适配器为 `Kun.Registry.AspNetCore`）、候选制品的清单准入、供可信平台插件调用的公开挂载 / 卸载与契约准入已接入，安装链由 [Kun.Lifecycle](../Kun.Lifecycle/README.md) 编排（S1-RT-005）。scope patch 的 HTTP 与运营 CLI 已接入；挂载只作用于平台已安装、租户已开通的组件，不代表从正式源安装。
+注册表属于 `Registry` seam 的 Provider，只进入 `platform` 的 base 组合包；Definition 为 `Kun.Registry.Abstractions`。分发表面位于 `plugins/kun.registry`，代码字段与配置 Schema 已派生，清单已去掉 `x-skeleton`（R144 ③）：安装路径是平台镜像预装，启动证据是[平台生产宿主](../../hosts/Kun.Platform.Host/README.md)的 profile 装配与集成测试；消费者的 standalone profile 不独立安装这项平台插件（R34）。已提供 `RegistryPlugin` 与宿主 scope 同步服务，并接通真实 Data / Runtime；管理面 scope 视图与条件写入（HTTP 适配器为 `Kun.Registry.AspNetCore`）、候选制品的清单准入、供可信平台插件调用的公开挂载 / 卸载与契约准入已接入，安装链由 [Kun.Lifecycle](../Kun.Lifecycle/README.md) 编排（S1-RT-005）。scope patch 的 HTTP 与运营 CLI 已接入；挂载只作用于平台已安装、租户已开通的组件，不代表从正式源安装。
 
 ## 已实现的持久化基础
 
-`RegistryDbContext` 继承 `KunStrictDbContext`，由宿主以 `AddKunData<RegistryDbContext>()` 装配，使用 `plugin_qian_registry`。迁移复用 Data 的 SQL 生成器，为 `scope_patches` 自动生成强制 RLS；应用连接必须使用非超级用户且无 BYPASSRLS 的角色，管理员仅执行迁移。上下文不会在启动时建表或迁移。
+`RegistryDbContext` 继承 `KunStrictDbContext`，由宿主以 `AddKunData<RegistryDbContext>()` 装配，使用 `plugin_kun_registry`。迁移复用 Data 的 SQL 生成器，为 `scope_patches` 自动生成强制 RLS；应用连接必须使用非超级用户且无 BYPASSRLS 的角色，管理员仅执行迁移。上下文不会在启动时建表或迁移。
 
 内部 `PostgresPatchRepository` 只提供数据库原语，尚不向消费者暴露写入服务。每次调用使用独立 Data 会话，要求有效租户上下文；tenant scope 必须与当前租户一致。app / agent-session 行同样以当前租户作 RLS 键，所属关系和运营授权仍必须由后续注册表服务检查。`patch/v2` 的语法、重复键与 Schema 校验直接复用 `ISurfaceReader`，路由身份不能被请求体覆盖；完整写入使用内部 `RegistryPatchWriter`：在同一事务内锁定租户/scope 并用共用装配器校验组件配置、依赖和 required；真实权益、鉴权与制品信任仍需在公开服务层接入。
 
@@ -71,7 +71,7 @@ await runtime.DisposeAsync();
 
 `GetScopeViewAsync` / `GetScopeEntryAsync` 是管理面的读取入口。HTTP 适配器 `Kun.Registry.AspNetCore` 的 `MapKunRegistry` 把它们映射为 `GET /api/registry/scopes/{scopeKey}/entries` 与 `GET /api/registry/scopes/{scopeKey}/entries/{entryId}`，并保留 v1 别名 `/api/kernel/scopes/...`：别名返回同一结果（含错误响应），带 `Deprecation` 与指向后继路径的 `Link: <…>; rel="successor-version"`，与能力目录共用 SDK 的 `DeprecatedAlias`（R33）。
 
-判定先于一切读取：调用者须是当前已验证租户的用户或服务主体（无委托），scope 只能是该租户自己的 tenant scope；权限经宿主装配的 Kun `IPermissionChecker` 判定 `qian.registry:scope:read`（`RegistryDefinition.ScopeReadPermission`，声明在 `plugins/qian.registry/metadata`，默认授予租户 Owner 与 Admin）。缺判定端口、无权限、跨租户与不存在的条目一律 404 `NOT_FOUND`，彼此无法区分；令牌中的角色不授予权限。
+判定先于一切读取：调用者须是当前已验证租户的用户或服务主体（无委托），scope 只能是该租户自己的 tenant scope；权限经宿主装配的 Kun `IPermissionChecker` 判定 `kun.registry:scope:read`（`RegistryDefinition.ScopeReadPermission`，声明在 `plugins/kun.registry/metadata`，默认授予租户 Owner 与 Admin）。缺判定端口、无权限、跨租户与不存在的条目一律 404 `NOT_FOUND`，彼此无法区分；令牌中的角色不授予权限。
 
 平台主体（令牌 `tenant_id` 为 null 的用户，无委托）读取目标租户的 scope 视图时，调用方先把租户上下文切到该租户，判定只走 Authz 的平台超管显式旁路 `ISuperadminBypass`（ADR-006 D6.3，S1-AZ-003），资源记为 `registry/scope:tenant:<id>`、通道 `api`；旁路放行前把 `bypass = superadmin` 记入目标租户的审计链。旁路端口未装配、未配置专用平台登录、非超管、审计失败或 scope 不是当前租户上下文时，与不存在同为 404；不回退到租户判定器，也不认令牌里的角色。HTTP 入口仍经租户边界（缺 `tenant_id` 拒绝），平台运营者的 HTTP 入口随 S1-TEN-006 的平台运营接口提供。
 
@@ -92,7 +92,7 @@ S1 不产生另外两个原因码：profile 没有 restriction 声明来源，`P
 清单 `policy.permissions`（`platform`、`data`、`secrets[{name, scope}]`、`ui.connectSrc`）与 `policy.egress` 五类随制品快照保存在 `plugin_artifacts.manifest`，已过 plugin/v2 与 permissions/v2 Schema。读出时按清单中的顺序，缺省的类别为空数组，`x-` 扩展字段不计入；这只是声明，不代表任何租户已批准（批准见 [Kun.Lifecycle](../Kun.Lifecycle/README.md) 的「反向权限批准」）。
 
 - `GetArtifactPermissionsAsync(digest)`：受信端口，按摘要读取，不论制品状态；未登记为 null，摘要格式无效为 `INPUT_INVALID`。Lifecycle 在开通、升级与批准时用它判定所需批准的内容。
-- `GetPluginPermissionsAsync(plugin, version, user)`：管理面读取，供安装时列出待批准的内容。只读 Lifecycle 已回写安装结论的制品（Installed / Progressing / Healthy），候选（Submitted）与未知版本都是 404。判定与 scope 视图同一入口，scope 取当前已验证租户，权限点同为 `qian.registry:scope:read`；平台主体经超管旁路，资源记为 `registry/artifact:<plugin>@<version>`。
+- `GetPluginPermissionsAsync(plugin, version, user)`：管理面读取，供安装时列出待批准的内容。只读 Lifecycle 已回写安装结论的制品（Installed / Progressing / Healthy），候选（Submitted）与未知版本都是 404。判定与 scope 视图同一入口，scope 取当前已验证租户，权限点同为 `kun.registry:scope:read`；平台主体经超管旁路，资源记为 `registry/artifact:<plugin>@<version>`。
 - HTTP：`GET /api/registry/plugins/{pluginId}/versions/{version}/permissions`，v1 别名 `/api/kernel/plugins/...` 同一结果并带 `Deprecation` 与 `Link`；响应带 `Cache-Control: private, no-store`。
 
 声明属于组件版本（平台级目录），任何租户持权限者读到的是同一份。真实测试 `ArtifactPermissionsTests` 用受限 PG、真实 RBAC、Kestrel + JWT 覆盖：五类落库与受信端口读取、持权限者按版本读出、无权限与候选及未知版本同为 404、别名同结果、无声明组件为空数组，以及超管旁路在目标租户审计链记下组件版本资源。
@@ -126,17 +126,17 @@ scope Reconciler 解析条目时，对在 `metadata/contracts.json` 声明契约
 
 `PUT /api/registry/tenants/{tenant}/patches/{scope}/{entry}` 与 v1 `/api/kernel/tenants/...` 接收 `{ "revision": 0, "patch": { "id": "notes", "plugin": "acme.notes@1.0.0", "config": {} } }`。`tenant` 是小写规范 UUID，`scope` 必须为 `tenant:<同一 UUID>`，`patch.id` 与路径条目一致；请求体拒绝租户字段和未知字段。创建用 revision 0，更新用当前修订；相同当前修订与内容不增加版本，过期修订返回 409 `CONFLICT`，客户端不得自动读新修订后覆盖。
 
-授权在 `IRegistryService.PutScopePatchAsync` 中完成。平台用户经真实 `ISuperadminBypass` 显式旁路并先写目标租户审计链（`bypass = superadmin`）；非超管、缺旁路或审计不可用一律 404。租户主体先检查 `qian.registry:scope:write`（默认仅 tenant.owner）；权益端口尚未交付，权限通过仍拒绝写入。只有同时有 scope:read 才返回 403 `PLUGIN_NOT_ENTITLED`，否则 404；未认证返回 401。目标租户仅取路径，普通租户的路径还必须匹配可信主体与租户上下文，正文和请求头不能切换租户。
+授权在 `IRegistryService.PutScopePatchAsync` 中完成。平台用户经真实 `ISuperadminBypass` 显式旁路并先写目标租户审计链（`bypass = superadmin`）；非超管、缺旁路或审计不可用一律 404。租户主体先检查 `kun.registry:scope:write`（默认仅 tenant.owner）；权益端口尚未交付，权限通过仍拒绝写入。只有同时有 scope:read 才返回 403 `PLUGIN_NOT_ENTITLED`，否则 404；未认证返回 401。目标租户仅取路径，普通租户的路径还必须匹配可信主体与租户上下文，正文和请求头不能切换租户。
 
 成功授权后经 Lifecycle 的 `MountAtRevisionAsync` / `UnmountAtRevisionAsync` 复用既有 Mount / Unmount 编排与数据库条件写入。`disabled: true` 走卸载，平台条目写禁用 patch，纯租户条目撤销为墓碑；带当前修订重复卸载不再发事件，删除后重建沿用递增修订。required 条目不能禁用。patch 与 `registry.scope.*.v1` 信封同事务入 Outbox，Lifecycle 即时同步并沿用通知和补偿读取，装配失败恢复原 patch 并返回 `state: Failed` 与原因码。平台安装、开通和全局配置均不被此端点修改。
 
-宿主使用 `UseKunErrors()` → `UseRouting()` → `UseKunRegistryAliases()` → 身份与租户边界 → `UseAuthorization()`，再 `MapKunRegistry(...)`；平台运营 PUT 必须允许无租户平台身份到达注册表，由服务在授权时进入路径目标租户。别名中间件在路由后捕获后继路径，认证 401、绑定 400 和业务错误也带 `Deprecation` / `Link`。写端点声明 `PlatformHttpContract`，由真实 ApiExplorer 导出 [OpenAPI](../../plugins/qian.registry/contracts/http-v1.openapi.json)，不进入业务能力聚合；发布时经 RT-006 的 OpenAPI 兼容准入，移除 PUT 会被拒绝。
+宿主使用 `UseKunErrors()` → `UseRouting()` → `UseKunRegistryAliases()` → 身份与租户边界 → `UseAuthorization()`，再 `MapKunRegistry(...)`；平台运营 PUT 必须允许无租户平台身份到达注册表，由服务在授权时进入路径目标租户。别名中间件在路由后捕获后继路径，认证 401、绑定 400 和业务错误也带 `Deprecation` / `Link`。写端点声明 `PlatformHttpContract`，由真实 ApiExplorer 导出 [OpenAPI](../../plugins/kun.registry/contracts/http-v1.openapi.json)，不进入业务能力聚合；发布时经 RT-006 的 OpenAPI 兼容准入，移除 PUT 会被拒绝。
 
-运营 CLI 的连接、单条操作与失败语义见 [CLI](../../packages/qian-cli/README.md#租户-scope-运营入口)。真实集成测试覆盖 JWT、PG 受限角色、Authz、Audit、Lifecycle、Outbox、五秒内生效、其他租户与全局隔离、CLI add/remove、过期修订和别名错误响应。
+运营 CLI 的连接、单条操作与失败语义见 [CLI](../../packages/kun-cli/README.md#租户-scope-运营入口)。真实集成测试覆盖 JWT、PG 受限角色、Authz、Audit、Lifecycle、Outbox、五秒内生效、其他租户与全局隔离、CLI add/remove、过期修订和别名错误响应。
 
 ## 剩余工作
 
-scope patch 单条 HTTP 写入与运营 CLI 已交付（S1-RT-029）。App / 会话归属与真实权益查询（S1-ENT-001）仍在各自任务中接入；租户写入在 `RegistryService.Writes.cs` 的权益边界统一 fail-closed，后续只在该位置接真实 Entitlement 端口，不能以 Installed、令牌角色或布尔标志替代。跨条目远端批量事务尚无契约，CLI 在发送请求前拒绝多条。`plugins/qian.registry` 的清单合并生成由 S1-RT-033 补齐；`x-skeleton` 只因尚未通过后续完整安装门而保留，不再表示代码字段待生成。
+scope patch 单条 HTTP 写入与运营 CLI 已交付（S1-RT-029）。App / 会话归属与真实权益查询（S1-ENT-001）仍在各自任务中接入；租户写入在 `RegistryService.Writes.cs` 的权益边界统一 fail-closed，后续只在该位置接真实 Entitlement 端口，不能以 Installed、令牌角色或布尔标志替代。跨条目远端批量事务尚无契约，CLI 在发送请求前拒绝多条。`plugins/kun.registry` 的清单合并生成由 S1-RT-033 补齐；`x-skeleton` 只因尚未通过后续完整安装门而保留，不再表示代码字段待生成。
 
 ## 面向业务入口的 scope 视图
 
@@ -152,7 +152,7 @@ GetInstalledComponents 仍是可信安装声明集合：预装未挂载、或已
 
 该快照让 Capabilities 从完整版本制品读取契约基线，避免拿当前用户过滤后的接口文档、可变工作目录或 Submitted 候选记录替代基线。摘要与静态校验仍不代表签名验证、发布、权益或安装授权已经完成。
 
-S1-TEN-004（R97）增加 GetConfigurationViewAsync：可信平台组件在当前租户上下文中读取同一合成器的 Ready 视图，外部调用仍走 GetScopeViewAsync 的主体授权。RegistryEntryView.Config 为实际合成配置，与 ITenantSettings 共用；默认 ToString 不输出配置。MountAsync 成功提交后以真实 qian.registry 上下文派发 registry/entry-mounted，载荷仅 entryId/revision，不广播 config/note；Tenancy 用它失效缓存。该补充不代表 RT-032 其它停用、卸载或宿主接线已经交付。
+S1-TEN-004（R97）增加 GetConfigurationViewAsync：可信平台组件在当前租户上下文中读取同一合成器的 Ready 视图，外部调用仍走 GetScopeViewAsync 的主体授权。RegistryEntryView.Config 为实际合成配置，与 ITenantSettings 共用；默认 ToString 不输出配置。MountAsync 成功提交后以真实 kun.registry 上下文派发 registry/entry-mounted，载荷仅 entryId/revision，不广播 config/note；Tenancy 用它失效缓存。该补充不代表 RT-032 其它停用、卸载或宿主接线已经交付。
 
 ### 平台主体的 HTTP 复核（S1-AZ-008）
 
@@ -160,6 +160,6 @@ S1-TEN-004（R97）增加 GetConfigurationViewAsync：可信平台组件在当�
 
 ## 清单入口与代码派生
 
-`plugins/qian.registry/.qian-plugin/plugin.json` 的稳定入口是 `RegistryComponent`，允许 global scope，依赖 `Data`，提供 `Registry`。从宿主读取必需的 `RegistryRuntimeOptions`，再委托 `RegistryPlugin`；选定 platform profile、运行时工厂和已安装组件目录仍由宿主装配。
+`plugins/kun.registry/.kun-plugin/plugin.json` 的稳定入口是 `RegistryComponent`，允许 global scope，依赖 `Data`，提供 `Registry`。从宿主读取必需的 `RegistryRuntimeOptions`，再委托 `RegistryPlugin`；选定 platform profile、运行时工厂和已安装组件目录仍由宿主装配。
 
-入口的 `Inject`、独立服务声明与 `ComponentConfiguration.Schema` 是清单代码字段及配置 Schema 的来源；通过 `qian-plugin sync` 更新组件目录，再用 `check` 验证漂移。元数据补齐不替代真实安装验收：清单已去掉 `x-skeleton`（R144 ③），本组件只在平台宿主里运行，安装路径是平台镜像预装，启动证据是[平台生产宿主](../../hosts/Kun.Platform.Host/README.md)的 profile 装配与集成测试，不提供 `qian add` 独立安装。
+入口的 `Inject`、独立服务声明与 `ComponentConfiguration.Schema` 是清单代码字段及配置 Schema 的来源；通过 `kun-plugin sync` 更新组件目录，再用 `check` 验证漂移。元数据补齐不替代真实安装验收：清单已去掉 `x-skeleton`（R144 ③），本组件只在平台宿主里运行，安装路径是平台镜像预装，启动证据是[平台生产宿主](../../hosts/Kun.Platform.Host/README.md)的 profile 装配与集成测试，不提供 `kun add` 独立安装。

@@ -125,7 +125,7 @@ public sealed record SessionRevocation(Guid PersonId, Guid? SessionId, string Re
 }
 /// <summary>
 /// 连接器机器可读描述，即连接器清单（connector.manifest）：协议、支持终端（<see cref="ConnectorTerminals"/>）、配置 JSON Schema 与回调模板。
-/// 配置里的敏感字段在 Schema 中标 <c>x-qian-sensitive</c>，取值只能是 secretRef；描述本身不含任何配置值。校验规则见 <see cref="ConnectorManifest"/>。
+/// 配置里的敏感字段在 Schema 中标 <c>x-kun-sensitive</c>，取值只能是 secretRef；描述本身不含任何配置值。校验规则见 <see cref="ConnectorManifest"/>。
 /// </summary>
 public sealed record ConnectorDescriptor(string Id, string DisplayName, string Protocol, IReadOnlyList<string> Terminals, JsonElement ConfigSchema)
 {

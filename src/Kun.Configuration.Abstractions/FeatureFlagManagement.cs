@@ -9,9 +9,9 @@ public static class FeatureFlagManagement
     /// <summary>平台草稿管理端口，与 Config 只读端口分开。</summary>
     public static readonly ServiceKey Key = new("FeatureFlagDrafts");
     /// <summary>草稿编辑权限；声明不等于授予。</summary>
-    public const string SetPermission = "qian.config.flags:flag:set";
+    public const string SetPermission = "kun.config.flags:flag:set";
     /// <summary>草稿编辑能力标识。</summary>
-    public const string SetCapabilityId = "qian.config.flags/flags.set";
+    public const string SetCapabilityId = "kun.config.flags/flags.set";
 }
 
 /// <summary>平台专用草稿写入；实现每次重新检查已认证主体、确认、权限与审计。</summary>

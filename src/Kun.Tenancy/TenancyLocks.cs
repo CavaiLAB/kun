@@ -12,7 +12,7 @@ internal static class TenancyLocks
         await using var session = await context.Data().OpenAsync<TenancyDbContext>(ct).ConfigureAwait(false);
         await session.Context.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
         var connection = session.Context.Database.GetDbConnection();
-        var lockKey = "qian.tenancy:" + key;
+        var lockKey = "kun.tenancy:" + key;
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT pg_advisory_lock(hashtextextended(@key, 0))";
         var parameter = command.CreateParameter(); parameter.ParameterName = "key"; parameter.Value = lockKey; command.Parameters.Add(parameter);

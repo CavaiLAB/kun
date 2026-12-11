@@ -1,10 +1,10 @@
 [
   {
-    "name": "带 email（iClaw 有、Qian 不签）",
+    "name": "带 email（iClaw 有、Kun 不签）",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform"
+        "jiangxin-platform"
       ],
       "sub": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21",
       "principal_kind": "user",
@@ -14,7 +14,7 @@
       "roles": [
         "tenant.admin"
       ],
-      "scope": "qian.files:read qian.files:write",
+      "scope": "kun.files:read kun.files:write",
       "session_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b23",
       "iat": 1791331200,
       "nbf": 1791331200,
@@ -26,9 +26,9 @@
   {
     "name": "带权限集合（权限不进令牌）",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform"
+        "jiangxin-platform"
       ],
       "sub": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21",
       "principal_kind": "user",
@@ -38,23 +38,23 @@
       "roles": [
         "tenant.admin"
       ],
-      "scope": "qian.files:read qian.files:write",
+      "scope": "kun.files:read kun.files:write",
       "session_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b23",
       "iat": 1791331200,
       "nbf": 1791331200,
       "exp": 1791331260,
       "jti": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b24",
       "permissions": [
-        "qian.files:file:write"
+        "kun.files:file:write"
       ]
     }
   },
   {
     "name": "用户主体有租户却缺 membership_id",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform"
+        "jiangxin-platform"
       ],
       "sub": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21",
       "principal_kind": "user",
@@ -63,7 +63,7 @@
       "roles": [
         "tenant.admin"
       ],
-      "scope": "qian.files:read qian.files:write",
+      "scope": "kun.files:read kun.files:write",
       "session_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b23",
       "iat": 1791331200,
       "nbf": 1791331200,
@@ -74,9 +74,9 @@
   {
     "name": "用户主体缺 identity_revision",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform"
+        "jiangxin-platform"
       ],
       "sub": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21",
       "principal_kind": "user",
@@ -85,7 +85,7 @@
       "roles": [
         "tenant.admin"
       ],
-      "scope": "qian.files:read qian.files:write",
+      "scope": "kun.files:read kun.files:write",
       "session_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b23",
       "iat": 1791331200,
       "nbf": 1791331200,
@@ -96,16 +96,16 @@
   {
     "name": "服务主体带 membership_id",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform"
+        "jiangxin-platform"
       ],
-      "sub": "qian.scheduler",
+      "sub": "kun.scheduler",
       "principal_kind": "service",
       "tenant_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b20",
-      "plugin_id": "qian.scheduler",
+      "plugin_id": "kun.scheduler",
       "roles": [],
-      "scope": "qian.files:write",
+      "scope": "kun.files:write",
       "session_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b25",
       "iat": 1791331200,
       "nbf": 1791331200,
@@ -117,8 +117,8 @@
   {
     "name": "aud 写成字符串",
     "data": {
-      "iss": "https://gateway.qian.example",
-      "aud": "qian-platform",
+      "iss": "https://gateway.kun.example",
+      "aud": "jiangxin-platform",
       "sub": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21",
       "principal_kind": "user",
       "tenant_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b20",
@@ -127,7 +127,7 @@
       "roles": [
         "tenant.admin"
       ],
-      "scope": "qian.files:read qian.files:write",
+      "scope": "kun.files:read kun.files:write",
       "session_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b23",
       "iat": 1791331200,
       "nbf": 1791331200,
@@ -138,9 +138,9 @@
   {
     "name": "tenant_id 缺失（平台级须显式写 null）",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform"
+        "jiangxin-platform"
       ],
       "sub": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21",
       "principal_kind": "user",
@@ -149,7 +149,7 @@
       "roles": [
         "tenant.admin"
       ],
-      "scope": "qian.files:read qian.files:write",
+      "scope": "kun.files:read kun.files:write",
       "session_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b23",
       "iat": 1791331200,
       "nbf": 1791331200,
@@ -160,9 +160,9 @@
   {
     "name": "tenant_id 大写 UUID",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform"
+        "jiangxin-platform"
       ],
       "sub": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21",
       "principal_kind": "user",
@@ -172,7 +172,7 @@
       "roles": [
         "tenant.admin"
       ],
-      "scope": "qian.files:read qian.files:write",
+      "scope": "kun.files:read kun.files:write",
       "session_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b23",
       "iat": 1791331200,
       "nbf": 1791331200,
@@ -183,9 +183,9 @@
   {
     "name": "principal_kind 取值 system",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform"
+        "jiangxin-platform"
       ],
       "sub": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21",
       "principal_kind": "system",
@@ -195,7 +195,7 @@
       "roles": [
         "tenant.admin"
       ],
-      "scope": "qian.files:read qian.files:write",
+      "scope": "kun.files:read kun.files:write",
       "session_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b23",
       "iat": 1791331200,
       "nbf": 1791331200,
@@ -206,9 +206,9 @@
   {
     "name": "缺 session_id",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform"
+        "jiangxin-platform"
       ],
       "sub": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21",
       "principal_kind": "user",
@@ -218,7 +218,7 @@
       "roles": [
         "tenant.admin"
       ],
-      "scope": "qian.files:read qian.files:write",
+      "scope": "kun.files:read kun.files:write",
       "iat": 1791331200,
       "nbf": 1791331200,
       "exp": 1791331260,
@@ -228,9 +228,9 @@
   {
     "name": "scope 有连续空格",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform"
+        "jiangxin-platform"
       ],
       "sub": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21",
       "principal_kind": "user",
@@ -240,7 +240,7 @@
       "roles": [
         "tenant.admin"
       ],
-      "scope": "qian.files:read  qian.files:write",
+      "scope": "kun.files:read  kun.files:write",
       "session_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b23",
       "iat": 1791331200,
       "nbf": 1791331200,
@@ -251,9 +251,9 @@
   {
     "name": "iat 为字符串",
     "data": {
-      "iss": "https://gateway.qian.example",
+      "iss": "https://gateway.kun.example",
       "aud": [
-        "qian-platform"
+        "jiangxin-platform"
       ],
       "sub": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21",
       "principal_kind": "user",
@@ -263,7 +263,7 @@
       "roles": [
         "tenant.admin"
       ],
-      "scope": "qian.files:read qian.files:write",
+      "scope": "kun.files:read kun.files:write",
       "session_id": "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b23",
       "iat": "1791331200",
       "nbf": 1791331200,

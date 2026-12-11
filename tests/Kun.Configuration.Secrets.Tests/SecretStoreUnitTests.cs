@@ -208,7 +208,7 @@ public sealed class SecretStoreUnitTests : IDisposable
     [Fact]
     public void 审计事件缺省记解析_没有版本()
     {
-        var access = new SecretAccessEvent("qian.consumer", "secretRef://platform/a", null, true, "resolved");
+        var access = new SecretAccessEvent("kun.consumer", "secretRef://platform/a", null, true, "resolved");
         Assert.Equal(SecretOperations.Resolve, access.Operation);
         Assert.Null(access.Version);
         Assert.Equal("rotate", (access with { Operation = SecretOperations.Rotate, Version = 2 }).Operation);
@@ -227,7 +227,7 @@ public sealed class SecretStoreUnitTests : IDisposable
         Assert.Throws<ArgumentException>(() => store.ForHost(""));
         Assert.Throws<ArgumentException>(() => store.ForHost("bad\ncaller"));
         Assert.Throws<ArgumentException>(() => store.ForHost(new string('c', 201)));
-        Assert.Equal("SecretStore(qian.host)", store.ForHost("qian.host").ToString());
+        Assert.Equal("SecretStore(kun.host)", store.ForHost("kun.host").ToString());
         Assert.Throws<ArgumentException>(() => SecretStoreStorage.ExpectedGuard("same", "same"));
         Assert.Throws<ArgumentException>(() => SecretStoreStorage.ExpectedGuard("Bad-Role", "platform"));
         Assert.Contains("'secrets_t'::name", SecretStoreStorage.ExpectedGuard("secrets_t", "secrets_p"), StringComparison.Ordinal);
@@ -240,8 +240,8 @@ public sealed class SecretStoreUnitTests : IDisposable
         var store = new EncryptedSecretStore(() => { opened++; throw new InvalidOperationException("不应打开数据库"); },
             new() { TenantBinding = "secrets_tenant", PlatformBinding = "secrets_platform" }, Keys(), observer);
         var tenant = new Tenant { TenantId = new Guid(TenantA) };
-        var tenantStore = store.ForHost("qian.host", tenant);
-        var platformStore = store.ForHost("qian.host");
+        var tenantStore = store.ForHost("kun.host", tenant);
+        var platformStore = store.ForHost("kun.host");
         using var value = new SecretValue(Plaintext);
         using var empty = new SecretValue([]);
         using var large = new SecretValue(new byte[EncryptedSecretStore.MaximumValueBytes + 1]);
@@ -254,7 +254,7 @@ public sealed class SecretStoreUnitTests : IDisposable
         await Expect("INPUT_INVALID", async () => await tenantStore.WriteAsync("secretRef://tenant/db/token", empty, Ct));
         await Expect("INPUT_INVALID", async () => await tenantStore.WriteAsync("secretRef://tenant/db/token", large, Ct));
         await Expect("INPUT_INVALID", async () => await tenantStore.RotateAsync("secretRef://tenant/db/token", value, 0, Ct));
-        await Expect("SECRET_ACCESS_DENIED", async () => await store.ForHost("qian.host", new Tenant { TenantId = Guid.Empty }).DeleteAsync("secretRef://tenant/db/token", Ct));
+        await Expect("SECRET_ACCESS_DENIED", async () => await store.ForHost("kun.host", new Tenant { TenantId = Guid.Empty }).DeleteAsync("secretRef://tenant/db/token", Ct));
         await Assert.ThrowsAsync<ArgumentNullException>(async () => await tenantStore.WriteAsync("secretRef://tenant/db/token", null!, Ct));
         Assert.Equal(0, opened);
         Assert.Equal(9, observer.Events.Count);
@@ -269,7 +269,7 @@ public sealed class SecretStoreUnitTests : IDisposable
         // 组件已卸载等运行时故障换成不可用；审计接收端写不进去时同样报不可用，不吞掉。
         await Expect("SECRET_UNAVAILABLE", async () => await platformStore.WriteAsync("secretRef://platform/models/key", value, Ct));
         Assert.Equal(1, opened);
-        var failing = new EncryptedSecretStore(Unused, new() { TenantBinding = "secrets_tenant" }, Keys(), new FailingObserver()).ForHost("qian.host", tenant);
+        var failing = new EncryptedSecretStore(Unused, new() { TenantBinding = "secrets_tenant" }, Keys(), new FailingObserver()).ForHost("kun.host", tenant);
         await Expect("SECRET_UNAVAILABLE", async () => await failing.WriteAsync("secretRef://k8s/ns/name#key", value, Ct));
         using var canceled = new CancellationTokenSource(); await canceled.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await tenantStore.DeleteAsync("secretRef://tenant/db/token", canceled.Token));
@@ -287,21 +287,21 @@ public sealed class SecretStoreUnitTests : IDisposable
         {
             MountRoot = files.Path,
             Store = store,
-            Policies = [new("qian.consumer", [new("db/*", "tenant"), new("models/*", "platform")], [new("db/*", "tenant"), new("models/*", "platform")]),
-                new("qian.declared", [new("db/*", "tenant")], [])]
+            Policies = [new("kun.consumer", [new("db/*", "tenant"), new("models/*", "platform")], [new("db/*", "tenant"), new("models/*", "platform")]),
+                new("kun.declared", [new("db/*", "tenant")], [])]
         }, observer);
         var tenant = new Tenant { TenantId = new Guid(TenantA) };
         async Task Expect(string code, ISecretResolver resolver, string reference) =>
             Assert.Equal(code, (await Assert.ThrowsAsync<ErrorException>(async () => await resolver.ResolveAsync(reference, Ct))).Error.Code.Code);
-        await Expect("SECRET_ACCESS_DENIED", factory.ForHost("qian.declared", tenant), "secretRef://tenant/db/token");
-        await Expect("SECRET_ACCESS_DENIED", factory.ForHost("qian.unknown", tenant), "secretRef://tenant/db/token");
-        await Expect("SECRET_ACCESS_DENIED", factory.ForHost("qian.consumer", tenant), $"secretRef://tenant/{TenantB}/db/token");
-        await Expect("SECRET_ACCESS_DENIED", factory.ForHost("qian.consumer", tenant), "secretRef://tenant/other/token");
-        await Expect("SECRET_ACCESS_DENIED", factory.ForHost("qian.consumer", tenant), "secretRef://platform/models/key");
-        await Expect("SECRET_ACCESS_DENIED", factory.ForHost("qian.consumer"), "secretRef://dev/app/token");
+        await Expect("SECRET_ACCESS_DENIED", factory.ForHost("kun.declared", tenant), "secretRef://tenant/db/token");
+        await Expect("SECRET_ACCESS_DENIED", factory.ForHost("kun.unknown", tenant), "secretRef://tenant/db/token");
+        await Expect("SECRET_ACCESS_DENIED", factory.ForHost("kun.consumer", tenant), $"secretRef://tenant/{TenantB}/db/token");
+        await Expect("SECRET_ACCESS_DENIED", factory.ForHost("kun.consumer", tenant), "secretRef://tenant/other/token");
+        await Expect("SECRET_ACCESS_DENIED", factory.ForHost("kun.consumer", tenant), "secretRef://platform/models/key");
+        await Expect("SECRET_ACCESS_DENIED", factory.ForHost("kun.consumer"), "secretRef://dev/app/token");
         Assert.Equal(0, opened);
         // 授权通过以后才去库里取；库的上下文已卸载时报不可用，审计照记。
-        await Expect("SECRET_UNAVAILABLE", factory.ForHost("qian.consumer"), "secretRef://platform/models/key");
+        await Expect("SECRET_UNAVAILABLE", factory.ForHost("kun.consumer"), "secretRef://platform/models/key");
         Assert.Equal(1, opened);
         Assert.Equal(7, observer.Events.Count);
         Assert.All(observer.Events, item => Assert.Equal(SecretOperations.Resolve, item.Operation));

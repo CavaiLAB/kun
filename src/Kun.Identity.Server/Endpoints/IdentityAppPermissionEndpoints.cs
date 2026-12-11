@@ -20,7 +20,7 @@ namespace Kun.Identity.Server;
 /// </summary>
 internal static class IdentityAppPermissionEndpoints
 {
-    private const string Owner = "qian.identity";
+    private const string Owner = "kun.identity";
     private static readonly SemaphoreSlim S2sJwksLock = new(1, 1);
     private static (string Uri, IReadOnlyList<SecurityKey> Keys, DateTimeOffset ExpiresAt)? CachedS2sJwks;
 
@@ -264,21 +264,21 @@ internal static class IdentityAppPermissionEndpoints
         if (jwt.TryGetPayloadValue<string>("scope", out var scopeStr) && !string.IsNullOrWhiteSpace(scopeStr))
         {
             var parts = scopeStr.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Contains(Scopes.OpenId, StringComparer.Ordinal) || parts.Contains("qian.api", StringComparer.Ordinal))
+            if (parts.Contains(Scopes.OpenId, StringComparer.Ordinal) || parts.Contains("kun.api", StringComparer.Ordinal))
                 return true;
         }
         if (jwt.TryGetPayloadValue<string[]>("scope", out var scopeArr) && scopeArr is not null)
         {
-            if (scopeArr.Contains(Scopes.OpenId, StringComparer.Ordinal) || scopeArr.Contains("qian.api", StringComparer.Ordinal))
+            if (scopeArr.Contains(Scopes.OpenId, StringComparer.Ordinal) || scopeArr.Contains("kun.api", StringComparer.Ordinal))
                 return true;
         }
         if (jwt.TryGetPayloadValue<string[]>("oi_scp", out var oiScp) && oiScp is not null)
         {
-            if (oiScp.Contains(Scopes.OpenId, StringComparer.Ordinal) || oiScp.Contains("qian.api", StringComparer.Ordinal))
+            if (oiScp.Contains(Scopes.OpenId, StringComparer.Ordinal) || oiScp.Contains("kun.api", StringComparer.Ordinal))
                 return true;
         }
         return jwt.Claims.Any(c => c.Type is "scope" or "oi_scp" &&
-            c.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(s => s is Scopes.OpenId or "qian.api"));
+            c.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(s => s is Scopes.OpenId or "kun.api"));
     }
 
     private sealed class CombinedDisposable(IDisposable first, IDisposable second) : IDisposable

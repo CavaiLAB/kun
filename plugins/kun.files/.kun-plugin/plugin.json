@@ -1,0 +1,78 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.files",
+  "version": "2.1.1",
+  "description": "多租户文件组件：服务端生成租户前缀存储键，按租户配额与用途上传策略签发短时直传与附件下载地址，完成时服务端校验大小、SHA-256 与类型；S1 只接 local 后端",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "files",
+    "category": "platform"
+  },
+  "surfaces": {
+    "tools": "./tools",
+    "metadata": "./metadata",
+    "schemas": "./schemas"
+  },
+  "inject": [
+    "Data"
+  ],
+  "provides": [
+    "Files"
+  ],
+  "policy": {
+    "tier": "system",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false,
+    "profiles": [
+      "platform",
+      "standalone"
+    ]
+  },
+  "scopes": [
+    "global",
+    "tenant"
+  ],
+  "engines": {
+    "kun": ">=2026.10.14"
+  },
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.Files.FilesPlugin, Kun.Files",
+    "configSchema": "./schemas/config.schema.json",
+    "dbSchema": "plugin_kun_files",
+    "nuget": [
+      {
+        "id": "Kun.Files.Abstractions",
+        "version": "2026.11.24",
+        "digest": "sha256:a3bf073ffa52fbde9e77e958da16eb7a615291e0400519794b2e38d1e5d6c25c"
+      },
+      {
+        "id": "Kun.Files",
+        "version": "2026.11.24",
+        "digest": "sha256:5783a4b42966f5e7e668d6962d14ea57a5db484aca214fa41c023c96285d0c1f"
+      }
+    ]
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry"
+    ],
+    "tools": [
+      "tools/complete-upload.json",
+      "tools/delete.json",
+      "tools/download-url.json",
+      "tools/get.json",
+      "tools/presign-upload.json",
+      "tools/quota.json"
+    ],
+    "metadata": {}
+  }
+}

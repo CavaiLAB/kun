@@ -1,0 +1,73 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.config",
+  "version": "1.2.1",
+  "description": "提供 kun.config 的实际代码入口与配置契约；安装状态按组件验收门管理。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "config",
+    "category": "platform"
+  },
+  "inject": [],
+  "provides": [
+    "Config"
+  ],
+  "policy": {
+    "tier": "system",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false
+  },
+  "scopes": [
+    "global"
+  ],
+  "engines": {
+    "kun": ">=2026.10.14"
+  },
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.Configuration.Platform.ConfigurationPlugin, Kun.Configuration.Platform",
+    "nuget": [
+      {
+        "id": "Kun.Configuration.Platform",
+        "version": "2026.11.24",
+        "digest": "sha256:d8a576f64030c63aa8273f54f81ca7e5acc697f446a49be4be5d89a6d22e3ff9"
+      }
+    ],
+    "configSchema": "./schemas/config.schema.json"
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [],
+    "metadata": {
+      "metadata/events.json": {
+        "$generated": true,
+        "component": "kun.config",
+        "source": "Kun.Configuration.Platform.ConfigurationPlugin, Kun.Configuration.Platform",
+        "sha256": "512f0ea761fde0e24f8d0234c7bbf8b2779a5d5c26e4ee80be62d1336f89b2cd",
+        "fields": [
+          ""
+        ]
+      },
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "kun.config",
+        "source": "Kun.Configuration.Platform.ConfigurationPlugin, Kun.Configuration.Platform",
+        "sha256": "c5beb9c0117ee4d3e4df51dc1a51f234b9adac206442d93ffb74c9682568651e",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
+}

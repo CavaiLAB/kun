@@ -10,26 +10,26 @@ namespace Kun.Configuration.Platform.Tests;
 
 public sealed class ConfigurationSourceTests(ApolloFixture apollo) : IClassFixture<ApolloFixture>
 {
-    private static readonly string[] s_namespaces = ["application", "qian.plugin.sample", "qian.common.test"];
+    private static readonly string[] s_namespaces = ["application", "kun.plugin.sample", "kun.common.test"];
     private static readonly string[] s_application = ["application"];
 
     [Fact]
     public async Task 默认敏感扫描不能由自定义回调关闭_被覆盖的明文也不能入缓存()
     {
         var ct = TestContext.Current.CancellationToken;
-        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "qian-secret-scan-" + Guid.NewGuid().ToString("N"))).FullName;
-        var appId = "qian-secret-" + Guid.NewGuid().ToString("N");
-        using var schema = JsonDocument.Parse("""{"properties":{"Service":{"properties":{"credential":{"x-qian-sensitive":true}}}}}""");
+        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "kun-secret-scan-" + Guid.NewGuid().ToString("N"))).FullName;
+        var appId = "kun-secret-" + Guid.NewGuid().ToString("N");
+        using var schema = JsonDocument.Parse("""{"properties":{"Service":{"properties":{"credential":{"x-kun-sensitive":true}}}}}""");
         const string reference = "secretRef://platform/service/credential";
         try
         {
-            await apollo.PublishAsync(appId, "qian.common.test", new Dictionary<string, string> { ["Service:credential"] = "synthetic-literal" }, cancellationToken: ct);
+            await apollo.PublishAsync(appId, "kun.common.test", new Dictionary<string, string> { ["Service:credential"] = "synthetic-literal" }, cancellationToken: ct);
             await apollo.PublishAsync(appId, "application", new Dictionary<string, string> { ["Service:credential"] = reference }, cancellationToken: ct);
             var error = Assert.Throws<InvalidOperationException>(() => Build());
             Assert.DoesNotContain("synthetic-literal", error.ToString(), StringComparison.Ordinal);
             Assert.Empty(Directory.GetFiles(directory, "*.json", SearchOption.AllDirectories));
 
-            await apollo.PublishAsync(appId, "qian.common.test", new Dictionary<string, string> { ["Service:credential"] = reference }, cancellationToken: ct);
+            await apollo.PublishAsync(appId, "kun.common.test", new Dictionary<string, string> { ["Service:credential"] = reference }, cancellationToken: ct);
             var root = Build();
             using (var owner = (IDisposable)root) Assert.Equal(reference, root["Service:credential"]);
             var cache = Assert.Single(Directory.GetFiles(directory, "*.json", SearchOption.AllDirectories));
@@ -42,7 +42,7 @@ public sealed class ConfigurationSourceTests(ApolloFixture apollo) : IClassFixtu
             ApolloConfigurationSchema = schema.RootElement,
             ValidateApolloSnapshot = _ => true,
             Arguments = ["--Apollo:AppId=" + appId, "--Apollo:Env=UAT", "--Apollo:ConfigServer:0=" + apollo.ConfigServiceUri.AbsoluteUri,
-                "--Apollo:CacheDir=cache", "--Apollo:Namespaces:0=qian.common.test", "--Apollo:Namespaces:1=application"]
+                "--Apollo:CacheDir=cache", "--Apollo:Namespaces:0=kun.common.test", "--Apollo:Namespaces:1=application"]
         }).Build();
     }
 
@@ -50,9 +50,9 @@ public sealed class ConfigurationSourceTests(ApolloFixture apollo) : IClassFixtu
     public async Task 仅环境引导可启动_AccessKey每次解析_鉴权失败不回退有效缓存()
     {
         var ct = TestContext.Current.CancellationToken;
-        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "qian-env-apollo-" + Guid.NewGuid().ToString("N"))).FullName;
-        var prefix = "QIAN_APOLLO_" + Guid.NewGuid().ToString("N") + "_";
-        var appId = "qian-env-" + Guid.NewGuid().ToString("N");
+        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "kun-env-apollo-" + Guid.NewGuid().ToString("N"))).FullName;
+        var prefix = "KUN_APOLLO_" + Guid.NewGuid().ToString("N") + "_";
+        var appId = "kun-env-" + Guid.NewGuid().ToString("N");
         var secret = Guid.NewGuid().ToString("N");
         const string reference = "secretRef://platform/apollo/access-key";
         var variables = new Dictionary<string, string>
@@ -79,7 +79,7 @@ public sealed class ConfigurationSourceTests(ApolloFixture apollo) : IClassFixtu
                 Assert.Equal(reference, root["Apollo:AccessKey"]);
                 Assert.True(resolutions > 0);
                 await using var runtime = new PluginLoader(services);
-                await runtime.MountAsync([new PluginDefinition(new PluginEntry("config", "qian.config.apollo", "1.0.0", ScopeKey.Global, 0,
+                await runtime.MountAsync([new PluginDefinition(new PluginEntry("config", "kun.config.apollo", "1.0.0", ScopeKey.Global, 0,
                     JsonSerializer.SerializeToElement(new { appId, env = "PRO", meta = apollo.ConfigServiceUri.AbsoluteUri, namespaces = s_application })),
                     new ApolloConfigurationPlugin(), [ConfigDefinition.Key])], ct);
                 Assert.Equal(PluginState.Ready, runtime.GetState("config", ScopeKey.Global));
@@ -105,24 +105,24 @@ public sealed class ConfigurationSourceTests(ApolloFixture apollo) : IClassFixtu
     public async Task 五层配置顺序和namespace顺序固定_引导只从宿主读取()
     {
         var ct = TestContext.Current.CancellationToken;
-        var directory = Path.Combine(Path.GetTempPath(), "qian-cfg-" + Guid.NewGuid().ToString("N"));
-        var prefix = "QIAN_CFG_" + Guid.NewGuid().ToString("N") + "_";
+        var directory = Path.Combine(Path.GetTempPath(), "kun-cfg-" + Guid.NewGuid().ToString("N"));
+        var prefix = "KUN_CFG_" + Guid.NewGuid().ToString("N") + "_";
         Directory.CreateDirectory(directory);
         var secrets = Directory.CreateDirectory(Path.Combine(directory, "secrets")).FullName;
         try
         {
             await apollo.SetHoldAsync(TimeSpan.FromSeconds(1), ct);
-            await apollo.PublishAsync("qian-test", "qian.common.test", new Dictionary<string, string>
+            await apollo.PublishAsync("kun-test", "kun.common.test", new Dictionary<string, string>
             { ["Layer:Value"] = "common", ["Tier:Value"] = "common", ["CommonOnly"] = "yes" }, cancellationToken: ct);
-            await apollo.PublishAsync("qian-test", "qian.plugin.sample", new Dictionary<string, string>
+            await apollo.PublishAsync("kun-test", "kun.plugin.sample", new Dictionary<string, string>
             { ["Layer:Value"] = "plugin", ["Tier:Value"] = "plugin" }, cancellationToken: ct);
-            await apollo.PublishAsync("qian-test", "application", new Dictionary<string, string>
+            await apollo.PublishAsync("kun-test", "application", new Dictionary<string, string>
             { ["Layer:Value"] = "application" }, cancellationToken: ct);
             await File.WriteAllTextAsync(Path.Combine(directory, "appsettings.json"), JsonSerializer.Serialize(new
             {
                 Apollo = new
                 {
-                    AppId = "qian-test",
+                    AppId = "kun-test",
                     Env = "UAT",
                     ConfigServer = new[] { apollo.ConfigServiceUri.AbsoluteUri },
                     Namespaces = s_namespaces
@@ -167,7 +167,7 @@ public sealed class ConfigurationSourceTests(ApolloFixture apollo) : IClassFixtu
         var error = Assert.Throws<ErrorException>(() => standalone.GetRequiredValue("Missing"));
         Assert.Equal("CONFIG_REQUIRED_MISSING", error.Error.Code.Code);
         await using var runtime = new PluginLoader(services);
-        await runtime.MountAsync([new PluginDefinition(new PluginEntry("config", "qian.config", "1.0.0", ScopeKey.Global, 0,
+        await runtime.MountAsync([new PluginDefinition(new PluginEntry("config", "kun.config", "1.0.0", ScopeKey.Global, 0,
             JsonSerializer.SerializeToElement(new { })), new ConfigurationPlugin(), [ConfigDefinition.Key])], TestContext.Current.CancellationToken);
         var context = runtime.GetContext("config", ScopeKey.Global);
         Assert.Equal("safe", context.Config().ReadSection("Feature")["Mode"]);
@@ -186,7 +186,7 @@ public sealed class ConfigurationSourceTests(ApolloFixture apollo) : IClassFixtu
     [InlineData("Apollo:Namespaces:0", "tenant.settings")]
     public void 不安全或无效引导在联网前拒绝(string key, string value)
     {
-        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "qian-cfg-invalid-" + Guid.NewGuid().ToString("N"))).FullName;
+        var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "kun-cfg-invalid-" + Guid.NewGuid().ToString("N"))).FullName;
         try
         {
             var args = new Dictionary<string, string> { ["Apollo:AppId"] = "test", ["Apollo:Env"] = "UAT", ["Apollo:ConfigServer:0"] = "http://localhost:1/" };

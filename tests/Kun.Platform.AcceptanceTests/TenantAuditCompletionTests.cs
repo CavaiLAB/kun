@@ -24,25 +24,25 @@ public sealed partial class TenantOperationsTests
         await using var management = await ManagementHost(business, platform);
         var loader = business.App.Services.GetRequiredService<CrmCommandRuntime>().Loader;
         var source = loader.GetContext("tenancy", ScopeKey.Global);
-        await loader.MountAsync([new PluginDefinition(new PluginEntry("scan-scheduler", "qian.scheduler", "1.0.0", ScopeKey.Global, 0,
+        await loader.MountAsync([new PluginDefinition(new PluginEntry("scan-scheduler", "kun.scheduler", "1.0.0", ScopeKey.Global, 0,
             JsonSerializer.SerializeToElement(new { })), new ScanSchedulerProbe(), [])], Ct);
         var scheduler = loader.GetContext("scan-scheduler", ScopeKey.Global);
-        var scan = source.Inject<IExecutableCapability>(CapabilityBindingRegistration.Key, "qian.tenancy/tenant.scan-expired");
+        var scan = source.Inject<IExecutableCapability>(CapabilityBindingRegistration.Key, "kun.tenancy/tenant.scan-expired");
         Assert.False(scan.Contract.Metadata.GetProperty("agent").GetProperty("expose").GetBoolean());
-        await Admin($"UPDATE plugin_qian_tenancy.tenants SET valid_until=now()-interval '1 second' WHERE id='{A}'::uuid;");
+        await Admin($"UPDATE plugin_kun_tenancy.tenants SET valid_until=now()-interval '1 second' WHERE id='{A}'::uuid;");
         var input = JsonSerializer.SerializeToElement(new { idempotencyKey = Guid.CreateVersion7(), limit = 100 });
         Assert.Equal(1, (await scan.InvokeAsync(scheduler, input, Ct)).GetProperty("expired").GetInt32());
         Assert.Equal(0, (await scan.InvokeAsync(scheduler, input, Ct)).GetProperty("expired").GetInt32());
-        await Admin($"UPDATE plugin_qian_tenancy.tenants SET valid_until=now()-interval '1 second' WHERE id='{B}'::uuid;");
+        await Admin($"UPDATE plugin_kun_tenancy.tenants SET valid_until=now()-interval '1 second' WHERE id='{B}'::uuid;");
         const string sensitive = "测试敏感内容不得进入审计";
         await Admin("""
-            CREATE FUNCTION plugin_qian_tenancy.reject_expiry() RETURNS trigger LANGUAGE plpgsql AS $$
+            CREATE FUNCTION plugin_kun_tenancy.reject_expiry() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN RAISE EXCEPTION '测试敏感内容不得进入审计'; END $$;
-            CREATE TRIGGER reject_expiry BEFORE UPDATE ON plugin_qian_tenancy.tenants
-              FOR EACH ROW WHEN (NEW.status = 'grace') EXECUTE FUNCTION plugin_qian_tenancy.reject_expiry();
+            CREATE TRIGGER reject_expiry BEFORE UPDATE ON plugin_kun_tenancy.tenants
+              FOR EACH ROW WHEN (NEW.status = 'grace') EXECUTE FUNCTION plugin_kun_tenancy.reject_expiry();
             """);
         try { await Assert.ThrowsAsync<DbUpdateException>(() => scan.InvokeAsync(scheduler, input, Ct).AsTask()); }
-        finally { await Admin("DROP TRIGGER reject_expiry ON plugin_qian_tenancy.tenants; DROP FUNCTION plugin_qian_tenancy.reject_expiry();"); }
+        finally { await Admin("DROP TRIGGER reject_expiry ON plugin_kun_tenancy.tenants; DROP FUNCTION plugin_kun_tenancy.reject_expiry();"); }
         Assert.Equal(TenantStatus.Active, (await source.Tenancy().GetByIdAsync(Guid.Parse(B), Ct))!.Status);
         await Assert.ThrowsAsync<ErrorException>(() => scan.InvokeAsync(loader.GetContext("registry", ScopeKey.Global), input, Ct).AsTask());
         await Assert.ThrowsAsync<ErrorException>(() => scan.InvokeAsync(scheduler,
@@ -56,7 +56,7 @@ public sealed partial class TenantOperationsTests
         Assert.False(entries[5].Payload.TryGetProperty("expired", out _));
         Assert.All(entries, record =>
         {
-            Assert.Equal("qian.scheduler", record.ActorId); Assert.Equal("service", record.ActorType); Assert.Equal("job", record.Channel);
+            Assert.Equal("kun.scheduler", record.ActorId); Assert.Equal("service", record.ActorType); Assert.Equal("job", record.Channel);
             Assert.DoesNotContain(sensitive, record.Payload.GetRawText(), StringComparison.Ordinal);
         });
         var attempts = entries.GroupBy(record => record.Payload.GetProperty("attempt").GetGuid()).ToArray();
@@ -80,16 +80,16 @@ public sealed partial class TenantOperationsTests
         { Administrator = new(Guid.CreateVersion7(), "owner-audit") }, Ct);
         Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync(Ct));
         var id = (await created.Content.ReadFromJsonAsync<TenantDescriptor>(Ct))!.Id;
-        var path = "/api/tenancy/tenants/" + id + "/settings/qian.audit";
+        var path = "/api/tenancy/tenants/" + id + "/settings/kun.audit";
         var settings = JsonSerializer.SerializeToElement(new { chain = new { store = "pg" } });
         await Admin("""
-            CREATE FUNCTION plugin_qian_audit.reject_settings_completion() RETURNS trigger LANGUAGE plpgsql AS $$
+            CREATE FUNCTION plugin_kun_audit.reject_settings_completion() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN
-              IF NEW.capability_id = 'qian.tenancy/settings.write' THEN RAISE EXCEPTION '测试敏感内容不得进入日志'; END IF;
+              IF NEW.capability_id = 'kun.tenancy/settings.write' THEN RAISE EXCEPTION '测试敏感内容不得进入日志'; END IF;
               RETURN NEW;
             END $$;
-            CREATE TRIGGER reject_settings_completion BEFORE INSERT ON plugin_qian_audit.audit_entries
-              FOR EACH ROW EXECUTE FUNCTION plugin_qian_audit.reject_settings_completion();
+            CREATE TRIGGER reject_settings_completion BEFORE INSERT ON plugin_kun_audit.audit_entries
+              FOR EACH ROW EXECUTE FUNCTION plugin_kun_audit.reject_settings_completion();
             """);
         try
         {
@@ -100,27 +100,27 @@ public sealed partial class TenantOperationsTests
             using var get = await client.GetAsync(path, Ct);
             Assert.Equal(1, (await get.Content.ReadFromJsonAsync<TenantSettingsDocument>(Ct))!.Revision);
             await AssertHttp(await client.PutAsJsonAsync(path, new UpdateTenantSettings(settings, 0), Ct), HttpStatusCode.Conflict, "REGISTRY_REVISION_CONFLICT");
-            var log = Assert.Single(logs.Entries); Assert.Equal("qian.tenancy/settings.write", log["Capability"]);
-            Assert.Equal(id.ToString(), log["Tenant"]); Assert.Equal("success", log["Result"]); Assert.Equal("qian.audit", log["Resource"]);
+            var log = Assert.Single(logs.Entries); Assert.Equal("kun.tenancy/settings.write", log["Capability"]);
+            Assert.Equal(id.ToString(), log["Tenant"]); Assert.Equal("success", log["Result"]); Assert.Equal("kun.audit", log["Resource"]);
             Assert.All(log.Values, value => Assert.DoesNotContain("测试敏感内容", value?.ToString() ?? "", StringComparison.Ordinal));
             using (business.App.Services.GetRequiredService<ITenantContext>().BeginScope(id))
             {
-                Assert.DoesNotContain(await ReadTenantChain(source.Audit()), record => record.Record.CapabilityId == "qian.tenancy/settings.write");
+                Assert.DoesNotContain(await ReadTenantChain(source.Audit()), record => record.Record.CapabilityId == "kun.tenancy/settings.write");
                 Assert.True((await source.Audit().VerifyAsync(Ct)).Valid);
             }
             Assert.Contains(await ReadPlatformChain(source), entry =>
-                entry.Record.Payload.TryGetProperty("permission", out var permission) && permission.GetString() == "qian.tenancy:tenant:edit");
+                entry.Record.Payload.TryGetProperty("permission", out var permission) && permission.GetString() == "kun.tenancy:tenant:edit");
         }
         finally
         {
-            await Admin("DROP TRIGGER reject_settings_completion ON plugin_qian_audit.audit_entries; DROP FUNCTION plugin_qian_audit.reject_settings_completion();");
+            await Admin("DROP TRIGGER reject_settings_completion ON plugin_kun_audit.audit_entries; DROP FUNCTION plugin_kun_audit.reject_settings_completion();");
         }
         using var recovered = await client.PutAsJsonAsync(path, new UpdateTenantSettings(settings, 1), Ct);
         Assert.Equal(HttpStatusCode.OK, recovered.StatusCode);
         Assert.Equal(1, (await recovered.Content.ReadFromJsonAsync<TenantSettingsDocument>(Ct))!.Revision);
         using (business.App.Services.GetRequiredService<ITenantContext>().BeginScope(id))
         {
-            var completion = Assert.Single(await ReadTenantChain(source.Audit()), entry => entry.Record.CapabilityId == "qian.tenancy/settings.write");
+            var completion = Assert.Single(await ReadTenantChain(source.Audit()), entry => entry.Record.CapabilityId == "kun.tenancy/settings.write");
             Assert.Equal(1, completion.Record.Payload.GetProperty("revision").GetInt32());
             Assert.True((await source.Audit().VerifyAsync(Ct)).Valid);
         }

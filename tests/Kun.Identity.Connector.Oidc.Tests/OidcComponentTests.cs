@@ -71,12 +71,12 @@ public sealed class OidcComponentTests
         Assert.Contains(Invalid(new { issuer = "https://idp.example.test", clientSecret = FakeOpenIdProvider.SecretRef }), e => e.Code == PlatformErrors.Required && e.Pointer == "#/clientId");
         Assert.Contains(Invalid(new { issuer = "https://idp.example.test", clientId = "x" }), e => e.Code == PlatformErrors.Required && e.Pointer == "#/clientSecret");
         // 明文 http 只在显式关闭 https 要求、且 issuer 是回环地址时接受。
-        Assert.Contains(Invalid(Valid(issuer: "http://127.0.0.1:9000/application/o/qian/")), e => e.Pointer == "#/issuer");
+        Assert.Contains(Invalid(Valid(issuer: "http://127.0.0.1:9000/application/o/kun/")), e => e.Pointer == "#/issuer");
         Assert.Contains(Invalid(new { issuer = "http://idp.example.test/", clientId = "x", clientSecret = FakeOpenIdProvider.SecretRef, requireHttps = false }), e => e.Pointer == "#/issuer");
         Assert.Contains(Invalid(Valid(issuer: "https://user:pass@idp.example.test/")), e => e.Pointer == "#/issuer");
-        Assert.Equal("http://127.0.0.1:9000/application/o/qian/", OidcConnectorOptions.FromConfig(Config(new
+        Assert.Equal("http://127.0.0.1:9000/application/o/kun/", OidcConnectorOptions.FromConfig(Config(new
         {
-            issuer = "http://127.0.0.1:9000/application/o/qian/",
+            issuer = "http://127.0.0.1:9000/application/o/kun/",
             clientId = "x",
             clientSecret = FakeOpenIdProvider.SecretRef,
             requireHttps = false
@@ -102,11 +102,11 @@ public sealed class OidcComponentTests
         Assert.Equal(("oidc", "集团统一身份", "oidc"), (descriptor.Id, descriptor.DisplayName, descriptor.Protocol));
         Assert.Equal(["pc", "mobile"], descriptor.Terminals);
         Assert.Equal(ConnectorManifest.CallbackTemplate, descriptor.CallbackTemplate);
-        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "plugins/qian.identity.connector.oidc/schemas/config.schema.json")));
+        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "plugins/kun.identity.connector.oidc/schemas/config.schema.json")));
         var distributed = System.Text.Json.Nodes.JsonNode.Parse(file.RootElement.GetRawText())!.AsObject();
         Assert.Equal("oidc", distributed["properties"]!["name"]!["const"]!.GetValue<string>());
         distributed["properties"]!["name"]!.AsObject().Remove("const");
-        distributed.Remove("x-qian-generated");
+        distributed.Remove("x-kun-generated");
         using var adapter = JsonDocument.Parse(distributed.ToJsonString());
         Assert.True(JsonElement.DeepEquals(adapter.RootElement, descriptor.ConfigSchema));
         var secret = descriptor.ConfigSchema.GetProperty("properties").GetProperty("clientSecret");
@@ -121,7 +121,7 @@ public sealed class OidcComponentTests
     public async Task 组件按scope注册_租户项遮蔽全局项_卸载即撤销()
     {
         await using var services = new ServiceCollection().AddKunConfiguration(new ConfigurationBuilder().Build()).BuildServiceProvider();
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "plugins/qian.identity.connector.oidc/.qian-plugin/plugin.json")));
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root, "plugins/kun.identity.connector.oidc/.kun-plugin/plugin.json")));
         var code = ((IComponentCodeMetadataFactory)Activator.CreateInstance(typeof(OidcConnectorComponent).Assembly.GetCustomAttribute<KunCodeMetadataAttribute>()!.FactoryType)!).Create();
         var entry = Type.GetType(manifest.RootElement.GetProperty("runtime").GetProperty("entry").GetString()!, throwOnError: true)!;
         Assert.Equal(code.Provides, manifest.RootElement.GetProperty("provides").EnumerateArray().Select(item => item.GetString()!));
@@ -133,13 +133,13 @@ public sealed class OidcComponentTests
         Assert.Equal([IdentityDefinition.Key, ConfigDefinition.Key], new OidcConnectorPlugin().Inject);
         Assert.Equal([IdentityDefinition.Key], new OidcConnectorPlugin(secrets).Inject);
         await runtime.MountAsync([
-            new(new PluginEntry("config", "qian.config", "1.0.0", ScopeKey.Global, 0, Config(new { })), new ConfigurationPlugin(), [ConfigDefinition.Key]),
-            new(new PluginEntry("identity", "qian.identity.server", "1.0.0", ScopeKey.Global, 0, Config(new { })), new StubIdentity(), [IdentityDefinition.Key]),
-            new(new PluginEntry("oidc", "qian.identity.connector.oidc", "1.0.0", ScopeKey.Global, 1, Config(Valid())), (IKunPlugin)Activator.CreateInstance(entry)!,
+            new(new PluginEntry("config", "kun.config", "1.0.0", ScopeKey.Global, 0, Config(new { })), new ConfigurationPlugin(), [ConfigDefinition.Key]),
+            new(new PluginEntry("identity", "kun.identity.server", "1.0.0", ScopeKey.Global, 0, Config(new { })), new StubIdentity(), [IdentityDefinition.Key]),
+            new(new PluginEntry("oidc", "kun.identity.connector.oidc", "1.0.0", ScopeKey.Global, 1, Config(Valid())), (IKunPlugin)Activator.CreateInstance(entry)!,
                 code.Provides.Select(name => new ServiceKey(name)).ToArray()),
-            new(new PluginEntry("oidc", "qian.identity.connector.oidc", "1.0.0", tenant, 1, Config(Valid(displayName: "租户自己的 IdP"))), (IKunPlugin)Activator.CreateInstance(entry)!,
+            new(new PluginEntry("oidc", "kun.identity.connector.oidc", "1.0.0", tenant, 1, Config(Valid(displayName: "租户自己的 IdP"))), (IKunPlugin)Activator.CreateInstance(entry)!,
                 code.Provides.Select(name => new ServiceKey(name)).ToArray()),
-            new(new PluginEntry("bad", "qian.identity.connector.oidc", "1.0.0", ScopeKey.Global, 1, Config(Valid("plain-text-secret", name: "bad"))), new OidcConnectorPlugin(secrets, op),
+            new(new PluginEntry("bad", "kun.identity.connector.oidc", "1.0.0", ScopeKey.Global, 1, Config(Valid("plain-text-secret", name: "bad"))), new OidcConnectorPlugin(secrets, op),
                 [new ServiceKey("Identity.Connectors:bad")])], Ct);
         await runtime.WhenIdleAsync(Ct);
         var global = runtime.GetContext("identity", ScopeKey.Global);
@@ -155,7 +155,7 @@ public sealed class OidcComponentTests
         await runtime.UnmountAsync("oidc", ScopeKey.Global, Ct);
         Assert.Null(global.IdentityConnectors().Find("oidc"));
         Assert.Empty(global.Scoped(tenant).IdentityConnectors().List());
-        await runtime.MountAsync([new(new PluginEntry("renamed", "qian.identity.connector.oidc", "1.0.0", ScopeKey.Global, 1, Config(Valid(name: "corporate"))),
+        await runtime.MountAsync([new(new PluginEntry("renamed", "kun.identity.connector.oidc", "1.0.0", ScopeKey.Global, 1, Config(Valid(name: "corporate"))),
             (IKunPlugin)Activator.CreateInstance(entry)!, code.Provides.Select(name => new ServiceKey(name)).ToArray())], Ct);
         Assert.Equal(PluginState.Failed, runtime.GetState("renamed", ScopeKey.Global));
         Assert.Contains(Assert.IsType<ErrorException>(runtime.GetFailure("renamed", ScopeKey.Global)).Error.Errors!, error => error.Pointer == "#/name");

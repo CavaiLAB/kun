@@ -20,7 +20,7 @@ public sealed class EnvelopeContractTests
         {
             var envelope = KunEventEnvelope.Parse(data.GetRawText());
             using var written = JsonDocument.Parse(envelope.ToJson());
-            Assert.True(EnvelopeSchemas.ValidateQian(written.RootElement) is [], name + "：" + string.Join("\n", EnvelopeSchemas.ValidateQian(written.RootElement)));
+            Assert.True(EnvelopeSchemas.ValidateKun(written.RootElement) is [], name + "：" + string.Join("\n", EnvelopeSchemas.ValidateKun(written.RootElement)));
             Assert.Equal(data.GetProperty("event_id").GetString(), written.RootElement.GetProperty("event_id").GetString());
             Assert.True(JsonElement.DeepEquals(data.GetProperty("payload"), written.RootElement.GetProperty("payload")), name);
         }
@@ -34,19 +34,19 @@ public sealed class EnvelopeContractTests
     }
 
     [Fact]
-    public void 写入端生成的租户信封同时通过Qian与iClaw的EventEnvelope校验()
+    public void 写入端生成的租户信封同时通过Kun与iClaw的EventEnvelope校验()
     {
         using var provider = Services();
         using var scope = provider.CreateScope();
         var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
-        var origin = new EventOrigin("qian.sample.crm", EventActor.Service("crm-writer")) { CausationId = Guid.CreateVersion7(), CorrelationId = Guid.CreateVersion7() };
+        var origin = new EventOrigin("kun.sample.crm", EventActor.Service("crm-writer")) { CausationId = Guid.CreateVersion7(), CorrelationId = Guid.CreateVersion7() };
         using (tenant.BeginScope(Guid.ParseExact(Tenant, "D")))
         using (EventEnvelopeScope.Begin(origin))
             scope.ServiceProvider.GetRequiredService<IOutboxWriter>().Enqueue(new PingSent(7, "hello"));
         var message = Assert.Single(scope.ServiceProvider.GetRequiredService<IntegrationEventBuffer>().GetPendingMessages());
         using var document = JsonDocument.Parse(message.Payload);
         var root = document.RootElement;
-        Assert.Empty(EnvelopeSchemas.ValidateQian(root));
+        Assert.Empty(EnvelopeSchemas.ValidateKun(root));
         Assert.Empty(EnvelopeSchemas.ValidateIClaw(root));
         var envelope = KunEventEnvelope.Parse(message.Payload);
         Assert.Equal(message.Id, envelope.EventId);
@@ -55,7 +55,7 @@ public sealed class EnvelopeContractTests
         Assert.Equal("tests.ping.sent", envelope.Subject);
         Assert.Equal(Tenant, message.TenantId);
         Assert.Equal(Tenant, root.GetProperty("tenant_id").GetString());
-        Assert.Equal("qian.sample.crm", envelope.Producer);
+        Assert.Equal("kun.sample.crm", envelope.Producer);
         Assert.Equal(origin.CausationId, envelope.CausationId);
         Assert.Equal(origin.CorrelationId, envelope.CorrelationId);
         Assert.Equal(envelope.TraceParent, message.TraceParent);
@@ -68,13 +68,13 @@ public sealed class EnvelopeContractTests
     {
         using var provider = Services();
         using var scope = provider.CreateScope();
-        using (EventEnvelopeScope.Begin(new EventOrigin("qian.lifecycle", EventActor.Service("qian-platform"))))
+        using (EventEnvelopeScope.Begin(new EventOrigin("kun.lifecycle", EventActor.Service("jiangxin-platform"))))
             scope.ServiceProvider.GetRequiredService<IIntegrationEventBus>().Publish(new PingSent(1, "platform"));
         var message = Assert.Single(scope.ServiceProvider.GetRequiredService<IntegrationEventBuffer>().GetPendingMessages());
         using var document = JsonDocument.Parse(message.Payload);
         Assert.Equal(JsonValueKind.Null, document.RootElement.GetProperty("tenant_id").ValueKind);
         Assert.Null(message.TenantId);
-        Assert.Empty(EnvelopeSchemas.ValidateQian(document.RootElement));
+        Assert.Empty(EnvelopeSchemas.ValidateKun(document.RootElement));
         // iclaw-alignment.md 第 3 节：平台级事件没有租户，是两边已登记的不兼容项；只把 tenant_id 换成 UUID 后整封通过 iClaw 校验。
         Assert.Contains(EnvelopeSchemas.ValidateIClaw(document.RootElement), error => error.StartsWith("/tenant_id", StringComparison.Ordinal));
         var patched = JsonNode.Parse(message.Payload)!.AsObject();
@@ -90,7 +90,7 @@ public sealed class EnvelopeContractTests
         var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
         var person = "0190f3a2-7c41-7b3e-9d2a-5c8e1f4a6b21";
         using (tenant.BeginScope(Guid.ParseExact(Tenant, "D")))
-        using (EventEnvelopeScope.Begin(new EventOrigin("qian.sample.crm", EventActor.Agent("agent-client-1", person))))
+        using (EventEnvelopeScope.Begin(new EventOrigin("kun.sample.crm", EventActor.Agent("agent-client-1", person))))
             scope.ServiceProvider.GetRequiredService<IOutboxWriter>().Enqueue(new PingSent(2, "agent"));
         var message = Assert.Single(scope.ServiceProvider.GetRequiredService<IntegrationEventBuffer>().GetPendingMessages());
         using var document = JsonDocument.Parse(message.Payload);
@@ -98,7 +98,7 @@ public sealed class EnvelopeContractTests
         Assert.Equal("agent", actor.GetProperty("kind").GetString());
         Assert.Equal("agent-client-1", actor.GetProperty("id").GetString());
         Assert.Equal(person, actor.GetProperty("on_behalf_of").GetString());
-        Assert.Empty(EnvelopeSchemas.ValidateQian(document.RootElement));
+        Assert.Empty(EnvelopeSchemas.ValidateKun(document.RootElement));
         Assert.Equal(EventActorKind.Agent, KunEventEnvelope.Parse(message.Payload).Actor.Kind);
     }
 
@@ -110,7 +110,7 @@ public sealed class EnvelopeContractTests
         var writer = scope.ServiceProvider.GetRequiredService<IOutboxWriter>();
         var buffer = scope.ServiceProvider.GetRequiredService<IntegrationEventBuffer>();
         Assert.Equal(EventsErrors.PublishRejected, Assert.Throws<KunEventsException>(() => writer.Enqueue(new PingSent(1, "no scope"))).Error.Code);
-        using (EventEnvelopeScope.Begin(new EventOrigin("qian.sample.crm", EventActor.User("person-1"))))
+        using (EventEnvelopeScope.Begin(new EventOrigin("kun.sample.crm", EventActor.User("person-1"))))
         {
             Assert.Equal(EventsErrors.PublishRejected, Assert.Throws<KunEventsException>(() => writer.Enqueue(new Unregistered(1))).Error.Code);
             Assert.Equal(EventsErrors.PublishRejected, Assert.Throws<KunEventsException>(() => writer.Enqueue(new Reflected(1))).Error.Code);
@@ -135,12 +135,12 @@ public sealed class EnvelopeContractTests
     public void 事件来源校验字段并按打开的逆序恢复外层()
     {
         Assert.Null(EventEnvelopeScope.Current);
-        Assert.Throws<KunEventsException>(() => EventEnvelopeScope.Begin(new EventOrigin("Qian.Sample", EventActor.User("p"))));
-        Assert.Throws<KunEventsException>(() => EventEnvelopeScope.Begin(new EventOrigin("qian.sample", EventActor.User(""))));
-        Assert.Throws<KunEventsException>(() => EventEnvelopeScope.Begin(new EventOrigin("qian.sample", EventActor.User("p")) { TraceParent = "00-abc" }));
-        Assert.Throws<KunEventsException>(() => EventEnvelopeScope.Begin(new EventOrigin("qian.sample", EventActor.User("p")) { CausationId = Guid.Empty }));
-        var outer = new EventOrigin("qian.outer", EventActor.Service("outer"));
-        var inner = new EventOrigin("qian.inner", EventActor.Service("inner"));
+        Assert.Throws<KunEventsException>(() => EventEnvelopeScope.Begin(new EventOrigin("Kun.Sample", EventActor.User("p"))));
+        Assert.Throws<KunEventsException>(() => EventEnvelopeScope.Begin(new EventOrigin("kun.sample", EventActor.User(""))));
+        Assert.Throws<KunEventsException>(() => EventEnvelopeScope.Begin(new EventOrigin("kun.sample", EventActor.User("p")) { TraceParent = "00-abc" }));
+        Assert.Throws<KunEventsException>(() => EventEnvelopeScope.Begin(new EventOrigin("kun.sample", EventActor.User("p")) { CausationId = Guid.Empty }));
+        var outer = new EventOrigin("kun.outer", EventActor.Service("outer"));
+        var inner = new EventOrigin("kun.inner", EventActor.Service("inner"));
         using (EventEnvelopeScope.Begin(outer))
         {
             var nested = EventEnvelopeScope.Begin(inner);
@@ -155,15 +155,15 @@ public sealed class EnvelopeContractTests
     [Fact]
     public void 拓扑命名与路由键()
     {
-        Assert.Equal("qian.events", KunEventTopology.Exchange);
-        Assert.Equal("qian.dlx", KunEventTopology.DeadLetterExchange);
+        Assert.Equal("kun.events", KunEventTopology.Exchange);
+        Assert.Equal("kun.dlx", KunEventTopology.DeadLetterExchange);
         Assert.Equal("crm.customer.created", KunEventTopology.RoutingKey("crm.customer.created.v1"));
         Assert.Equal("identity.session_revoked", KunEventTopology.RoutingKey("identity.session_revoked.v1"));
-        Assert.Equal("q.qian.sample.crm.customer-sync", KunEventTopology.SubscriptionQueue("qian.sample.crm", "customer-sync"));
-        Assert.Equal("q.qian.gateway.gw-7f9c", KunEventTopology.BroadcastQueue("qian.gateway", "gw-7f9c"));
-        Assert.Throws<ArgumentException>(() => KunEventTopology.SubscriptionQueue("Qian.Crm", "sync"));
-        Assert.Throws<ArgumentException>(() => KunEventTopology.SubscriptionQueue("qian.crm", "sync.all"));
-        Assert.Throws<ArgumentException>(() => KunEventTopology.BroadcastQueue("qian.crm", new string('a', 300)));
+        Assert.Equal("q.kun.sample.crm.customer-sync", KunEventTopology.SubscriptionQueue("kun.sample.crm", "customer-sync"));
+        Assert.Equal("q.kun.gateway.gw-7f9c", KunEventTopology.BroadcastQueue("kun.gateway", "gw-7f9c"));
+        Assert.Throws<ArgumentException>(() => KunEventTopology.SubscriptionQueue("Kun.Crm", "sync"));
+        Assert.Throws<ArgumentException>(() => KunEventTopology.SubscriptionQueue("kun.crm", "sync.all"));
+        Assert.Throws<ArgumentException>(() => KunEventTopology.BroadcastQueue("kun.crm", new string('a', 300)));
         foreach (var type in new[] { "crm.v1", "crm.customer.created", "crm.customer.created.v0", "CRM.customer.created.v1", "crm..created.v1" })
         {
             Assert.False(IntegrationEventTypes.TryParse(type, out _, out _), type);

@@ -58,12 +58,12 @@ internal sealed partial class SchedulerWorker(IPluginContext context, ITenantCon
         command.Transaction = transaction;
         command.CommandText = """
             WITH due AS (
-              SELECT tenant_id,id FROM plugin_qian_scheduler.job_triggers
+              SELECT tenant_id,id FROM plugin_kun_scheduler.job_triggers
               WHERE state='ready' AND next_run_at <= now() AND available_at <= now()
                 AND (lease_until IS NULL OR lease_until <= now())
               ORDER BY next_run_at,id FOR UPDATE SKIP LOCKED LIMIT @count
             )
-            UPDATE plugin_qian_scheduler.job_triggers t SET lease_owner=@worker,
+            UPDATE plugin_kun_scheduler.job_triggers t SET lease_owner=@worker,
               lease_until=now()+@lease, generation=t.generation+1,
               active_run_id=coalesce(t.active_run_id,gen_random_uuid())
             FROM due WHERE t.tenant_id=due.tenant_id AND t.id=due.id
@@ -184,7 +184,7 @@ internal sealed partial class SchedulerWorker(IPluginContext context, ITenantCon
     {
         await using var session = await _data.OpenAsync<SchedulerDbContext>(ct).ConfigureAwait(false);
         await using var transaction = await session.Context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-        var changed = await session.Context.Database.ExecuteSqlInterpolatedAsync($"UPDATE plugin_qian_scheduler.job_triggers SET lease_until=now()+{TimeSpan.FromSeconds(settings.LeaseSeconds)} WHERE tenant_id={claim.TenantId} AND id={claim.Id} AND lease_owner={claim.Worker} AND generation={claim.Generation} AND lease_until>now() AND state='ready'", ct).ConfigureAwait(false);
+        var changed = await session.Context.Database.ExecuteSqlInterpolatedAsync($"UPDATE plugin_kun_scheduler.job_triggers SET lease_until=now()+{TimeSpan.FromSeconds(settings.LeaseSeconds)} WHERE tenant_id={claim.TenantId} AND id={claim.Id} AND lease_owner={claim.Worker} AND generation={claim.Generation} AND lease_until>now() AND state='ready'", ct).ConfigureAwait(false);
         await transaction.CommitAsync(ct).ConfigureAwait(false);
         return changed == 1;
     }
@@ -221,7 +221,7 @@ internal sealed partial class SchedulerWorker(IPluginContext context, ITenantCon
         return JobSchedule.Next(schedule, from);
     }
     private static Task<JobTriggerRow?> Locked(SchedulerDbContext db, JobClaim claim, CancellationToken ct) => db.Triggers
-        .FromSqlInterpolated($"SELECT * FROM plugin_qian_scheduler.job_triggers WHERE tenant_id={claim.TenantId} AND id={claim.Id} FOR UPDATE").SingleOrDefaultAsync(ct);
+        .FromSqlInterpolated($"SELECT * FROM plugin_kun_scheduler.job_triggers WHERE tenant_id={claim.TenantId} AND id={claim.Id} FOR UPDATE").SingleOrDefaultAsync(ct);
     private static bool Owned(JobTriggerRow? trigger, JobClaim claim, DateTimeOffset now) => trigger is not null && trigger.LeaseOwner == claim.Worker && trigger.Generation == claim.Generation && trigger.ActiveRunId == claim.RunId && trigger.LeaseUntil > now;
     private static async Task<DateTimeOffset> Now(SchedulerDbContext db, CancellationToken ct)
     {

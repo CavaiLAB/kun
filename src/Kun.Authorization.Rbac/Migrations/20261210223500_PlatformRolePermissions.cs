@@ -12,7 +12,7 @@ namespace Kun.Authorization.Rbac.Migrations
         {
             migrationBuilder.AddColumn<string[]>(
                 name: "platform_permissions",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 table: "roles",
                 type: "text[]",
                 nullable: false,
@@ -24,7 +24,7 @@ namespace Kun.Authorization.Rbac.Migrations
         {
             migrationBuilder.DropColumn(
                 name: "platform_permissions",
-                schema: "plugin_qian_authz",
+                schema: "plugin_kun_authz",
                 table: "roles");
         }
     }

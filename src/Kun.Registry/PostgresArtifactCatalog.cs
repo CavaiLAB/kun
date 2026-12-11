@@ -37,7 +37,7 @@ internal sealed class PostgresArtifactCatalog(IDataService data)
             throw RegistryArtifactContent.Invalid("artifact.json#/submittedBy", "提交主体无效。");
         var version = artifact.Component.Manifest.GetProperty("version").GetString()!;
         if (artifact.Component.Id.Length > 128 || version.Length > 200 || artifact.Component.Profile.Length > 128)
-            throw RegistryArtifactContent.Invalid(".qian-plugin/plugin.json#", "制品标识或版本超过存储上限。");
+            throw RegistryArtifactContent.Invalid(".kun-plugin/plugin.json#", "制品标识或版本超过存储上限。");
         var existing = await GetAsync(artifact.Digest, ct).ConfigureAwait(false);
         if (existing is not null) return existing;
         await using var session = await data.OpenAsync<RegistryDbContext>(ct).ConfigureAwait(false);

@@ -32,7 +32,7 @@ public sealed partial class PermissionCatalogPersistenceTests
         using var userScope = userTenant.BeginScope(Tenants.A); using var serviceScope = serviceTenant.BeginScope(Tenants.A);
         var roles = new PostgresTenantRoleStore(userHost.Services.GetRequiredService<IDataService>(), userTenant);
         await roles.EnsureBuiltinsAsync("bootstrap", Ct); await roles.AssignAsync("tenant.user", "user", "shared-id", "bootstrap", Ct);
-        await roles.InstallDefaultsAsync("qian.sample.crm", "1.0.0", null, "bootstrap", Ct);
+        await roles.InstallDefaultsAsync("kun.sample.crm", "1.0.0", null, "bootstrap", Ct);
         var userResult = await userHost.Services.GetRequiredService<ISender>().Send(new KindBoundaryCommand(), Ct);
         var serviceResult = await serviceHost.Services.GetRequiredService<ISender>().Send(new KindBoundaryCommand(), Ct);
         Assert.True(userResult.IsSuccess); Assert.False(serviceResult.IsSuccess);
@@ -62,7 +62,7 @@ public sealed partial class PermissionCatalogPersistenceTests
 
 internal sealed record KindBoundaryCommand : IRequest<Result<int>>, IPermissionProtectedRequest
 {
-    public static IReadOnlyList<string> RequiredPermissions => ["qian.sample.crm:customer:read"];
+    public static IReadOnlyList<string> RequiredPermissions => ["kun.sample.crm:customer:read"];
 }
 internal sealed class KindBoundaryCounter { public int Calls { get; set; } }
 internal sealed class KindBoundaryHandler(KindBoundaryCounter counter) : IRequestHandler<KindBoundaryCommand, Result<int>>

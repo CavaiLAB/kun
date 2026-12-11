@@ -22,7 +22,7 @@ public static class SurfaceRuntimeDiagnostics
         ArgumentNullException.ThrowIfNull(context);
         var entries = context.List(Key).OrderBy(item => item.Name, StringComparer.Ordinal)
             .Select(item => ((ISurfaceReloadDiagnosticSource)item.Value).Read()).ToArray();
-        return JsonSerializer.SerializeToElement(new { protocol = "qian.surface-diagnostics/v1", scope = ScopeName(context.Scope), entries });
+        return JsonSerializer.SerializeToElement(new { protocol = "kun.surface-diagnostics/v1", scope = ScopeName(context.Scope), entries });
     }
 
     /// <summary>与 CLI 和 TS 运行时一致的 scope 表示。</summary>

@@ -111,12 +111,12 @@ public sealed class ConnectionBrokerTests(PostgresFixture postgres) : IClassFixt
         finally { foreach (var response in burst) response.Dispose(); }
         Assert.Equal(1, h.Upstream.RefreshCalls);
         Assert.Equal(1, h.Secrets.Operations.Count(op => op.Op == "rotate"));
-        Assert.Equal("2", await h.Host.Text("SELECT token_version FROM plugin_qian_identity.connection_grants"));
+        Assert.Equal("2", await h.Host.Text("SELECT token_version FROM plugin_kun_identity.connection_grants"));
         accept = false;
         await Error(gateway, Mcp, HttpStatusCode.Conflict, "CONNECTION_REAUTH_REQUIRED");
         Assert.Equal(2, h.Upstream.RefreshCalls);
         Assert.Equal(8, calls);
-        Assert.Equal("reauth_required", await h.Host.Text("SELECT status FROM plugin_qian_identity.connection_grants"));
+        Assert.Equal("reauth_required", await h.Host.Text("SELECT status FROM plugin_kun_identity.connection_grants"));
         var audit = Assert.Single(await h.ConnectionAuditsAsync(), record => record.CapabilityId == ConnectionAudit.RefreshCapability);
         Assert.Equal("invalid_token", audit.Payload.GetProperty("oauthError").GetString());
         Assert.Equal(h.Alice.Member.Id.ToString("D"), audit.OnBehalfOf);
@@ -152,7 +152,7 @@ public sealed class ConnectionBrokerTests(PostgresFixture postgres) : IClassFixt
         }
         else
         {
-            Assert.Equal("reauth_required", await h.Host.Text("SELECT status FROM plugin_qian_identity.connection_grants"));
+            Assert.Equal("reauth_required", await h.Host.Text("SELECT status FROM plugin_kun_identity.connection_grants"));
             Assert.Equal(rejectWrite ? 2 : 0, h.Upstream.Revocations.Count);
         }
     }
@@ -167,7 +167,7 @@ public sealed class ConnectionBrokerTests(PostgresFixture postgres) : IClassFixt
         h.Host.Clock.Advance(TimeSpan.FromSeconds(31));
         await Error(client, Mcp, HttpStatusCode.Conflict, "CONNECTION_REAUTH_REQUIRED");
         Assert.Equal(1, h.Upstream.RefreshCalls);
-        Assert.Equal("reauth_required", await h.Host.Text("SELECT status FROM plugin_qian_identity.connection_grants"));
+        Assert.Equal("reauth_required", await h.Host.Text("SELECT status FROM plugin_kun_identity.connection_grants"));
         Assert.Single(await h.ConnectionAuditsAsync(), record => record.CapabilityId == ConnectionAudit.RefreshCapability);
     }
 
@@ -259,7 +259,7 @@ public sealed class ConnectionBrokerTests(PostgresFixture postgres) : IClassFixt
             await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(12), Ct);
             using var release = CancellationTokenSource.CreateLinkedTokenSource(Ct);
             release.CancelAfter(TimeSpan.FromSeconds(10));
-            while (await h.Host.Text("SELECT count(*) FROM plugin_qian_identity.connection_stream_slots WHERE membership_id=@id", ("id", h.Alice.Member.Id)) != "7")
+            while (await h.Host.Text("SELECT count(*) FROM plugin_kun_identity.connection_stream_slots WHERE membership_id=@id", ("id", h.Alice.Member.Id)) != "7")
                 await Task.Delay(20, release.Token);
             using var retry = await gateway.GetAsync(Mcp, HttpCompletionOption.ResponseHeadersRead, Ct);
             Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
@@ -277,8 +277,8 @@ public sealed class ConnectionBrokerTests(PostgresFixture postgres) : IClassFixt
         foreach (var day in new[] { kept, expired })
         {
             await h.Host.Exec("""
-                INSERT INTO plugin_qian_identity.connection_usage_days VALUES (@day,@tenant);
-                INSERT INTO plugin_qian_identity.connection_usage (tenant_id,membership_id,connector_id,date,requests,refused,upstream_errors)
+                INSERT INTO plugin_kun_identity.connection_usage_days VALUES (@day,@tenant);
+                INSERT INTO plugin_kun_identity.connection_usage (tenant_id,membership_id,connector_id,date,requests,refused,upstream_errors)
                 VALUES (@tenantText,@member,'example-mcp',@day,2,1,0)
                 """, ("day", day), ("tenant", h.Alpha.Id), ("tenantText", h.Alpha.Id.ToString("D")), ("member", h.Alice.Member.Id));
         }
@@ -288,9 +288,9 @@ public sealed class ConnectionBrokerTests(PostgresFixture postgres) : IClassFixt
         Assert.Equal(2, await Requests(reader.Http, Self + range));
         Assert.Equal(2, await Requests(h.GatewayMemberClient(h.Alice, ConnectionGatewayEndpoints.ReadPermission), Admin + range));
         await h.Host.Service.Connections.ProcessPendingRevocationsAsync(10, Ct);
-        Assert.Equal("1", await h.Host.Text("SELECT count(*) FROM plugin_qian_identity.connection_usage"));
-        Assert.Equal("1", await h.Host.Text("SELECT count(*) FROM plugin_qian_identity.connection_usage_days"));
-        Assert.Equal(kept.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), await h.Host.Text("SELECT date::text FROM plugin_qian_identity.connection_usage"));
+        Assert.Equal("1", await h.Host.Text("SELECT count(*) FROM plugin_kun_identity.connection_usage"));
+        Assert.Equal("1", await h.Host.Text("SELECT count(*) FROM plugin_kun_identity.connection_usage_days"));
+        Assert.Equal(kept.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), await h.Host.Text("SELECT date::text FROM plugin_kun_identity.connection_usage"));
     }
 
     [Fact]
@@ -330,10 +330,10 @@ public sealed class ConnectionBrokerTests(PostgresFixture postgres) : IClassFixt
     {
         await using var h = await ConnectionHarness.StartAsync(postgres, oauth => oauth.InitialLifetimeSeconds = 40);
         await Connect(h);
-        h.Secrets.BeforeVersionRead = () => h.Host.Exec("UPDATE plugin_qian_identity.sessions SET revoked_at=now() WHERE id=@id", ("id", h.Alice.SessionId));
+        h.Secrets.BeforeVersionRead = () => h.Host.Exec("UPDATE plugin_kun_identity.sessions SET revoked_at=now() WHERE id=@id", ("id", h.Alice.SessionId));
         await Error(h.GatewayMemberClient(h.Alice), Mcp, HttpStatusCode.Unauthorized, "UNAUTHENTICATED");
         Assert.Equal(0, h.Upstream.RefreshCalls);
-        Assert.Equal("1", await h.Host.Text("SELECT count(*) FROM plugin_qian_identity.connection_grants WHERE status='active' AND refresh_started_at IS NULL"));
+        Assert.Equal("1", await h.Host.Text("SELECT count(*) FROM plugin_kun_identity.connection_grants WHERE status='active' AND refresh_started_at IS NULL"));
     }
 
     [Fact]
@@ -352,7 +352,7 @@ public sealed class ConnectionBrokerTests(PostgresFixture postgres) : IClassFixt
         {
             using var wait = CancellationTokenSource.CreateLinkedTokenSource(Ct);
             wait.CancelAfter(TimeSpan.FromSeconds(10));
-            while (await h.Host.Text("SELECT count(*) FROM plugin_qian_identity.connection_grants WHERE revoke_reason='reconnected'") == "0")
+            while (await h.Host.Text("SELECT count(*) FROM plugin_kun_identity.connection_grants WHERE revoke_reason='reconnected'") == "0")
                 await Task.Delay(15, wait.Token);
         }
         finally { release.TrySetResult(); }
@@ -360,7 +360,7 @@ public sealed class ConnectionBrokerTests(PostgresFixture postgres) : IClassFixt
         Assert.Equal(HttpStatusCode.Conflict, result.StatusCode);
         await reconnect.WaitAsync(TimeSpan.FromSeconds(10), Ct);
         Assert.Equal(0, h.Upstream.RefreshCalls);
-        Assert.Equal("1", await h.Host.Text("SELECT count(*) FROM plugin_qian_identity.connection_grants WHERE status='active'"));
+        Assert.Equal("1", await h.Host.Text("SELECT count(*) FROM plugin_kun_identity.connection_grants WHERE status='active'"));
     }
 
     [Fact]

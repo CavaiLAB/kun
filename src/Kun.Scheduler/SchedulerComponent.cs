@@ -10,8 +10,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kun.Scheduler;
 
-/// <summary>可由 qian add 安装的调度组件唯一入口。</summary>
-[KunPlugin("qian.scheduler")]
+/// <summary>可由 kun add 安装的调度组件唯一入口。</summary>
+[KunPlugin("kun.scheduler")]
 [KunConfigSchema(ComponentConfiguration.Schema)]
 [DelegatePlugin(typeof(SchedulerPlugin))]
 [Provides(typeof(SchedulerDefinition), nameof(SchedulerDefinition.Key))]
@@ -54,7 +54,7 @@ internal sealed record SchedulerSettings(string WorkerRole, int LeaseSeconds, in
     internal static SchedulerSettings Read(JsonElement config)
     {
         if (config.ValueKind != JsonValueKind.Object || config.EnumerateObject().GroupBy(p => p.Name, StringComparer.Ordinal).Any(g => g.Count() > 1)) throw JobSchedule.Invalid();
-        var role = "qian_scheduler_worker"; var lease = 30; var parallel = 16;
+        var role = "kun_scheduler_worker"; var lease = 30; var parallel = 16;
         foreach (var p in config.EnumerateObject())
         {
             switch (p.Name)
@@ -75,7 +75,7 @@ internal static class ComponentConfiguration
 {
     internal const string Schema = """
         {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false,
-         "properties":{"store":{"const":"pg","default":"pg"},"workerRole":{"type":"string","pattern":"^[a-z][a-z0-9_]{0,62}$","default":"qian_scheduler_worker"},
+         "properties":{"store":{"const":"pg","default":"pg"},"workerRole":{"type":"string","pattern":"^[a-z][a-z0-9_]{0,62}$","default":"kun_scheduler_worker"},
          "leaseSeconds":{"type":"integer","minimum":3,"maximum":3600,"default":30},"maxParallel":{"type":"integer","minimum":1,"maximum":100,"default":16}}}
         """;
 }

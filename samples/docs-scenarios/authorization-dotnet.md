@@ -27,7 +27,7 @@ updated: 2026-12-02
 | 模式 | 判定器 | 用在哪 | 现状 |
 |---|---|---|---|
 | 库模式 | 宿主自己登记的 `IPermissionChecker` | 自己的 ASP.NET Core 服务，只要执行点 | 已有，第 1 至 5 步 |
-| 平台模式 | 权限组件 `qian.authz`（`Kun.Authorization.Rbac`）：权限点目录、租户角色、默认授权、决策审计、身份修订比对 | 平台宿主，以及装了权限组件的宿主 | 已有，要 PostgreSQL，第 6 节 |
+| 平台模式 | 权限组件 `kun.authz`（`Kun.Authorization.Rbac`）：权限点目录、租户角色、默认授权、决策审计、身份修订比对 | 平台宿主，以及装了权限组件的宿主 | 已有，要 PostgreSQL，第 6 节 |
 
 ## 1 建项目，装包
 
@@ -234,7 +234,7 @@ app.MapGet("/notes", () => Results.Ok(new[] { "周报", "月报" }))
 | alice（read 与 export） | 200 | 200 |
 
 - `RequireKunPermission` 可以调多次，表示全部权限都要放行；权限点不是 `<组件 id>:<资源>:<动作>` 的全名时，映射端点时就抛 `ArgumentException`。
-- 它同时给端点加上 401、403 的 ErrorDetail 响应声明，并把权限点写进 OpenAPI 的 `x-qian-permission`。
+- 它同时给端点加上 401、403 的 ErrorDetail 响应声明，并把权限点写进 OpenAPI 的 `x-kun-permission`。
 - 库模式对 `agent` 主体与带委托链的请求一律拒绝。
 
 ## gRPC 方法
@@ -254,7 +254,7 @@ public override Task<NoteReply> GetNote(NoteRequest request, ServerCallContext c
 
 ## 6 平台模式：权限引擎
 
-平台宿主不让每个服务自己写判定器，而是装权限组件 `qian.authz`（`Kun.Authorization.Rbac`）。下面是现状与入口，没有做成一步步的教程。
+平台宿主不让每个服务自己写判定器，而是装权限组件 `kun.authz`（`Kun.Authorization.Rbac`）。下面是现状与入口，没有做成一步步的教程。
 
 **组件声明自己的权限点与默认角色。** 组件文件夹里两份文件，以客户参考应用为例：
 
@@ -266,12 +266,12 @@ public override Task<NoteReply> GetNote(NoteRequest request, ServerCallContext c
 ]
 ```
 
-上面是 `metadata/permissions.json` 的写法（节选）；权限点的全名由组件 id 拼上资源与动作，如 `qian.sample.crm:customer:read`。也可以在 .NET 代码里用 `[Permission("customer", "export", Risk = PermissionRisk.High, RequiresStepUp = true, Terminals = ["web"])]` 声明（特性在平台档的 `Kun.Authorization.Rbac.Abstractions` 里），再由[清单工具](/start/guides/write-a-component)派生出这份文件。默认角色写在 `metadata/roles.json`：
+上面是 `metadata/permissions.json` 的写法（节选）；权限点的全名由组件 id 拼上资源与动作，如 `kun.sample.crm:customer:read`。也可以在 .NET 代码里用 `[Permission("customer", "export", Risk = PermissionRisk.High, RequiresStepUp = true, Terminals = ["web"])]` 声明（特性在平台档的 `Kun.Authorization.Rbac.Abstractions` 里），再由[清单工具](/start/guides/write-a-component)派生出这份文件。默认角色写在 `metadata/roles.json`：
 
 ```json
 [
-  { "role": "tenant.owner", "grant": ["qian.sample.crm:customer:*"] },
-  { "role": "tenant.user", "grant": ["qian.sample.crm:customer:read"] }
+  { "role": "tenant.owner", "grant": ["kun.sample.crm:customer:*"] },
+  { "role": "tenant.user", "grant": ["kun.sample.crm:customer:read"] }
 ]
 ```
 
@@ -291,10 +291,10 @@ public override Task<NoteReply> GetNote(NoteRequest request, ServerCallContext c
 | 数据权限与字段权限，比如按部门、按人过滤数据 | 端口已有（`IDataPermissionFilter`、`IFieldPolicy`），求值没有做；平台模式下现在一律拒绝：数据过滤给恒假条件，字段一个也不给 |
 | Agent 主体与委托 | 没有启用：带委托链的请求在三种入口都被拒绝 |
 | 角色管理接口，组织、岗位、组的继承 | 规划，都没有开始：角色管理接口归 S1-AZ-021，组织、岗位、组的继承归 S1-AZ-022 |
-| 用 `qian add authz` 单独安装权限组件 | 没有收口（S1-RT-040） |
+| 用 `kun add authz` 单独安装权限组件 | 没有收口（S1-RT-040） |
 
 ## 再往后
 
 - 组件怎么写、清单怎么派生：[写一个组件](/start/guides/write-a-component)。
-- 权限的设计与取舍：[ADR-006 鉴权模型](/design/adr/adr-006-authorization-model)；权限组件在组件目录里的条目：[qian.authz](/components/platform/qian.authz)。
+- 权限的设计与取舍：[ADR-006 鉴权模型](/design/adr/adr-006-authorization-model)；权限组件在组件目录里的条目：[kun.authz](/components/platform/kun.authz)。
 - 判定端口与三种入口的完整规则：[Kun.Authorization 的说明](https://github.com/CavaiLAB/kun/blob/main/src/Kun.Authorization/README.md)。

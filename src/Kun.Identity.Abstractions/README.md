@@ -4,9 +4,9 @@
 
 ## 装配位置
 
-所有 profile 都可引用 Definition。`IdentityDefinition.Key` 拥有 `Identity` 服务键，`ctx.Identity()` 按当前 scope 注入 `IIdentityService`；协议 Provider 与内置的 Person / Membership 账号模型、统一登录流水线已由 [Kun.Identity.Server](../Kun.Identity.Server/README.md) 提供（S1-IDP-002 / 003 / 004，含会话中心）；依赖方（RP）Provider 由 [Kun.Identity.Client](../Kun.Identity.Client/README.md) 提供（S1-IDP-005：服务端换码与 `qian.sid` 会话、刷新、下游 S2S 校验），它只回答当前主体，管理操作返回 `IDENTITY_OPERATION_UNSUPPORTED`。连接器组件在自己的 Apply 里 `ctx.IdentityConnectors().Register(name, connector)` 挂载（见下文「连接器 SPI 与清单」），注册句柄进入该组件自己的效果栈，同名独占、scope 遮蔽与 restriction 过滤由运行时统一执行。
+所有 profile 都可引用 Definition。`IdentityDefinition.Key` 拥有 `Identity` 服务键，`ctx.Identity()` 按当前 scope 注入 `IIdentityService`；协议 Provider 与内置的 Person / Membership 账号模型、统一登录流水线已由 [Kun.Identity.Server](../Kun.Identity.Server/README.md) 提供（S1-IDP-002 / 003 / 004，含会话中心）；依赖方（RP）Provider 由 [Kun.Identity.Client](../Kun.Identity.Client/README.md) 提供（S1-IDP-005：服务端换码与 `kun.sid` 会话、刷新、下游 S2S 校验），它只回答当前主体，管理操作返回 `IDENTITY_OPERATION_UNSUPPORTED`。连接器组件在自己的 Apply 里 `ctx.IdentityConnectors().Register(name, connector)` 挂载（见下文「连接器 SPI 与清单」），注册句柄进入该组件自己的效果栈，同名独占、scope 遮蔽与 restriction 过滤由运行时统一执行。
 
-`qian add identity` 安装的是组件与所选 Provider，本包不自行创建身份服务。扩展只需依赖 Definition 即可调用当前主体、Person/Membership 投影、会话与连接器目录。
+`kun add identity` 安装的是组件与所选 Provider，本包不自行创建身份服务。扩展只需依赖 Definition 即可调用当前主体、Person/Membership 投影、会话与连接器目录。
 
 ## 框架依赖
 
@@ -41,9 +41,9 @@
 
 - **注册表 seam（R38）**：`IdentityDefinition.ConnectorsKey` 即 `Identity.Connectors`；`ctx.IdentityConnectors()` 返回绑定当前上下文的注册表，`Register(name, connector)` 等价于提供具名服务键 `Identity.Connectors:<name>`，组件清单的 `provides` 写同一个键。注册名必须等于清单 `Id`。挂在租户 scope 的同名注册遮蔽全局项；`Find` 与 `List` 只看得到当前 scope 可见的，被 restriction 过滤的与不存在的同样查不到，非法名字直接返回 null。`IIdentityService.Connectors` 按调用时的租户上下文解析。
 - **清单（connector.manifest）** 即 `ConnectorDescriptor`：`Id`（小写字母开头，小写字母、数字或连字符，最长 64，也是回调路径段）、`DisplayName`（1–64 字，无控制字符）、`Protocol`（小写短名，如 `oidc`）、`Terminals`（非空、不重复，取自 `ConnectorTerminals`：`pc` / `mobile` / `workbench`）、`ConfigSchema` 与 `CallbackTemplate`（固定为 `/connect/callback/{connectorId}`，回调由身份 Provider 统一接收）。`ConnectorManifest.Check` 逐项返回带 pointer 的字段错误，`Validate` 抛 INPUT_INVALID；注册时校验，TCK 用同一个校验器。
-- **配置 Schema 规则**：根与每个嵌套 object 都是 `"type": "object"` 且 `additionalProperties: false`；名字像密钥的属性（secret、password、token、credential、private key、api key）必须带 `x-qian-sensitive: true`；敏感属性必须是 string，且 `pattern` 以 `^secretRef://` 开头，即只能填 secretRef。描述本身不含任何配置值。
+- **配置 Schema 规则**：根与每个嵌套 object 都是 `"type": "object"` 且 `additionalProperties: false`；名字像密钥的属性（secret、password、token、credential、private key、api key）必须带 `x-kun-sensitive: true`；敏感属性必须是 string，且 `pattern` 以 `^secretRef://` 开头，即只能填 secretRef。描述本身不含任何配置值。
 - **上下文与失败**：`ConnectorContext` 带身份 Provider 生成的 state、nonce、PKCE `CodeVerifier` 与回调地址，连接器原样使用、不自己保存。协议失败抛 `ErrorException`：nonce 不符用 `AUTH_CONNECTOR_STATE_INVALID`，上游响应无效或签名不符用 `BAD_GATEWAY`，上游超时用 `GATEWAY_TIMEOUT`；上游的 `error` 回调由 Provider 先行处理，不会传给连接器。`ExternalAssertion.Profile` 只放展示用资料，`ToString` 不打印内容。
-- **错误码**：`IdentityErrors` 增加连接器登录的四个业务码 `AUTH_CONNECTOR_STATE_INVALID`（422）、`AUTH_CONNECTOR_DENIED`（422）、`AUTH_BINDING_CONFLICT`（409，不透露对方账号）、`AUTH_BINDING_EXPIRED`（422）；归属 `qian.identity`，随身份 Provider 挂载登记，不进平台内置目录。依赖方 Kun.Identity.Client 的登录回调复用前两个码（state 失效、发行方拒绝），外壳只需识别一套。
+- **错误码**：`IdentityErrors` 增加连接器登录的四个业务码 `AUTH_CONNECTOR_STATE_INVALID`（422）、`AUTH_CONNECTOR_DENIED`（422）、`AUTH_BINDING_CONFLICT`（409，不透露对方账号）、`AUTH_BINDING_EXPIRED`（422）；归属 `kun.identity`，随身份 Provider 挂载登记，不进平台内置目录。依赖方 Kun.Identity.Client 的登录回调复用前两个码（state 失效、发行方拒绝），外壳只需识别一套。
 
 通用 OIDC 连接器见 [Kun.Identity.Connector.Oidc](../Kun.Identity.Connector.Oidc/README.md)。
 
@@ -54,7 +54,7 @@
 - 业务类：`CONNECTION_NOT_ENABLED`（409，本租户没打开这个连接器，或是平台身份）、`CONNECTION_REQUIRED`（409，本人还没连接）、`CONNECTION_REAUTH_REQUIRED`（409，连接已失效）、`CONNECTION_SCOPE_INSUFFICIENT`（409，对方说授权范围不够）、`CONNECTION_FLOW_STATE_INVALID`（422，回调的 state 或 `iss` 对不上）、`CONNECTION_DENIED`（422，成员在对方取消或对方拒绝）。
 - 协议类：`CONNECTION_ADDRESS_NOT_ALLOWED`（502，连接器的地址解析到没有放行的内网地址或云元数据地址；不可原样重试，文案里不带地址）。
 
-它们归属 `qian.identity`，随 `IdentityErrors.Register` 一起登记，不进平台内置目录；导出样例在 `contracts/v0/fixtures/error-catalog.valid.json`，`ConnectionErrorsTests` 比对防漂移。用到它们的接口契约在 `contracts/identity/v1/connections-account.openapi.json` 与 `connections-gateway.openapi.json`，接口本身还没有实现（规划，S1-IDP-049、S1-IDP-050）。
+它们归属 `kun.identity`，随 `IdentityErrors.Register` 一起登记，不进平台内置目录；导出样例在 `contracts/v0/fixtures/error-catalog.valid.json`，`ConnectionErrorsTests` 比对防漂移。用到它们的接口契约在 `contracts/identity/v1/connections-account.openapi.json` 与 `connections-gateway.openapi.json`，接口本身还没有实现（规划，S1-IDP-049、S1-IDP-050）。
 
 `IAuthenticatorFactor` 提供挑战与验证端口。AuthenticationProof 复制临时材料、禁止默认打印／JSON 序列化并在 Dispose 时清零；失败携带 Error，由宿主映射为 ErrorDetail，不自建错误体。
 
@@ -77,4 +77,4 @@
 
 `IIdentityDirectory` 由 Identity Server 提供，服务键为 `IdentityDefinition.DirectoryKey`，经 `ctx.IdentityDirectory()` 解析。契约涵盖租户组织类型、单棵组织树、岗位树与责任人、用户组、多归属及主归属、1:1 用户档案、成员列表、状态和批量三态；租户从可信上下文读取，不接受输入 tenant_id。档案联系方式只返回掩码。运行时和 HTTP 安全边界、字段及真实验收见 [Identity Server 组织目录](../Kun.Identity.Server/README.md#组织目录)。
 
-真实禁用能力 `qian.identity.server/directory.member.disable` 由 Server 的 SDK `CapabilitySource` 从实际绑定派生，write + confirm，带标准 idempotencyKey 及 Agent 确认字段。`DirectoryOperations` 仅保留尚未实现的物理清除安全边界：destructive 且 AgentExpose=false（humanOnly）、Executable=false；不重复维护禁用能力目录，也不为未实现的清除操作登记可执行能力。目录派生查询、SCIM 和 directory.* 事件留在 S1-IDP-010。
+真实禁用能力 `kun.identity.server/directory.member.disable` 由 Server 的 SDK `CapabilitySource` 从实际绑定派生，write + confirm，带标准 idempotencyKey 及 Agent 确认字段。`DirectoryOperations` 仅保留尚未实现的物理清除安全边界：destructive 且 AgentExpose=false（humanOnly）、Executable=false；不重复维护禁用能力目录，也不为未实现的清除操作登记可执行能力。目录派生查询、SCIM 和 directory.* 事件留在 S1-IDP-010。

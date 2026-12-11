@@ -9,7 +9,7 @@ namespace Kun.Capabilities;
 public sealed class CapabilitiesDbContext(DbContextOptions<CapabilitiesDbContext> options, ITenantContext tenant) : KunStrictDbContext(options, tenant)
 {
     /// <summary>本组件的数据 schema。</summary>
-    public const string Schema = "plugin_qian_capabilities";
+    public const string Schema = "plugin_kun_capabilities";
     internal const string ReceiptsTable = "invoke_receipts";
     // 回执体的硬上限（UTF-8 字节），与组件配置 receiptMaxBytes 的最大值一致。
     internal const int ReceiptResponseLimit = 1048576;

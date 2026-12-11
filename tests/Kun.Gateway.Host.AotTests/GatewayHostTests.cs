@@ -29,11 +29,11 @@ public sealed class GatewayHostTests(PostgresFixture postgres, RedisFixture redi
     : IClassFixture<PostgresFixture>, IClassFixture<RedisFixture>, IClassFixture<RealApolloFixture>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private const string S2sIssuer = "https://gateway.qian.native/s2s";
+    private const string S2sIssuer = "https://gateway.kun.native/s2s";
     [Fact]
     public async Task 实际生产宿主运行完整依赖_Cookie与Bearer换S2S_真实Apollo与密钥访问入审计链()
     {
-        var directory = Directory.CreateTempSubdirectory("qian-gateway-host-").FullName;
+        var directory = Directory.CreateTempSubdirectory("jiangxin-gateway-host-").FullName;
         try
         {
             var database = await NativeAuditDatabase.Create(postgres, Ct);
@@ -48,7 +48,7 @@ public sealed class GatewayHostTests(PostgresFixture postgres, RedisFixture redi
             await apollo.CreateAppAsync(appId, Ct);
             // 初始发行地址只来自真实 Apollo 发布；JWT 的 iss 断言能证明生产配置源被使用。
             await apollo.PublishAsync(appId, "Gateway:Issuer", S2sIssuer, Ct);
-            var secretsRoot = Path.Combine(directory, "secrets"); Directory.CreateDirectory(Path.Combine(secretsRoot, "qian", "identity"));
+            var secretsRoot = Path.Combine(directory, "secrets"); Directory.CreateDirectory(Path.Combine(secretsRoot, "kun", "identity"));
             var auditFile = Path.Combine(secretsRoot, "audit"); var platformFile = Path.Combine(secretsRoot, "platform-audit");
             var redisFile = Path.Combine(secretsRoot, "redis"); var tlsFile = Path.Combine(secretsRoot, "tls.pfx"); var signingFile = Path.Combine(secretsRoot, "signing.pem");
             await GatewayProcess.PrivateFile(auditFile, database.TenantConnection, Ct);
@@ -56,7 +56,7 @@ public sealed class GatewayHostTests(PostgresFixture postgres, RedisFixture redi
             await GatewayProcess.PrivateFile(redisFile, redis.ConnectionString, Ct);
             await GatewayProcess.PrivateFile(tlsFile, tls.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pkcs12), Ct);
             await GatewayProcess.PrivateFile(signingFile, signing.ExportRSAPrivateKeyPem(), Ct);
-            await GatewayProcess.PrivateFile(Path.Combine(secretsRoot, "qian", "identity", "client-secret"), identity.Secret, Ct);
+            await GatewayProcess.PrivateFile(Path.Combine(secretsRoot, "kun", "identity", "client-secret"), identity.Secret, Ct);
             var configuration = new
             {
                 Urls = address.AbsoluteUri,
@@ -66,8 +66,8 @@ public sealed class GatewayHostTests(PostgresFixture postgres, RedisFixture redi
                 {
                     IdentityIssuer = identity.Issuer, IdentityAudience = IdentityServerHost.Resource,
                     Issuer = "https://bootstrap.invalid/s2s", SigningKeyPath = signingFile, PublicKeyPath = Path.Combine(secretsRoot, "public.pem"),
-                    TrustedProxyNetworks = Array.Empty<string>(), Routes = new[] { new { Id = "platform", Path = "/api/{**rest}", Cluster = "qian-platform", RateLimiterPolicy = "tenant" } },
-                    Clusters = new[] { new { Id = "qian-platform", Address = downstream.Address } }
+                    TrustedProxyNetworks = Array.Empty<string>(), Routes = new[] { new { Id = "platform", Path = "/api/{**rest}", Cluster = "jiangxin-platform", RateLimiterPolicy = "tenant" } },
+                    Clusters = new[] { new { Id = "jiangxin-platform", Address = downstream.Address } }
                 },
                 Identity = new { ClientId = IdentityServerHost.ClientId, RedirectUri = new Uri(address, "auth/callback").AbsoluteUri,
                     SecretMountRoot = secretsRoot, DataProtectionKeysDirectory = Path.Combine(directory, "data-protection") },
@@ -95,7 +95,7 @@ public sealed class GatewayHostTests(PostgresFixture postgres, RedisFixture redi
             var jwt = new JsonWebToken(first.Token); Assert.Equal(S2sIssuer, jwt.Issuer);
             Assert.Equal(identity.Tenant.ToString("D"), jwt.GetClaim("tenant_id").Value);
             Assert.Equal(identity.Person.ToString("D"), jwt.Subject);
-            Assert.Equal("qian-platform", Assert.Single(jwt.Audiences)); Assert.Equal(60, (jwt.ValidTo - jwt.ValidFrom).TotalSeconds);
+            Assert.Equal("jiangxin-platform", Assert.Single(jwt.Audiences)); Assert.Equal(60, (jwt.ValidTo - jwt.ValidFrom).TotalSeconds);
             Assert.False(string.Equals(sessionCookie.Value, jwt.GetClaim("session_id").Value, StringComparison.Ordinal), "S2S 不能泄漏不透明会话 Cookie。");
             using (var payload = JsonDocument.Parse(Base64UrlEncoder.DecodeBytes(jwt.EncodedPayload)))
             {
@@ -123,7 +123,7 @@ public sealed class GatewayHostTests(PostgresFixture postgres, RedisFixture redi
             }
             Assert.Empty(downstream.Requests);
             await using var audit = await NativeAuditReader.Start(database, Ct);
-            var initial = await WaitAudit(audit, entries => entries.Any(e => e.Record.CapabilityId == "qian.config:secret:resolve") &&
+            var initial = await WaitAudit(audit, entries => entries.Any(e => e.Record.CapabilityId == "kun.config:secret:resolve") &&
                 entries.Any(e => e.Record.CapabilityId == ConfigEvents.ReleaseAppliedCapabilityId));
             var previous = initial.Count(e => e.Record.CapabilityId == ConfigEvents.ReleaseAppliedCapabilityId);
             await apollo.PublishAsync(appId, "Acceptance:Revision", "second", Ct);
@@ -149,7 +149,7 @@ public sealed class GatewayHostTests(PostgresFixture postgres, RedisFixture redi
         services.AddKunIdentityClient(new IdentityClientOptions
         {
             Authority = new Uri(identity.Issuer), ClientId = IdentityServerHost.ClientId, Resource = IdentityServerHost.Resource,
-            RedirectUri = new Uri(address, "auth/callback"), RequireHttpsMetadata = false, SessionKeyPrefix = "qian:gateway:sessions:"
+            RedirectUri = new Uri(address, "auth/callback"), RequireHttpsMetadata = false, SessionKeyPrefix = "kun:gateway:sessions:"
         });
         return services.BuildServiceProvider();
     }
@@ -179,7 +179,7 @@ public sealed class GatewayHostTests(PostgresFixture postgres, RedisFixture redi
             var token = header[7..]; var keys = new JsonWebKeySet(await client.GetStringAsync(jwks, http.RequestAborted));
             var result = await new JsonWebTokenHandler().ValidateTokenAsync(token, new TokenValidationParameters
             {
-                ValidateIssuer = true, ValidIssuer = S2sIssuer, ValidateAudience = true, ValidAudience = "qian-platform", ValidateIssuerSigningKey = true,
+                ValidateIssuer = true, ValidIssuer = S2sIssuer, ValidateAudience = true, ValidAudience = "jiangxin-platform", ValidateIssuerSigningKey = true,
                 IssuerSigningKeys = keys.GetSigningKeys(), ValidAlgorithms = [SecurityAlgorithms.RsaSha256], RequireSignedTokens = true,
                 RequireExpirationTime = true, ValidateLifetime = true, ClockSkew = TimeSpan.Zero
             });

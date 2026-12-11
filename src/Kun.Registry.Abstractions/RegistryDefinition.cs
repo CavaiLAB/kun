@@ -9,9 +9,9 @@ public static class RegistryDefinition
     /// <summary>平台注册表服务键。</summary>
     public static readonly ServiceKey Key = new("Registry");
     /// <summary>管理面读取 scope 视图的权限点（R32）：持有者对未挂载条目得到 403 原因码，其他调用者与不存在同为 404。</summary>
-    public const string ScopeReadPermission = "qian.registry:scope:read";
+    public const string ScopeReadPermission = "kun.registry:scope:read";
     /// <summary>写入租户 scope patch 的权限点；默认只授予租户 Owner，权益端口缺席时仍拒绝租户写入。</summary>
-    public const string ScopeWritePermission = "qian.registry:scope:write";
+    public const string ScopeWritePermission = "kun.registry:scope:write";
     /// <summary>取得已挂载的平台注册表。</summary>
     public static IRegistryService Registry(this IPluginContext context) => context.Inject<IRegistryService>(Key);
 }

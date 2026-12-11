@@ -12,7 +12,7 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.AddColumn<string>(
                 name: "category",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "marketplace_submissions",
                 type: "character varying(48)",
                 maxLength: 48,
@@ -21,7 +21,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.AddColumn<string>(
                 name: "tags_json",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "marketplace_submissions",
                 type: "jsonb",
                 nullable: false,
@@ -29,7 +29,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.AddColumn<string>(
                 name: "category",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "marketplace_packages",
                 type: "character varying(48)",
                 maxLength: 48,
@@ -38,7 +38,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.AddColumn<string>(
                 name: "publisher",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "marketplace_packages",
                 type: "character varying(64)",
                 maxLength: 64,
@@ -47,7 +47,7 @@ namespace Kun.Identity.Server.Migrations
 
             migrationBuilder.AddColumn<string>(
                 name: "tags_json",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "marketplace_packages",
                 type: "jsonb",
                 nullable: false,
@@ -59,27 +59,27 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.DropColumn(
                 name: "category",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "marketplace_submissions");
 
             migrationBuilder.DropColumn(
                 name: "tags_json",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "marketplace_submissions");
 
             migrationBuilder.DropColumn(
                 name: "category",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "marketplace_packages");
 
             migrationBuilder.DropColumn(
                 name: "publisher",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "marketplace_packages");
 
             migrationBuilder.DropColumn(
                 name: "tags_json",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "marketplace_packages");
         }
     }

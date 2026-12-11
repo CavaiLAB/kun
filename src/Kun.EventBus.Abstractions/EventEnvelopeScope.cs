@@ -1,7 +1,7 @@
 namespace Kun.EventBus;
 
 /// <summary>集成事件的来源：谁、以哪个组件的名义、因哪一次调用发布。信封的 producer、actor 与因果链取自这里。</summary>
-/// <param name="Producer">发布方组件 id，如 <c>qian.sample.crm</c>。</param>
+/// <param name="Producer">发布方组件 id，如 <c>kun.sample.crm</c>。</param>
 /// <param name="Actor">触发事件的主体。</param>
 public sealed record EventOrigin(string Producer, EventActor Actor)
 {

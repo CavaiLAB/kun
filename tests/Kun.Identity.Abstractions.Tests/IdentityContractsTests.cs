@@ -220,7 +220,7 @@ public sealed class IdentityContractsTests
         await using var runtime = new PluginLoader(services);
         using var config = JsonDocument.Parse("{}");
         var provider = new FakeIdentity();
-        var entry = new PluginEntry("identity", "qian.identity.client", "1.0.0", ScopeKey.Global, 0, config.RootElement.Clone());
+        var entry = new PluginEntry("identity", "kun.identity.client", "1.0.0", ScopeKey.Global, 0, config.RootElement.Clone());
         await runtime.MountAsync([new PluginDefinition(entry, new Provider(provider), [IdentityDefinition.Key])], TestContext.Current.CancellationToken);
         Assert.Same(provider, runtime.GetContext("identity", ScopeKey.Global).Identity());
     }

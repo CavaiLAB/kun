@@ -167,7 +167,7 @@ internal sealed partial class DirectoryService
                 .AnyAsync(m => m.PersonId == person && m.DirectoryDeleted && m.Status != AccountStatuses.Purged, ct).ConfigureAwait(false) ? owner : null;
         }
         if (deleted is not { } subject) return;
-        var actor = EventEnvelopeScope.Current?.Actor.Id ?? "qian.identity";
+        var actor = EventEnvelopeScope.Current?.Actor.Id ?? "kun.identity";
         foreach (var role in RolesRevokedOnRestore)
             await grants.RevokeAsync(role, "user", subject.ToString("D"), actor, ct).ConfigureAwait(false);
     }
@@ -191,7 +191,7 @@ internal sealed partial class DirectoryService
     private async Task<IReadOnlyList<string>> GrantInitialRoleAsync(Guid tenantId, Guid personId, CancellationToken ct)
     {
         if (_context.Plugin.Scoped(new ScopeKey("tenant", tenantId.ToString("D"))).TryInject<ITenantRoleGrant>(TenantRoleGrant.Key) is not { } grants) return [];
-        var actor = EventEnvelopeScope.Current?.Actor.Id ?? "qian.identity";
+        var actor = EventEnvelopeScope.Current?.Actor.Id ?? "kun.identity";
         await grants.AssignAsync(InitialMemberRole, "user", personId.ToString("D"), actor, ct).ConfigureAwait(false);
         return [InitialMemberRole];
     }

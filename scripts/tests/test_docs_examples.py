@@ -211,7 +211,7 @@ class CheckTests(unittest.TestCase):
         self.assertIn("程序集版本 2026.11.21.0", self.problems())
 
     def test_an_excerpt_must_be_a_subset_of_the_sample_file(self) -> None:
-        self.edit("samples/Kun.Sample.Crm/metadata/roles.json", '"qian.sample.crm:customer:read"', '"qian.sample.crm:customer:write"')
+        self.edit("samples/Kun.Sample.Crm/metadata/roles.json", '"kun.sample.crm:customer:read"', '"kun.sample.crm:customer:write"')
         self.assertIn("节选自 samples/Kun.Sample.Crm/metadata/roles.json", self.problems())
 
     def test_prose_the_steps_assert_on_must_stay(self) -> None:

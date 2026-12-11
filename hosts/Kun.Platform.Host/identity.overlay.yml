@@ -4,10 +4,10 @@
 # 2. 加开通申请组件（identity profile 的形状）：申请人接口与公开页走身份分支，运营接口进平台宿主的运营端点组。
 # issuer 是占位值：环境 overlay 必须给出本环境的规范 HTTPS 身份发行方地址。
 - id: identity
-  plugin: qian.identity.server
+  plugin: kun.identity.server
   disabled: false
   config:
     issuer: https://id.example.internal/
 - id: tenancy.signup
-  plugin: qian.tenancy.signup
+  plugin: kun.tenancy.signup
   config: {}

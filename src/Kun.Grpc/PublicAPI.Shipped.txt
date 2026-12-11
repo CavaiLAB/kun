@@ -6,7 +6,7 @@ Kun.Grpc.Interceptors.TenantGrpcClientInterceptor.TenantGrpcClientInterceptor(Ku
 Kun.Grpc.Interceptors.TenantGrpcServerInterceptor
 Kun.Grpc.Interceptors.TenantGrpcServerInterceptor.TenantGrpcServerInterceptor(Kun.Core.MultiTenancy.ITenantContext! tenant) -> void
 Kun.Grpc.Interceptors.TenantGrpcServerInterceptor.TenantGrpcServerInterceptor(Kun.Core.MultiTenancy.ITenantContext! tenant, Kun.MultiTenancy.TenantRequestMode mode = Kun.MultiTenancy.TenantRequestMode.TenantRequired) -> void
-const Kun.Grpc.Interceptors.TenantGrpcServerInterceptor.ErrorDetailTrailer = "qian-error-bin" -> string!
+const Kun.Grpc.Interceptors.TenantGrpcServerInterceptor.ErrorDetailTrailer = "kun-error-bin" -> string!
 override Kun.Grpc.Interceptors.TenantGrpcClientInterceptor.AsyncClientStreamingCall<TRequest, TResponse>(Grpc.Core.Interceptors.ClientInterceptorContext<TRequest!, TResponse!> context, Grpc.Core.Interceptors.Interceptor.AsyncClientStreamingCallContinuation<TRequest!, TResponse!>! continuation) -> Grpc.Core.AsyncClientStreamingCall<TRequest!, TResponse!>!
 override Kun.Grpc.Interceptors.TenantGrpcClientInterceptor.AsyncDuplexStreamingCall<TRequest, TResponse>(Grpc.Core.Interceptors.ClientInterceptorContext<TRequest!, TResponse!> context, Grpc.Core.Interceptors.Interceptor.AsyncDuplexStreamingCallContinuation<TRequest!, TResponse!>! continuation) -> Grpc.Core.AsyncDuplexStreamingCall<TRequest!, TResponse!>!
 override Kun.Grpc.Interceptors.TenantGrpcClientInterceptor.AsyncServerStreamingCall<TRequest, TResponse>(TRequest! request, Grpc.Core.Interceptors.ClientInterceptorContext<TRequest!, TResponse!> context, Grpc.Core.Interceptors.Interceptor.AsyncServerStreamingCallContinuation<TRequest!, TResponse!>! continuation) -> Grpc.Core.AsyncServerStreamingCall<TResponse!>!

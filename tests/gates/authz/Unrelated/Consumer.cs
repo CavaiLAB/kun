@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Kun.Authorization.Rbac.Abstractions;
 
 internal sealed record Protected : IRequest<int>, IPermissionProtectedRequest
-{ public static IReadOnlyList<string> RequiredPermissions => ["qian.sample:record:read"]; }
+{ public static IReadOnlyList<string> RequiredPermissions => ["kun.sample:record:read"]; }
 internal sealed class Handler : IRequestHandler<Protected, int>
 { public ValueTask<int> Handle(Protected request, CancellationToken token) => ValueTask.FromResult(1); }
 

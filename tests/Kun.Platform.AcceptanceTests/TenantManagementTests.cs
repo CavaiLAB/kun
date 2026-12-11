@@ -33,7 +33,7 @@ public sealed partial class TenantOperationsTests(PostgresFixture postgres) : Cr
         var source = business.App.Services.GetRequiredService<CrmCommandRuntime>().Loader.GetContext("tenancy", ScopeKey.Global);
         // 放行审计的条数：平台链上引导时安装、激活 system 组件的生命周期条目（S1-RT-037）不算。
         async Task<int> AuditCount() => (await ReadPlatformChain(source))
-            .Count(entry => !entry.Record.CapabilityId.StartsWith("qian.lifecycle/plugin-revision.", StringComparison.Ordinal));
+            .Count(entry => !entry.Record.CapabilityId.StartsWith("kun.lifecycle/plugin-revision.", StringComparison.Ordinal));
         foreach (var token in new[] { (string?)null, business.Token(A, "", "root", "user"), business.Token(null, "", "intruder", "user") })
         {
             var status = token is null ? HttpStatusCode.Unauthorized : HttpStatusCode.Forbidden;
@@ -88,11 +88,11 @@ public sealed partial class TenantOperationsTests(PostgresFixture postgres) : Cr
         }
         // 放行审计：平台链上引导时安装、激活 system 组件的生命周期条目（S1-RT-037）另算。
         var records = (await ReadPlatformChain(source))
-            .Where(entry => !entry.Record.CapabilityId.StartsWith("qian.lifecycle/plugin-revision.", StringComparison.Ordinal)).ToList();
+            .Where(entry => !entry.Record.CapabilityId.StartsWith("kun.lifecycle/plugin-revision.", StringComparison.Ordinal)).ToList();
         Assert.Equal(7, records.Count);
         Assert.Equal("create,read,read,edit,edit,edit,read", string.Join(",", records.Select(entry => entry.Record.Payload.GetProperty("permission").GetString()!.Split(':')[^1])));
         Assert.All(records, entry => Assert.Equal("superadmin", entry.Record.Payload.GetProperty("bypass").GetString()));
-        var contract = await management.Services.GetRequiredService<IHttpContractSource>().CompileDocumentAsync("qian.tenancy", Ct);
+        var contract = await management.Services.GetRequiredService<IHttpContractSource>().CompileDocumentAsync("kun.tenancy", Ct);
         Assert.Equal(13, contract.GetProperty("paths").EnumerateObject().Count());
         Assert.True(contract.GetProperty("paths").GetProperty(path).TryGetProperty("post", out var post));
         Assert.True(contract.GetProperty("paths").GetProperty(path + "/{id}").TryGetProperty("put", out _));
@@ -111,13 +111,13 @@ public sealed partial class TenantOperationsTests(PostgresFixture postgres) : Cr
             foreach (var operation in route.Value!.AsObject())
                 foreach (var status in ExpectedErrors) Assert.NotNull(operation.Value!["responses"]![status]!["content"]![ErrorDetailJson.MediaType]);
         Assert.True((await source.Audit().VerifyPlatformAsync(source, Ct)).Valid);
-        var contractPath = Path.Combine(RepositoryRoot(), "plugins/qian.tenancy/contracts/http-v1.openapi.json");
-        if (Environment.GetEnvironmentVariable("QIAN_UPDATE_TENANCY_CONTRACT") == "1")
+        var contractPath = Path.Combine(RepositoryRoot(), "plugins/kun.tenancy/contracts/http-v1.openapi.json");
+        if (Environment.GetEnvironmentVariable("KUN_UPDATE_TENANCY_CONTRACT") == "1")
         { Directory.CreateDirectory(Path.GetDirectoryName(contractPath)!); File.WriteAllText(contractPath, JsonSerializer.Serialize(contract, ContractJson) + "\n"); }
         var published = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(contractPath));
         Assert.True(JsonElement.DeepEquals(published, contract), "真实端点与发布契约漂移。");
         var runtime = business.App.Services.GetRequiredService<CrmCommandRuntime>().Loader;
-        var probe = new OasDiffOpenApiProbe(Environment.GetEnvironmentVariable("QIAN_OASDIFF_PATH")!);
+        var probe = new OasDiffOpenApiProbe(Environment.GetEnvironmentVariable("KUN_OASDIFF_PATH")!);
         foreach (var change in new[] { "remove-put", "response-type" })
         {
             var candidate = document.DeepClone();
@@ -128,17 +128,17 @@ public sealed partial class TenantOperationsTests(PostgresFixture postgres) : Cr
                 output["properties"]!["name"] = new JsonObject { ["type"] = "integer" };
             }
             await runtime.UnmountAsync("tenancy", ScopeKey.Global, Ct);
-            await runtime.MountAsync([new PluginDefinition(new PluginEntry("tenancy", "qian.tenancy", "1.0.0", ScopeKey.Global, 0,
-                JsonSerializer.SerializeToElement(new { })), new OpenApiContractPlugin(new TenancyPlugin(), probe, "qian.tenancy.http/v1", published,
+            await runtime.MountAsync([new PluginDefinition(new PluginEntry("tenancy", "kun.tenancy", "1.0.0", ScopeKey.Global, 0,
+                JsonSerializer.SerializeToElement(new { })), new OpenApiContractPlugin(new TenancyPlugin(), probe, "kun.tenancy.http/v1", published,
                     JsonSerializer.SerializeToElement(candidate)), [TenancyDefinition.Key, Kun.Plugin.Sdk.CommandPolicies.TenancyKey])], Ct);
             Assert.Equal(PluginState.Failed, runtime.GetState("tenancy", ScopeKey.Global));
             var rejected = Assert.IsType<ErrorException>(runtime.GetFailure("tenancy", ScopeKey.Global));
             Assert.Equal("PRECONDITION_FAILED", rejected.Error.Code.Code);
-            Assert.Equal("#/contracts/qian.tenancy.http~1v1", rejected.Error.Pointer);
+            Assert.Equal("#/contracts/kun.tenancy.http~1v1", rejected.Error.Pointer);
         }
-        var admitted = new OpenApiContractPlugin(new TenancyPlugin(), probe, "qian.tenancy.http/v1", published, contract);
+        var admitted = new OpenApiContractPlugin(new TenancyPlugin(), probe, "kun.tenancy.http/v1", published, contract);
         await runtime.UnmountAsync("tenancy", ScopeKey.Global, Ct);
-        await runtime.MountAsync([new PluginDefinition(new PluginEntry("tenancy", "qian.tenancy", "1.0.0", ScopeKey.Global, 0,
+        await runtime.MountAsync([new PluginDefinition(new PluginEntry("tenancy", "kun.tenancy", "1.0.0", ScopeKey.Global, 0,
             JsonSerializer.SerializeToElement(new { })), admitted, [TenancyDefinition.Key, Kun.Plugin.Sdk.CommandPolicies.TenancyKey])], Ct);
         Assert.True(runtime.GetState("tenancy", ScopeKey.Global) == PluginState.Ready, runtime.GetFailure("tenancy", ScopeKey.Global)?.ToString());
 
@@ -165,15 +165,15 @@ public sealed partial class TenantOperationsTests(PostgresFixture postgres) : Cr
         var source = loader.GetContext("tenancy", ScopeKey.Global);
         var authz = loader.DumpConfig().Single(entry => entry.Id == "authz");
         var audit = loader.DumpConfig().Single(entry => entry.Id == "audit");
-        var catalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("qian.tenancy", "1.0.0",
-            JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/qian.tenancy/metadata/permissions.json"))), JsonSerializer.SerializeToElement(Array.Empty<object>()));
+        var catalog = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("kun.tenancy", "1.0.0",
+            JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/kun.tenancy/metadata/permissions.json"))), JsonSerializer.SerializeToElement(Array.Empty<object>()));
         await Authz(false, true); await Denied("platform_role_not_configured");
         await Authz(true, false); await Denied("permission_not_registered");
         await Authz(true, true); await loader.UnmountAsync("audit", ScopeKey.Global, Ct); await Denied("audit_unavailable");
         await loader.MountAsync([new PluginDefinition(audit, new AuditPlugin(), [AuditDefinition.Key, Kun.Plugin.Sdk.CommandPolicies.AuditKey])], Ct);
         Assert.Equal(PluginState.Ready, loader.GetState("audit", ScopeKey.Global));
         // 平台链上只有引导时安装、激活 system 组件的生命周期条目（S1-RT-037），没有放行审计。
-        Assert.All(await ReadPlatformChain(source), entry => Assert.StartsWith("qian.lifecycle/plugin-revision.", entry.Record.CapabilityId, StringComparison.Ordinal));
+        Assert.All(await ReadPlatformChain(source), entry => Assert.StartsWith("kun.lifecycle/plugin-revision.", entry.Record.CapabilityId, StringComparison.Ordinal));
         Assert.Equal(3, logs.Entries.Count);
 
         async Task Authz(bool role, bool declared)
@@ -190,7 +190,7 @@ public sealed partial class TenantOperationsTests(PostgresFixture postgres) : Cr
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode); Assert.Equal("AUTHZ_DENIED", ErrorDetailJson.Deserialize(body)!.Code);
             Assert.DoesNotContain(reason, body, StringComparison.Ordinal);
             var logged = logs.Entries.Last(); Assert.Equal(reason, logged["Reason"]); Assert.Equal("root", logged["Subject"]);
-            Assert.Equal("qian.tenancy:tenant:read", logged["Permission"]);
+            Assert.Equal("kun.tenancy:tenant:read", logged["Permission"]);
         }
     }
 }

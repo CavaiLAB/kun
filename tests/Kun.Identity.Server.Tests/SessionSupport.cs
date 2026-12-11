@@ -41,7 +41,7 @@ internal static partial class SessionSupport
     /// <summary>Outbox 里指定类型的全部事件信封，按发生顺序。</summary>
     internal static async Task<IReadOnlyList<KunEventEnvelope>> EventsOf(AccountsHost.Running host, string type)
     {
-        var joined = await host.Text("SELECT coalesce(string_agg(payload, E'\\n' ORDER BY occurred_at, id), '') FROM plugin_qian_identity.outbox_messages WHERE event_type_id = @t", ("t", type));
+        var joined = await host.Text("SELECT coalesce(string_agg(payload, E'\\n' ORDER BY occurred_at, id), '') FROM plugin_kun_identity.outbox_messages WHERE event_type_id = @t", ("t", type));
         return joined.Length == 0 ? [] : [.. joined.Split('\n').Select(KunEventEnvelope.Parse)];
     }
 
@@ -105,7 +105,7 @@ internal static partial class SessionSupport
     /// <summary>某 Person 已吊销的会话，按建立顺序（时间戳相同时顺序不确定，调用方需要时再排序）。</summary>
     internal static async Task<Guid[]> RevokedSessions(AccountsHost.Running host, Guid person)
     {
-        var text = await host.Text("SELECT coalesce(string_agg(id::text, ',' ORDER BY created_at), '') FROM plugin_qian_identity.sessions WHERE person_id = @p::uuid AND revoked_at IS NOT NULL", ("p", Id(person)));
+        var text = await host.Text("SELECT coalesce(string_agg(id::text, ',' ORDER BY created_at), '') FROM plugin_kun_identity.sessions WHERE person_id = @p::uuid AND revoked_at IS NOT NULL", ("p", Id(person)));
         return text.Length == 0 ? [] : [.. text.Split(',').Select(Guid.Parse)];
     }
 

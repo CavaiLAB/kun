@@ -1,8 +1,8 @@
 # Kun.Authorization.Rbac
 
-Authz seam 的 Provider，Definition 为 Kun.Authorization.Rbac.Abstractions。组件表面为 metadata/permissions.json、metadata/roles.json；平台来源为 Registry 的宿主预装声明，独立模式来源为 PermissionAttribute 或随包 metadata。通过 qian.authz 装入 platform，也支持 standalone；qian add authz 的完整安装、正式发布仍按各项门禁验收。
+Authz seam 的 Provider，Definition 为 Kun.Authorization.Rbac.Abstractions。组件表面为 metadata/permissions.json、metadata/roles.json；平台来源为 Registry 的宿主预装声明，独立模式来源为 PermissionAttribute 或随包 metadata。通过 kun.authz 装入 platform，也支持 standalone；kun add authz 的完整安装、正式发布仍按各项门禁验收。
 
-本包已实现：声明编译与目录持久化、租户角色与默认授权、活动权限登记、真实 RBAC 判定（Check / BatchCheck / ListPermissions / ListAllowedActions / Explain）与主体快照缓存、平台超管显式旁路与审计、组件入口 `AuthzPlugin`（目录登记、命令 PEP、`tenant/provisioned` 时实例化默认角色）、当前主体的有效权限（HTTP 端点 `GET /api/authz/me/permissions` 在 Kun.Authorization.AspNetCore），以及 S1-AZ-004 的三处强制执行点（HTTP 端点、gRPC 拦截器、命令管道共用的执行端口）、决策审计、identity_revision 服务端比对、授权变更事件与两条授予守卫（见「强制执行点与决策审计」），和 S1-AZ-009 的「授权变更 → 身份修订递增」（同进程宿主，见同名小节）。组织 / 岗位 / 组继承（S1-AZ-005，依赖 S1-IDP-009 组织目录）、管理 API 与角色 CRUD（S1-AZ-005）、数据与字段权限编译（S2）、真实开户编排派发 `tenant/provisioned`（S1-TEN-003）以及 `qian add authz` 的可安装组件仍未完成，不能以声明解析代替授权成功。各项工作与验收记录在 S1-AZ-002 / S1-AZ-003 任务文件中。
+本包已实现：声明编译与目录持久化、租户角色与默认授权、活动权限登记、真实 RBAC 判定（Check / BatchCheck / ListPermissions / ListAllowedActions / Explain）与主体快照缓存、平台超管显式旁路与审计、组件入口 `AuthzPlugin`（目录登记、命令 PEP、`tenant/provisioned` 时实例化默认角色）、当前主体的有效权限（HTTP 端点 `GET /api/authz/me/permissions` 在 Kun.Authorization.AspNetCore），以及 S1-AZ-004 的三处强制执行点（HTTP 端点、gRPC 拦截器、命令管道共用的执行端口）、决策审计、identity_revision 服务端比对、授权变更事件与两条授予守卫（见「强制执行点与决策审计」），和 S1-AZ-009 的「授权变更 → 身份修订递增」（同进程宿主，见同名小节）。组织 / 岗位 / 组继承（S1-AZ-005，依赖 S1-IDP-009 组织目录）、管理 API 与角色 CRUD（S1-AZ-005）、数据与字段权限编译（S2）、真实开户编排派发 `tenant/provisioned`（S1-TEN-003）以及 `kun add authz` 的可安装组件仍未完成，不能以声明解析代替授权成功。各项工作与验收记录在 S1-AZ-002 / S1-AZ-003 任务文件中。
 
 ## 声明编译
 
@@ -15,7 +15,7 @@ Authz seam 的 Provider，Definition 为 Kun.Authorization.Rbac.Abstractions。�
 
 ## 目录持久化
 
-`AuthzDbContext` 继承 KunStrictDbContext 并使用 plugin_qian_authz；宿主通过 Data 强制装配连接与应用角色边界。内部目录存储把 permission_catalogs、permission_definitions、resource_types、policy_packs 放在同一事务中，组件/版本维度的 PostgreSQL 事务锁防止多副本竞争。相同版本、相同内容幂等；内容不同返回 CONFLICT，原目录保持不变，新内容需新版本。
+`AuthzDbContext` 继承 KunStrictDbContext 并使用 plugin_kun_authz；宿主通过 Data 强制装配连接与应用角色边界。内部目录存储把 permission_catalogs、permission_definitions、resource_types、policy_packs 放在同一事务中，组件/版本维度的 PostgreSQL 事务锁防止多副本竞争。相同版本、相同内容幂等；内容不同返回 CONFLICT，原目录保持不变，新内容需新版本。
 
 这些是全局声明表，尚不包含主体角色授予，不以全局元数据可读替代租户数据授权。真实 PostgreSQL 测试使用无超级用户、无 BYPASSRLS 的应用角色；验证权限/资源/模板落库、两宿主冲突不覆盖，以及策略包写入阶段数据库触发器拒绝时整笔回滚。平台 metadata 与真实属性声明在同一版本真实登记后仍是同一份行，不产生重复。
 
@@ -31,7 +31,7 @@ roles、role_assignments、grants 保留可空 tenant_id 的平台角色存储�
 
 ## 活动权限与资源的可逆注册
 
-`PermissionRegistry` 实现 Definition 中的 `IPermissionRegistry` / `IResourceTypeRegistry`，服务键分别为 `AuthzPermissions` 与 `AuthzResourceTypes`（`qian.authz.resource-type/v1` 保留为扩展点契约名）。声明按组件版本读取，避免两个版本的风险或终端配置相互覆盖。持久目录、活动注册、主体授权是三个独立状态：有目录记录不等于当前已挂载，有活动声明也不等于用户已获得授权。
+`PermissionRegistry` 实现 Definition 中的 `IPermissionRegistry` / `IResourceTypeRegistry`，服务键分别为 `AuthzPermissions` 与 `AuthzResourceTypes`（`kun.authz.resource-type/v1` 保留为扩展点契约名）。声明按组件版本读取，避免两个版本的风险或终端配置相互覆盖。持久目录、活动注册、主体授权是三个独立状态：有目录记录不等于当前已挂载，有活动声明也不等于用户已获得授权。
 
 `Register` 与 `RegisterResources` 返回可交给 `ctx.Effect` 的释放句柄。整批先检查冲突再登记；相同声明可以有多个独立持有者，最后一个释放时才消失。旧句柄重复释放不会误删后来重新登记的条目。显式资源描述撤销后，可回退为仍由权限点派生的资源身份；仅有资源描述不会凭空产生权限。
 
@@ -61,17 +61,17 @@ roles、role_assignments、grants 保留可空 tenant_id 的平台角色存储�
 
 权限目录有三种来源，对应三个构造方式：`new AuthzPlugin()` 不预置目录，组件经 `AuthzPermissions` 自行登记；`new AuthzPlugin(catalogs)` 用于独立宿主，目录由宿主从 PermissionAttribute 或随包 metadata 编译后传入（每个组件一份），依赖 Data；`AuthzPlugin.FromInstalledComponents()` 用于平台宿主，Apply 时从 `ctx.Registry()` 的预装组件读取 metadata/permissions.json 与 roles.json（缺 roles.json 视为没有默认角色），依赖 Data 与 Registry，宿主须登记 `ISurfaceReader`。Apply 对每份目录先持久化（同版本同内容幂等，内容不同 CONFLICT 使 Apply 失败），再登记活动声明并交给 Effect。平台模式只读 Apply 时的预装快照；运行期新安装组件的目录登记不在本组件内。
 
-服务键按 R101 统一为单段名称：`AuthzPermissions`、`AuthzSuperadminBypass`、`AuthzResourceTypes` 与 `AuthzTenantRoleGrant`，现已进入代码派生的 provides；消费者可以将对应 Definition 键写入 inject。扩展点契约 ID `qian.authz.resource-type/v1` 保持不变。租户开户编排始终通过 `TenantRoleGrant.Key` 取用，不保留旧两段式键的隐式别名。
+服务键按 R101 统一为单段名称：`AuthzPermissions`、`AuthzSuperadminBypass`、`AuthzResourceTypes` 与 `AuthzTenantRoleGrant`，现已进入代码派生的 provides；消费者可以将对应 Definition 键写入 inject。扩展点契约 ID `kun.authz.resource-type/v1` 保持不变。租户开户编排始终通过 `TenantRoleGrant.Key` 取用，不保留旧两段式键的隐式别名。
 
 配置只接受三个字段：`advancedMode` 只能为 false（S1 没有高级模式，数据 / 字段权限编译属 S2）；可选的 `platformRole` 是专用平台授权登录角色名，配置后旁路才可能放行，未配置时旁路端口仍在但一律拒绝（`platform_role_not_configured`），因为清单的 provides 是静态的，缺配置不等于放行；可选的 `decisionLogSampling`（0–1，缺省 1）是放行判定写入决策审计的采样比例。宿主还须登记授权变更事件类型（`AddKunEventBus(r => r.RegisterAuthzEvents())`，Apply 时校验）与处理器（`AddKunMediator(m => m.AddKunAuthzEvents())`）。tenant scope 装载、未知字段、非法角色名都使 Apply 失败；`platformRole` 指向的连接若是普通应用凭据（可继承、能读租户授权表），Apply 以 `KunDataMisconfiguredException` 失败。
 
 数据与字段端口在 S2 编译器交付前恒拒绝：`GetExpressionAsync` 返回恒假表达式，`IFieldPolicy` 不给任何可读、可写字段。
 
-`plugins/qian.authz` 的代码字段与配置 Schema 已派生，provides 包含上述七个服务键与 `CommandAuthorization`；清单已去掉 `x-skeleton`（R144 ③，平台镜像预装、经平台生产宿主装配）；`qian add authz` 的独立安装仍待 S1-RT-040。配置 Schema 对应 advancedMode、decisionLogSampling 与 platformRole 三个实际解析字段。
+`plugins/kun.authz` 的代码字段与配置 Schema 已派生，provides 包含上述七个服务键与 `CommandAuthorization`；清单已去掉 `x-skeleton`（R144 ③，平台镜像预装、经平台生产宿主装配）；`kun add authz` 的独立安装仍待 S1-RT-040。配置 Schema 对应 advancedMode、decisionLogSampling 与 platformRole 三个实际解析字段。
 
 ## 租户开通（tenant/provisioned）
 
-`AuthzPlugin` 以 serial 模式监听 `tenant/provisioned`（组件规格 §6.3：qian.authz 监听开通事件实例化 metadata/roles.json 的默认角色）。只接受 `qian.tenancy` 在目标租户 scope 派发、事件主体即该租户的通知，其余以 INPUT_INVALID 拒绝且不写任何行，与 hooks 桥接的生产方校验相同。通过后进入该租户上下文，在一个事务里建四个内置角色（tenant.owner / admin / developer / user），并为尚未装进该租户的每个组件实例化默认策略：模板里的角色不存在时建出，授权按组件当前版本写入。已装任意版本的组件保持不变，所以重复投递幂等，也不会把旧租户静默升到新模板（版本升级归 Lifecycle 的租户级升级）；没有实际变更时授权修订号不递增，已缓存的判定快照继续有效。监听器返回 null，不读载荷里的 plan（S1 的默认角色不随套餐变化）。
+`AuthzPlugin` 以 serial 模式监听 `tenant/provisioned`（组件规格 §6.3：kun.authz 监听开通事件实例化 metadata/roles.json 的默认角色）。只接受 `kun.tenancy` 在目标租户 scope 派发、事件主体即该租户的通知，其余以 INPUT_INVALID 拒绝且不写任何行，与 hooks 桥接的生产方校验相同。通过后进入该租户上下文，在一个事务里建四个内置角色（tenant.owner / admin / developer / user），并为尚未装进该租户的每个组件实例化默认策略：模板里的角色不存在时建出，授权按组件当前版本写入。已装任意版本的组件保持不变，所以重复投递幂等，也不会把旧租户静默升到新模板（版本升级归 Lifecycle 的租户级升级）；没有实际变更时授权修订号不递增，已缓存的判定快照继续有效。监听器返回 null，不读载荷里的 plan（S1 的默认角色不随套餐变化）。
 
 开通只建角色与默认授权，不绑定任何主体：租户管理员的 Membership 与初始授权由开通编排写入（S1-TEN-003），之后的角色分配走授权管理 API（S1-AZ-005）。开通编排须在派发 `tenant/provisioned` 之后再写初始授权，否则内置角色尚不存在；真实开户流程派发本事件的接线同样归 S1-TEN-003。
 
@@ -79,15 +79,15 @@ roles、role_assignments、grants 保留可空 tenant_id 的平台角色存储�
 
 `IAuthzService.ListEffectivePermissionsAsync(subject)` 列出主体经角色授权命中的权限点：按当前租户的策略安装版本取活动声明，逐个求值，只返回存在匹配授权的条目，按权限点序数排序。每条为 `EffectiveGrant(Definition, Allowed, Reason)`，与同一上下文下 Check 的结果一致；需要 step-up 或终端证明的权限点照样列出，`Allowed` 为 false、原因为 `step_up_required` 或 `terminal_context_required`，界面据此提示二次验证而不是隐藏入口。主体无效、租户上下文缺失或不一致、平台主体都返回空列表，不抛错、不泄露其它租户。
 
-HTTP 端点由 Kun.Authorization.AspNetCore 提供：`MapKunAuthz(source)` 登记 `GET /api/authz/me/permissions`，`source` 返回可注入 `Authz` 的插件上下文（参考应用传入 authz 组件按请求租户收窄的上下文）。主体与租户只取自已认证请求（`ICurrentUser`），不读请求参数；未认证 401（UNAUTHENTICATED），委托令牌与 Agent 主体在 S1 一律 403（AUTHZ_DENIED），授权组件未就绪或已卸载时与不存在同为 404，响应带 `Cache-Control: private, no-store`。响应为 `{ items: [{ permission, resource, action, risk, stepUp, terminals, allowed, reason }] }`，resource 为组件前缀的资源类型（如 `qian.sample.crm:customer`），risk 为 low / medium / high / critical。授权的其余 HTTP 端点（Check / Explain、角色与授权管理）归 S1-AZ-005。
+HTTP 端点由 Kun.Authorization.AspNetCore 提供：`MapKunAuthz(source)` 登记 `GET /api/authz/me/permissions`，`source` 返回可注入 `Authz` 的插件上下文（参考应用传入 authz 组件按请求租户收窄的上下文）。主体与租户只取自已认证请求（`ICurrentUser`），不读请求参数；未认证 401（UNAUTHENTICATED），委托令牌与 Agent 主体在 S1 一律 403（AUTHZ_DENIED），授权组件未就绪或已卸载时与不存在同为 404，响应带 `Cache-Control: private, no-store`。响应为 `{ items: [{ permission, resource, action, risk, stepUp, terminals, allowed, reason }] }`，resource 为组件前缀的资源类型（如 `kun.sample.crm:customer`），risk 为 low / medium / high / critical。授权的其余 HTTP 端点（Check / Explain、角色与授权管理）归 S1-AZ-005。
 
-参考应用 TCK（Kun.Sample.Crm.Tests 的 `参考应用清单经tenant_provisioned实例化默认角色_…`）在真实宿主上验证：清单声明的 customer 读、写、导出登记为全名；非 qian.tenancy 生产方或主体不符的通知被拒；新租户经真实 qian.tenancy 上下文派发开通后，Owner 经 HTTP 读到三项（导出 high、step-up、web 终端、allowed=false），使用者只读到 read，与 Check 一致；重复开通不改变任何行与修订；卸载 Provider 后端点 404，持久目录与授予保留。平台模式由 Kun.Registry.Tests 的 `平台模式Authz从预装组件读取权限目录_…` 验证：从注册表预装组件编译、持久化并登记目录，开通后按 qian.registry 的默认角色授权，卸载后活动声明撤销。
+参考应用 TCK（Kun.Sample.Crm.Tests 的 `参考应用清单经tenant_provisioned实例化默认角色_…`）在真实宿主上验证：清单声明的 customer 读、写、导出登记为全名；非 kun.tenancy 生产方或主体不符的通知被拒；新租户经真实 kun.tenancy 上下文派发开通后，Owner 经 HTTP 读到三项（导出 high、step-up、web 终端、allowed=false），使用者只读到 read，与 Check 一致；重复开通不改变任何行与修订；卸载 Provider 后端点 404，持久目录与授予保留。平台模式由 Kun.Registry.Tests 的 `平台模式Authz从预装组件读取权限目录_…` 验证：从注册表预装组件编译、持久化并登记目录，开通后按 kun.registry 的默认角色授权，卸载后活动声明撤销。
 
 ## 平台超管显式旁路（ADR-006 D6.3 / D6.11）
 
 `ISuperadminBypass.AuthorizeAsync(SuperadminAccess)` 是平台超管的唯一放行路径：调用方以平台主体（TenantId 为 null、种类 user）显式请求，普通判定对平台主体一律拒绝。放行条件依次为：通道合法；目标租户与当前租户上下文一致（租户资源须在目标租户的上下文中判定，平台资源须无租户上下文）；权限点已登记（租户资源要求该组件策略已装进目标租户且版本仍在活动登记中，平台资源要求持久目录中某个版本仍在活动登记中）；主体持有效期内的 `platform.superadmin`；审计写入成功。任一条件不满足即拒绝，只给稳定原因码，不写审计。
 
-放行前先写审计：租户资源经 `IAuditWriter.AppendAsync` 记入目标租户的链，平台资源经 `AppendPlatformAsync` 以 Authz 组件自己的 global 上下文为生产方记入平台链。记录的能力 ID 为 `qian.authz/superadmin.bypass`，结果 `allowed`，payload 为 `{ bypass: "superadmin", role: "platform.superadmin", permission }`，资源与通道取自请求，输入哈希由权限、租户、资源、通道算出。Audit 未装配或写入失败一律拒绝。放行结果的原因为 `superadmin_bypass`，命中策略为 `role:platform.superadmin` 与 `bypass:superadmin`。
+放行前先写审计：租户资源经 `IAuditWriter.AppendAsync` 记入目标租户的链，平台资源经 `AppendPlatformAsync` 以 Authz 组件自己的 global 上下文为生产方记入平台链。记录的能力 ID 为 `kun.authz/superadmin.bypass`，结果 `allowed`，payload 为 `{ bypass: "superadmin", role: "platform.superadmin", permission }`，资源与通道取自请求，输入哈希由权限、租户、资源、通道算出。Audit 未装配或写入失败一律拒绝。放行结果的原因为 `superadmin_bypass`，命中策略为 `role:platform.superadmin` 与 `bypass:superadmin`。
 
 超管对租户不可见：超管的角色与绑定只存平台行，旁路不在目标租户创建任何角色、绑定或成员记录，租户的成员视图看不到超管，审计链里看得到（D6.11「对租户不可见，但审计可见」）。注册表管理面的 scope 视图已接入：平台主体在目标租户上下文中读取时只走旁路，见 Kun.Registry 主文档。tenancy 运营接口（S1-TEN-006，R85）按同一端口以平台资源接入。
 
@@ -97,7 +97,7 @@ HTTP 端点由 Kun.Authorization.AspNetCore 提供：`MapKunAuthz(source)` 登�
 
 ### 平台角色存储与专用登录
 
-平台角色行（tenant_id 为 null 的 roles / role_assignments）只经专用平台授权登录读写，形式与审计平台链相同：宿主在迁移阶段用 `AuthzPlatformAccess.CreateMigrationSql(role)` 改写这两张表的 `qian_tenant_guard` 策略，普通租户凭据仍只能读写当前租户的行，平台登录只能在无租户上下文时读写平台行；平台登录只获授这两张表的增删改查，没有授权表、修订表的任何权限。角色须事先独立创建为受限 NOINHERIT LOGIN、无角色成员关系，凭据由宿主单独绑定为 `PlatformAuthzDbContext` 的连接，不写进配置。每次使用前校验当前与会话角色都是该登录、属性受限、表权限符合上述边界。
+平台角色行（tenant_id 为 null 的 roles / role_assignments）只经专用平台授权登录读写，形式与审计平台链相同：宿主在迁移阶段用 `AuthzPlatformAccess.CreateMigrationSql(role)` 改写这两张表的 `kun_tenant_guard` 策略，普通租户凭据仍只能读写当前租户的行，平台登录只能在无租户上下文时读写平台行；平台登录只获授这两张表的增删改查，没有授权表、修订表的任何权限。角色须事先独立创建为受限 NOINHERIT LOGIN、无角色成员关系，凭据由宿主单独绑定为 `PlatformAuthzDbContext` 的连接，不写进配置。每次使用前校验当前与会话角色都是该登录、属性受限、表权限符合上述边界。
 
 内部 `PostgresPlatformRoleStore` 只供平台运营流程与测试引导：授予与撤销必须在无租户上下文中进行（从某个租户的请求里顺手提升被拒绝），只授予人类用户；判定时临时退到无租户上下文读取平台行，退出后恢复原上下文。授予平台超管的管理能力属 humanOnly（PRD 7.5 Agent 契约），随 S1-AZ-005 的管理 API 交付。真实 PG 测试验证：应用角色看不到、也写不进平台行；平台登录看不到租户行、读不到授权表；在租户上下文中授予被拒；平台登录复用普通凭据时组件装载失败。
 
@@ -131,7 +131,7 @@ DataScopeComposition.ForResource 只建立逻辑计划：同角色 AND（重复�
 
 ### 决策审计
 
-每次判定经 `IAuditService` 写进当前租户的哈希链（平台主体的拒绝写平台链，平台链未配置时只能记日志）：能力 ID `qian.authz/decision`、契约版本 1.0.0，actor 为被判定的主体，channel 为请求通道，resource 为请求资源，result 为 `allowed` / `denied`，输入哈希只盖 `[permission, resource, entryPoint, target, channel]`，payload 为 `{ permission, entryPoint, target, resource, decision, reason, matchedRoles, matchedGrants, missing, matchedPolicies, identityRevision, bypass }`（与解释同源，不含输入原文）。拒绝必记；放行按配置 `decisionLogSampling`（0–1，缺省 1）采样。Audit 未装配 → `audit_unavailable` 拒绝，三处入口都把它映射为 404（审计组件已卸载时整个入口不可用，与不存在同为 404，S1-AUD-001 口径）；审计写入失败 → 放行变为拒绝（`decision_log_failed`），拒绝保留原因但 `Logged=false`。参考宿主从配置 `Authz:DecisionLogSampling` 读采样（缺省 1）；CRM 测试里早于本任务、按命令审计数断言链长的用例以 0 启动（拒绝仍必记），PEP 验收显式传 1。超管旁路放行自带 `qian.authz/superadmin.bypass` 审计，不再重复记录。一次 HTTP 请求若再进入命令管道，HTTP PEP 与命令 PEP 各记一条。命令管道的放行决策随命令的可串行化事务提交（`EnforcementRequest.Transaction`，经 `AppendEnlistedAsync`）：命令自己的审计条目在同一事务里接在它后面，链上不会出现该事务快照之外的条目；拒绝会让命令事务回滚，所以拒绝独立写入。每次判定后 emit `authz/decided`；`authz/checking` 是 waterfall，其它组件可在链上观察或包裹判定（只在 global scope 登记可见）。
+每次判定经 `IAuditService` 写进当前租户的哈希链（平台主体的拒绝写平台链，平台链未配置时只能记日志）：能力 ID `kun.authz/decision`、契约版本 1.0.0，actor 为被判定的主体，channel 为请求通道，resource 为请求资源，result 为 `allowed` / `denied`，输入哈希只盖 `[permission, resource, entryPoint, target, channel]`，payload 为 `{ permission, entryPoint, target, resource, decision, reason, matchedRoles, matchedGrants, missing, matchedPolicies, identityRevision, bypass }`（与解释同源，不含输入原文）。拒绝必记；放行按配置 `decisionLogSampling`（0–1，缺省 1）采样。Audit 未装配 → `audit_unavailable` 拒绝，三处入口都把它映射为 404（审计组件已卸载时整个入口不可用，与不存在同为 404，S1-AUD-001 口径）；审计写入失败 → 放行变为拒绝（`decision_log_failed`），拒绝保留原因但 `Logged=false`。参考宿主从配置 `Authz:DecisionLogSampling` 读采样（缺省 1）；CRM 测试里早于本任务、按命令审计数断言链长的用例以 0 启动（拒绝仍必记），PEP 验收显式传 1。超管旁路放行自带 `kun.authz/superadmin.bypass` 审计，不再重复记录。一次 HTTP 请求若再进入命令管道，HTTP PEP 与命令 PEP 各记一条。命令管道的放行决策随命令的可串行化事务提交（`EnforcementRequest.Transaction`，经 `AppendEnlistedAsync`）：命令自己的审计条目在同一事务里接在它后面，链上不会出现该事务快照之外的条目；拒绝会让命令事务回滚，所以拒绝独立写入。每次判定后 emit `authz/decided`；`authz/checking` 是 waterfall，其它组件可在链上观察或包裹判定（只在 global scope 登记可见）。
 
 ### identity_revision 服务端比对
 
@@ -150,13 +150,13 @@ DataScopeComposition.ForResource 只建立逻辑计划：同角色 AND（重复�
 - user 主体不是 GUID，或该租户没有它的成员身份（`NOT_FOUND`）；
 - 身份组件不在本进程（`TryInject` 取不到账号端口）。
 
-`authz.role.changed.v1`（建角色、组件默认授权安装）不扇出，判定经租户授权修订即时生效。授权变更已提交，所以这一步不回滚、不向调用方抛错：瞬时故障按 50 → 400 毫秒退避重试，总预算 3 秒，用尽即记警告。计量 `Kun.Authorization.Rbac` / `qian.authz.identity_revision.propagations` 的 tag 为 `outcome`（bumped / skipped / failed）与 `reason`（跳过或失败的稳定原因，不含主体标识）。
+`authz.role.changed.v1`（建角色、组件默认授权安装）不扇出，判定经租户授权修订即时生效。授权变更已提交，所以这一步不回滚、不向调用方抛错：瞬时故障按 50 → 400 毫秒退避重试，总预算 3 秒，用尽即记警告。计量 `Kun.Authorization.Rbac` / `kun.authz.identity_revision.propagations` 的 tag 为 `outcome`（bumped / skipped / failed）与 `reason`（跳过或失败的稳定原因，不含主体标识）。
 
 宿主除把身份组件装进同一个 PluginLoader 外不需要额外接线。拆分部署（platform / identity 两个 Pod）里账号端口不在本进程，这一步一律跳过，由身份侧订阅 `authz.grant.changed.v1` 闭环（S1-IDP-012，随 S1-EVT-002）；同进程宿主不要再登记那个订阅，否则一次变更递增两次。
 
 ### 授权变更事件
 
-`PostgresTenantRoleStore.Write` 有实际变更时在同一事务里：递增租户授权修订 → 修订行作为聚合根 Raise `AuthzChange` 领域事件 → 宿主登记的 `AddKunAuthzEvents` 处理器经 `IIntegrationEventBus` 把 `authz.grant.changed.v1`（subjectType、subjectId、roleCode、change：assigned / updated / revoked、authzRevision）与 `authz.role.changed.v1`（roleCode、change：created / grants_installed、pluginId、pluginVersion、authzRevision）写进 Outbox，提交即可见。信封：producer `qian.authz`，actor 为 service `qian.authz` 代操作者（命令管道内沿用当前信封作用域）。宿主须 `AddKunEventBus(r => r.RegisterAuthzEvents())`（Apply 时校验，缺则装载失败）与 `AddKunMediator(m => m.AddKunAuthzEvents())`（缺则写入在提交前失败、整笔回滚）。没有实际变更（重复开通、撤销不存在的绑定）不发事件、不递增修订。
+`PostgresTenantRoleStore.Write` 有实际变更时在同一事务里：递增租户授权修订 → 修订行作为聚合根 Raise `AuthzChange` 领域事件 → 宿主登记的 `AddKunAuthzEvents` 处理器经 `IIntegrationEventBus` 把 `authz.grant.changed.v1`（subjectType、subjectId、roleCode、change：assigned / updated / revoked、authzRevision）与 `authz.role.changed.v1`（roleCode、change：created / grants_installed、pluginId、pluginVersion、authzRevision）写进 Outbox，提交即可见。信封：producer `kun.authz`，actor 为 service `kun.authz` 代操作者（命令管道内沿用当前信封作用域）。宿主须 `AddKunEventBus(r => r.RegisterAuthzEvents())`（Apply 时校验，缺则装载失败）与 `AddKunMediator(m => m.AddKunAuthzEvents())`（缺则写入在提交前失败、整笔回滚）。没有实际变更（重复开通、撤销不存在的绑定）不发事件、不递增修订。
 
 ### 两条授予守卫
 
@@ -165,11 +165,11 @@ DataScopeComposition.ForResource 只建立逻辑计划：同角色 AND（重复�
 
 ### HTTP 与 gRPC 适配（Kun.Authorization.AspNetCore）
 
-`AddKunAuthorization(http => ctx, options)` 登记授权处理器与结果处理器（`ctx` 通常是 authz 组件按请求租户收窄的上下文）。端点以 `RequireKunPermission("<plugin>:<resource>:<action>")` 声明权限点（可多次，全部须放行；同时加 `RequiresPermissionAttribute` 元数据，OpenAPI 写出 `x-qian-permission`，并声明 401 / 403 的 ErrorDetail 响应）。`UseKunAuthorization()` 放在 `UseAuthorization` 之后：带 `PluginEndpointBinding` 却未声明权限点的端点在生产模式（`options.Production ?? IHostEnvironment.IsProduction()`）缺省拒绝（403 并记决策日志 `permission_not_declared`），开发模式记警告放行；`[AllowAnonymous]` 与显式标记 `PermissionEnforcedInHandlerAttribute(reason)`（能力目录、菜单、执行入口这类按调用者可见性在处理器内判定的平台表面）不在缺省拒绝范围内，标记必须写明理由；未声明权限点的已认证端点（含这类标记端点）会对携带身份修订的租户主体核对修订下限，陈旧令牌返回 401。gRPC：`AddGrpc(o => o.AddKunAuthorizationInterceptor())`，四种调用形态在进入 handler 或读取首帧前对方法上的 `[RequiresPermission]` 逐个判定，未声明按同样规则缺省拒绝；拒绝为 `PermissionDenied`（401 → `Unauthenticated`，404 → `NotFound`），trailer `qian-error-bin` 携带 ErrorDetail。陈旧令牌（`identity_revision_stale`）在 HTTP 回 401 `UNAUTHENTICATED`、gRPC 回 `Unauthenticated`、命令管道抛 `UNAUTHENTICATED`，审计不可用回 404，其余拒绝 403。主体只取自 `ICurrentUser.Principal`（须与 JWT 的 sub / tenant_id / principal_kind 一致，否则 401），租户由已认证宿主建立；目标为 `METHOD 路由模板` 或 gRPC 方法全名；拒绝响应带 `Cache-Control: private, no-store`。tenancy 运营端点（`PlatformHttpContract`）沿用 S1-TEN-006 的处理器内旁路 PEP，本任务未改接。
+`AddKunAuthorization(http => ctx, options)` 登记授权处理器与结果处理器（`ctx` 通常是 authz 组件按请求租户收窄的上下文）。端点以 `RequireKunPermission("<plugin>:<resource>:<action>")` 声明权限点（可多次，全部须放行；同时加 `RequiresPermissionAttribute` 元数据，OpenAPI 写出 `x-kun-permission`，并声明 401 / 403 的 ErrorDetail 响应）。`UseKunAuthorization()` 放在 `UseAuthorization` 之后：带 `PluginEndpointBinding` 却未声明权限点的端点在生产模式（`options.Production ?? IHostEnvironment.IsProduction()`）缺省拒绝（403 并记决策日志 `permission_not_declared`），开发模式记警告放行；`[AllowAnonymous]` 与显式标记 `PermissionEnforcedInHandlerAttribute(reason)`（能力目录、菜单、执行入口这类按调用者可见性在处理器内判定的平台表面）不在缺省拒绝范围内，标记必须写明理由；未声明权限点的已认证端点（含这类标记端点）会对携带身份修订的租户主体核对修订下限，陈旧令牌返回 401。gRPC：`AddGrpc(o => o.AddKunAuthorizationInterceptor())`，四种调用形态在进入 handler 或读取首帧前对方法上的 `[RequiresPermission]` 逐个判定，未声明按同样规则缺省拒绝；拒绝为 `PermissionDenied`（401 → `Unauthenticated`，404 → `NotFound`），trailer `kun-error-bin` 携带 ErrorDetail。陈旧令牌（`identity_revision_stale`）在 HTTP 回 401 `UNAUTHENTICATED`、gRPC 回 `Unauthenticated`、命令管道抛 `UNAUTHENTICATED`，审计不可用回 404，其余拒绝 403。主体只取自 `ICurrentUser.Principal`（须与 JWT 的 sub / tenant_id / principal_kind 一致，否则 401），租户由已认证宿主建立；目标为 `METHOD 路由模板` 或 gRPC 方法全名；拒绝响应带 `Cache-Control: private, no-store`。tenancy 运营端点（`PlatformHttpContract`）沿用 S1-TEN-006 的处理器内旁路 PEP，本任务未改接。
 
 ### 验收记录
 
-Kun.Authorization.Rbac.Tests/EnforcementTests.cs（真实 PG、真实 Audit 链、真实 PluginLoader）：放行与拒绝各写一条决策日志且与 `ExplainDetailedAsync` 同源，七种边界一律拒绝并记录，无租户上下文抛错，采样 0 只省放行，卸载 Audit 后放行变 `audit_unavailable`；两宿主各自内存缓存下修订 2 出现后修订 1 的令牌在任一宿主立即拒绝、快照键带修订、撤销角色后 3 秒内 `no_matching_grant`；授权变更按修订号发出事件信封，漏装处理器时写入回滚；两条守卫经组件端口返回结构化错误且不落库；卸载 authz 时 `command/dispatching` 监听器、执行端口与错误码按登记逆序撤销、无残留、重装后只有一个监听器。Kun.Sample.Crm.Tests/AuthzEnforcementTests.cs（参考宿主，生产模式）：同一权限点 HTTP 200 / 403 与 gRPC 一元、服务端流 OK / PermissionDenied 一致，未声明的组件端点与 gRPC 方法缺省 403，每次判定进租户链；更高 identity_revision 出现后旧令牌 HTTP 401 `UNAUTHENTICATED`、gRPC `Unauthenticated`，移除角色后持最新修订的令牌 3 秒内 403，`authz.grant.changed.v1` 进 Outbox；OpenAPI 中每个组件端点带 `x-qian-permission` 与 401 / 403 响应。
+Kun.Authorization.Rbac.Tests/EnforcementTests.cs（真实 PG、真实 Audit 链、真实 PluginLoader）：放行与拒绝各写一条决策日志且与 `ExplainDetailedAsync` 同源，七种边界一律拒绝并记录，无租户上下文抛错，采样 0 只省放行，卸载 Audit 后放行变 `audit_unavailable`；两宿主各自内存缓存下修订 2 出现后修订 1 的令牌在任一宿主立即拒绝、快照键带修订、撤销角色后 3 秒内 `no_matching_grant`；授权变更按修订号发出事件信封，漏装处理器时写入回滚；两条守卫经组件端口返回结构化错误且不落库；卸载 authz 时 `command/dispatching` 监听器、执行端口与错误码按登记逆序撤销、无残留、重装后只有一个监听器。Kun.Sample.Crm.Tests/AuthzEnforcementTests.cs（参考宿主，生产模式）：同一权限点 HTTP 200 / 403 与 gRPC 一元、服务端流 OK / PermissionDenied 一致，未声明的组件端点与 gRPC 方法缺省 403，每次判定进租户链；更高 identity_revision 出现后旧令牌 HTTP 401 `UNAUTHENTICATED`、gRPC `Unauthenticated`，移除角色后持最新修订的令牌 3 秒内 403，`authz.grant.changed.v1` 进 Outbox；OpenAPI 中每个组件端点带 `x-kun-permission` 与 401 / 403 响应。
 
 S1-AZ-009：
 
@@ -185,6 +185,6 @@ S1-YUE-012：Kun.Sample.Crm.Tests/AuthzRevisionGuardTests.cs（参考宿主，�
 
 ## 清单入口与代码派生
 
-`plugins/qian.authz/.qian-plugin/plugin.json` 的稳定入口是 `AuthzComponent`，允许 global scope，依赖 `Data`，提供 `Authz`、`AuthzPermissions`、`AuthzResourceTypes`、`AuthzSuperadminBypass`、`AuthzSuperadminCheck`、`AuthzEnforcement`、`AuthzTenantRoleGrant` 与 `CommandAuthorization`。固定委托无参 `AuthzPlugin`，不预置权限目录；宿主可单独登记活动目录。`AuthzPlugin(catalogs)` 与 `FromInstalledComponents()` 保留为程序化装配构件，后者的额外 `Registry` 依赖不合并进此入口。
+`plugins/kun.authz/.kun-plugin/plugin.json` 的稳定入口是 `AuthzComponent`，允许 global scope，依赖 `Data`，提供 `Authz`、`AuthzPermissions`、`AuthzResourceTypes`、`AuthzSuperadminBypass`、`AuthzSuperadminCheck`、`AuthzEnforcement`、`AuthzTenantRoleGrant` 与 `CommandAuthorization`。固定委托无参 `AuthzPlugin`，不预置权限目录；宿主可单独登记活动目录。`AuthzPlugin(catalogs)` 与 `FromInstalledComponents()` 保留为程序化装配构件，后者的额外 `Registry` 依赖不合并进此入口。
 
-入口的 `Inject`、独立服务声明与 `ComponentConfiguration.Schema` 是清单代码字段及配置 Schema 的来源；通过 `qian-plugin sync` 更新组件目录，再用 `check` 验证漂移。元数据补齐不替代 `qian add` 的真实安装验收：清单已去掉 `x-skeleton`（R144 ③），安装路径是平台镜像预装，启动证据是[平台生产宿主](../../hosts/Kun.Platform.Host/README.md)的 profile 装配与集成测试；`qian add` 独立安装另见 S1-RT-040。
+入口的 `Inject`、独立服务声明与 `ComponentConfiguration.Schema` 是清单代码字段及配置 Schema 的来源；通过 `kun-plugin sync` 更新组件目录，再用 `check` 验证漂移。元数据补齐不替代 `kun add` 的真实安装验收：清单已去掉 `x-skeleton`（R144 ③），安装路径是平台镜像预装，启动证据是[平台生产宿主](../../hosts/Kun.Platform.Host/README.md)的 profile 装配与集成测试；`kun add` 独立安装另见 S1-RT-040。

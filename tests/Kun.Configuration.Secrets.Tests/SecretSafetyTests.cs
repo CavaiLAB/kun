@@ -9,7 +9,7 @@ public sealed class SecretSafetyTests
     [Theory]
     [InlineData("password", "synthetic-password")]
     [InlineData("client_secret", "synthetic-secret")]
-    [InlineData("QIAN_TOKEN", "synthetic-token")]
+    [InlineData("KUN_TOKEN", "synthetic-token")]
     [InlineData("credential", "eyJmb28iOiJiYXIifQ.c3ludGhldGlj.c2lnbmF0dXJl")]
     [InlineData("endpoint", "https://user:synthetic@example.test")]
     [InlineData("endpoint", "https://example.test?api_key=synthetic")]
@@ -51,10 +51,10 @@ public sealed class SecretSafetyTests
     public void Schema引用_组合_数组_扁平键_敏感父级都不能绕过()
     {
         using var schema = JsonDocument.Parse("""
-        {"$defs":{"credential":{"type":"string","x-qian-sensitive":true}},
+        {"$defs":{"credential":{"type":"string","x-kun-sensitive":true}},
          "properties":{"Service":{"properties":{"credential":{"allOf":[{"$ref":"#/$defs/credential"}]}}},
                        "list":{"items":{"$ref":"#/$defs/credential"}},
-                       "marked":{"x-qian-sensitive":true}}}
+                       "marked":{"x-kun-sensitive":true}}}
         """);
         using var plain = JsonDocument.Parse("""{"Service":{"credential":"plain"},"list":["plain"],"marked":{"child":"plain"}}""");
         Assert.Equal(3, SecretSafety.Scan(plain.RootElement, schema.RootElement).Count);
@@ -77,7 +77,7 @@ public sealed class SecretSafetyTests
     {
         // Apollo 每份快照都要扫描；同一模式在多线程下共享编译实例，并发建图与热匹配都不能误报 Schema 无效或漏掉敏感键。
         using var schema = JsonDocument.Parse("""
-            {"properties":{"Endpoints":{"patternProperties":{"^[a-z][a-z0-9-]*$":{"properties":{"Url":{"type":"string"}}},"^legacy_":{"x-qian-sensitive":true}}}}}
+            {"properties":{"Endpoints":{"patternProperties":{"^[a-z][a-z0-9-]*$":{"properties":{"Url":{"type":"string"}}},"^legacy_":{"x-kun-sensitive":true}}}}}
             """);
         var root = schema.RootElement;
         await Task.WhenAll(Enumerable.Range(0, 32).Select(worker => Task.Run(() =>
@@ -127,7 +127,7 @@ public sealed class SecretSafetyTests
         };
         foreach (var (pattern, key) in cases)
         {
-            var schema = JsonSerializer.SerializeToElement(new Dictionary<string, object> { ["patternProperties"] = new Dictionary<string, object> { [pattern] = new Dictionary<string, object> { ["x-qian-sensitive"] = true } } });
+            var schema = JsonSerializer.SerializeToElement(new Dictionary<string, object> { ["patternProperties"] = new Dictionary<string, object> { [pattern] = new Dictionary<string, object> { ["x-kun-sensitive"] = true } } });
             var plain = JsonSerializer.SerializeToElement(new Dictionary<string, string> { [key] = "plain" });
             var diagnostic = Assert.Single(SecretSafety.Scan(plain, schema));
             Assert.Equal(("CONFIG_SECRET_EXPOSED", "sensitive-schema"), (diagnostic.Code, diagnostic.Reason));
@@ -140,7 +140,7 @@ public sealed class SecretSafetyTests
     public void 动态键与配置键一样不区分大小写_大小写变体同样报告()
     {
         using var schema = JsonDocument.Parse("""
-            {"properties":{"Endpoints":{"patternProperties":{"^[a-z][a-z0-9-]*$":{"properties":{"Url":{"type":"string"}}},"^legacy_":{"x-qian-sensitive":true}}}}}
+            {"properties":{"Endpoints":{"patternProperties":{"^[a-z][a-z0-9-]*$":{"properties":{"Url":{"type":"string"}}},"^legacy_":{"x-kun-sensitive":true}}}}}
             """);
         foreach (var key in new[] { "Endpoints:legacy_billing", "Endpoints:Legacy_billing", "Endpoints:LEGACY_BILLING", "endpoints:Legacy_Billing" })
         {

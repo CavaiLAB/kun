@@ -11,7 +11,7 @@ namespace Kun.Tenancy.Signup;
 public sealed class TenancySignupDbContext(DbContextOptions<TenancySignupDbContext> options, ITenantContext tenant) : KunStrictDbContext(options, tenant)
 {
     /// <summary>组件独占的 schema。</summary>
-    public const string Schema = "plugin_qian_tenancy_signup";
+    public const string Schema = "plugin_kun_tenancy_signup";
     internal DbSet<SignupApplicationRow> Applications => Set<SignupApplicationRow>();
     internal DbSet<SignupVerificationRow> Verifications => Set<SignupVerificationRow>();
     internal DbSet<SignupSessionRow> Sessions => Set<SignupSessionRow>();

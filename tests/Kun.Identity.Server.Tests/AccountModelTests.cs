@@ -25,14 +25,14 @@ public sealed class AccountModelTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal("Phone:True,Email:True,Username:False", string.Join(',', person.Identifiers.Select(i => $"{i.Kind}:{i.Verified}")));
         Assert.DoesNotContain(person.Identifiers, i => i.Masked.Contains("13812345678", StringComparison.Ordinal) || i.Masked.Contains("Zhang.San", StringComparison.Ordinal));
         var id = person.Id.ToString("D");
-        var hash = await host.Text("SELECT password_hash FROM plugin_qian_identity.persons WHERE id = @id::uuid", ("id", id));
+        var hash = await host.Text("SELECT password_hash FROM plugin_kun_identity.persons WHERE id = @id::uuid", ("id", id));
         Assert.StartsWith("$argon2id$v=19$m=19456,t=2,p=1$", hash, StringComparison.Ordinal);
         Assert.DoesNotContain(Password, hash, StringComparison.Ordinal);
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.password_history WHERE person_id = @id::uuid", ("id", id)));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.password_history WHERE person_id = @id::uuid", ("id", id)));
         // 标识以规范形式入库：手机补国家码、邮箱与用户名小写。
         Assert.Equal("email=zhang.san@example.com,phone=+8613812345678,username=zhangsan",
-            await host.Text("SELECT string_agg(kind || '=' || value, ',' ORDER BY kind) FROM plugin_qian_identity.person_identifiers WHERE person_id = @id::uuid", ("id", id)));
-        Assert.Equal("true|0|[]", await host.Text("SELECT must_change_password::text || '|' || identity_revision::text || '|' || mfa_factors::text FROM plugin_qian_identity.persons WHERE id = @id::uuid", ("id", id)));
+            await host.Text("SELECT string_agg(kind || '=' || value, ',' ORDER BY kind) FROM plugin_kun_identity.person_identifiers WHERE person_id = @id::uuid", ("id", id)));
+        Assert.Equal("true|0|[]", await host.Text("SELECT must_change_password::text || '|' || identity_revision::text || '|' || mfa_factors::text FROM plugin_kun_identity.persons WHERE id = @id::uuid", ("id", id)));
         Assert.Equal(person.Id, (await host.Accounts.FindPersonAsync("+86 138-1234-5678", Ct))!.Id);
         Assert.Equal(person.Id, (await host.Accounts.FindPersonAsync("ZHANG.SAN@example.com", Ct))!.Id);
         Assert.Null(await host.Accounts.FindPersonAsync("13800000000", Ct));
@@ -43,12 +43,12 @@ public sealed class AccountModelTests(PostgresFixture postgres) : IClassFixture<
     {
         await using var host = await AccountsHost.Start(postgres);
         var (first, phone) = await CreatePerson(host);
-        var before = await host.Text("SELECT (SELECT count(*) FROM plugin_qian_identity.persons) || '/' || (SELECT count(*) FROM plugin_qian_identity.person_identifiers) || '/' || (SELECT count(*) FROM plugin_qian_identity.password_history)");
+        var before = await host.Text("SELECT (SELECT count(*) FROM plugin_kun_identity.persons) || '/' || (SELECT count(*) FROM plugin_kun_identity.person_identifiers) || '/' || (SELECT count(*) FROM plugin_kun_identity.password_history)");
         using var proof = Proof(Password);
         var rejected = await Rejected("IDENTIFIER_IN_USE", async () => await host.Accounts.CreatePersonAsync(new CreatePerson("李四", [new(IdentifierKind.Email, "free@example.com", true), new(IdentifierKind.Phone, "+86 " + phone, true)])
         { InitialPassword = proof }, Ct));
         Assert.Equal(409, rejected.Code.Status);
-        Assert.Equal(before, await host.Text("SELECT (SELECT count(*) FROM plugin_qian_identity.persons) || '/' || (SELECT count(*) FROM plugin_qian_identity.person_identifiers) || '/' || (SELECT count(*) FROM plugin_qian_identity.password_history)"));
+        Assert.Equal(before, await host.Text("SELECT (SELECT count(*) FROM plugin_kun_identity.persons) || '/' || (SELECT count(*) FROM plugin_kun_identity.person_identifiers) || '/' || (SELECT count(*) FROM plugin_kun_identity.password_history)"));
         Assert.Null(await host.Accounts.FindPersonAsync("free@example.com", Ct));
         Assert.Equal(first.Id, (await host.Accounts.FindPersonAsync(phone, Ct))!.Id);
         // 同一请求里重复的标识、非法的标识都是输入错误，同样不创建账号。
@@ -71,7 +71,7 @@ public sealed class AccountModelTests(PostgresFixture postgres) : IClassFixture<
         }));
         var winner = Assert.Single(racers, p => p is not null)!;
         Assert.Equal(11, racers.Count(p => p is null));
-        Assert.Equal("1/1", await host.Text("SELECT (SELECT count(*) FROM plugin_qian_identity.persons) || '/' || (SELECT count(*) FROM plugin_qian_identity.person_identifiers)"));
+        Assert.Equal("1/1", await host.Text("SELECT (SELECT count(*) FROM plugin_kun_identity.persons) || '/' || (SELECT count(*) FROM plugin_kun_identity.person_identifiers)"));
         Assert.Equal(winner.Id, (await host.Accounts.FindPersonAsync(shared, Ct))!.Id);
 
         var many = await Task.WhenAll(Enumerable.Range(0, 16).Select(async i =>
@@ -120,7 +120,7 @@ public sealed class AccountModelTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal([IdentifierKind.Email], removed.Identifiers.Select(i => i.Kind));
         await Rejected("LAST_VERIFIED_IDENTIFIER", async () => await host.Accounts.UnbindIdentifierAsync(person.Id, IdentifierKind.Email, "tester@example.com", Ct));
         // 解绑的标识是软删除：行保留（可审计），占用释放，别人可以绑定。
-        Assert.Equal("true", await host.Text("SELECT is_deleted::text FROM plugin_qian_identity.person_identifiers WHERE person_id = @id::uuid AND kind = 'phone'", ("id", person.Id.ToString("D"))));
+        Assert.Equal("true", await host.Text("SELECT is_deleted::text FROM plugin_kun_identity.person_identifiers WHERE person_id = @id::uuid AND kind = 'phone'", ("id", person.Id.ToString("D"))));
         var (other, _) = await CreatePerson(host, "接手人");
         var rebound = await host.Accounts.BindIdentifierAsync(other.Id, new IdentifierInput(IdentifierKind.Phone, phone, true), Ct);
         Assert.Equal(2, rebound.Identifiers.Count);
@@ -179,11 +179,11 @@ public sealed class AccountModelTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal("5", (await Rejected("PASSWORD_REUSED", () => Change(Password, Password))).Args["count"]);
         var chain = new[] { Password, "Passw0rd-Alpha-2", "Passw0rd-Alpha-3", "Passw0rd-Alpha-4", "Passw0rd-Alpha-5" };
         for (var i = 1; i < chain.Length; i++) await Change(chain[i - 1], chain[i]);
-        Assert.Equal("5", await host.Text("SELECT count(*) FROM plugin_qian_identity.password_history WHERE person_id = @id::uuid", ("id", person.Id.ToString("D"))));
+        Assert.Equal("5", await host.Text("SELECT count(*) FROM plugin_kun_identity.password_history WHERE person_id = @id::uuid", ("id", person.Id.ToString("D"))));
         // 历史里仍有最初的密码：不可复用；换掉最旧的之后才可以重新使用。
         await Rejected("PASSWORD_REUSED", () => Change(chain[4], Password));
         await Change(chain[4], "Passw0rd-Alpha-6");
-        Assert.Equal("5", await host.Text("SELECT count(*) FROM plugin_qian_identity.password_history WHERE person_id = @id::uuid", ("id", person.Id.ToString("D"))));
+        Assert.Equal("5", await host.Text("SELECT count(*) FROM plugin_kun_identity.password_history WHERE person_id = @id::uuid", ("id", person.Id.ToString("D"))));
         await Change("Passw0rd-Alpha-6", Password);
 
         // 改密使既有会话失效、身份修订递增；旧密码不再可用，新密码可以。
@@ -193,9 +193,9 @@ public sealed class AccountModelTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal(SignInStatus.Authenticated, (await host.SignIn.SignInAsync(Input(phone, Password), new LoginContext(), Ct)).Status);
         // 只落哈希：库里没有任何一处出现密码明文。
         foreach (var secret in chain.Append("Passw0rd-Alpha-6").Append("wrong-current-1"))
-            Assert.Equal("0", await host.Text("SELECT (SELECT count(*) FROM plugin_qian_identity.password_history WHERE hash LIKE '%' || @s || '%') + (SELECT count(*) FROM plugin_qian_identity.persons WHERE password_hash LIKE '%' || @s || '%') + (SELECT count(*) FROM plugin_qian_identity.login_audits WHERE reason LIKE '%' || @s || '%' OR user_agent LIKE '%' || @s || '%' OR identifier_masked LIKE '%' || @s || '%')", ("s", secret)));
+            Assert.Equal("0", await host.Text("SELECT (SELECT count(*) FROM plugin_kun_identity.password_history WHERE hash LIKE '%' || @s || '%') + (SELECT count(*) FROM plugin_kun_identity.persons WHERE password_hash LIKE '%' || @s || '%') + (SELECT count(*) FROM plugin_kun_identity.login_audits WHERE reason LIKE '%' || @s || '%' OR user_agent LIKE '%' || @s || '%' OR identifier_masked LIKE '%' || @s || '%')", ("s", secret)));
         // 改密事件只通知修订，不含密码或哈希。
-        var events = await host.Text("SELECT string_agg(event_type_id || ':' || payload, ' ') FROM plugin_qian_identity.outbox_messages WHERE event_type_id = 'identity.password_changed.v1'");
+        var events = await host.Text("SELECT string_agg(event_type_id || ':' || payload, ' ') FROM plugin_kun_identity.outbox_messages WHERE event_type_id = 'identity.password_changed.v1'");
         Assert.Contains("identity.password_changed.v1", events, StringComparison.Ordinal);
         Assert.DoesNotContain("argon2", events, StringComparison.Ordinal);
         Assert.DoesNotContain("Passw0rd", events, StringComparison.Ordinal);
@@ -214,7 +214,7 @@ public sealed class AccountModelTests(PostgresFixture postgres) : IClassFixture<
         Assert.Equal(SignInStatus.Failed, (await host.SignIn.SignInAsync(Input(phone, Password), new LoginContext(), Ct)).Status);
         var next = await host.SignIn.SignInAsync(Input(phone, "Reset-By-Ops-1"), new LoginContext(), Ct);
         Assert.Equal(SignInStatus.PasswordChangeRequired, next.Status);
-        Assert.Equal("true", await host.Text("SELECT must_change_password::text FROM plugin_qian_identity.persons WHERE id = @id::uuid", ("id", person.Id.ToString("D"))));
+        Assert.Equal("true", await host.Text("SELECT must_change_password::text FROM plugin_kun_identity.persons WHERE id = @id::uuid", ("id", person.Id.ToString("D"))));
         await Rejected("INPUT_INVALID", async () => { using var empty = Proof("Reset-By-Ops-2"); await host.Accounts.ResetPasswordAsync(person.Id, new PasswordReset(empty, ""), Ct); });
         await Rejected("PASSWORD_POLICY_VIOLATION", async () => { using var weak = Proof("weak"); await host.Accounts.ResetPasswordAsync(person.Id, new PasswordReset(weak, "ops_reset"), Ct); });
         await Rejected("NOT_FOUND", async () => { using var any = Proof("Reset-By-Ops-3"); await host.Accounts.ResetPasswordAsync(Guid.CreateVersion7(), new PasswordReset(any, "ops_reset"), Ct); });
@@ -233,7 +233,7 @@ public sealed class AccountModelTests(PostgresFixture postgres) : IClassFixture<
         var sixth = (await CreatePerson(host, "第六个")).Person;
         var limit = await Rejected("CARDINALITY_USER_LIMIT", async () => await Join(host, tenant, sixth.Id, "第六个"));
         Assert.Equal(("5", 422), (limit.Args["limit"], limit.Code.Status));
-        Assert.Equal("5", await host.Text("SELECT count(*) FROM plugin_qian_identity.memberships WHERE tenant_id = @t", ("t", tenant.Id.ToString("D"))));
+        Assert.Equal("5", await host.Text("SELECT count(*) FROM plugin_kun_identity.memberships WHERE tenant_id = @t", ("t", tenant.Id.ToString("D"))));
         // 租户管理员计入（同样被拒）；平台超管不是租户成员，不计入，也不受上限阻挡。
         await Rejected("CARDINALITY_USER_LIMIT", async () => await Join(host, tenant, sixth.Id, "第六个", admin: true));
         var platform = (await CreatePerson(host, "平台超管", platform: true)).Person;
@@ -254,7 +254,7 @@ public sealed class AccountModelTests(PostgresFixture postgres) : IClassFixture<
         }));
         Assert.Equal(1, results.Count(r => r == "ok"));
         Assert.Equal(5, results.Count(r => r == "CARDINALITY_USER_LIMIT"));
-        Assert.Equal("5", await host.Text("SELECT count(*) FROM plugin_qian_identity.memberships WHERE tenant_id = @t", ("t", contested.Id.ToString("D"))));
+        Assert.Equal("5", await host.Text("SELECT count(*) FROM plugin_kun_identity.memberships WHERE tenant_id = @t", ("t", contested.Id.ToString("D"))));
     }
 
     [Fact]
@@ -266,7 +266,7 @@ public sealed class AccountModelTests(PostgresFixture postgres) : IClassFixture<
         var first = await Join(host, a, person.Id, "张三");
         Assert.Equal(("zhangsan", AccountStatuses.Active, false, a.Id, person.Id), (first.Account, first.Status, first.IsTenantAdministrator, first.TenantId, first.PersonId));
         Assert.Equal(first.Id, (await Join(host, a, person.Id, "张三")).Id); // 重复建立幂等
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.memberships WHERE tenant_id = @t", ("t", a.Id.ToString("D"))));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.memberships WHERE tenant_id = @t", ("t", a.Id.ToString("D"))));
         await Rejected("CONFLICT", async () => await Join(host, a, person.Id, "张三", id: Guid.CreateVersion7())); // 指针不一致
         var (other, _) = await CreatePerson(host, "李四");
         await Rejected("ACCOUNT_IN_USE", async () => await Join(host, a, other.Id, "李四", account: "ZhangSan"));
@@ -285,9 +285,9 @@ public sealed class AccountModelTests(PostgresFixture postgres) : IClassFixture<
             Assert.Equal(second.Id, (await host.Service.GetMembershipAsync(second.Id, Ct))!.Id);
         }
         using (host.Tenant.BeginScope(b.Id)) Assert.Null(await host.Service.GetMembershipAsync(second.Id, Ct));
-        Assert.Equal("0", await AppRoleText(postgres, "SELECT count(*) FROM plugin_qian_identity.memberships"));
-        Assert.Equal("0", await AppRoleText(postgres, "SELECT count(*) FROM plugin_qian_identity.external_identities"));
-        Assert.Equal("3", await host.Text("SELECT count(*) FROM plugin_qian_identity.memberships"));
+        Assert.Equal("0", await AppRoleText(postgres, "SELECT count(*) FROM plugin_kun_identity.memberships"));
+        Assert.Equal("0", await AppRoleText(postgres, "SELECT count(*) FROM plugin_kun_identity.external_identities"));
+        Assert.Equal("3", await host.Text("SELECT count(*) FROM plugin_kun_identity.memberships"));
         // 成员 ID 由调用方指定时（开户编排的幂等指针）原样使用。
         var pointer = Guid.CreateVersion7();
         var (third, _) = await CreatePerson(host, "王五");
@@ -316,7 +316,7 @@ public sealed class AccountModelTests(PostgresFixture postgres) : IClassFixture<
             await Rejected("INPUT_INVALID", async () => await provisioner.ProvisionAsync(new TenantAdministrator(Guid.Empty, owner.Id.ToString("D")), "k", Ct));
             await Rejected("INPUT_INVALID", async () => await provisioner.ProvisionAsync(pointer, "", Ct));
         }
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.memberships WHERE tenant_id = @t", ("t", tenant.Id.ToString("D"))));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.memberships WHERE tenant_id = @t", ("t", tenant.Id.ToString("D"))));
         // 没有租户上下文时端口拒绝，不在平台作用域下替任何租户开户。
         await Rejected("AUTHZ_DENIED", async () => await provisioner.ProvisionAsync(pointer, "k", Ct));
 
@@ -355,14 +355,14 @@ public sealed class AccountModelTests(PostgresFixture postgres) : IClassFixture<
             await Rejected("NOT_FOUND", async () => await host.Accounts.LinkExternalIdentityAsync(new ExternalIdentityLink(m3.Id, "wecom", "ww-9"), Ct)); // 别的租户的成员看不见
         }
         using (host.Tenant.BeginScope(b.Id)) await host.Accounts.LinkExternalIdentityAsync(new ExternalIdentityLink(m3.Id, "wecom", "ww-1"), Ct); // 另一租户可再用同一 subject
-        Assert.Equal("3", await host.Text("SELECT count(*) FROM plugin_qian_identity.external_identities WHERE is_deleted = false"));
+        Assert.Equal("3", await host.Text("SELECT count(*) FROM plugin_kun_identity.external_identities WHERE is_deleted = false"));
         using (host.Tenant.BeginScope(a.Id))
         {
             await host.Accounts.UnlinkExternalIdentityAsync(m1.Id, "wecom", "ww-1", Ct);
             await Rejected("NOT_FOUND", async () => await host.Accounts.UnlinkExternalIdentityAsync(m1.Id, "wecom", "ww-1", Ct));
             await host.Accounts.LinkExternalIdentityAsync(new ExternalIdentityLink(m2.Id, "wecom", "ww-1"), Ct); // 软删除释放占用
         }
-        Assert.Equal("true", await host.Text("SELECT is_deleted::text FROM plugin_qian_identity.external_identities WHERE membership_id = @m::uuid", ("m", m1.Id.ToString("D"))));
+        Assert.Equal("true", await host.Text("SELECT is_deleted::text FROM plugin_kun_identity.external_identities WHERE membership_id = @m::uuid", ("m", m1.Id.ToString("D"))));
         // 没有密码、没有已验证联系方式、也没有别的外部身份的账号，不能解绑它唯一的登录方式。
         var upstreamOnly = await host.Accounts.CreatePersonAsync(new CreatePerson("纯上游", [new(IdentifierKind.Username, "upstream1")]), Ct);
         var m4 = await Join(host, a, upstreamOnly.Id);
@@ -397,11 +397,11 @@ public sealed class AccountModelTests(PostgresFixture postgres) : IClassFixture<
         // 管理员锁定（locked）与限时锁定不同：计数不起作用，只能管理员解锁，并发出锁定事件。
         await host.Accounts.SetPersonStatusAsync(person.Id, AccountStatuses.Locked, "risk", Ct);
         Assert.Equal("ACCOUNT_LOCKED", (await host.SignIn.SignInAsync(Input(phone, Password), new LoginContext(), Ct)).Error!.Code.Code);
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.outbox_messages WHERE event_type_id = 'identity.locked.v1'"));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.outbox_messages WHERE event_type_id = 'identity.locked.v1'"));
     }
 
     private static async Task<bool> HasLiveSession(AccountsHost.Running host, Guid person) =>
-        await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE person_id = @id::uuid AND revoked_at IS NULL", ("id", person.ToString("D"))) != "0";
+        await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE person_id = @id::uuid AND revoked_at IS NULL", ("id", person.ToString("D"))) != "0";
 
     private static async Task<string> AppRoleText(PostgresFixture postgres, string sql)
     {

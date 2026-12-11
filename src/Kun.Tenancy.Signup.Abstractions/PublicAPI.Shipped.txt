@@ -492,8 +492,8 @@ const Kun.Tenancy.Signup.SignupCompanySizes.Large = "501-1000" -> string!
 const Kun.Tenancy.Signup.SignupCompanySizes.Medium = "101-500" -> string!
 const Kun.Tenancy.Signup.SignupCompanySizes.Micro = "1-20" -> string!
 const Kun.Tenancy.Signup.SignupCompanySizes.Small = "21-100" -> string!
-const Kun.Tenancy.Signup.TenancySignupDefinition.ComponentId = "qian.tenancy.signup" -> string!
-const Kun.Tenancy.Signup.TenancySignupErrors.RetryAfterDataKey = "qian.signup.retryAfter" -> string!
+const Kun.Tenancy.Signup.TenancySignupDefinition.ComponentId = "kun.tenancy.signup" -> string!
+const Kun.Tenancy.Signup.TenancySignupErrors.RetryAfterDataKey = "kun.signup.retryAfter" -> string!
 override Kun.Tenancy.Signup.ApproveSignupApplication.Equals(object? obj) -> bool
 override Kun.Tenancy.Signup.ApproveSignupApplication.GetHashCode() -> int
 override Kun.Tenancy.Signup.ApproveSignupApplication.ToString() -> string!

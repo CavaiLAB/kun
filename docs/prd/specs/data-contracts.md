@@ -5,12 +5,12 @@
 ## 1. 组件与交付边界
 
 - 所属 seam 为 Data，角色为 Service Definition；文件夹提供 C# 类型、JSON Schema、运算符矩阵、系统变量目录与使用示例。
-- 所有 .NET profile 可引用 Definition；组件安装入口沿用 `qian add data`，契约不单独启动 Provider。现有数据组件的装配与安装验收见 [Data 主文档](https://github.com/CavaiLAB/kun/blob/main/src/Kun.Data/README.md)。
-- S1 交付可编译、可校验、可分发的契约。S2 的 `qian.dynamic-data` 负责 SQL/条件求值、Hook 调度、事务、Outbox 消费及元数据 HTTP 端点。
+- 所有 .NET profile 可引用 Definition；组件安装入口沿用 `kun add data`，契约不单独启动 Provider。现有数据组件的装配与安装验收见 [Data 主文档](https://github.com/CavaiLAB/kun/blob/main/src/Kun.Data/README.md)。
+- S1 交付可编译、可校验、可分发的契约。S2 的 `kun.dynamic-data` 负责 SQL/条件求值、Hook 调度、事务、Outbox 消费及元数据 HTTP 端点。
 
 ### 冻结与修订
 
-data/v1 的冻结标记于 2026-10-15 随 PR idadawn/qian#95 落盘，按 [R80](https://github.com/CavaiLAB/kun/blob/97d521b6df237b092990d7bed8586bda18aebbbc/docs/decisions/key-decisions-v0.md#验收复核裁决-r80s1-qa-010-复核2026-10-15) 显式使用 `x-status: frozen`；`$id` 统一为 `https://qian.dev/contracts/data/v1/<文件名>`。冻结后只允许兼容增量，破坏性变更新开 v2，并同步 Schema、fixture、C# 契约与已知消费方。零代码消费方即冻结以及引用 v0 草稿信封的两条例外、结构门禁和复核时点，以 [data/v1 冻结与修订](../../../contracts/data/v1/README.md#冻结与修订) 为准；本轮不提前冻结 v0。
+data/v1 的冻结标记于 2026-10-15 随 PR idadawn/kun#95 落盘，按 [R80](https://github.com/CavaiLAB/kun/blob/97d521b6df237b092990d7bed8586bda18aebbbc/docs/decisions/key-decisions-v0.md#验收复核裁决-r80s1-qa-010-复核2026-10-15) 显式使用 `x-status: frozen`；`$id` 统一为 `https://kun.dev/contracts/data/v1/<文件名>`。冻结后只允许兼容增量，破坏性变更新开 v2，并同步 Schema、fixture、C# 契约与已知消费方。零代码消费方即冻结以及引用 v0 草稿信封的两条例外、结构门禁和复核时点，以 [data/v1 冻结与修订](../../../contracts/data/v1/README.md#冻结与修订) 为准；本轮不提前冻结 v0。
 
 ## 2. Filter AST 与检查顺序
 
@@ -77,7 +77,7 @@ int / bigint 分别限制在有符号 32 / 64 位范围，decimal 在 .NET decim
 
 `IRecordHook.AfterAsync` 仅在提交成功后由 Outbox 异步驱动，接收 `RecordChangedEvent`：消费端把收到的信封交给 `RecordChangedEvent.FromEnvelope`，得到解析后的 `KunEventEnvelope` 与类型化的 `RecordChangedPayload`（信封类型来自 Events seam 的 Definition `Kun.EventBus.Abstractions`）。至少一次投递，消费者以 EventId（即信封 event_id）幂等，失败重试不能撤销已经提交的业务数据。S1 定义两个端口与结果类型，调度次序、持久化重试与 `NpgsqlTransaction` Outbox Provider 在 S2 落地。`RecordHookResult` 克隆替换快照，原 JsonDocument 释放后结果仍可读取；记录快照不进入默认 ToString 日志。
 
-事件固定为 `qian.record.changed.v1`，按 [Kun.EventBus.EntityFrameworkCore](https://github.com/CavaiLAB/kun/blob/main/src/Kun.EventBus.EntityFrameworkCore/README.md) 的模型发布：集成事件类型就是载荷。Kun 稳定事件标记 `[IntegrationEventId]` 标在 `RecordChangedPayload` 上，`RecordEventRegistration.RegisterRecordEvents` 以 `DataContractJson.RecordChangedPayloadTypeInfo` 源生成注册，事件目录的 payload Schema 由它导出。信封只有一层，由写入端在入队时生成 event_id、occurred_at、producer、actor、trace_parent 与因果链；`RecordChangedEvent` 是消费端视图，不登记、不单独序列化。完整 [信封 Schema](../../../contracts/data/v1/record-changed-envelope.schema.json) 引用冻结的 [v0 信封](../../../contracts/v0/event-envelope.schema.json)，不另建基础信封格式；[payload Schema](../../../contracts/data/v1/qian.record.changed.v1.schema.json) 包含 entityCode、recordId、created/updated/deleted/imported、tenantId、actor、changedFields 与可选 before/after 对象，成员与必填项和目录导出的 Schema 一致。快照可因权限或敏感字段策略省略；软删除可以同时包含 before 与 after。
+事件固定为 `kun.record.changed.v1`，按 [Kun.EventBus.EntityFrameworkCore](https://github.com/CavaiLAB/kun/blob/main/src/Kun.EventBus.EntityFrameworkCore/README.md) 的模型发布：集成事件类型就是载荷。Kun 稳定事件标记 `[IntegrationEventId]` 标在 `RecordChangedPayload` 上，`RecordEventRegistration.RegisterRecordEvents` 以 `DataContractJson.RecordChangedPayloadTypeInfo` 源生成注册，事件目录的 payload Schema 由它导出。信封只有一层，由写入端在入队时生成 event_id、occurred_at、producer、actor、trace_parent 与因果链；`RecordChangedEvent` 是消费端视图，不登记、不单独序列化。完整 [信封 Schema](../../../contracts/data/v1/record-changed-envelope.schema.json) 引用冻结的 [v0 信封](../../../contracts/v0/event-envelope.schema.json)，不另建基础信封格式；[payload Schema](../../../contracts/data/v1/kun.record.changed.v1.schema.json) 包含 entityCode、recordId、created/updated/deleted/imported、tenantId、actor、changedFields 与可选 before/after 对象，成员与必填项和目录导出的 Schema 一致。快照可因权限或敏感字段策略省略；软删除可以同时包含 before 与 after。
 
 生产者在命令 handler 的事件作用域内把载荷交给数据会话的 Outbox 写入端（`IOutboxWriter.Enqueue`），不自己拼信封，事件与业务写入同事务。载荷的 tenantId 与 actor 重复了信封字段，必须取自写入端所用的同一可信来源：当前租户上下文与 `EventEnvelopeScope.Current.Actor`（用 `RecordActor.From` 换算）。入队前调用 `payload.EnsureConsistentContext(tenant)` 核对；消费端 `FromEnvelope` 再核对一次，type 不符、平台级信封（tenant_id 为 null）、载荷不符合契约，或租户、主体与信封不一致时一律拒绝。before/after 和 changedFields 必须先按数据授权与敏感字段策略裁剪。载荷使用 camelCase，冻结信封保留 snake_case，actor 的 on_behalf_of 与 v0 一致。NuGet 同时嵌入并打包引用所需的两份 v0 Schema，消费者可离线建立 Schema 注册表。
 
@@ -85,7 +85,7 @@ int / bigint 分别限制在有符号 32 / 64 位范围，decimal 在 .NET decim
 
 独立 `Kun.Data.Abstractions.Tests` 覆盖示例往返、字段矩阵拒绝 bool/between、操作数基数/类型、系统变量、未知/租户字段、Schema 注入、矩阵一致性、v0 信封与载荷登记、视图派生与上下文核对、Hook 改写生命周期和统一错误类型。`Kun.EventBus.Tests` 用真实写入端验证记录载荷只生成一层信封并通过记录信封 Schema；`Kun.Sample.Crm.Tests` 的事件目录用例比对导出的 payload Schema 与手写 Schema。PublicAPI 分析器登记全部公开类型；原 Data 真库安全装配测试继续保留。
 
-S2 的五处消费方引用同一份 Schema 和矩阵，不重建自己的运算符列表。鉴权 `DataScopeRule.filter`、高级查询、启用规则与流程条件的接入点见 [§07](../07-s1-foundation.md#75-qianauthz-鉴权引擎p0--s1) 和 [§08](../08-s2-lowcode.md#82-动态数据引擎p0--s2)。
+S2 的五处消费方引用同一份 Schema 和矩阵，不重建自己的运算符列表。鉴权 `DataScopeRule.filter`、高级查询、启用规则与流程条件的接入点见 [§07](../07-s1-foundation.md#75-kunauthz-鉴权引擎p0--s1) 和 [§08](../08-s2-lowcode.md#82-动态数据引擎p0--s2)。
 
 ## 8. 基准类型、方言与数据连接
 
@@ -103,7 +103,7 @@ S2 的五处消费方引用同一份 Schema 和矩阵，不重建自己的运算
 
 系统类型不可删除、不可改名；S1 没有自定义类型。
 
-**方言（qian.data.dialect/v1）**。方言组件提供 [data-types.schema.json](../../../contracts/data/v1/data-types.schema.json) `$defs/dbDialect` 形状的描述数据：代码、名称、驱动、缺省端口、只作展示的连接串模板，以及每个基准类型恰好一条映射（原生类型 + 与 facet 对应的约束）。注册时拒绝以下数据：
+**方言（kun.data.dialect/v1）**。方言组件提供 [data-types.schema.json](../../../contracts/data/v1/data-types.schema.json) `$defs/dbDialect` 形状的描述数据：代码、名称、驱动、缺省端口、只作展示的连接串模板，以及每个基准类型恰好一条映射（原生类型 + 与 facet 对应的约束）。注册时拒绝以下数据：
 
 - 漏掉系统类型或重复映射；
 - 约束与类型的 facet 不一致；

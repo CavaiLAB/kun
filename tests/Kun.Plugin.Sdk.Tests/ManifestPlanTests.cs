@@ -18,7 +18,7 @@ public sealed class ManifestPlanTests
         var manifest = JsonNode.Parse(File.ReadAllText(System.IO.Path.Combine(fixture.Path, ManifestPlan.ManifestFile)))!;
         Assert.Equal("手写展示名", manifest["interface"]!["displayName"]!.GetValue<string>());
         Assert.Equal("official", manifest["policy"]!["tier"]!.GetValue<string>());
-        Assert.True(manifest["x-qian-generated"]!["$generated"]!.GetValue<bool>());
+        Assert.True(manifest["x-kun-generated"]!["$generated"]!.GetValue<bool>());
         var check = new SurfaceValidator().ValidateComponent(fixture.Path, new Kun.Surfaces.Abstractions.SurfaceValidationOptions { Capabilities = code.Capabilities.Select(c => c.Id).ToArray() });
         Assert.True(check.IsValid, string.Join('\n', check.Diagnostics.Select(d => Kun.Errors.ErrorDetailJson.Serialize(d.Error))));
         Assert.Equal(3, Directory.GetFiles(fixture.Path, "*.json", SearchOption.AllDirectories).Count(path => System.IO.Path.GetDirectoryName(path)!.EndsWith("tools", StringComparison.Ordinal)));
@@ -54,7 +54,7 @@ public sealed class ManifestPlanTests
         Directory.Delete(System.IO.Path.Combine(fixture.Path, "tools"));
         using var outside = new ComponentDirectory(); Directory.CreateSymbolicLink(System.IO.Path.Combine(fixture.Path, "tools"), outside.Path);
         Assert.Equal(ManifestErrors.PathEscape, Assert.Throws<ManifestException>(() => ManifestPlan.Create(fixture.Path, code)).Code); Directory.Delete(System.IO.Path.Combine(fixture.Path, "tools"));
-        File.WriteAllText(manifestFile, original.Replace("\"id\":\"qian.sdk-tests\"", "\"id\":\"qian.sdk-tests\",\"id\":\"qian.sdk-tests\"", StringComparison.Ordinal));
+        File.WriteAllText(manifestFile, original.Replace("\"id\":\"kun.sdk-tests\"", "\"id\":\"kun.sdk-tests\",\"id\":\"kun.sdk-tests\"", StringComparison.Ordinal));
         Assert.Throws<InvalidDataException>(() => ManifestPlan.Create(fixture.Path, code));
     }
 
@@ -75,10 +75,10 @@ public sealed class ManifestPlanTests
         internal string Path { get; } = System.IO.Path.Combine(AppContext.BaseDirectory, "manifest-tests-" + Guid.NewGuid().ToString("N"));
         internal ComponentDirectory()
         {
-            Directory.CreateDirectory(System.IO.Path.Combine(Path, ".qian-plugin"));
+            Directory.CreateDirectory(System.IO.Path.Combine(Path, ".kun-plugin"));
             File.WriteAllText(System.IO.Path.Combine(Path, ManifestPlan.ManifestFile), """
-                {"id":"qian.sdk-tests","version":"1.0.0","description":"用于真实 SDK 代码契约和派生清单的验收组件。",
-                 "author":{"name":"Qian"},"license":"Apache-2.0","interface":{"displayName":"手写展示名","category":"testing"},
+                {"id":"kun.sdk-tests","version":"1.0.0","description":"用于真实 SDK 代码契约和派生清单的验收组件。",
+                 "author":{"name":"Kun"},"license":"Apache-2.0","interface":{"displayName":"手写展示名","category":"testing"},
                  "inject":[],"provides":[],"scopes":["global"],"runtime":{"form":"module","entry":"Before, Before"},
                  "policy":{"tier":"official","sandbox":"none","authentication":"ON_INSTALL"}}
                 """);

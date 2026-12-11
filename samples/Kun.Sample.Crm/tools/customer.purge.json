@@ -21,10 +21,10 @@
   },
   "binding": {
     "kind": "command",
-    "id": "qian.sample.crm/customer.purge"
+    "id": "kun.sample.crm/customer.purge"
   },
-  "requiredPermission": "qian.sample.crm:customer:write",
-  "$schema": "https://qian.dev/schemas/tool/v2",
+  "requiredPermission": "kun.sample.crm:customer:write",
+  "$schema": "https://kun.dev/schemas/tool/v2",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -53,8 +53,8 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema"
   },
   "schemaSha256": "6cfa7fcf811ff76f7eb0d54943ebf5e663afad3cb6b25c4a811601968176b00a",
-  "x-qian-generated": {
+  "x-kun-generated": {
     "$generated": true,
-    "component": "qian.sample.crm"
+    "component": "kun.sample.crm"
   }
 }

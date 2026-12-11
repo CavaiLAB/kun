@@ -182,7 +182,7 @@ public sealed class WechatSignInTests(PostgresFixture postgres, RedisFixture red
         Assert.Equal(member.Id, firstPoll.Json.GetProperty("membership_id").GetGuid());
 
         // 验证数据库仅保存 openid 的单向哈希，绝不落盘原始 openid。
-        var storedHash = await host.Text("SELECT open_id_hash FROM plugin_qian_identity.wechat_bindings");
+        var storedHash = await host.Text("SELECT open_id_hash FROM plugin_kun_identity.wechat_bindings");
         Assert.DoesNotContain("test-openid", storedHash, StringComparison.Ordinal);
         Assert.Equal(64, storedHash.Length);
 

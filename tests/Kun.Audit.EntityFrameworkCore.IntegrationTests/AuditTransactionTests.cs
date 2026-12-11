@@ -57,7 +57,7 @@ public sealed partial class AuditStoreTests
         var tenant = new AsyncLocalTenantContext(); var (connection, role) = await CreateBusinessRole();
         using var host = BusinessHost(tenant, connection); await PrepareBusiness(host, role); await host.StartAsync(Ct);
         await using var runtime = await MountAudit(host); var audit = runtime.GetContext("consumer", ScopeKey.Global).Audit();
-        await Admin("CREATE FUNCTION plugin_qian_audit.reject_transaction() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test transaction failure'; END $$; CREATE TRIGGER reject_transaction BEFORE INSERT ON plugin_qian_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_qian_audit.reject_transaction();");
+        await Admin("CREATE FUNCTION plugin_kun_audit.reject_transaction() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test transaction failure'; END $$; CREATE TRIGGER reject_transaction BEFORE INSERT ON plugin_kun_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_kun_audit.reject_transaction();");
         using var scope = tenant.BeginScope(Guid.ParseExact(A, "D")); var data = host.Services.GetRequiredService<IDataService>();
         await using (var session = await data.OpenAsync<CrmDbContext>(Ct))
         {
@@ -69,7 +69,7 @@ public sealed partial class AuditStoreTests
         await using var verify = await data.OpenAsync<CrmDbContext>(Ct);
         Assert.Empty(await verify.Context.Customers.ToListAsync(Ct)); Assert.Empty(await audit.ReadAsync(0, 10, cancellationToken: Ct));
         Assert.Equal(new AuditChainVerification(true, 0, null, null), await audit.VerifyAsync(Ct));
-        await Admin("DROP TRIGGER reject_transaction ON plugin_qian_audit.audit_entries;");
+        await Admin("DROP TRIGGER reject_transaction ON plugin_kun_audit.audit_entries;");
         Assert.Equal(1, (await audit.AppendAsync(CanonicalizerTests.Record(), Ct)).Sequence);
     }
 
@@ -80,7 +80,7 @@ public sealed partial class AuditStoreTests
         using var host = BusinessHost(tenant, connection); await PrepareBusiness(host, role); await host.StartAsync(Ct);
         await using var runtime = await MountAudit(host); var audit = runtime.GetContext("consumer", ScopeKey.Global).Audit();
         await using var app = new NpgsqlConnection(connection); await app.OpenAsync(Ct);
-        foreach (var sql in new[] { "SELECT * FROM plugin_qian_audit.audit_entries", "UPDATE plugin_qian_audit.audit_entries SET result = 'forged'", "DELETE FROM plugin_qian_audit.audit_entries", "TRUNCATE plugin_qian_audit.audit_entries", "INSERT INTO plugin_qian_audit.audit_chain_state(chain_key, tenant_id, tip_seq) VALUES ('tenant:x', 'x', 0)" })
+        foreach (var sql in new[] { "SELECT * FROM plugin_kun_audit.audit_entries", "UPDATE plugin_kun_audit.audit_entries SET result = 'forged'", "DELETE FROM plugin_kun_audit.audit_entries", "TRUNCATE plugin_kun_audit.audit_entries", "INSERT INTO plugin_kun_audit.audit_chain_state(chain_key, tenant_id, tip_seq) VALUES ('tenant:x', 'x', 0)" })
         {
             await using var direct = new NpgsqlCommand(sql, app);
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => direct.ExecuteNonQueryAsync(Ct))).SqlState);
@@ -90,7 +90,7 @@ public sealed partial class AuditStoreTests
         {
             Assert.Equal("INPUT_INVALID", (await Assert.ThrowsAsync<ErrorException>(() => audit.AppendEnlistedAsync(CanonicalizerTests.Record(), weak, Ct))).Error.Code.Code);
             await SetTenant(app, weak, A);
-            await using var raw = new NpgsqlCommand("SELECT * FROM plugin_qian_audit.transaction_tip(@id)", app, weak);
+            await using var raw = new NpgsqlCommand("SELECT * FROM plugin_kun_audit.transaction_tip(@id)", app, weak);
             raw.Parameters.AddWithValue("id", Guid.CreateVersion7());
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => raw.ExecuteNonQueryAsync(Ct))).SqlState);
             await weak.RollbackAsync(Ct);
@@ -107,7 +107,7 @@ public sealed partial class AuditStoreTests
         await using (var transaction = await app.BeginTransactionAsync(IsolationLevel.Serializable, Ct))
         {
             await SetTenant(app, transaction, A);
-            await using var malformed = new NpgsqlCommand("SELECT plugin_qian_audit.transaction_append('{}', NULL, @hash)", app, transaction);
+            await using var malformed = new NpgsqlCommand("SELECT plugin_kun_audit.transaction_append('{}', NULL, @hash)", app, transaction);
             malformed.Parameters.AddWithValue("hash", new string('a', 64));
             await Assert.ThrowsAsync<PostgresException>(() => malformed.ExecuteNonQueryAsync(Ct));
             await transaction.RollbackAsync(Ct);
@@ -125,7 +125,7 @@ public sealed partial class AuditStoreTests
         {
             await using var transaction = await app.BeginTransactionAsync(IsolationLevel.Serializable, Ct); await SetTenant(app, transaction, A);
             var record = CanonicalizerTests.Record(); var sequence = wrongHash ? 1 : 2;
-            await using var command = new NpgsqlCommand("SELECT plugin_qian_audit.transaction_append(@body, NULL, @hash)", app, transaction);
+            await using var command = new NpgsqlCommand("SELECT plugin_kun_audit.transaction_append(@body, NULL, @hash)", app, transaction);
             command.Parameters.AddWithValue("body", AuditCanonicalizer.Content(record, sequence));
             command.Parameters.AddWithValue("hash", wrongHash ? new string('0', 64) : AuditCanonicalizer.Hash(record, sequence, null));
             var error = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync(Ct));
@@ -133,7 +133,7 @@ public sealed partial class AuditStoreTests
             await transaction.RollbackAsync(Ct);
         }
         await using var untrusted = new NpgsqlConnection(postgres.AppConnectionString); await untrusted.OpenAsync(Ct);
-        await using var denied = new NpgsqlCommand("SELECT * FROM plugin_qian_audit.transaction_tip(@id)", untrusted);
+        await using var denied = new NpgsqlCommand("SELECT * FROM plugin_kun_audit.transaction_tip(@id)", untrusted);
         denied.Parameters.AddWithValue("id", Guid.CreateVersion7());
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, (await Assert.ThrowsAsync<PostgresException>(() => denied.ExecuteNonQueryAsync(Ct))).SqlState);
     }
@@ -163,7 +163,7 @@ public sealed partial class AuditStoreTests
             Assert.Equal("CONFLICT", (await Assert.ThrowsAsync<ErrorException>(() => audit.AppendEnlistedAsync(CanonicalizerTests.Record(id: record.Id), transaction.GetDbTransaction(), Ct))).Error.Code.Code);
             await transaction.RollbackAsync(Ct);
         }
-        await Admin("UPDATE plugin_qian_audit.audit_chain_state SET tip_seq = 8;");
+        await Admin("UPDATE plugin_kun_audit.audit_chain_state SET tip_seq = 8;");
         await using (var session = await data.OpenAsync<CrmDbContext>(Ct))
         {
             await using var transaction = await session.Context.Database.BeginTransactionAsync(IsolationLevel.Serializable, Ct);
@@ -222,7 +222,7 @@ public sealed partial class AuditStoreTests
 
     private async Task<(string Connection, string Role)> CreateBusinessRole()
     {
-        var role = "qian_crm_" + Guid.NewGuid().ToString("N")[..8]; return (await CreatePlatformRole(role), role);
+        var role = "kun_crm_" + Guid.NewGuid().ToString("N")[..8]; return (await CreatePlatformRole(role), role);
     }
     private IHost BusinessHost(AsyncLocalTenantContext tenant, string connection)
     {
@@ -239,8 +239,8 @@ public sealed partial class AuditStoreTests
         var model = db.GetService<IDesignTimeModel>().Model;
         var operations = db.GetService<IMigrationsModelDiffer>().GetDifferences(null, model.GetRelationalModel());
         var sql = string.Join('\n', db.GetService<IMigrationsSqlGenerator>().Generate(operations, model).Select(command => command.CommandText));
-        var owner = "qian_audit_owner_" + Guid.NewGuid().ToString("N")[..8];
-        await Admin($"DROP SCHEMA IF EXISTS plugin_qian_sample_crm CASCADE;\n{sql}\nGRANT USAGE ON SCHEMA plugin_qian_sample_crm TO \"{role}\"; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_sample_crm TO \"{role}\"; CREATE ROLE \"{owner}\" NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;");
+        var owner = "kun_audit_owner_" + Guid.NewGuid().ToString("N")[..8];
+        await Admin($"DROP SCHEMA IF EXISTS plugin_kun_sample_crm CASCADE;\n{sql}\nGRANT USAGE ON SCHEMA plugin_kun_sample_crm TO \"{role}\"; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_sample_crm TO \"{role}\"; CREATE ROLE \"{owner}\" NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;");
         await Admin("BEGIN;" + AuditTransactionAccess.CreateMigrationSql(owner, role) + "COMMIT;");
     }
     private static async Task<PluginLoader> MountAudit(IHost host)

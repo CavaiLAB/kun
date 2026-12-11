@@ -13,7 +13,7 @@ namespace Kun.Lifecycle.Migrations
         {
             migrationBuilder.CreateTable(
                 name: "permission_approvals",
-                schema: "plugin_qian_lifecycle",
+                schema: "plugin_kun_lifecycle",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -32,7 +32,7 @@ namespace Kun.Lifecycle.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_permission_approvals_tenant_id",
-                schema: "plugin_qian_lifecycle",
+                schema: "plugin_kun_lifecycle",
                 table: "permission_approvals",
                 column: "tenant_id");
         }
@@ -42,7 +42,7 @@ namespace Kun.Lifecycle.Migrations
         {
             migrationBuilder.DropTable(
                 name: "permission_approvals",
-                schema: "plugin_qian_lifecycle");
+                schema: "plugin_kun_lifecycle");
         }
     }
 }

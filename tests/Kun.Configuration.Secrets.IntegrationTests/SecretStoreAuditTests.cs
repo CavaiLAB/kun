@@ -40,14 +40,14 @@ public sealed class SecretStoreAuditTests(PostgresFixture postgres) : IClassFixt
             var entries = await host.Audit.ReadAsync(0, 100, cancellationToken: Ct);
             var expected = new (string Capability, string Actor, string Result, bool Allowed, long? Version, string Reference)[]
             {
-                (ConfigEvents.SecretWriteCapabilityId, "qian.host", "written", true, 1, tenantReference),
+                (ConfigEvents.SecretWriteCapabilityId, "kun.host", "written", true, 1, tenantReference),
                 (ConfigEvents.SecretResolveCapabilityId, Consumer, "resolved", true, 1, tenantReference),
-                (ConfigEvents.SecretRotateCapabilityId, "qian.host", "rotated", true, 2, tenantReference),
+                (ConfigEvents.SecretRotateCapabilityId, "kun.host", "rotated", true, 2, tenantReference),
                 (ConfigEvents.SecretResolveCapabilityId, Consumer, "resolved", true, 2, tenantReference),
-                (ConfigEvents.SecretDeleteCapabilityId, "qian.host", "deleted", true, 2, tenantReference),
+                (ConfigEvents.SecretDeleteCapabilityId, "kun.host", "deleted", true, 2, tenantReference),
                 (ConfigEvents.SecretResolveCapabilityId, Consumer, "SECRET_NOT_FOUND", false, null, tenantReference),
                 // 引用解析得了、只是指向别的租户：记规范引用，事后看得出想动哪一把。
-                (ConfigEvents.SecretWriteCapabilityId, "qian.host", "SECRET_ACCESS_DENIED", false, null, $"secretRef://tenant/{TenantB}/db/token"),
+                (ConfigEvents.SecretWriteCapabilityId, "kun.host", "SECRET_ACCESS_DENIED", false, null, $"secretRef://tenant/{TenantB}/db/token"),
             };
             Assert.Equal(expected.Length, entries.Count);
             foreach (var (entry, want) in entries.Zip(expected))
@@ -132,7 +132,7 @@ public sealed class SecretStoreAuditTests(PostgresFixture postgres) : IClassFixt
         using (var cancel = new CancellationTokenSource())
         await using (var host = await SecretStoreTestHost.Create(database, Keys(_keys, "k2", ("k1", first), ("k2", Key())), Ct, chain => new CancelAfterSuccess(chain, cancel)))
         {
-            Assert.Equal(new SecretRewrapResult(1, 0), await host.Store.RewrapAsync("qian.host", cancellationToken: cancel.Token));
+            Assert.Equal(new SecretRewrapResult(1, 0), await host.Store.RewrapAsync("kun.host", cancellationToken: cancel.Token));
             Assert.True(cancel.IsCancellationRequested);
             var platform = await host.Audit.ReadPlatformAsync(host.Owner, 0, 100, cancellationToken: Ct);
             Assert.Equal(["written", "rewrapped"], platform.Select(entry => entry.Record.Result).ToArray());

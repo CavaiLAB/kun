@@ -17,11 +17,11 @@ public sealed partial class SuperadminBypassTests
     [Fact]
     public async Task 平台超管只读判定与旁路同一套条件_只交出持角色时已登记的平台权限点_租户上下文与非平台用户为空_不写任何审计()
     {
-        var role = Login("qian_authz_platform_"); var platform = await CreateLogin(role);
-        var auditRole = Login("qian_audit_platform_"); var auditPlatform = await CreateLogin(auditRole);
+        var role = Login("kun_authz_platform_"); var platform = await CreateLogin(role);
+        var auditRole = Login("kun_audit_platform_"); var auditPlatform = await CreateLogin(auditRole);
         var tenant = new AsyncLocalTenantContext(); using var host = Host(tenant, platform, auditPlatform); await Prepare(host, role, auditRole); await host.StartAsync(Ct);
         var data = host.Services.GetRequiredService<IDataService>();
-        var tenancy = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("qian.tenancy", "1.0.0",
+        var tenancy = new PermissionCatalogCompiler(new SurfaceValidator()).FromMetadata("kun.tenancy", "1.0.0",
             JsonSerializer.Deserialize<JsonElement>("""[{"resource":"tenant","actions":["read","create"],"risk":{"create":"critical"}}]"""), JsonSerializer.Deserialize<JsonElement>("[]"));
         await new PostgresPermissionCatalogStore(data).PutAsync(tenancy, Ct);
         var registry = host.Services.GetRequiredService<IPermissionRegistry>();
@@ -33,8 +33,8 @@ public sealed partial class SuperadminBypassTests
         var ctx = consumer.Context!; var check = ctx.Inject<ISuperadminCheck>(AuthzDefinition.SuperadminCheckKey);
         var roles = new PostgresPlatformRoleStore(data, tenant, role);
         // 两条已登记的平台权限点、一条没有登记的（别的组件）、一条不合法的码与一条重复。
-        string[] requested = ["qian.tenancy:tenant:read", "qian.tenancy:tenant:create", "qian.tenancy.signup:application:read", "not a permission", "qian.tenancy:tenant:read"];
-        string[] expected = ["qian.tenancy:tenant:create", "qian.tenancy:tenant:read"];
+        string[] requested = ["kun.tenancy:tenant:read", "kun.tenancy:tenant:create", "kun.tenancy.signup:application:read", "not a permission", "kun.tenancy:tenant:read"];
+        string[] expected = ["kun.tenancy:tenant:create", "kun.tenancy:tenant:read"];
 
         // 不持角色：空。
         Assert.Empty(await check.AllowedAsync(Root, requested, Ct));
@@ -48,11 +48,11 @@ public sealed partial class SuperadminBypassTests
         using (tenant.BeginScope(Guid.ParseExact(A, "D"))) Assert.Empty(await check.AllowedAsync(Root, requested, Ct));
 
         // 只读：上面的判定一条审计也没写（平台链与租户链同在一张表）；对照真的经旁路访问一次，平台链才多一条放行记录。
-        Assert.Equal(0L, await AdminScalar("SELECT count(*) FROM plugin_qian_audit.audit_entries"));
+        Assert.Equal(0L, await AdminScalar("SELECT count(*) FROM plugin_kun_audit.audit_entries"));
         Assert.Empty(await ctx.Audit().ReadPlatformAsync(ctx, 0, 10, cancellationToken: Ct));
         var bypass = ctx.Inject<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey);
-        Assert.True((await bypass.AuthorizeAsync(new SuperadminAccess(Root, "qian.tenancy:tenant:read", null, "tenancy/tenants", "ui"), Ct)).Allow);
-        Assert.Equal(1L, await AdminScalar("SELECT count(*) FROM plugin_qian_audit.audit_entries"));
+        Assert.True((await bypass.AuthorizeAsync(new SuperadminAccess(Root, "kun.tenancy:tenant:read", null, "tenancy/tenants", "ui"), Ct)).Allow);
+        Assert.Equal(1L, await AdminScalar("SELECT count(*) FROM plugin_kun_audit.audit_entries"));
 
         // 活动登记释放、角色撤销、审计不可用：旁路都会拒绝，只读判定同样不再交出。
         active.Dispose();
@@ -67,6 +67,6 @@ public sealed partial class SuperadminBypassTests
             await runtime.UnmountAsync("audit", ScopeKey.Global, Ct);
             Assert.Empty(await check.AllowedAsync(Root, requested, Ct));
         }
-        Assert.Equal(1L, await AdminScalar("SELECT count(*) FROM plugin_qian_audit.audit_entries"));
+        Assert.Equal(1L, await AdminScalar("SELECT count(*) FROM plugin_kun_audit.audit_entries"));
     }
 }

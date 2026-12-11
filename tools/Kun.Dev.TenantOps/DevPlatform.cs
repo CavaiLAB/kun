@@ -33,10 +33,10 @@ internal sealed class DevPlatform(string repository) : IDisposable
 {
     private static readonly string[] CatalogScopes = ["global", "tenant"];
     private static readonly string[] GlobalSettingsScopes = ["global"];
-    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("qian-dev-tenant-ops-");
+    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("kun-dev-tenant-ops-");
     internal Dictionary<string, PluginArtifact> SystemArtifacts { get; } = new(StringComparer.Ordinal);
     /// <summary>
-    /// 把参考应用（qian.sample.crm）也作为 system / required 组件制品登记（照集成测试 LifecycleAcceptanceTests 的 ProvisionCrmByDefault）：
+    /// 把参考应用（kun.sample.crm）也作为 system / required 组件制品登记（照集成测试 LifecycleAcceptanceTests 的 ProvisionCrmByDefault）：
     /// 超管安装激活后，租户开通第 03 步把它装进每个租户 scope，能力导航目录因此出现它 ui/manifest.json 声明的页面（外壳联调环境，S1-YUE-002）。
     /// 租户运营手测不开通参考应用，缺省关闭。
     /// </summary>
@@ -56,12 +56,12 @@ internal sealed class DevPlatform(string repository) : IDisposable
         var options = new ProfileLoadOptions { WorkingDirectory = _directory.FullName, Profile = "platform", IncludeHomePatch = false };
         var definitions = new Dictionary<string, PluginDefinition>(StringComparer.Ordinal);
         PluginDefinition? reference = null;
-        Add("data", "qian.data", new DataPlugin(), [DataDefinition.Key]);
+        Add("data", "kun.data", new DataPlugin(), [DataDefinition.Key]);
         // Tenancy 配置沿用业务宿主实际挂载的条目（resolver 与 initializationCapabilities），不另造一份。
-        Add("tenancy", "qian.tenancy", new TenancyPlugin(), [TenancyDefinition.Key, CommandPolicies.TenancyKey], business["tenancy"].Entry.Config);
-        Add("authz", "qian.authz", new AuthzPlugin([CrmPermissions.Compile()]), [CommandPolicies.AuthorizationKey, AuthzDefinition.Key]);
-        Add("audit", "qian.audit", new AuditPlugin(), [AuditDefinition.Key, CommandPolicies.AuditKey]);
-        Add("config", "qian.config", new ConfigurationPlugin(), [ConfigDefinition.Key]);
+        Add("tenancy", "kun.tenancy", new TenancyPlugin(), [TenancyDefinition.Key, CommandPolicies.TenancyKey], business["tenancy"].Entry.Config);
+        Add("authz", "kun.authz", new AuthzPlugin([CrmPermissions.Compile()]), [CommandPolicies.AuthorizationKey, AuthzDefinition.Key]);
+        Add("audit", "kun.audit", new AuditPlugin(), [AuditDefinition.Key, CommandPolicies.AuditKey]);
+        Add("config", "kun.config", new ConfigurationPlugin(), [ConfigDefinition.Key]);
         var registry = new RegistryPlugin(new RegistryRuntimeOptions
         {
             InstalledComponents = installed,
@@ -74,19 +74,19 @@ internal sealed class DevPlatform(string repository) : IDisposable
                 var scope = entry.Scope == "global" ? ScopeKey.Global : new ScopeKey(entry.Scope.Split(':', 2)[0], entry.Scope.Split(':', 2)[1]);
                 var parts = entry.Plugin.Split('@');
                 // 参考应用只经 Lifecycle 进租户 scope，按组件名解析（菜单来自其 ui/manifest.json）；平台组件按条目 id 解析。
-                var definition = parts[0] == "qian.sample.crm" && reference is not null ? reference : definitions[entry.Id];
+                var definition = parts[0] == "kun.sample.crm" && reference is not null ? reference : definitions[entry.Id];
                 return definition with { Entry = new PluginEntry(entry.Id, parts[0], parts[1], scope, entry.Layer, entry.Config) };
             }
         });
-        Add("registry", "qian.registry", registry, [RegistryDefinition.Key], new { store = "pg" });
-        Add("capabilities", "qian.capabilities", new CapabilitiesPlugin(), [CapabilitiesDefinition.Key, CapabilitiesDefinition.ContractsKey, CapabilitiesDefinition.NavigationKey]);
-        Add("lifecycle", "qian.lifecycle", new LifecyclePlugin(new LifecycleRuntimeOptions { Hooks = (id, _) => id == "qian.sample.crm" ? new CrmPlugin() : null }), [LifecycleDefinition.Key]);
+        Add("registry", "kun.registry", registry, [RegistryDefinition.Key], new { store = "pg" });
+        Add("capabilities", "kun.capabilities", new CapabilitiesPlugin(), [CapabilitiesDefinition.Key, CapabilitiesDefinition.ContractsKey, CapabilitiesDefinition.NavigationKey]);
+        Add("lifecycle", "kun.lifecycle", new LifecyclePlugin(new LifecycleRuntimeOptions { Hooks = (id, _) => id == "kun.sample.crm" ? new CrmPlugin() : null }), [LifecycleDefinition.Key]);
         foreach (var id in new[] { "registry", "capabilities", "lifecycle", "audit", "tenancy" })
-            Write($"plugins/{id}/schemas/config.schema.json", File.ReadAllText(Path.Combine(repository, $"plugins/qian.{id}/schemas/config.schema.json")));
-        Write("profiles/platform/qian.profile.yml", """{"name":"platform","bundles":[],"patch":"./qian.patch.yml","hmr":{"surfaces":true,"code":false},"build":{"aot":false},"hooks":{"allowCommand":false}}""");
-        Write("profiles/platform/qian.patch.yml", JsonSerializer.Serialize(definitions.Values.Select(item => new { id = item.Entry.Id, plugin = item.Entry.Plugin + "@" + item.Entry.Version, config = item.Entry.Config })));
+            Write($"plugins/{id}/schemas/config.schema.json", File.ReadAllText(Path.Combine(repository, $"plugins/kun.{id}/schemas/config.schema.json")));
+        Write("profiles/platform/kun.profile.yml", """{"name":"platform","bundles":[],"patch":"./kun.patch.yml","hmr":{"surfaces":true,"code":false},"build":{"aot":false},"hooks":{"allowCommand":false}}""");
+        Write("profiles/platform/kun.patch.yml", JsonSerializer.Serialize(definitions.Values.Select(item => new { id = item.Entry.Id, plugin = item.Entry.Plugin + "@" + item.Entry.Version, config = item.Entry.Config })));
         var surface = new SurfaceValidationOptions { Profile = "platform", ExecutionPlane = "server", CatalogComplete = true };
-        if (Console) Write("plugins/tenancy/ui/manifest.json", File.ReadAllText(Path.Combine(repository, "plugins/qian.tenancy/ui/manifest.json")));
+        if (Console) Write("plugins/tenancy/ui/manifest.json", File.ReadAllText(Path.Combine(repository, "plugins/kun.tenancy/ui/manifest.json")));
         PluginDefinition? tenancy = null;
         foreach (var definition in definitions.Values)
         {
@@ -104,7 +104,7 @@ internal sealed class DevPlatform(string repository) : IDisposable
                 tenancy = business["tenancy"] with { Plugin = new NavigationManifestPlugin(business["tenancy"].Plugin, binding.Metadata, validator) };
         }
         if (tenancy is not null) definitions["tenancy"] = tenancy;
-        if (Console && Signup is not null) SignupConsole = PlatformComponent(Signup, "plugins/qian.tenancy.signup/ui/manifest.json", validator, installed, surface);
+        if (Console && Signup is not null) SignupConsole = PlatformComponent(Signup, "plugins/kun.tenancy.signup/ui/manifest.json", validator, installed, surface);
         if (IncludeReferenceApplication) reference = await ReferenceApplication(validator, installed, trust, services, ct).ConfigureAwait(false);
         // 参考应用只经 Lifecycle 进租户 scope；撤下 CRM 宿主启动时挂的全局条目（手测不开通它；联调环境由开通编排装进租户）。
         await loader.UnmountAsync("crm", ScopeKey.Global, ct).ConfigureAwait(false);
@@ -118,18 +118,18 @@ internal sealed class DevPlatform(string repository) : IDisposable
         {
             var definition = new PluginDefinition(new PluginEntry(id, component, "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(config ?? new { })), plugin, provides);
             definitions.Add(id, definition);
-            Write($"plugins/{id}/.qian-plugin/plugin.json", JsonSerializer.Serialize(new
+            Write($"plugins/{id}/.kun-plugin/plugin.json", JsonSerializer.Serialize(new
             {
                 id = component,
                 version = "1.0.0",
                 description = "本机租户运营手测宿主装载的实际平台 Provider。",
-                author = new { name = "Qian" },
+                author = new { name = "Kun" },
                 license = "Apache-2.0",
                 @interface = new { displayName = id, category = "testing" },
                 inject = plugin.Inject.Select(key => key.Name),
                 provides = provides.Select(key => key.Name),
                 policy = new { tier = "system", sandbox = "none", authentication = "ON_INSTALL", required = true },
-                scopes = component is "qian.config" or "qian.tenancy" ? GlobalSettingsScopes : CatalogScopes,
+                scopes = component is "kun.config" or "kun.tenancy" ? GlobalSettingsScopes : CatalogScopes,
                 runtime = new { form = "module", entry = plugin.GetType().FullName + ", " + plugin.GetType().Assembly.GetName().Name }
             }));
         }
@@ -140,12 +140,12 @@ internal sealed class DevPlatform(string repository) : IDisposable
     private async Task<PluginDefinition> ReferenceApplication(SurfaceValidator validator, List<RegistryComponentBinding> installed, DevTrustRoot trust, IServiceProvider? services, CancellationToken ct)
     {
         var crm = new CrmPlugin();
-        Write("plugins/crm/.qian-plugin/plugin.json", JsonSerializer.Serialize(new
+        Write("plugins/crm/.kun-plugin/plugin.json", JsonSerializer.Serialize(new
         {
-            id = "qian.sample.crm",
+            id = "kun.sample.crm",
             version = "1.0.0",
             description = "参考应用：客户管理，由生命周期装进租户 scope。",
-            author = new { name = "Qian" },
+            author = new { name = "Kun" },
             license = "Apache-2.0",
             @interface = new { displayName = "crm", category = "sample" },
             inject = crm.Inject.Select(key => key.Name),
@@ -155,17 +155,17 @@ internal sealed class DevPlatform(string repository) : IDisposable
             runtime = new { form = "module", entry = "Kun.Sample.Crm" }
         }));
         var contract = CapabilityContractCompiler.CreateOpenApi([CreateCustomerCommand.KunCapability, ListCustomersQuery.KunCapability, GetCustomerQuery.KunCapability], validator, new ToolContractHasher());
-        var contracts = new List<object> { new { id = "qian.sample.crm.api/v1", kind = "openapi", path = "./contracts/http-v1.openapi.json" } };
+        var contracts = new List<object> { new { id = "kun.sample.crm.api/v1", kind = "openapi", path = "./contracts/http-v1.openapi.json" } };
         Write("plugins/crm/contracts/http-v1.openapi.json", contract.GetRawText());
         if (services?.GetService(typeof(IHttpContractSource)) is IHttpContractSource source)
         {
-            contracts.Add(new { id = "qian.sample.crm.http/v1", kind = "openapi", path = "./contracts/rest-v1.openapi.json" });
-            Write("plugins/crm/contracts/rest-v1.openapi.json", (await source.CompileDocumentAsync("qian.sample.crm", ct).ConfigureAwait(false)).GetRawText());
+            contracts.Add(new { id = "kun.sample.crm.http/v1", kind = "openapi", path = "./contracts/rest-v1.openapi.json" });
+            Write("plugins/crm/contracts/rest-v1.openapi.json", (await source.CompileDocumentAsync("kun.sample.crm", ct).ConfigureAwait(false)).GetRawText());
         }
         Write("plugins/crm/metadata/contracts.json", JsonSerializer.Serialize(contracts));
-        // UI v2 契约（schemas/v2/ui.schema.json）：与参考应用的远程模块同源维护（samples/qian-sample-crm-ui/ui/manifest.json，S1-YUE-012）——
+        // UI v2 契约（schemas/v2/ui.schema.json）：与参考应用的远程模块同源维护（samples/Kun.Sample.Crm/ui/manifest.json，S1-YUE-012）——
         // 远程清单地址、两页的路由与权限、bridge 声明（导航与 customer.list / customer.create 两个能力）都以它为准；外壳联调环境同时托管它的 MF 制品。
-        Write("plugins/crm/ui/manifest.json", File.ReadAllText(Path.Combine(repository, "samples", "qian-sample-crm-ui", "ui", "manifest.json")));
+        Write("plugins/crm/ui/manifest.json", File.ReadAllText(Path.Combine(repository, "samples", "Kun.Sample.Crm", "ui", "manifest.json")));
         var folder = Path.Combine(_directory.FullName, "plugins", "crm");
         var surface = new SurfaceValidationOptions { Profile = "platform", ExecutionPlane = "server", CatalogComplete = true };
         var validation = validator.ValidateComponent(folder, surface);
@@ -173,7 +173,7 @@ internal sealed class DevPlatform(string repository) : IDisposable
         var files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).ToDictionary(
             file => Path.GetRelativePath(folder, file).Replace(Path.DirectorySeparatorChar, '/'), file => new ReadOnlyMemory<byte>(File.ReadAllBytes(file)), StringComparer.Ordinal);
         var digest = ArtifactDigest(files);
-        var definition = new PluginDefinition(new PluginEntry("crm", "qian.sample.crm", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), crm, [CrmDefinition.Key]);
+        var definition = new PluginDefinition(new PluginEntry("crm", "kun.sample.crm", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), crm, [CrmDefinition.Key]);
         var binding = RegistryComponentBinding.FromArtifact(definition, files, digest, validator, surface);
         installed.Add(binding);
         SystemArtifacts[definition.Entry.Plugin] = new PluginArtifact(files, digest, trust.Sign(digest));
@@ -185,12 +185,12 @@ internal sealed class DevPlatform(string repository) : IDisposable
     private PluginDefinition PlatformComponent(PluginDefinition definition, string manifest, SurfaceValidator validator, List<RegistryComponentBinding> installed, SurfaceValidationOptions surface)
     {
         var id = definition.Entry.Id;
-        Write($"plugins/{id}/.qian-plugin/plugin.json", JsonSerializer.Serialize(new
+        Write($"plugins/{id}/.kun-plugin/plugin.json", JsonSerializer.Serialize(new
         {
             id = definition.Entry.Plugin,
             version = definition.Entry.Version,
             description = "外壳联调环境挂在全局 scope 的平台组件（平台控制台）。",
-            author = new { name = "Qian" },
+            author = new { name = "Kun" },
             license = "Apache-2.0",
             @interface = new { displayName = id, category = "testing" },
             inject = definition.Plugin.Inject.Select(key => key.Name),
@@ -241,10 +241,10 @@ internal sealed class DevTrustRoot : ISecretAccessObserver, IDisposable
     {
         var spki = Convert.FromHexString("302a300506032b6570032100").Concat(_private.GeneratePublicKey().GetEncoded()).ToArray();
         Fingerprint = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(spki));
-        var target = Directory.CreateDirectory(Path.Combine(SecretRoot, "qian", "trust-platform")).FullName;
+        var target = Directory.CreateDirectory(Path.Combine(SecretRoot, "kun", "trust-platform")).FullName;
         File.WriteAllText(Path.Combine(target, "public-key"), "-----BEGIN PUBLIC KEY-----\n" + Convert.ToBase64String(spki) + "\n-----END PUBLIC KEY-----\n");
     }
-    internal string SecretRoot { get; } = Directory.CreateTempSubdirectory("qian-dev-tenant-ops-secrets-").FullName;
+    internal string SecretRoot { get; } = Directory.CreateTempSubdirectory("kun-dev-tenant-ops-secrets-").FullName;
     internal string Fingerprint { get; }
     internal ArtifactSignature Sign(string digest)
     {

@@ -14,7 +14,7 @@ using Npgsql;
 try
 {
     if (RuntimeFeature.IsDynamicCodeSupported || !OperatingSystem.IsLinux()) throw new InvalidOperationException("需要 Linux NativeAOT。");
-    using var input = JsonDocument.Parse(await File.ReadAllTextAsync(args.Length == 1 ? args[0] : "/run/qian-native-data.json"));
+    using var input = JsonDocument.Parse(await File.ReadAllTextAsync(args.Length == 1 ? args[0] : "/run/kun-native-data.json"));
     var root = input.RootElement;
     string Get(string name) => root.GetProperty(name).GetString() ?? throw new InvalidOperationException("缺少探针配置。");
     var schema = Get("schema"); var table = schema + ".items";
@@ -27,7 +27,7 @@ try
     using var config = JsonDocument.Parse("""{"connections":["tenant","platform"]}""");
     using var empty = JsonDocument.Parse("{}");
     await loader.MountAsync([
-        new(new PluginEntry("native", "qian.data.native", "1.0.0", ScopeKey.Global, 0, config.RootElement.Clone()), new NativeDataComponent(), [NativeDataDefinition.Key]),
+        new(new PluginEntry("native", "kun.data.native", "1.0.0", ScopeKey.Global, 0, config.RootElement.Clone()), new NativeDataComponent(), [NativeDataDefinition.Key]),
         new(new PluginEntry("consumer", "test.consumer", "1.0.0", ScopeKey.Global, 0, empty.RootElement.Clone()), new Consumer(), [])]);
     Ensure(loader.GetState("native", ScopeKey.Global) == PluginState.Ready, "真实组件挂载");
     var caller = loader.GetContext("consumer", ScopeKey.Global); var data = caller.NativeData();

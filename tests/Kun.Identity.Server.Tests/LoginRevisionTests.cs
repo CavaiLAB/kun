@@ -39,13 +39,13 @@ public sealed class LoginRevisionTests(PostgresFixture postgres) : IClassFixture
     }
 
     private static Task<string> LiveSessions(AccountsHost.Running host, Guid person) =>
-        host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE person_id = @p::uuid AND revoked_at IS NULL", ("p", Id(person)));
+        host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE person_id = @p::uuid AND revoked_at IS NULL", ("p", Id(person)));
 
     private static async Task<long> Revision(AccountsHost.Running host, Guid person) =>
-        long.Parse(await host.Text("SELECT identity_revision FROM plugin_qian_identity.persons WHERE id = @p::uuid", ("p", Id(person))), CultureInfo.InvariantCulture);
+        long.Parse(await host.Text("SELECT identity_revision FROM plugin_kun_identity.persons WHERE id = @p::uuid", ("p", Id(person))), CultureInfo.InvariantCulture);
 
     private static Task<string> Audits(AccountsHost.Running host, Guid person, string reason) =>
-        host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits WHERE person_id = @p::uuid AND reason = @r", ("p", Id(person)), ("r", reason));
+        host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits WHERE person_id = @p::uuid AND reason = @r", ("p", Id(person)), ("r", reason));
 
     // 包装真实的密码因子：密码验证通过之后先执行 between（这时这次登录已过第一因子，还没有建立会话或签发票据），再把结果交回流水线。
     private sealed class RevisingFactor(IAuthenticatorFactor password, Func<Guid, Task> between) : IAuthenticatorFactor
@@ -177,12 +177,12 @@ public sealed class LoginRevisionTests(PostgresFixture postgres) : IClassFixture
         Assert.NotNull(await host.Service.Sessions.ValidateAsync(inAlpha.SessionId, person.Id, inA.Id, Ct));
         Assert.Equal("1", await LiveSessions(host, person.Id));
 
-        await host.Exec("UPDATE plugin_qian_identity.persons SET must_change_password = true WHERE id = @p::uuid", ("p", Id(person.Id)));
+        await host.Exec("UPDATE plugin_kun_identity.persons SET must_change_password = true WHERE id = @p::uuid", ("p", Id(person.Id)));
         var pending = await Login(host, phone);
         Assert.Equal(SignInStatus.PasswordChangeRequired, pending.Status);
         await Bump();
         Assert.Equal("LOGIN_TICKET_INVALID", Code(await Change(host, pending.Ticket!, "Brand-New-Pass-5")));
-        Assert.Equal("true", await host.Text("SELECT must_change_password::text FROM plugin_qian_identity.persons WHERE id = @p::uuid", ("p", Id(person.Id))));
+        Assert.Equal("true", await host.Text("SELECT must_change_password::text FROM plugin_kun_identity.persons WHERE id = @p::uuid", ("p", Id(person.Id))));
         Assert.Equal("3", await Audits(host, person.Id, "identity_changed"));
 
         // 重新登录照常：改密在同一流程里递增修订，之后按新修订继续，多个身份仍进入选择，选定后建立会话。
@@ -203,9 +203,9 @@ public sealed class LoginRevisionTests(PostgresFixture postgres) : IClassFixture
         var (host, _, _, person, phone, inA, _) = world;
         static byte[] Hash(LoginTicket ticket) => SHA256.HashData(Encoding.ASCII.GetBytes(ticket.Token));
         Task<string> Recorded(LoginTicket ticket) =>
-            host.Text("SELECT coalesce(person_revision::text, 'null') FROM plugin_qian_identity.login_tickets WHERE token_hash = @h", ("h", Hash(ticket)));
-        Task Forget(LoginTicket ticket) => host.Exec("UPDATE plugin_qian_identity.login_tickets SET person_revision = NULL WHERE token_hash = @h", ("h", Hash(ticket)));
-        Task<string> TicketInvalid() => host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits WHERE outcome = 'failure' AND reason = 'ticket_invalid'");
+            host.Text("SELECT coalesce(person_revision::text, 'null') FROM plugin_kun_identity.login_tickets WHERE token_hash = @h", ("h", Hash(ticket)));
+        Task Forget(LoginTicket ticket) => host.Exec("UPDATE plugin_kun_identity.login_tickets SET person_revision = NULL WHERE token_hash = @h", ("h", Hash(ticket)));
+        Task<string> TicketInvalid() => host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits WHERE outcome = 'failure' AND reason = 'ticket_invalid'");
 
         // 修订仍为 0：选择票据与改密票据都记下 0，抹掉之后都不兑换。
         Assert.Equal(0, await Revision(host, person.Id));
@@ -213,7 +213,7 @@ public sealed class LoginRevisionTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal("0", await Recorded(selection));
         await Forget(selection);
         Assert.Equal("LOGIN_TICKET_INVALID", Code(await Pick(host, selection, inA.Id)));
-        await host.Exec("UPDATE plugin_qian_identity.persons SET must_change_password = true WHERE id = @p::uuid", ("p", Id(person.Id)));
+        await host.Exec("UPDATE plugin_kun_identity.persons SET must_change_password = true WHERE id = @p::uuid", ("p", Id(person.Id)));
         var pending = (await Login(host, phone)).Ticket!;
         Assert.Equal((LoginTicketPurpose.PasswordChange, "0"), (pending.Purpose, await Recorded(pending)));
         await Forget(pending);
@@ -221,7 +221,7 @@ public sealed class LoginRevisionTests(PostgresFixture postgres) : IClassFixture
         Assert.Equal(0, await Revision(host, person.Id));
         Assert.Equal("0", await LiveSessions(host, person.Id));
         Assert.Equal("2", await TicketInvalid());
-        await host.Exec("UPDATE plugin_qian_identity.persons SET must_change_password = false WHERE id = @p::uuid", ("p", Id(person.Id)));
+        await host.Exec("UPDATE plugin_kun_identity.persons SET must_change_password = false WHERE id = @p::uuid", ("p", Id(person.Id)));
 
         // 修订变过之后同样如此。
         var replacement = NextPhone();
@@ -266,7 +266,7 @@ public sealed class LoginRevisionTests(PostgresFixture postgres) : IClassFixture
             if (picked is not null) Assert.Contains(Code(picked), PickOutcomes);
             Assert.Equal("0", await LiveSessions(host, person.Id));
         }
-        await host.Exec("UPDATE plugin_qian_identity.persons SET must_change_password = true WHERE id = @p::uuid", ("p", Id(person.Id)));
+        await host.Exec("UPDATE plugin_kun_identity.persons SET must_change_password = true WHERE id = @p::uuid", ("p", Id(person.Id)));
         for (var round = 0; round < 20; round++)
         {
             var ticket = (await Login(host, phone, current)).Ticket!;

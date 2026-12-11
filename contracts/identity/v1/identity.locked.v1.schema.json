@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/contracts/identity/v1/identity.locked.v1.schema.json",
+  "$id": "https://kun.dev/contracts/identity/v1/identity.locked.v1.schema.json",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -10,7 +10,7 @@
   ],
   "properties": {
     "person_id": {
-      "$ref": "https://qian.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
+      "$ref": "https://kun.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
     },
     "identity_revision": {
       "type": "integer",

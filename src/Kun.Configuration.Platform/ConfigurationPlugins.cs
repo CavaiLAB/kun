@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Kun.Configuration.Platform;
 
 /// <summary>标准配置适配器，借用宿主配置根；只撤销本组件拥有的服务登记。</summary>
-[KunPlugin("qian.config", MetadataTypes = [typeof(ConfigRuntimeEvents)])]
+[KunPlugin("kun.config", MetadataTypes = [typeof(ConfigRuntimeEvents)])]
 [KunConfigSchema(ComponentConfiguration.Schema)]
 public sealed class ConfigurationPlugin : IKunPlugin
 {
@@ -22,7 +22,7 @@ public sealed class ConfigurationPlugin : IKunPlugin
     {
         ct.ThrowIfCancellationRequested();
         if (ctx.Scope != ScopeKey.Global || config.ValueKind != JsonValueKind.Object || config.EnumerateObject().Any())
-            throw KunConfigurationExtensions.Invalid("qian.config");
+            throw KunConfigurationExtensions.Invalid("kun.config");
         // 标准入口保持直接登记，清单派生不会执行插件或辅助方法。
         var root = ctx.Services.GetRequiredService<IConfiguration>();
         ctx.Effect(ConfigErrors.Register(ctx.Services.GetRequiredService<ErrorCatalog>()));
@@ -65,11 +65,11 @@ public sealed class ConfigurationPlugin : IKunPlugin
 }
 
 /// <summary>Apollo 配置适配器；要求宿主已安装真实配置源，声明与引导不一致即拒绝挂载。</summary>
-[KunPlugin("qian.config.apollo")]
+[KunPlugin("kun.config.apollo")]
 [KunConfigSchema(ComponentConfiguration.ApolloSchema)]
 [DelegatePlugin(typeof(ApolloConfigurationImplementation))]
 [Provides(typeof(ConfigDefinition), nameof(ConfigDefinition.Key))]
-[SharedEvents(typeof(ConfigRuntimeEvents), "qian.config")]
+[SharedEvents(typeof(ConfigRuntimeEvents), "kun.config")]
 public sealed class ApolloConfigurationPlugin : IKunPlugin
 {
     /// <inheritdoc />
@@ -89,7 +89,7 @@ internal sealed class ApolloConfigurationImplementation : IKunPlugin
     {
         ct.ThrowIfCancellationRequested();
         if (ctx.Scope != ScopeKey.Global || config.ValueKind != JsonValueKind.Object)
-            throw KunConfigurationExtensions.Invalid("qian.config.apollo");
+            throw KunConfigurationExtensions.Invalid("kun.config.apollo");
         var providers = Find(ctx.Services.GetRequiredService<IConfiguration>(), new HashSet<IConfiguration>(ReferenceEqualityComparer.Instance)).ToArray();
         if (providers.Length != 1) throw KunConfigurationExtensions.Invalid("Apollo.provider");
         var source = providers[0];

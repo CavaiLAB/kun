@@ -145,7 +145,7 @@ public sealed class DataContractTests
         var meta = Assert.IsType<JsonSchema>(options.SchemaRegistry.Get(new Uri(metaSchemaUri)));
         Assert.True(meta.Evaluate(root).IsValid, file);
         Assert.Equal(metaSchemaUri, root.GetProperty("$schema").GetString());
-        Assert.Equal($"https://qian.dev/contracts/data/v1/{file}", root.GetProperty("$id").GetString());
+        Assert.Equal($"https://kun.dev/contracts/data/v1/{file}", root.GetProperty("$id").GetString());
         Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("title").GetString()));
         Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("description").GetString()));
         Assert.Equal("frozen", root.GetProperty("x-status").GetString());
@@ -270,7 +270,7 @@ public sealed class DataContractTests
             case "actor": payload["actor"] = new JsonObject { ["kind"] = "service", ["id"] = "test-user" }; break;
             case "delegation": payload["actor"]!["on_behalf_of"] = "someone-else"; break;
             case "platform": node["tenant_id"] = null; break;
-            case "type": (node["type"], node["subject"]) = ("qian.record.other.v1", "qian.record.other"); break;
+            case "type": (node["type"], node["subject"]) = ("kun.record.other.v1", "kun.record.other"); break;
             case "nested-envelope": node["payload"] = node.DeepClone(); break;
             case "missing-member": payload.Remove("changedFields"); break;
         }
@@ -284,20 +284,20 @@ public sealed class DataContractTests
         var payload = RecordChangedEvent.FromEnvelope(KunEventEnvelope.Parse(Fixture("record-changed-envelope.json"))).Payload;
         var tenant = new FixedTenant(payload.TenantId);
         Assert.Throws<InvalidOperationException>(() => payload.EnsureConsistentContext(tenant));
-        using (EventEnvelopeScope.Begin(new EventOrigin("qian.dynamic-data", EventActor.User("test-user"))))
+        using (EventEnvelopeScope.Begin(new EventOrigin("kun.dynamic-data", EventActor.User("test-user"))))
         {
             payload.EnsureConsistentContext(tenant);
             Assert.Throws<InvalidOperationException>(() => payload.EnsureConsistentContext(new FixedTenant(null)));
             Assert.Throws<InvalidOperationException>(() => payload.EnsureConsistentContext(new FixedTenant(new Guid("01900000-0000-7000-8000-000000000009"))));
             Assert.Throws<InvalidOperationException>(() => (payload with { Actor = new("user", "test-user", "someone-else") }).EnsureConsistentContext(tenant));
         }
-        using (EventEnvelopeScope.Begin(new EventOrigin("qian.dynamic-data", EventActor.Agent("test-user"))))
+        using (EventEnvelopeScope.Begin(new EventOrigin("kun.dynamic-data", EventActor.Agent("test-user"))))
             Assert.Throws<InvalidOperationException>(() => payload.EnsureConsistentContext(tenant));
     }
 
     [Theory]
-    [InlineData("type", "qian.record.changed.v2")]
-    [InlineData("subject", "qian.record.other")]
+    [InlineData("type", "kun.record.changed.v2")]
+    [InlineData("subject", "kun.record.other")]
     [InlineData("tenant_id", "not-a-uuid")]
     [InlineData("trace_parent", "untrusted")]
     public void RecordEnvelope_InvalidV0EnvelopeFieldsFail(string property, string value)

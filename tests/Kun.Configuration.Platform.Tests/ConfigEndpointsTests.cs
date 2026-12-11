@@ -31,7 +31,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace Kun.Configuration.Platform.Tests;
 
 // S1-CFG-003 验收 4：GET /api/config/schemas/{plugin} 对已认证调用方可读（不含值）；配置值只对平台主体、经执行端口放行且非敏感时可读。
-// 真实 Kestrel + RS256 JWT；执行端口与注册表用记录型替身，配置走真实 qian.config 组件与 IConfiguration。
+// 真实 Kestrel + RS256 JWT；执行端口与注册表用记录型替身，配置走真实 kun.config 组件与 IConfiguration。
 public sealed class ConfigEndpointsTests
 {
     private const string Plugin = "test.sample";
@@ -45,7 +45,7 @@ public sealed class ConfigEndpointsTests
     private static readonly byte[] Schema = Encoding.UTF8.GetBytes("""
         {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false,
          "properties":{"pageSize":{"type":"integer","default":20},"title":{"type":"string"},"endpoint":{"type":"string"},
-           "storage":{"type":"object","additionalProperties":false,"properties":{"credential":{"type":"string","x-qian-sensitive":true},"token":{"type":"string"}}}}}
+           "storage":{"type":"object","additionalProperties":false,"properties":{"credential":{"type":"string","x-kun-sensitive":true},"token":{"type":"string"}}}}}
         """);
 
     [Fact]
@@ -125,7 +125,7 @@ public sealed class ConfigEndpointsTests
             var text = await allowed.Content.ReadAsStringAsync(Ct);
             foreach (var value in Hidden) Assert.DoesNotContain(value, text, StringComparison.Ordinal);
             var body = JsonSerializer.Deserialize<JsonElement>(text);
-            Assert.Equal((Plugin, "qian.plugin." + Plugin), (body.GetProperty("plugin").GetString(), body.GetProperty("section").GetString()));
+            Assert.Equal((Plugin, "kun.plugin." + Plugin), (body.GetProperty("plugin").GetString(), body.GetProperty("section").GetString()));
             Assert.Equal([("endpoint", true, null), ("pageSize", false, "20"), ("storage:credential", true, null), ("storage:token", true, null), ("title", false, "乾")],
                 body.GetProperty("items").EnumerateArray().Select(item => (item.GetProperty("key").GetString(), item.GetProperty("sensitive").GetBoolean(),
                     item.GetProperty("value").ValueKind == JsonValueKind.Null ? null : item.GetProperty("value").GetString())));
@@ -134,12 +134,12 @@ public sealed class ConfigEndpointsTests
         using (var unknown = await host.Get("/api/config/values/test.unknown", Operator, null)) Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
         using (var gone = await host.Get("/api/config/values/" + Plugin, AuditGone, null)) Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
 
-        // OpenAPI：值端点写出 x-qian-permission，Schema 端点在处理器内授权、不声明单一权限点；两者都要求 bearer。
-        var document = await host.App.Services.GetRequiredService<IHttpContractSource>().CompileDocumentAsync("qian.config", Ct);
+        // OpenAPI：值端点写出 x-kun-permission，Schema 端点在处理器内授权、不声明单一权限点；两者都要求 bearer。
+        var document = await host.App.Services.GetRequiredService<IHttpContractSource>().CompileDocumentAsync("kun.config", Ct);
         var values = document.GetProperty("paths").GetProperty("/api/config/values/{plugin}").GetProperty("get");
         var schemas = document.GetProperty("paths").GetProperty("/api/config/schemas/{plugin}").GetProperty("get");
-        Assert.Equal(ConfigDefinition.ValuesReadPermission, values.GetProperty("x-qian-permission").GetString());
-        Assert.False(schemas.TryGetProperty("x-qian-permission", out _));
+        Assert.Equal(ConfigDefinition.ValuesReadPermission, values.GetProperty("x-kun-permission").GetString());
+        Assert.False(schemas.TryGetProperty("x-kun-permission", out _));
         Assert.True(schemas.GetProperty("responses").GetProperty("200").GetProperty("content").TryGetProperty(ConfigEndpoints.SchemaMediaType, out _));
         foreach (var operation in new[] { values, schemas }) Assert.Equal(1, operation.GetProperty("security").GetArrayLength());
     }
@@ -149,9 +149,9 @@ public sealed class ConfigEndpointsTests
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "Kun.slnx"))) root = root.Parent;
-        using var permissions = JsonDocument.Parse(File.ReadAllText(Path.Combine(root!.FullName, "plugins/qian.config/metadata/permissions.json")));
+        using var permissions = JsonDocument.Parse(File.ReadAllText(Path.Combine(root!.FullName, "plugins/kun.config/metadata/permissions.json")));
         var declared = permissions.RootElement.EnumerateArray().SelectMany(item => item.GetProperty("actions").EnumerateArray()
-            .Select(action => "qian.config:" + item.GetProperty("resource").GetString() + ":" + action.GetString())).ToArray();
+            .Select(action => "kun.config:" + item.GetProperty("resource").GetString() + ":" + action.GetString())).ToArray();
         Assert.Equal([ConfigDefinition.ValuesReadPermission], declared);
     }
 
@@ -171,25 +171,25 @@ public sealed class ConfigEndpointsTests
 
         public static async Task<ConfigHost> StartAsync(RecordingEnforcement enforcement)
         {
-            // 插件树：真实 qian.config 组件读 IConfiguration；注册表只给出预装组件快照，执行端口记录每次判定。
+            // 插件树：真实 kun.config 组件读 IConfiguration；注册表只给出预装组件快照，执行端口记录每次判定。
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["qian.plugin.test.sample:pageSize"] = "20",
-                ["qian.plugin.test.sample:title"] = "乾",
-                ["qian.plugin.test.sample:endpoint"] = "https://user:pass@example.test/hook",
-                ["qian.plugin.test.sample:storage:credential"] = "secretRef://platform/sample/credential",
-                ["qian.plugin.test.sample:storage:token"] = "synthetic-token-literal",
-                ["qian.plugin.other:pageSize"] = "99"
+                ["kun.plugin.test.sample:pageSize"] = "20",
+                ["kun.plugin.test.sample:title"] = "乾",
+                ["kun.plugin.test.sample:endpoint"] = "https://user:pass@example.test/hook",
+                ["kun.plugin.test.sample:storage:credential"] = "secretRef://platform/sample/credential",
+                ["kun.plugin.test.sample:storage:token"] = "synthetic-token-literal",
+                ["kun.plugin.other:pageSize"] = "99"
             }).Build();
             var services = new ServiceCollection().AddKunConfiguration(configuration).BuildServiceProvider();
             var runtime = new PluginLoader(services); var surface = new HttpSurface();
             var manifest = JsonSerializer.SerializeToElement(new { id = Plugin, version = "1.0.0" });
             InstalledComponentMetadata[] installed = [
                 new(Plugin, "1.0.0", manifest, new Dictionary<string, JsonElement>(), "sha256:" + new string('a', 64),
-                    new Dictionary<string, ReadOnlyMemory<byte>> { ["schemas/config.schema.json"] = Schema, [".qian-plugin/plugin.json"] = Encoding.UTF8.GetBytes("{}") }),
+                    new Dictionary<string, ReadOnlyMemory<byte>> { ["schemas/config.schema.json"] = Schema, [".kun-plugin/plugin.json"] = Encoding.UTF8.GetBytes("{}") }),
                 new("test.static", "1.0.0", JsonSerializer.SerializeToElement(new { id = "test.static", version = "1.0.0" }), new Dictionary<string, JsonElement>())];
             await runtime.MountAsync([
-                Define("config", "qian.config", new ConfigurationPlugin(), [ConfigDefinition.Key]),
+                Define("config", "kun.config", new ConfigurationPlugin(), [ConfigDefinition.Key]),
                 Define("registry", "test.registry", new Provider(RegistryDefinition.Key, RegistryProxy.Create(installed)), [RegistryDefinition.Key]),
                 Define("authz", "test.authz", new Provider(AuthzEnforcement.Key, enforcement), [AuthzEnforcement.Key]),
                 Define("http", "test.config-http", surface, [])], Ct);

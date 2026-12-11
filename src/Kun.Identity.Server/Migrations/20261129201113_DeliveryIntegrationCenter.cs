@@ -12,7 +12,7 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.CreateTable(
                 name: "delivery_config",
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 columns: table => new
                 {
                     id = table.Column<int>(type: "integer", nullable: false),
@@ -25,7 +25,7 @@ namespace Kun.Identity.Server.Migrations
                 });
 
             migrationBuilder.InsertData(
-                schema: "plugin_qian_identity",
+                schema: "plugin_kun_identity",
                 table: "delivery_config",
                 columns: new[] { "id", "document", "revision" },
                 values: new object[] { 1, "{}", 0L });
@@ -36,7 +36,7 @@ namespace Kun.Identity.Server.Migrations
         {
             migrationBuilder.DropTable(
                 name: "delivery_config",
-                schema: "plugin_qian_identity");
+                schema: "plugin_kun_identity");
         }
     }
 }

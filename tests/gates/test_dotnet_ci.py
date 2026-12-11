@@ -101,9 +101,9 @@ namespace Kun.Testing.Containers;
 
 public static class ContainerImages
 {
-    public static string Postgres => FromEnvironment("QIAN_TEST_IMAGE_POSTGRES", "postgres:16-alpine");
+    public static string Postgres => FromEnvironment("KUN_TEST_IMAGE_POSTGRES", "postgres:16-alpine");
 
-    public static string Redis => FromEnvironment("QIAN_TEST_IMAGE_REDIS", "redis:7-alpine");
+    public static string Redis => FromEnvironment("KUN_TEST_IMAGE_REDIS", "redis:7-alpine");
 
     private static string FromEnvironment(string variable, string fallback) => Environment.GetEnvironmentVariable(variable) ?? fallback;
 }
@@ -564,7 +564,7 @@ class LatestAttemptsTests(unittest.TestCase):
     """latest-attempts：按构件名里的尝试号给每个分片（含门禁作业）留最新的一份，不看目录的先后与修改时间。"""
 
     def setUp(self) -> None:
-        self.base = Path(tempfile.mkdtemp(prefix="qian-latest-attempts-"))
+        self.base = Path(tempfile.mkdtemp(prefix="kun-latest-attempts-"))
         self.addCleanup(shutil.rmtree, self.base, True)
         self.downloads = self.base / "downloads"
         self.results = self.base / "results"
@@ -720,7 +720,7 @@ class ImagesTests(unittest.TestCase):
             "tests/Sample.Tests/Sample.Tests.csproj", "tests/Plain.Tests/Plain.Tests.csproj"]}}) + "\n")
         self.box.write("src/Kun.Testing.Containers/Kun.Testing.Containers.csproj", CONTAINERS_PROJECT)
         self.box.write_repo("tests/Kun.Testing.PlatformFixtures/RealFixture.cs",
-                            'public sealed class RealFixture { string Image() => Read("QIAN_TEST_IMAGE_PLATFORM", "platform:2"); }\n')
+                            'public sealed class RealFixture { string Image() => Read("KUN_TEST_IMAGE_PLATFORM", "platform:2"); }\n')
         self.box.write("src/Kun.Testing.Containers/ContainerImages.cs", CONTAINER_IMAGES)
         self.box.write("src/Kun.Testing.Containers/PostgresFixture.cs", POSTGRES_FIXTURE)
         self.box.write("tests/Sample.Tests/Sample.Tests.csproj", FIXTURE_USER)
@@ -730,7 +730,7 @@ class ImagesTests(unittest.TestCase):
 
     def environment(self) -> contextlib.AbstractContextManager:
         """去掉覆盖镜像的环境变量，结果只看缺省值。"""
-        kept = {name: value for name, value in os.environ.items() if not name.startswith("QIAN_TEST_IMAGE_")}
+        kept = {name: value for name, value in os.environ.items() if not name.startswith("KUN_TEST_IMAGE_")}
         return mock.patch.dict(os.environ, kept, clear=True)
 
     def run_main(self, *argv: str) -> tuple:
@@ -756,10 +756,10 @@ class ImagesTests(unittest.TestCase):
         self.assertEqual((0, "platform:2\n", ""), self.run_main("images", "a"))
 
     def test_fixture_without_image_defaults_fails(self) -> None:
-        self.box.write("src/Kun.Testing.Containers/ContainerImages.cs", CONTAINER_IMAGES.replace("QIAN_TEST_IMAGE_", "TEST_IMAGE_"))
+        self.box.write("src/Kun.Testing.Containers/ContainerImages.cs", CONTAINER_IMAGES.replace("KUN_TEST_IMAGE_", "TEST_IMAGE_"))
         code, _, errors = self.run_main("images", "a")
         self.assertEqual(2, code)
-        self.assertIn("src/Kun.Testing.Containers 里没有解析出 QIAN_TEST_IMAGE_* 缺省镜像", errors)
+        self.assertIn("src/Kun.Testing.Containers 里没有解析出 KUN_TEST_IMAGE_* 缺省镜像", errors)
 
     def test_shard_whose_fixture_users_resolve_no_image_fails_naming_them(self) -> None:
         # 夹具类型改了名，测试源码里的旧名字对不上：分片 a 引用了夹具项目，却一个镜像也解析不出来

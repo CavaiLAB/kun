@@ -8,9 +8,9 @@
 - 文中的 IDP-012 是[框架细化备忘录](https://github.com/CavaiLAB/kun/blob/97d521b6df237b092990d7bed8586bda18aebbbc/docs/decisions/framework-refinement-2026-10.md) §8 的候选任务号，指拟新建的「agent 客户端与 token exchange」，这个任务还没有建档。看板上的 S1-IDP-012 是另一件事（拆分部署下授权变更到身份修订递增）。
 - 文中的 Q5、Q20、Q22、Q25 指备忘录 §9 的待拍板项，也都没有拍板。
 
-> 2026-11-27 补记（第二张表与新方向，[S1-DEC-050](../../../pm/tasks/S1-DEC-050.md)、[S1-DEC-051](../../../pm/tasks/S1-DEC-051.md)）：登录页与认证页改由匠心重新设计，本仓库只出接口，继续负责认证、会话和权限。产品负责人 2026-11-27 答第二张表「都按建议」，第 3 条的建议是「认证页在匠心用新的基础组件重做一套，Kun 只出接口，Kun 里冻结的那一版留作缺省；先做找回密码与验证码登录，其余随后；新页面上线以前照冻结的样子用。」同一天他发来的新方向里有「登录、工作区和管理端等产品页面统一放到 jiangxin 重新设计，旧布局和样式可以淘汰。」本文讲的是现在本仓库里这一版认证页的设计；它在匠心的新页面跑通以前照旧是缺省，跑通以后退不退到时再报产品负责人（整理时的读法）。本文 §1 第 5 条与 §8 D1 定的凭据页面由身份服务宿主同源托管，在页面改由匠心提供以后怎么接，本文没有写，先出设计，见 [S1-IDP-032](../../../pm/tasks/S1-IDP-032.md)；页面要用的接口进公开契约是 [S1-IDP-031](../../../pm/tasks/S1-IDP-031.md)。第二张表第 2 条照建议定了在匠心的部署配置里给旧页面配匠心的品牌（表上说本文已经有这个配置项，即 §4.1 的 `__APP_CONF__.brand`），这是过渡，新页面直接用匠心的品牌（读法）。现在的页面没有实现这个配置项，品牌与版权行写死在 `packages/qian-identity-ui/src/i18n.ts`，照这条做要改冻结的页面，没有定，见 S1-DEC-050「没有定的」。正文不改。
+> 2026-11-27 补记（第二张表与新方向，[S1-DEC-050](../../../pm/tasks/S1-DEC-050.md)、[S1-DEC-051](../../../pm/tasks/S1-DEC-051.md)）：登录页与认证页改由匠心重新设计，本仓库只出接口，继续负责认证、会话和权限。产品负责人 2026-11-27 答第二张表「都按建议」，第 3 条的建议是「认证页在匠心用新的基础组件重做一套，Kun 只出接口，Kun 里冻结的那一版留作缺省；先做找回密码与验证码登录，其余随后；新页面上线以前照冻结的样子用。」同一天他发来的新方向里有「登录、工作区和管理端等产品页面统一放到 jiangxin 重新设计，旧布局和样式可以淘汰。」本文讲的是现在本仓库里这一版认证页的设计；它在匠心的新页面跑通以前照旧是缺省，跑通以后退不退到时再报产品负责人（整理时的读法）。本文 §1 第 5 条与 §8 D1 定的凭据页面由身份服务宿主同源托管，在页面改由匠心提供以后怎么接，本文没有写，先出设计，见 [S1-IDP-032](../../../pm/tasks/S1-IDP-032.md)；页面要用的接口进公开契约是 [S1-IDP-031](../../../pm/tasks/S1-IDP-031.md)。第二张表第 2 条照建议定了在匠心的部署配置里给旧页面配匠心的品牌（表上说本文已经有这个配置项，即 §4.1 的 `__APP_CONF__.brand`），这是过渡，新页面直接用匠心的品牌（读法）。现在的页面没有实现这个配置项，品牌与版权行写死在 `packages/kun-identity-ui/src/i18n.ts`，照这条做要改冻结的页面，没有定，见 S1-DEC-050「没有定的」。正文不改。
 
-设计画板（13 块：登录页密码态 / 暗色 / 手机单一方式与凭据错误 / 仅企业 IdP 与会话失效横幅、第二因子 TOTP、租户选择、强制修改密码、确认绑定、连接器回调错误、登录过期弹窗、租户切换器与代管横幅、设备码、授权同意）：<https://claude.ai/artifact/6So7dKqETKHjXEukWXmu3m>（私有链接，所有者分享后他人才能打开；取值只用 `@cavailab/qian-tokens` 的 light / dark 语义色）。
+设计画板（13 块：登录页密码态 / 暗色 / 手机单一方式与凭据错误 / 仅企业 IdP 与会话失效横幅、第二因子 TOTP、租户选择、强制修改密码、确认绑定、连接器回调错误、登录过期弹窗、租户切换器与代管横幅、设备码、授权同意）：<https://claude.ai/artifact/6So7dKqETKHjXEukWXmu3m>（私有链接，所有者分享后他人才能打开；取值只用 `@cavailab/kun-tokens` 的 light / dark 语义色）。
 
 与既有文档的关系：
 
@@ -23,15 +23,15 @@
 | `docs/decisions/framework-refinement-2026-10.md` §7.3 / Q20 / Q22 | Agent 时代新增的设备码（RFC 8628）/ loopback PKCE 取令牌页与授权同意页；备忘录尚未拍板，本文按其默认建议预留并标条件 |
 | `contracts/v0` | 全部错误响应为 ErrorDetail（必填 `type` / `title` / `status` / `code` / `message` / `trace_id`，可选 `detail` / `instance` / `pointer` / `allowed` / `errors[]`；业务错误只用 409 / 422；封闭对象）；本文新增的 `AUTH_*` 码为提案，需登记进 `error-codes.json` |
 
-Kun 的内核包 `Kun.Identity.AspNetCore` 提供依赖方 Cookie 会话；平台包 `Kun.Identity.Server` 承载签发端（组件 `qian.identity.server`），`Kun.Identity.Client` 承载平台客户端。`qian.tenancy` 提供租户能力，`qian.realtime` 为预留组件。Qian 提供前端组件，认证页与外壳接线在本仓库。见[身份服务](../../../src/Kun.Identity.Server/README.md)和[前端规格](frontend.md)。
+Kun 的内核包 `Kun.Identity.AspNetCore` 提供依赖方 Cookie 会话；平台包 `Kun.Identity.Server` 承载签发端（组件 `kun.identity.server`），`Kun.Identity.Client` 承载平台客户端。`kun.tenancy` 提供租户能力，`kun.realtime` 为预留组件。Kun 提供前端组件，认证页与外壳接线在本仓库。见[身份服务](../../../src/Kun.Identity.Server/README.md)和[前端规格](frontend.md)。
 
 ## 1 设计原则
 
 1. **服务端是唯一裁判**：锁定、延时、仅企业 IdP（D5.13）、绑定唯一、租户状态、会话吊销、强制改密全部由平台层判定；前端隐藏、禁用、倒计时只是体验层（PRD 13.10 第 4 条）。页面按服务端返回的「下一步」（`next ∈ { done, mfa, select_tenant, change_password, bind, enroll_totp }`）机械推进，不自判策略；刷新页面重新 GET 当前 flow 即可恢复到同一步。
 2. **能力驱动而非配置驱动**：登录方式、连接器、验证码开关、密码策略全部来自 `getLoginOptions({ tenantHint })` 按租户 scope 下发；未挂载的连接器在 DOM 中不存在（PRD 7.4.2「与不存在无法区分」）。只有一种方式时版式仍成立（S1-A 首屏只有密码 + 通用 OIDC）。
 3. **防枚举优先于友好**：账号不存在 / 密码错误 / 账号已锁定 / 延时中 / 仅企业 IdP / 租户不可登录，在凭据校验通过之前一律同码同文案（`AUTH_CREDENTIALS_INVALID`）；锁定通知只经 7.12 带外送达；发码对未知标识同响应且不发码；不显示剩余尝试次数；租户状态与成员状态只在主因子校验通过之后可见。
-4. **错误即 ErrorDetail**：`code` 决定 UI 分支，`message` 为可见文案，`pointer` / `errors[]` 经 `@cavailab/qian-form` 落到字段，`trace_id` 折叠在「错误编号」后供报障；非 ErrorDetail 响应只显示状态级通用文案；未知 `code` 走通用错误态而不是白屏。
-5. **凭据只与 issuer 同源**：密码、验证码、绑定票据、选择令牌只在 `qian.identity` 宿主的同源页面与 HttpOnly Cookie 中流转，永不经过依赖方（外壳）的 JavaScript；外壳只做 RP 侧（跳转、回调、过期弹窗、切换器、代管横幅）。令牌不进 localStorage / URL / iframe，权限不进令牌（ADR-006），登录页 `frame-ancestors 'none'`。
+4. **错误即 ErrorDetail**：`code` 决定 UI 分支，`message` 为可见文案，`pointer` / `errors[]` 经 `@cavailab/kun-form` 落到字段，`trace_id` 折叠在「错误编号」后供报障；非 ErrorDetail 响应只显示状态级通用文案；未知 `code` 走通用错误态而不是白屏。
+5. **凭据只与 issuer 同源**：密码、验证码、绑定票据、选择令牌只在 `kun.identity` 宿主的同源页面与 HttpOnly Cookie 中流转，永不经过依赖方（外壳）的 JavaScript；外壳只做 RP 侧（跳转、回调、过期弹窗、切换器、代管横幅）。令牌不进 localStorage / URL / iframe，权限不进令牌（ADR-006），登录页 `frame-ancestors 'none'`。
 6. **可解释的拒绝、显式的同意**（PRD 11.1.4、D5.11）：每个拒绝态在同一版式用 Alert + 按钮态说明原因与下一步，不用弹窗遮盖；外部身份绑定、第三方 / Agent 客户端授权、设备码批准都要用户看见对象后显式点一次，没有静默绑定、没有预勾选、没有「记住此决定」（S1）。
 7. **Agent 时代原则**：开发者与 Agent 客户端走标准取令牌通道（授权码 + PKCE S256、RFC 8628 设备码、RFC 8252 loopback），不发静态 API Key；同意页诚实展示 client（来自注册表）、scope（目录人话 + 副作用等级）、resource（RFC 8707 受众）与委托语义（有效权限 = 委托人权限 ∩ scope，`humanOnly` 一律拒绝，PRD 13.11）；浏览器端永不显示或接收令牌。
 
@@ -39,7 +39,7 @@ Kun 的内核包 `Kun.Identity.AspNetCore` 提供依赖方 Cookie 会话；平�
 
 ## 2 信息架构
 
-阶段列同时给旧 S1 的 P 级与备忘录 §7.2 的 S1-A / S1-B 口径（备忘录未拍板前两套并列；Q6 拍板后以 S1-A / S1-B 为准）。宿主列：`identity` = `qian.identity` 宿主同源挂载的 `@cavailab/qian-shell` 认证页库；`shell` = `qian.shell` 外壳；`cli` = `qian` CLI 内置静态页。
+阶段列同时给旧 S1 的 P 级与备忘录 §7.2 的 S1-A / S1-B 口径（备忘录未拍板前两套并列；Q6 拍板后以 S1-A / S1-B 为准）。宿主列：`identity` = `kun.identity` 宿主同源挂载的 `@cavailab/kun-shell` 认证页库；`shell` = `kun.shell` 外壳；`cli` = `kun` CLI 内置静态页。
 
 | 路由 | 页面 | 阶段 | 宿主 | 用途 | 归属任务 |
 |---|---|---|---|---|---|
@@ -57,7 +57,7 @@ Kun 的内核包 `Kun.Identity.AspNetCore` 提供依赖方 Cookie 会话；平�
 | `/login/forgot?flow=` → `/login/reset` | 找回密码 | S1-P1 · S1-B | identity | 短信 OTP 验证 → 新密码；成功吊销全部会话 | YUE-006 / IDP-006 |
 | `/login/mfa/enroll?flow=` | TOTP 绑定（租户强制两步验证的首次登录） | S1-P0（7.4.1 E2E）· S1-B | identity | 二维码 + 手动密钥 + 6 位校验；不可跳过 | YUE-006 / IDP-006 |
 | `/login/wecom?flow=` | 企业微信工作台免登中转 | S1-P0（7.4.2）· S1-B | identity | UA 识别 → `ExchangeImplicitAsync`；未绑定 → bind；多租户先反查 | YUE-006 / IDP-008 |
-| `/device` → `/device/confirm?flow=` → `/device/done` | 设备码授权（`qian login`，RFC 8628） | 条件：Q22 拍板后随 IDP-012（候选号）升 S1-P0 | identity | 输入 user_code → 登录 → 同意 → 回终端 | IDP-012（候选）/ YUE-006 |
+| `/device` → `/device/confirm?flow=` → `/device/done` | 设备码授权（`kun login`，RFC 8628） | 条件：Q22 拍板后随 IDP-012（候选号）升 S1-P0 | identity | 输入 user_code → 登录 → 同意 → 回终端 | IDP-012（候选）/ YUE-006 |
 | `/consent?flow=` | 授权同意（第三方 / CLI / Agent 客户端） | 条件：Q5 / Q22 / Q25 拍板后随 IDP-012 | identity | 展示 client / scope / resource / 委托 / 有效期；每次询问 | IDP-012（候选）/ YUE-006 |
 | `http://127.0.0.1:{port}/callback` | CLI 本地完成页（loopback PKCE，RFC 8252 §7.3） | 条件：同上 | cli | 静态 HTML，令牌不显示 | IDP-012（候选） |
 | `/login`（Captcha 槽位） | 自托管图形验证码 | S1-P2 | identity | 策略开关或 `AUTH_CAPTCHA_REQUIRED` 后插入；需新增组件 | YUE-006 / IDP-003 |
@@ -107,9 +107,9 @@ flowchart TD
   S -- AUTH_SELECTION_EXPIRED --> D
   S -- AUTH_TENANT_NOT_ACTIVE --> S1["该项禁用 + 原因"]
   S --> N
-  N -- done --> Q["签 qian.identity.signin Cookie → POST complete"]
+  N -- done --> Q["签 kun.identity.signin Cookie → POST complete"]
   Q --> Z
-  Z --> Y["网关 Identity.Client 换码 → 设 qian.sid → 外壳 /auth/callback → returnTo"]
+  Z --> Y["网关 Identity.Client 换码 → 设 kun.sid → 外壳 /auth/callback → returnTo"]
   Y --> W["会话失效：logout(reason) ≤3s 或 401 → 清内存令牌 → /login"]
   Y --> X["令牌过期：刷新队列 → 失败 → 过期弹窗 → beginLogin"]
 ```
@@ -118,10 +118,10 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  A["qian login（默认设备码）"] --> B["POST /connect/device<br/>client_id + scope + resource"]
+  A["kun login（默认设备码）"] --> B["POST /connect/device<br/>client_id + scope + resource"]
   B --> C["终端显示 user_code + verification_uri(_complete)"]
   C --> D["浏览器 /device：输入 user_code（预填仍需点击）"]
-  D -- AUTH_DEVICE_CODE_INVALID / EXPIRED / CONSUMED --> D1["行内错误 / 重新运行 qian login"]
+  D -- AUTH_DEVICE_CODE_INVALID / EXPIRED / CONSUMED --> D1["行内错误 / 重新运行 kun login"]
   D --> E{"已登录?"}
   E -- 否 --> F["§3.1 登录流程（flow 带 device 上下文）"]
   F --> G
@@ -135,7 +135,7 @@ flowchart TD
   K -- 拒绝 --> L["/device/done 已拒绝 → 终端 access_denied"]
   K -- 允许 --> M["/device/done 已授权，请回到终端"]
   M --> N["CLI 轮询 /connect/token(device_code) → 短时 Bearer 只打印到 stdout"]
-  A2["qian login --browser（loopback PKCE）"] --> B2["CLI 监听 127.0.0.1:{port}"]
+  A2["kun login --browser（loopback PKCE）"] --> B2["CLI 监听 127.0.0.1:{port}"]
   B2 --> C2["/connect/authorize code + PKCE S256<br/>redirect_uri=http://127.0.0.1:{port}/callback"]
   C2 --> E
   K -- 允许（loopback） --> M2["302 回 loopback → CLI 校验 state 换码 → CLI 本地完成页"]
@@ -149,15 +149,15 @@ flowchart TD
 
 通用约定（各页不重复）：
 
-- 版式：发行方页面统一 `AuthLayout`（需新增，放 `@cavailab/qian-shell`）——页面背景 `--qian-background`；≥ `--qian-p-breakpoint-md`（48rem）单张 `Card` 居中、宽 25rem（同意页 32rem）；≥ `--qian-p-breakpoint-lg`（64rem）左侧品牌栏约 40%（`--qian-sidebar` / `--qian-sidebar-foreground`，只放平台标识、名称、一句定位、环境标识）；< `--qian-p-breakpoint-sm`（40rem，含 375px）单列、无卡片边框与阴影、16px 侧边距、品牌栏收成顶部一行、按钮全宽。三种断点共用同一 DOM。
+- 版式：发行方页面统一 `AuthLayout`（需新增，放 `@cavailab/kun-shell`）——页面背景 `--kun-background`；≥ `--kun-p-breakpoint-md`（48rem）单张 `Card` 居中、宽 25rem（同意页 32rem）；≥ `--kun-p-breakpoint-lg`（64rem）左侧品牌栏约 40%（`--kun-sidebar` / `--kun-sidebar-foreground`，只放平台标识、名称、一句定位、环境标识）；< `--kun-p-breakpoint-sm`（40rem，含 375px）单列、无卡片边框与阴影、16px 侧边距、品牌栏收成顶部一行、按钮全宽。三种断点共用同一 DOM。
 - 标题层级：每页一个 `h1`（可见或 `sr-only`，如「登录到 {租户名}」）；`CardTitle` 渲染为 `h3`、`Result` 标题为 `h2`，都不作页面标题。
-- 表单：登录 / 改密 / 找回密码 / 绑定表单经 `@cavailab/qian-form`（shell → form 是分层规则唯一例外）；`INPUT_INVALID` 的 `errors[].pointer` 由 `@cavailab/qian-form` 统一映射到 `FieldError`；提交失败焦点移到首个无效控件（`aria-invalid` + `aria-describedby`），只有整体错误（锁定、仅企业 IdP、服务不可用）才把焦点移到 `tabIndex=-1` 的 Alert 容器。
+- 表单：登录 / 改密 / 找回密码 / 绑定表单经 `@cavailab/kun-form`（shell → form 是分层规则唯一例外）；`INPUT_INVALID` 的 `errors[].pointer` 由 `@cavailab/kun-form` 统一映射到 `FieldError`；提交失败焦点移到首个无效控件（`aria-invalid` + `aria-describedby`），只有整体错误（锁定、仅企业 IdP、服务不可用）才把焦点移到 `tabIndex=-1` 的 Alert 容器。
 - 错误展示：`AuthErrorNotice`（需新增，组合件）= `Alert tone=error role="alert"` + `message` + 折叠行「错误编号 {trace_id}」（`Button variant=ghost size=sm`「复制」，图标需新增 copy）；`Alert` 内不放 muted 色文字（对比度单测不覆盖 muted on tone-bg）；倒计时不放进 `role=alert` 容器，单独 `aria-live=polite` 区域每 10 秒更新一次。
-- 消息出口：Toast / 确认走 `@cavailab/qian-form` 的 `useMessage` / `useConfirm`（`@cavailab/qian-core` 的 `Toast` 无 `tone`）。
-- 按钮：`Button` 变体只有 `primary | secondary | outline | ghost | destructive`；文本链接用 `variant=ghost size=sm`；高度沿用 `--qian-button-height`（36px，`size=lg` 40px），目标尺寸按 WCAG 2.2 2.5.8（≥ 24×24），不覆盖为 44px。
+- 消息出口：Toast / 确认走 `@cavailab/kun-form` 的 `useMessage` / `useConfirm`（`@cavailab/kun-core` 的 `Toast` 无 `tone`）。
+- 按钮：`Button` 变体只有 `primary | secondary | outline | ghost | destructive`；文本链接用 `variant=ghost size=sm`；高度沿用 `--kun-button-height`（36px，`size=lg` 40px），目标尺寸按 WCAG 2.2 2.5.8（≥ 24×24），不覆盖为 44px。
 - `data-testid`：`auth-<page>-<element>`（如 `auth-login-identifier`、`auth-login-submit`、`auth-login-connector-{connectorId}`、`auth-mfa-code`、`auth-select-tenant-item-{membershipId}`），不含用户数据；连接器 id 可以、displayName 不行。
 - 加载：`getLoginOptions` / `getFlow` 未返回前 `Skeleton`（`aria-hidden`）占位，避免方式闪烁；提交中 `Button loading`（自带 `aria-busy` 与 spinner，不再嵌 `Spinner`），字段 `readOnly`。
-- 文案：zh-CN 为主，关键处给 en-US；zh-TW 由 `auth.*` 命名空间按 `@cavailab/qian-sdk` 内置用词（登入 / 載入 / 搜尋 / 重新整理）翻译，通用键复用 `common.cancel` / `common.retry` / `common.unauthorized`；按钮内文案不换行，en-US 长句在 25rem 卡内允许两行。
+- 文案：zh-CN 为主，关键处给 en-US；zh-TW 由 `auth.*` 命名空间按 `@cavailab/kun-sdk` 内置用词（登入 / 載入 / 搜尋 / 重新整理）翻译，通用键复用 `common.cancel` / `common.retry` / `common.unauthorized`；按钮内文案不换行，en-US 长句在 25rem 卡内允许两行。
 
 ### 4.1 登录页 `/login?flow=`（S1-P0）
 
@@ -167,7 +167,7 @@ flowchart TD
 
 **元素清单**（自上而下）：
 
-| 元素 | Qian 前端组件 | 说明 |
+| 元素 | Kun 前端组件 | 说明 |
 |---|---|---|
 | 品牌栏 | 文本 + `Avatar` | 平台标识与名称来自 `window.__APP_CONF__.brand`；S3 才接租户 `data-brand` |
 | 租户区 | `Avatar` / `AvatarFallback` + 文本 + `Button ghost sm`「切换租户」 | 有 `tenantHint` 时显示租户 LOGO + 名称；无则显示平台名 + `Button ghost sm`「指定租户」 |
@@ -178,7 +178,7 @@ flowchart TD
 | 密码面板 | `Field`「账号」`Input`（`autocomplete=username`，占位「用户名 / 手机号 / 邮箱」）；`Field`「密码」`InputPassword`（`autocomplete=current-password`，`showLabel`「显示密码」`hideLabel`「隐藏密码」）；Captcha 槽位（需新增 `CaptchaField`）；`Button ghost sm`「忘记密码」；`Button primary` 全宽「登录」 | 密码允许粘贴；不做前端哈希 |
 | 验证码面板（S1-P1） | `Segmented`「手机」「邮箱」（仅两渠道都启用时）；`Field`「手机号」`Input`（`autocomplete=tel inputmode=tel`）+ `Button outline`「获取验证码」（倒计时）；`Field`「验证码」`PinInput length=6`（`label`「6 位验证码」`getSlotLabel`「第 {i} 位」，`autocomplete=one-time-code`）；`Button primary`「登录」 | 6 位填满不自动提交（WCAG 3.2.2） |
 | 连接器区 | `Separator` + muted 文本「或使用企业身份源」+ `Button outline` 全宽 × N「使用 {displayName} 登录」 | 列表只来自 `options.connectors`；图标需新增（Icon 入口无品牌图形），S1 可纯文字；idpOnly 时该区成为主体 |
-| 页脚 | `Select`（`aria-label`「语言」，zh-CN / zh-TW / en-US）、`IconButton`（主题三态 light / dark / system，经 `@cavailab/qian-tokens` `ThemeController`，图标需新增）、`options.links` 帮助 / 隐私、版本号 | 主题偏好写 localStorage `qian-theme`（非敏感） |
+| 页脚 | `Select`（`aria-label`「语言」，zh-CN / zh-TW / en-US）、`IconButton`（主题三态 light / dark / system，经 `@cavailab/kun-tokens` `ThemeController`，图标需新增）、`options.links` 帮助 / 隐私、版本号 | 主题偏好写 localStorage `kun-theme`（非敏感） |
 | 技术详情（折叠） | `Accordion`「技术详情」+ `Descriptions`（发行方、flow、client_id、trace_id、环境） | 非生产默认展开；生产默认折叠，由 `__APP_CONF__.support.showTechDetails` 门控（D7） |
 
 **状态表**：
@@ -191,7 +191,7 @@ flowchart TD
 | 单一方式 | `options.factors` 只有密码且无连接器 | 不渲染 Tabs 与连接器区，版式不塌 | — |
 | 仅企业 IdP | `options.idpOnly`（需 tenantHint） | 凭据卡不渲染；`Alert tone=info`「该租户仅允许通过企业身份源登录」+ 连接器按钮；不自动跳转 | — |
 | 本地校验错误 | 空值 / 格式 | `FieldError`「请输入账号」「请输入密码」，焦点到首个无效控件 | — |
-| 字段错误 | 400 `errors[]` 带 pointer | 经 `@cavailab/qian-form` 落到 `#/identifier` / `#/secret` / `#/captcha` | `INPUT_INVALID` |
+| 字段错误 | 400 `errors[]` 带 pointer | 经 `@cavailab/kun-form` 落到 `#/identifier` / `#/secret` / `#/captcha` | `INPUT_INVALID` |
 | 凭据无效 | 密码错 / 账号不存在 / 锁定中 / 延时中 / 无 tenantHint 的仅企业 IdP 账号 | `AuthErrorNotice`「账号或密码不正确」；密码框清空并聚焦；不显示剩余次数 | `AUTH_CREDENTIALS_INVALID`（422） |
 | 限流 / 延时 | 429 + `Retry-After` | `Alert tone=warn`「尝试过于频繁，请 {n} 秒后重试」；主按钮 `disabled` 至归零；倒计时区 `aria-live=polite` 每 10 秒播报 | `RATE_LIMITED`（既有，429） |
 | 需图形验证码 | 策略开关或阈值 | 插入 `CaptchaField` 并聚焦；「请输入图形验证码后再试」 | `AUTH_CAPTCHA_REQUIRED`（422） |
@@ -235,12 +235,12 @@ flowchart TD
 
 - 连接器与因子只来自服务端 `login-options`；前端不持有连接器配置、secret、IdP 地址；`login-options` 匿名端点按 IP 限流；未知租户号回落默认集不报错，`tenantHint` 只是租户号，不解析租户状态。
 - 凭据校验前一律 `AUTH_CREDENTIALS_INVALID`；锁定 / 停用 / 租户状态 / 仅企业 IdP 只在凭据正确后可见；`RATE_LIMITED` 以（IP，标识哈希）为键，对不存在的标识同样计数与返回；账号维度的延时在服务端静默执行（统一时延），不回传秒数。
-- 同源 POST，antiforgery 走 cookie-to-header（`GET /account/antiforgery` 下发，请求头 `RequestVerificationToken`）；Cookie `qian.identity.signin` / `qian.identity.flow` 建议 `__Host-` 前缀、`Secure`、`HttpOnly`、`SameSite=Lax`（连接器回调为顶级 GET 回跳，Strict 不可用）；响应 `Cache-Control: no-store`、`Referrer-Policy: no-referrer`、CSP `frame-ancestors 'none'`；`/login*` 与 `/connect*` 同一组安全头（现有中间件只覆盖 `/connect` 与 `/.well-known`，需扩）。
+- 同源 POST，antiforgery 走 cookie-to-header（`GET /account/antiforgery` 下发，请求头 `RequestVerificationToken`）；Cookie `kun.identity.signin` / `kun.identity.flow` 建议 `__Host-` 前缀、`Secure`、`HttpOnly`、`SameSite=Lax`（连接器回调为顶级 GET 回跳，Strict 不可用）；响应 `Cache-Control: no-store`、`Referrer-Policy: no-referrer`、CSP `frame-ancestors 'none'`；`/login*` 与 `/connect*` 同一组安全头（现有中间件只覆盖 `/connect` 与 `/.well-known`，需扩）。
 - URL 只允许出现 `flow`（不透明、非机密、与 HttpOnly Cookie 绑定）、`tenant`（租户号）、`reason`（白名单枚举）；`return_to` 只接受服务端 flow 记录；不回显任何 URL 参数原文。
 - localStorage 只存租户号与上次方式与主题偏好；账号、密码、令牌一律不落盘；S1 不做「记住我 / 记住账号」。
 - Captcha 自托管（D5.10，不接外部 SaaS）；图片不含账号信息；发码端点平台级防线（每 IP 与全局预算、未知标识不发码且同响应、尝试上限）。
 
-**无障碍要点**：`Field` 自动关联 label / description / error；`autocomplete` 用 WHATWG HTML Living Standard token；Tabs 方向键漫游；连接器按钮可访问名称含身份源名；图形验证码无音频替代（WCAG 2.2 1.1.1 / 3.3.8 缺口）→ 默认关、只按策略开、优先延时 / 锁定（§7）；对比度由 `@cavailab/qian-tokens` 单测覆盖的语义成对令牌保证；`motion-reduce` 下无过渡。
+**无障碍要点**：`Field` 自动关联 label / description / error；`autocomplete` 用 WHATWG HTML Living Standard token；Tabs 方向键漫游；连接器按钮可访问名称含身份源名；图形验证码无音频替代（WCAG 2.2 1.1.1 / 3.3.8 缺口）→ 默认关、只按策略开、优先延时 / 锁定（§7）；对比度由 `@cavailab/kun-tokens` 单测覆盖的语义成对令牌保证；`motion-reduce` 下无过渡。
 
 **接触点**：`AuthProvider.interaction.getLoginOptions({ tenantHint })` → `GET /account/login-options?tenant=`；`getFlow(flow)` → `GET /account/flows/{flow}`；`getAntiforgery()`；`signIn(flow, { factor: 'password' | 'sms_otp' | 'email_otp', identifier, secret, captchaTicket? })` → `POST /account/flows/{flow}/signin`；`sendOtp(flow, { channel, identifier, purpose: 'login' })` → `POST /account/flows/{flow}/otp`；`getCaptcha()` → `GET /account/captcha`；`beginConnector(flow, connectorId)`；`complete(flow)` → `POST /account/flows/{flow}/complete`（返回 `return_to`）。路径为提案，由 IDP-003 / 006 / 007 登记。
 
@@ -387,7 +387,7 @@ flowchart TD
 
 ### 4.7 外壳回调态 `/auth/callback`（S1-P0，外壳）
 
-**用途**：网关 `Identity.Client`（框架层 Kun）服务端换码并设 `qian.sid` 后的 UI 落点；校验 `iss`（RFC 9207，IETF 2022-03）/ `state`、读 `error`、清 URL、回 `returnTo`。换码模型（服务端 BFF Cookie 会话 vs 外壳 SPA 直接换码）由 YUE-002 / IDP-005 裁定（D5）。
+**用途**：网关 `Identity.Client`（框架层 Kun）服务端换码并设 `kun.sid` 后的 UI 落点；校验 `iss`（RFC 9207，IETF 2022-03）/ `state`、读 `error`、清 URL、回 `returnTo`。换码模型（服务端 BFF Cookie 会话 vs 外壳 SPA 直接换码）由 YUE-002 / IDP-005 裁定（D5）。
 
 **版式**：全屏居中，不渲染外壳侧栏与顶栏；`Spinner` + 一行文字；错误时 `Result`。
 
@@ -410,7 +410,7 @@ flowchart TD
 
 **无障碍要点**：`role=status` 进度；错误态标题容器聚焦。
 
-**接触点**：`AuthProvider.rp.beginLogin({ returnTo, tenantHint?, prompt? })` → `GET /auth/login`（网关生成 PKCE + state 后 302 `/connect/authorize`）；`completeLogin(url)`；`TokenProvider.getAccessToken / refreshAccessToken`（`@cavailab/qian-sdk` `PlatformClient` 的 `tokenProvider`，合并并发；`onSessionExpired` 只触发一次）。
+**接触点**：`AuthProvider.rp.beginLogin({ returnTo, tenantHint?, prompt? })` → `GET /auth/login`（网关生成 PKCE + state 后 302 `/connect/authorize`）；`completeLogin(url)`；`TokenProvider.getAccessToken / refreshAccessToken`（`@cavailab/kun-sdk` `PlatformClient` 的 `tokenProvider`，合并并发；`onSessionExpired` 只触发一次）。
 
 ### 4.8 会话弹窗族（S1-P0，外壳全局）
 
@@ -426,7 +426,7 @@ flowchart TD
 |---|---|---|---|
 | 登录过期 | 刷新队列合并并发 401，refresh 失败一次 | 弹过期对话框，只弹一个；打开时焦点在「重新登录」 | `UNAUTHENTICATED`（401） |
 | 重试成功 | 已在其他标签页登录 | 关闭对话框，队列请求重放 | — |
-| 离线 | 网络断开 | 不弹过期，显示外壳离线兜底横幅（S1-YUE-002 兜底页范围，非 `@cavailab/qian-core` 组件）；恢复后再判定 | — |
+| 离线 | 网络断开 | 不弹过期，显示外壳离线兜底横幅（S1-YUE-002 兜底页范围，非 `@cavailab/kun-core` 组件）；恢复后再判定 | — |
 | 强制下线（有实时通道） | `logout(reason)` | ≤ 3s：清内存令牌 → 取消在途请求 → 阻断路由 → 跳 `/login`（服务端写一次性登出提示 Cookie；降级 `?reason=` 白名单） | `identity.logout.v1`（`reason` 枚举需登记） |
 | 强制下线（无实时通道，v0 主路径） | 下一次请求 401 | 刷新失败 → 过期对话框文案改为服务端 `message` | `UNAUTHENTICATED` + `AUTH_SESSION_REVOKED` 子码（提案） |
 | 权限变更 | `identityRevisionChanged` | 不弹窗、不跳转：静默刷新令牌 + 重载菜单 / 权限快照 + Toast | `authz.grant.changed.v1` / `authz.role.changed.v1` |
@@ -442,7 +442,7 @@ flowchart TD
 
 ### 4.9 租户切换器与平台代管横幅（S1-P0，外壳）
 
-**用途**：运行中切换租户 = 服务端重签（`membership_id` 变化、`identity_revision` 重取）+ 清缓存 + 重拉菜单与权限（权限不进令牌）；平台代管模式下顶栏常驻横幅（数据来自 `qian.tenancy` 代管上下文，TEN-010，S1-B）。
+**用途**：运行中切换租户 = 服务端重签（`membership_id` 变化、`identity_revision` 重取）+ 清缓存 + 重拉菜单与权限（权限不进令牌）；平台代管模式下顶栏常驻横幅（数据来自 `kun.tenancy` 代管上下文，TEN-010，S1-B）。
 
 **版式**：用户菜单（`DropdownMenu` 别名 = `Menu`）项「切换租户（当前：{name}）」→ `Dialog`（宽 28rem）复用 §4.3 列表部件；当前项 `Badge tone=neutral`「当前」且不可选；切换中全屏遮罩 + `Spinner`；代管横幅：顶栏 `Alert tone=warn role=status`「您正以平台运营身份代管租户 {name}；操作将以您的真实身份审计」+ `Button ghost sm`「退出代管」。
 
@@ -463,13 +463,13 @@ flowchart TD
 
 **无障碍要点**：`DropdownMenuItem` 无 `menuitemradio`（`Menu` 无 RadioItem），当前项以可见文本「当前」+ `aria-current` 标识；Dialog 焦点管理；遮罩 `aria-busy`。
 
-**接触点**：`rp.listMemberships()` → `GET /api/identity/me/memberships`；`rp.switchTenant({ membershipId })` → `POST /auth/session/switch-tenant`（网关转 `qian.identity` 重签）；代管上下文来自 `qian.tenancy`（TEN-010）。
+**接触点**：`rp.listMemberships()` → `GET /api/identity/me/memberships`；`rp.switchTenant({ membershipId })` → `POST /auth/session/switch-tenant`（网关转 `kun.identity` 重签）；代管上下文来自 `kun.tenancy`（TEN-010）。
 
 ### 4.10 登出确认 `/connect/logout`（S1-P0，服务端渲染）
 
 **用途**：RP 发起登出的确认页；GET 只展示表单，POST 带 antiforgery（`Kun.Identity.Server` 既有）；后通道登出对用户静默。
 
-**版式**：服务端渲染的极简 HTML（不加载 React），引用 `@cavailab/qian-tokens` 生成的 CSS 变量 + 一份 `auth.css`，版式与 `AuthLayout` 一致；需为此页单独加截图基线（前端框架视觉门禁对 16px 图标有盲区）。
+**版式**：服务端渲染的极简 HTML（不加载 React），引用 `@cavailab/kun-tokens` 生成的 CSS 变量 + 一份 `auth.css`，版式与 `AuthLayout` 一致；需为此页单独加截图基线（前端框架视觉门禁对 16px 图标有盲区）。
 
 **元素清单**：`h1`「退出登录？」；说明「将结束您在 {client} 的登录；已连接的其他应用会同步退出」（`id_token_hint` 解析失败则省略 client）；`<form method=post>` + 隐藏 antiforgery 字段；按钮「取消」「退出」；完成态「已退出登录」+「重新登录」；携带已注册 `post_logout_redirect_uri` 时自动跳转前有 `role=status` 提示。
 
@@ -483,13 +483,13 @@ flowchart TD
 | antiforgery 失败 | POST | 重新渲染表单 +「页面已过期，请重试」 | `INPUT_INVALID` |
 | 无会话 | 直访 | 直接完成态 | — |
 
-**安全要点**：GET 只展示、POST 才登出；`post_logout_redirect_uri` 严格白名单；`no-store`；外壳侧先 `/auth/logout`（网关清 `qian.sid`）再 302 本页；其他标签页经 `BroadcastChannel` 同步；「同时退出所有设备」勾选项 S1 不做（revoke-all 归 IDP-004 管理面与个人中心）。
+**安全要点**：GET 只展示、POST 才登出；`post_logout_redirect_uri` 严格白名单；`no-store`；外壳侧先 `/auth/logout`（网关清 `kun.sid`）再 302 本页；其他标签页经 `BroadcastChannel` 同步；「同时退出所有设备」勾选项 S1 不做（revoke-all 归 IDP-004 管理面与个人中心）。
 
 **无障碍要点**：无 JS 完整可用；`h1` 唯一；按钮有可见文字。
 
 **接触点**：`rp.logout()` → `/auth/logout` → `GET /connect/logout?id_token_hint&post_logout_redirect_uri` → POST。
 
-> 补记（2026-12-02，[S1-IDP-046](../../../pm/tasks/S1-IDP-046.md)）：经网关登录的依赖方点「退出登录」时，缺省就连身份服务里的那次登录一起结束，一次点击完成（已定）。网关的 `/auth/logout` 服务端对服务端地请身份服务结束账号会话（`POST /connect/session/end`），成了再清 `qian.sid`，不再需要「先 `/auth/logout` 再 302 本页」这一跳。本页（`/connect/logout` 的确认表单）保留给直接走 OIDC 结束会话端点的依赖方，上面的版式与状态表不变。
+> 补记（2026-12-02，[S1-IDP-046](../../../pm/tasks/S1-IDP-046.md)）：经网关登录的依赖方点「退出登录」时，缺省就连身份服务里的那次登录一起结束，一次点击完成（已定）。网关的 `/auth/logout` 服务端对服务端地请身份服务结束账号会话（`POST /connect/session/end`），成了再清 `kun.sid`，不再需要「先 `/auth/logout` 再 302 本页」这一跳。本页（`/connect/logout` 的确认表单）保留给直接走 OIDC 结束会话端点的依赖方，上面的版式与状态表不变。
 
 ### 4.11 短信验证码登录（`/login` 验证码 Tab，S1-P1 · S1-B）
 
@@ -535,7 +535,7 @@ flowchart TD
 
 **用途**：租户策略要求两步验证且无因子时的首次登录绑定；不可跳过；7.4.1 E2E「TOTP 绑定与校验」依赖本页。
 
-**元素清单**：`Alert tone=info`「您的租户要求启用两步验证」；`CardTitle`「启用身份验证器」+ `CardDescription`「用身份验证器应用扫描二维码」；`img`（服务端返回 SVG data URI，`alt`「TOTP 绑定二维码」，不新增组件）；`Button ghost sm`「无法扫码？」→ 手动密钥（`--qian-p-font-mono` 4 位分组 + `Button ghost sm`「复制密钥」，图标需新增）；`Field` + `PinInput length=6`「输入应用显示的 6 位动态码」；`Button primary`「启用并继续」；`Button ghost sm`「退出登录」。
+**元素清单**：`Alert tone=info`「您的租户要求启用两步验证」；`CardTitle`「启用身份验证器」+ `CardDescription`「用身份验证器应用扫描二维码」；`img`（服务端返回 SVG data URI，`alt`「TOTP 绑定二维码」，不新增组件）；`Button ghost sm`「无法扫码？」→ 手动密钥（`--kun-p-font-mono` 4 位分组 + `Button ghost sm`「复制密钥」，图标需新增）；`Field` + `PinInput length=6`「输入应用显示的 6 位动态码」；`Button primary`「启用并继续」；`Button ghost sm`「退出登录」。
 
 **状态表**：
 
@@ -558,9 +558,9 @@ flowchart TD
 
 ### 4.15 设备码授权 `/device` → `/device/confirm?flow=` → `/device/done`（条件：Q22 / IDP-012）
 
-**用途**：`qian login` 设备码路径（RFC 8628，IETF 2019-08）；输入 user_code → 登录 → 同意 → 回终端；loopback PKCE（RFC 8252，IETF 2017-10）回跳后由 CLI 渲染本地完成页。前提：`IdentityServerHosting` 当前只启用 AuthorizationCode / RefreshToken / ClientCredentials 三种 flow，设备授权端点与显式同意需随 IDP-012 开启。
+**用途**：`kun login` 设备码路径（RFC 8628，IETF 2019-08）；输入 user_code → 登录 → 同意 → 回终端；loopback PKCE（RFC 8252，IETF 2017-10）回跳后由 CLI 渲染本地完成页。前提：`IdentityServerHosting` 当前只启用 AuthorizationCode / RefreshToken / ClientCredentials 三种 flow，设备授权端点与显式同意需随 IDP-012 开启。
 
-**元素清单**：`h1`「授权命令行或 Agent」+ 说明「在终端运行 qian login 后，输入终端显示的代码」；`Field`「设备代码」：两组 `PinInput length=4`（8 槽 `size-10` + 间距在 375px 溢出）或单个 `Input`（mono、`autocapitalize=characters`、`autocomplete=off`、占位「WDJB-MJHT」）+ `FieldDescription`「不区分大小写，可省略连字符」；`Alert tone=warn role=note`（常驻）「只输入您自己终端上显示的代码；他人发给您的代码不要输入」；`Button primary`「继续」；确认页（`/device/confirm`，凭服务端 flow 渲染，user_code 不进 URL）：客户端卡（`Avatar` + 名称 + `Badge`「命令行」/「Agent」+ 发布者 + 信任等级）+「以 {displayName}（{tenant}）的身份」+ 多 Membership 时 `Select` + 请求发起时间与 IP 归属 + 权限 / 资源列表（同 §4.16）+ `Button primary`「授权」+ `Button outline`「拒绝」；完成：`Result tone=ok`「已授权，请回到终端继续」/ `Result tone=neutral`「已拒绝，终端不会获得访问权限」；CLI 本地完成页：静态 HTML ≤ 4KB、内联 `@cavailab/qian-tokens` 语义变量两态，「登录完成，可以回到终端」/「登录失败」/「您拒绝了授权」。
+**元素清单**：`h1`「授权命令行或 Agent」+ 说明「在终端运行 kun login 后，输入终端显示的代码」；`Field`「设备代码」：两组 `PinInput length=4`（8 槽 `size-10` + 间距在 375px 溢出）或单个 `Input`（mono、`autocapitalize=characters`、`autocomplete=off`、占位「WDJB-MJHT」）+ `FieldDescription`「不区分大小写，可省略连字符」；`Alert tone=warn role=note`（常驻）「只输入您自己终端上显示的代码；他人发给您的代码不要输入」；`Button primary`「继续」；确认页（`/device/confirm`，凭服务端 flow 渲染，user_code 不进 URL）：客户端卡（`Avatar` + 名称 + `Badge`「命令行」/「Agent」+ 发布者 + 信任等级）+「以 {displayName}（{tenant}）的身份」+ 多 Membership 时 `Select` + 请求发起时间与 IP 归属 + 权限 / 资源列表（同 §4.16）+ `Button primary`「授权」+ `Button outline`「拒绝」；完成：`Result tone=ok`「已授权，请回到终端继续」/ `Result tone=neutral`「已拒绝，终端不会获得访问权限」；CLI 本地完成页：静态 HTML ≤ 4KB、内联 `@cavailab/kun-tokens` 语义变量两态，「登录完成，可以回到终端」/「登录失败」/「您拒绝了授权」。
 
 **状态表**：
 
@@ -568,7 +568,7 @@ flowchart TD
 |---|---|---|---|
 | 预填 | `?user_code=`（`verification_uri_complete`，RFC 8628 §3.2） | 预填但不自动提交；警示升为 `tone=warn` 并要求 `Checkbox`「这是我自己终端上的代码」 | — |
 | 代码不正确 | 校验 | `FieldError`「代码不正确，请核对终端上的代码」 | `AUTH_DEVICE_CODE_INVALID`（422） |
-| 代码过期 | 校验 | `Alert tone=warn`「代码已过期，请在终端重新运行 qian login」 | `AUTH_DEVICE_CODE_EXPIRED`（422） |
+| 代码过期 | 校验 | `Alert tone=warn`「代码已过期，请在终端重新运行 kun login」 | `AUTH_DEVICE_CODE_EXPIRED`（422） |
 | 已使用 | 校验 | `Result`「该代码已完成授权」 | `AUTH_DEVICE_CODE_CONSUMED`（422） |
 | 限流 | 猜测 | 按钮 `disabled` + 倒计时 | `RATE_LIMITED` |
 | 未登录 | 会话 | 先 §4.1（flow 带 device 上下文）再回确认页 | — |
@@ -586,7 +586,7 @@ flowchart TD
 > - 做到的：公开客户端的每一次授权请求都问（RFC 8252 §8.6），由身份服务强制，机密客户端不出本页；客户端名称取登记的显示名，不渲染请求自报的文字；页面显示当前账号、工作空间与令牌回到的地址；不预勾选、不自动同意、没有「记住此决定」；请求 5 分钟过期，过期按没有同意处理；决定用 POST 提交、带防伪令牌，不进 URL；拒绝以 `error=access_denied` 回到已校验的回调；允许与拒绝进登录审计（阶段 `consent`）；`frame-ancestors 'none'`。
 > - 与正文不同的：页面路由是 `/login/consent?flow=&return_url=`（认证页同源托管在 `/login` 下），§2 路由表里写的是 `/consent?flow=`；接口是 `GET /connect/consent?flow=` 与 `POST /connect/consent`，不是 `getFlow` 与 `POST /account/consent/{flow}`；读不到请求（过期、已经决定过、不是这个会话发起的）时接口一律回 404，没有登记 `AUTH_CONSENT_EXPIRED`；审计用现有的登录审计，没有另登记 `identity.consent.v1` 事件；页面打开时焦点不落在任何一个按钮上。
 > - 没做的：scope 与 resource 的列表、委托段、有效期与撤销途径、客户端类型与信任等级的徽标、破坏性 scope 的勾选、设备码上下文、页面上切换账号、acr 不足时先做第二因子、第三方与 Agent 客户端、§4.17 的 `/connect/error`。
-> - 页面在匠心的认证页里；本仓库冻结的认证页（`packages/qian-identity-ui`）没有加这一页。
+> - 页面在匠心的认证页里；本仓库冻结的认证页（`packages/kun-identity-ui`）没有加这一页。
 
 **用途**：第三方 / CLI / Agent 客户端授权；展示 client、scope、resource、委托与有效期；公开客户端每次同意（RFC 8252 §8.6）；官方受信 implicit-consent 客户端不出现本页（`Kun.Identity.Server` README：S1 只接受此类客户端，显式同意需 IDP-012 放开 `ConsentType` 校验）。
 
@@ -618,21 +618,21 @@ flowchart TD
 
 ## 5 视觉规范
 
-只引用 `@cavailab/qian-tokens`（CavaiLAB/qian 的 `packages/qian/tokens/src/registry.json`）：
+只引用 `@cavailab/kun-tokens`（CavaiLAB/kun 的 `packages/kun/tokens/src/registry.json`）：
 
 | 项 | 令牌 / 取值 | 说明 |
 |---|---|---|
-| 品牌色 | `--qian-primary` / `--qian-primary-foreground`；`brands.default → blue`（oklch 色相 260，chroma .18）；light 用 brand-600、dark 用 brand-400 | 主按钮、焦点环 `--qian-ring`（3px）、`Badge tone=info`；连接器按钮一律 `outline`，不用各家品牌色填充 |
-| 中性色 | `--qian-background` / `--qian-foreground` / `--qian-card` / `--qian-border` / `--qian-muted` / `--qian-muted-foreground` / `--qian-sidebar` | neutral 调色板色相 260、chroma 0 |
-| 状态色 | `--qian-error` / `--qian-error-bg`、`--qian-warn` / `-bg`、`--qian-info` / `-bg`、`--qian-ok` / `-bg`；`Tone = ok \| warn \| error \| info \| neutral` | `Alert` / `Badge` / `Tag` / `Result` 的 `tone` 已映射；`Alert` 内文字只用 tone 色不用 muted |
-| 圆角 | `--qian-radius` = `--qian-p-radius-base` = 0.625rem；按钮 `--qian-button-radius` 与输入 `--qian-input-radius` = `calc(var(--qian-radius) − 2px)`；`Card` 用 `rounded-xl`（主题映射 `calc(--radius + 4px)`） | 任务文本中的「.5rem」是 `--qian-p-radius-md`，不是组件默认圆角 |
-| 字体 | `--qian-p-font-sans`（系统栈含 PingFang SC / Microsoft YaHei / Noto Sans CJK SC）；`--qian-p-font-mono`（租户号、user_code、密钥、trace_id） | h1 `--qian-p-font-size-xl` font-semibold；正文 `--qian-p-font-size-sm`；行高 `--qian-p-line-height-normal` |
-| 间距与高度 | 字段间 `--qian-p-space-4`，分区 `--qian-p-space-6`，卡片内边距 `--qian-p-space-6`；控件高度 `--qian-button-height`（2.25rem）；`PinInput` 槽 `size-10` | 不覆盖为 44px |
-| 阴影 / 层级 | `--qian-p-shadow-sm`；弹窗 `--qian-p-z-modal` | — |
-| 明暗 | `html.dark` + `color-scheme`，首帧防闪烁脚本（需 CSP nonce / hash）；偏好经 `ThemeController`（localStorage `qian-theme`，light / dark / system 三态）；`data-theme` / `.dark` 是脚本输出不是覆盖入口 | 登录页宿主与外壳不同源，偏好不共享：登录域默认跟随系统 + 自带切换（D8） |
+| 品牌色 | `--kun-primary` / `--kun-primary-foreground`；`brands.default → blue`（oklch 色相 260，chroma .18）；light 用 brand-600、dark 用 brand-400 | 主按钮、焦点环 `--kun-ring`（3px）、`Badge tone=info`；连接器按钮一律 `outline`，不用各家品牌色填充 |
+| 中性色 | `--kun-background` / `--kun-foreground` / `--kun-card` / `--kun-border` / `--kun-muted` / `--kun-muted-foreground` / `--kun-sidebar` | neutral 调色板色相 260、chroma 0 |
+| 状态色 | `--kun-error` / `--kun-error-bg`、`--kun-warn` / `-bg`、`--kun-info` / `-bg`、`--kun-ok` / `-bg`；`Tone = ok \| warn \| error \| info \| neutral` | `Alert` / `Badge` / `Tag` / `Result` 的 `tone` 已映射；`Alert` 内文字只用 tone 色不用 muted |
+| 圆角 | `--kun-radius` = `--kun-p-radius-base` = 0.625rem；按钮 `--kun-button-radius` 与输入 `--kun-input-radius` = `calc(var(--kun-radius) − 2px)`；`Card` 用 `rounded-xl`（主题映射 `calc(--radius + 4px)`） | 任务文本中的「.5rem」是 `--kun-p-radius-md`，不是组件默认圆角 |
+| 字体 | `--kun-p-font-sans`（系统栈含 PingFang SC / Microsoft YaHei / Noto Sans CJK SC）；`--kun-p-font-mono`（租户号、user_code、密钥、trace_id） | h1 `--kun-p-font-size-xl` font-semibold；正文 `--kun-p-font-size-sm`；行高 `--kun-p-line-height-normal` |
+| 间距与高度 | 字段间 `--kun-p-space-4`，分区 `--kun-p-space-6`，卡片内边距 `--kun-p-space-6`；控件高度 `--kun-button-height`（2.25rem）；`PinInput` 槽 `size-10` | 不覆盖为 44px |
+| 阴影 / 层级 | `--kun-p-shadow-sm`；弹窗 `--kun-p-z-modal` | — |
+| 明暗 | `html.dark` + `color-scheme`，首帧防闪烁脚本（需 CSP nonce / hash）；偏好经 `ThemeController`（localStorage `kun-theme`，light / dark / system 三态）；`data-theme` / `.dark` 是脚本输出不是覆盖入口 | 登录页宿主与外壳不同源，偏好不共享：登录域默认跟随系统 + 自带切换（D8） |
 | 品牌区与租户品牌预留 | S1 平台级一套，来自 `__APP_CONF__.brand`；S3 租户品牌经 `data-brand`（registry `brands: default / teal`）由服务端按租户下发；只保留注入点 | 不做营销区、插画、公告位 |
-| 动效 | 只用 `--qian-p-duration-normal` + `--qian-p-ease-standard` 的透明度 / 高度过渡（标识态 ↔ 验证码态）；`motion-reduce` 全部关闭 | `Button loading` 的 spinner 自带 `motion-reduce:animate-none` |
-| 响应式断点 | `--qian-p-breakpoint-sm` 40rem / `md` 48rem / `lg` 64rem / `xl` 80rem | < sm：单列、无卡片边框、16px 侧边距、按钮全宽、连接器纵向堆叠、`Descriptions` 改纵向、mono 长串 `break-all`；md–lg：单卡居中；≥ lg：分栏 + 品牌栏；≥ xl 只增留白 |
+| 动效 | 只用 `--kun-p-duration-normal` + `--kun-p-ease-standard` 的透明度 / 高度过渡（标识态 ↔ 验证码态）；`motion-reduce` 全部关闭 | `Button loading` 的 spinner 自带 `motion-reduce:animate-none` |
+| 响应式断点 | `--kun-p-breakpoint-sm` 40rem / `md` 48rem / `lg` 64rem / `xl` 80rem | < sm：单列、无卡片边框、16px 侧边距、按钮全宽、连接器纵向堆叠、`Descriptions` 改纵向、mono 长串 `break-all`；md–lg：单卡居中；≥ lg：分栏 + 品牌栏；≥ xl 只增留白 |
 | 门禁 | 认证页族补 375×667 与 1440×900 的 axe + 截图基线（现有 Playwright 只跑 Desktop Chrome） | 登出页（服务端 HTML）单独加基线 |
 
 ## 6 验收映射
@@ -657,8 +657,8 @@ flowchart TD
 | S1-IDP-006 | 发码对未知标识同响应且不发码、每 IP 与全局预算、尝试上限（send-code 四条防线）；`AUTH_OTP_INVALID` 不区分错误与过期；找回密码对无渠道 / 仅企业 IdP 账号同响应；TOTP 绑定页二维码以 SVG data URI 返回；step-up 因子 S1 只接受密码 / TOTP |
 | S1-IDP-007 | 绑定票据有效期（建议 10 分钟）与 `AUTH_BINDING_CONFLICT`（409）/ `AUTH_BINDING_EXPIRED`；回调处理后 302 到 `/login/connector/{id}?flow=` 读 `next`；上游 `error_description` 不透传 |
 | S1-IDP-008 | 工作台免登失败态文案与「改用其他方式登录」出口；企微 JS SDK 域名只在连接器对当前 `tenant_hint` 挂载时进 CSP |
-| S1-YUE-006 | 新增组合件（`AuthLayout`、`AuthErrorNotice`、`CountdownText`、`CaptchaField`、`PasswordPolicyChecklist`、连接器按钮图标槽）放 `@cavailab/qian-shell`，各带 `*.browser.test.tsx` / `*.ssr.test.tsx` / 场景登记；Icon 入口扩 copy / refresh / sun / moon / search；登录表单经 `@cavailab/qian-form`；`auth.*` 三语言包；375×667 与 1440×900 axe + 截图基线；每页一个 `h1`；testId 命名 `auth-<page>-<element>` |
-| S1-YUE-002 | 平台代管横幅（数据来自 `qian.tenancy`）；上次登录提示 Toast；无实时通道时的两档验收（≤ 3s 仅在有通道时）；`returnTo` 白名单；`BroadcastChannel` 多标签同步 |
+| S1-YUE-006 | 新增组合件（`AuthLayout`、`AuthErrorNotice`、`CountdownText`、`CaptchaField`、`PasswordPolicyChecklist`、连接器按钮图标槽）放 `@cavailab/kun-shell`，各带 `*.browser.test.tsx` / `*.ssr.test.tsx` / 场景登记；Icon 入口扩 copy / refresh / sun / moon / search；登录表单经 `@cavailab/kun-form`；`auth.*` 三语言包；375×667 与 1440×900 axe + 截图基线；每页一个 `h1`；testId 命名 `auth-<page>-<element>` |
+| S1-YUE-002 | 平台代管横幅（数据来自 `kun.tenancy`）；上次登录提示 Toast；无实时通道时的两档验收（≤ 3s 仅在有通道时）；`returnTo` 白名单；`BroadcastChannel` 多标签同步 |
 | IDP-012（候选） | 设备授权端点与显式 `ConsentType` 开启；`/device`、`/consent`、`/connect/error` 页面；`identity.consent.v1` 审计事件；user_code 不进日志与 URL |
 
 ## 7 明确不做与阶段延后
@@ -680,7 +680,7 @@ flowchart TD
 | 个人中心（资料、改密、社交账号绑定解绑、TOTP 管理、会话列表与下线、换绑） | 归 IDP-006 个人中心最小集，不在本页族 |
 | 管理员重置他人密码 / MFA、批量强制下线、在线用户 | TEN-010 / IDP-004 管理面，`humanOnly`（13.5） |
 | 「同时退出所有设备」勾选项 | S1 不在登出页；revoke-all 归个人中心 |
-| 新增 `@cavailab/qian-core` 组件 | 不新增；组合件全部放 `@cavailab/qian-shell`（§5.5 首屏预算）；Steps 用 `ol` + `aria-current`，二维码用服务端 SVG |
+| 新增 `@cavailab/kun-core` 组件 | 不新增；组合件全部放 `@cavailab/kun-shell`（§5.5 首屏预算）；Steps 用 `ol` + `aria-current`，二维码用服务端 SVG |
 
 ## 8 待产品负责人确认
 
@@ -690,11 +690,11 @@ flowchart TD
 
 | 编号 | 问题 | 默认建议 |
 |---|---|---|
-| D1 | 认证页族宿主：凭据页面（登录 / MFA / 选租户 / 改密 / 绑定 / 设备码 / 同意）由 `qian.identity` 宿主同源挂载 `@cavailab/qian-shell` 认证页库（identity profile 提供静态制品），外壳只做 RP 侧；S1-YUE-002 / YUE-006 / IDP-003 的任务文本「登录在外壳」需改口；R31「shell 制品随 platform 镜像经 gateway 提供」需补 identity 侧托管一条 | 接受同源托管；若否，外壳跨源 POST 凭据的 CSRF / SameSite 方案须重做且「密码不经 RP JavaScript」前提失效 |
+| D1 | 认证页族宿主：凭据页面（登录 / MFA / 选租户 / 改密 / 绑定 / 设备码 / 同意）由 `kun.identity` 宿主同源挂载 `@cavailab/kun-shell` 认证页库（identity profile 提供静态制品），外壳只做 RP 侧；S1-YUE-002 / YUE-006 / IDP-003 的任务文本「登录在外壳」需改口；R31「shell 制品随 platform 镜像经 gateway 提供」需补 identity 侧托管一条 | 接受同源托管；若否，外壳跨源 POST 凭据的 CSRF / SameSite 方案须重做且「密码不经 RP JavaScript」前提失效 |
 | D2 | 面向终端用户的租户叫法：按 11.2 词表用「租户」、按 7.3 租户主档用「租户号」；或在词表新增「组织 = 租户的用户可见别名」并把 7.4.3 的「组织」改称「部门」 | 用「租户」；不单方面改词表 |
 | D3 | 防枚举口径：凭据校验前一律 `AUTH_CREDENTIALS_INVALID`，锁定 / 停用 / 租户状态 / 仅企业 IdP 只在凭据正确后可见；锁定通知只经 7.12；不给具体解锁时间 | 接受；代价是输错密码的被锁用户只看到「账号或密码不正确」，靠短信知晓 |
 | D4 | `login-options` 对已知租户号返回租户名、LOGO 与连接器列表，等于公开「该租户存在且用哪家 IdP」；对标项目普遍接受此暴露 | 接受，按 IP 限流 + 未知即默认集；S3 域名验证后收紧 |
-| D5 | 外壳取令牌模型：网关 BFF Cookie 会话（`qian.sid`，Kun `Identity.Client` 服务端换码，外壳经 `POST /auth/session/token` 换 15 分钟内存 Bearer，需自定义请求头 + 不放行 CORS）vs 外壳 SPA 直接换码（`code_verifier` 在 sessionStorage） | BFF Cookie 模型（与 PRD 7.9 / IDP-005 一致）；由 YUE-002 / IDP-005 登记 |
+| D5 | 外壳取令牌模型：网关 BFF Cookie 会话（`kun.sid`，Kun `Identity.Client` 服务端换码，外壳经 `POST /auth/session/token` 换 15 分钟内存 Bearer，需自定义请求头 + 不放行 CORS）vs 外壳 SPA 直接换码（`code_verifier` 在 sessionStorage） | BFF Cookie 模型（与 PRD 7.9 / IDP-005 一致）；由 YUE-002 / IDP-005 登记 |
 | D6 | 认证失败的状态码归类：登录失败 / 锁定归 422 业务错误、延时归 429 `RATE_LIMITED`，401 `UNAUTHENTICATED` 只给「缺凭据 / 会话失效」；与 contracts/v0 R46 对齐 | 接受；`AUTH_SESSION_REVOKED` 作 401 的子码提案 |
 | D7 | `trace_id` 对终端用户的可见性：PRD 11.1 说机器面向信息对终端用户不出现；本规格折叠为「错误编号」并由 `__APP_CONF__.support.showTechDetails` 门控（非生产默认展开） | 折叠展示、生产默认折叠但可展开；无编号企业 IT 无法报障 |
 | D8 | 登录域与外壳域不同源时的主题 / 语言偏好：登录域默认跟随系统 + 自带切换；或 authorize 带 `ui_locales` / 主题参数透传 | 跟随系统 + 自带切换；`ui_locales` 透传语言 |
@@ -716,16 +716,16 @@ flowchart TD
 | 5 | 租户状态词「已到期」、缺「只读」 | 待激活 / 宽限 / 只读 / 冻结 / 注销 | 7.3 状态机 |
 | 6 | `Button variant=link` | 不存在；用 `ghost size=sm` | `button.tsx` 变体 primary / secondary / outline / ghost / destructive |
 | 7 | `tone=warning / success / destructive`、`Toast tone=` | `Tone = ok \| warn \| error \| info \| neutral`；`Toast` 无 tone，消息走 `useMessage` | `tokens.ts`、`notification.tsx` |
-| 8 | 「`DropdownMenu` 不存在」（评审）与「`menuitemradio`」（设计） | `index.ts` 以别名导出 `DropdownMenu*`；但无 RadioItem，当前项用可见文本 + `aria-current` | CavaiLAB/qian 的 `packages/qian/core/src/index.ts`、`menu.tsx` |
+| 8 | 「`DropdownMenu` 不存在」（评审）与「`menuitemradio`」（设计） | `index.ts` 以别名导出 `DropdownMenu*`；但无 RadioItem，当前项用可见文本 + `aria-current` | CavaiLAB/kun 的 `packages/kun/core/src/index.ts`、`menu.tsx` |
 | 9 | 「Result 标题为 h1」「CardTitle 承载页面标题」 | `Result` 为 `section` + `h2`，`CardTitle` 为 `h3`；每页另设 `h1` | `feedback.tsx`、`layout.tsx` |
 | 10 | 「Esc 不关闭以符合 alertdialog 语义」 | APG Alert Dialog 模式 Esc 关闭；禁用 Esc 是产品决策，经受控 `open` 实现 | WAI-ARIA APG；Base UI AlertDialog |
 | 11 | 「只新增 Captcha 与连接器图标」 | Icon 入口仅 14 个图形，还缺 copy / refresh / sun / moon / search | `icon.tsx` |
-| 12 | 「全部页面只用 @cavailab/qian-core」 | 登录表单必须经 `@cavailab/qian-form`（shell → form 唯一例外） | yue.md §3.1；S1-YUE-006 |
+| 12 | 「全部页面只用 @cavailab/kun-core」 | 登录表单必须经 `@cavailab/kun-form`（shell → form 唯一例外） | yue.md §3.1；S1-YUE-006 |
 | 13 | 「对比度 ≥ 4.5:1 由 tokens CI 单测保证」用于 Alert 内 muted 文字 | 单测只覆盖 `contrastWith` 成对令牌；Alert 内不用 muted 色 | `tokens.test.ts` |
 | 14 | 同意页「默认焦点在允许但 Enter 不触发」 | 默认焦点「拒绝」，两按钮正常响应；破坏性 scope 勾选前「允许」禁用 | WCAG 2.2 2.1.1；原生 button 语义 |
 | 15 | `PinInput length=8`（4-4 分组、自动大写） | 8 槽 376px 在 375px 溢出；无分组 / 大写能力；改两组 4 位或 mono `Input` | `input.tsx` `size-10 gap-2` |
-| 16 | 「按钮 44px（移动）/ 40px（桌面）」「按钮 `--qian-radius`」「radius .5rem」 | `--qian-button-height` 36px、`size=lg` 40px；按钮圆角 `--qian-button-radius`；`--qian-radius` = 0.625rem | `registry.json` |
-| 17 | 「页脚 Toggle 只写 data-theme」「尊重 data-theme 覆盖」 | 经 `ThemeController.setTheme`，写 localStorage `qian-theme`；`data-theme` 是输出 | `theme.ts` / `theme-init.js` |
+| 16 | 「按钮 44px（移动）/ 40px（桌面）」「按钮 `--kun-radius`」「radius .5rem」 | `--kun-button-height` 36px、`size=lg` 40px；按钮圆角 `--kun-button-radius`；`--kun-radius` = 0.625rem | `registry.json` |
+| 17 | 「页脚 Toggle 只写 data-theme」「尊重 data-theme 覆盖」 | 经 `ThemeController.setTheme`，写 localStorage `kun-theme`；`data-theme` 是输出 | `theme.ts` / `theme-init.js` |
 | 18 | 「Spinner size=lg」、提交态「disabled + 内嵌 Spinner」 | `Spinner` 无 size、`label` 必填；提交用 `Button loading` | `feedback.tsx`、`button.tsx` |
 | 19 | 「PinInput 每格有 aria-label」 | 第 1 格无 `aria-label`，依赖 sr-only 整组 label | `input.tsx` |
 | 20 | 禁用项用 Tooltip 提供原因 | disabled 元素不可聚焦、Tooltip 不可达；原因作常驻可见文本 | `tooltip.tsx` |
@@ -738,7 +738,7 @@ flowchart TD
 | 27 | 「Agent 专属 scope S4 启用」「act S4」 | 备忘录 §2.1 把 D18.5 前移 S1-A、§7.3 列入 IDP-012（v0）；本规格按条件标注 | 备忘录 §2.1 / §7.3 |
 | 28 | 「权限 ⊆ 本人、仅限人工不授权（13.11）」出处 | 13.11 只在「越权 / 混淆代理」行（Agent 只拿委托人权限子集）与「身份冒用」行（`humanOnly` 服务端拒绝）各有一句；完整定义在 13.1.1 Agent 主体行、13.5、key-decisions Q26，引用时并列 | 13-security.md |
 | 29 | 「扫码登 PC 为 ADR-005 S3 项」 | 出自 PRD 7.4.1 ❌ 清单；ADR-005 §6 S3 未列 | ADR-005 §6 |
-| 30 | 评审称「`ConnectorDescriptor` 尚无 `DisplayName` 字段，属提案」 | 该字段已存在：`ConnectorDescriptor(Id, DisplayName, Protocol, Terminals, ConfigSchema)`；`login-options` 下发的 `displayName` 取自此，只有连接器图标字段仍属提案 | `packages/Qian.Identity.Abstractions/Contracts.cs:84` |
+| 30 | 评审称「`ConnectorDescriptor` 尚无 `DisplayName` 字段，属提案」 | 该字段已存在：`ConnectorDescriptor(Id, DisplayName, Protocol, Terminals, ConfigSchema)`；`login-options` 下发的 `displayName` 取自此，只有连接器图标字段仍属提案 | `packages/Kun.Identity.Abstractions/Contracts.cs:84` |
 | 31 | 同意页「令牌最长 14 天」写死 | 由策略 / `expiresAt` 下发；14 天只是 issuer refresh 默认与下游智能体平台过渡描述 | README；备忘录 §12.4 |
 | 32 | 「可在『安全 → 已授权的应用』随时撤销」（管理页 S2） | S1 文案改「联系租户管理员」，S2 起自助 | §7 |
 | 33 | `verification_uri_complete` 引作 RFC 8628 §3.3.1 | 定义在 §3.2；§3.3.1 是非文本 URI | RFC 8628 |

@@ -27,9 +27,9 @@ public sealed class CustomerIsolationTests(PostgresFixture postgres) : IClassFix
 {
     private const string TenantA = "10000000-0000-0000-0000-000000000001";
     private const string TenantB = "10000000-0000-0000-0000-000000000002";
-    private const string Issuer = "qian-sample-acceptance";
-    private const string Audience = "qian.sample.crm";
-    private const string Client = "qian-sample-reader";
+    private const string Issuer = "kun-sample-acceptance";
+    private const string Audience = "kun.sample.crm";
+    private const string Client = "kun-sample-reader";
 
     [Fact]
     public async Task 两租户各千行_真实HTTP签名身份与数据库隔离_列表原SQL使用租户索引()
@@ -62,17 +62,17 @@ public sealed class CustomerIsolationTests(PostgresFixture postgres) : IClassFix
             await using var admin = new NpgsqlConnection(postgres.ConnectionString);
             await admin.OpenAsync(ct);
             await using (var create = new NpgsqlCommand(db.Database.GenerateCreateScript(), admin)) await create.ExecuteNonQueryAsync(ct);
-            await using (var grant = new NpgsqlCommand("GRANT USAGE ON SCHEMA plugin_qian_sample_crm TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_sample_crm TO qian_app;", admin)) await grant.ExecuteNonQueryAsync(ct);
+            await using (var grant = new NpgsqlCommand("GRANT USAGE ON SCHEMA plugin_kun_sample_crm TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_sample_crm TO kun_app;", admin)) await grant.ExecuteNonQueryAsync(ct);
             foreach (var tenant in new[] { TenantA, TenantB })
             {
                 await using var seed = new NpgsqlCommand("""
-                    INSERT INTO plugin_qian_sample_crm.customers (id, tenant_id, name, created_at, is_deleted)
+                    INSERT INTO plugin_kun_sample_crm.customers (id, tenant_id, name, created_at, is_deleted)
                     SELECT gen_random_uuid(), @tenant, 'customer-' || n, now(), false FROM generate_series(1, 1000) n;
                     """, admin);
                 seed.Parameters.AddWithValue("tenant", tenant);
                 Assert.Equal(1000, await seed.ExecuteNonQueryAsync(ct));
             }
-            await using var analyze = new NpgsqlCommand("ANALYZE plugin_qian_sample_crm.customers", admin);
+            await using var analyze = new NpgsqlCommand("ANALYZE plugin_kun_sample_crm.customers", admin);
             await analyze.ExecuteNonQueryAsync(ct);
         }
         await app.StartAsync(ct);
@@ -121,7 +121,7 @@ public sealed class CustomerIsolationTests(PostgresFixture postgres) : IClassFix
             var plan = (string)(await explain.ExecuteScalarAsync(ct))!;
             using var parsed = JsonDocument.Parse(plan);
             TestContext.Current.TestOutputHelper!.WriteLine(plan);
-            var evidence = Environment.GetEnvironmentVariable("QIAN_TEST_EVIDENCE_DIR");
+            var evidence = Environment.GetEnvironmentVariable("KUN_TEST_EVIDENCE_DIR");
             if (!string.IsNullOrWhiteSpace(evidence))
             {
                 Directory.CreateDirectory(evidence);

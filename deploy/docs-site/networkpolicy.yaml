@@ -1,11 +1,11 @@
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: qian-docs-site
+  name: kun-docs-site
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: qian-docs-site
+      app.kubernetes.io/name: kun-docs-site
   policyTypes: [Ingress, Egress]
   ingress:
     # 只允许进入 nginx 的 8080

@@ -23,8 +23,8 @@ public sealed partial class EventTests(PostgresFixture postgres) : CrmHostFixtur
         var factory = new ConnectionFactory { Uri = new Uri(rabbit.ConnectionString) };
         await using var connection = await factory.CreateConnectionAsync(Ct);
         await using var channel = await connection.CreateChannelAsync(cancellationToken: Ct);
-        // 订阅方先声明队列再发布；绑定 subject（路由键），与 qian.events 的拓扑命名一致。
-        var queue = KunEventTopology.SubscriptionQueue("qian.sample.crm-tests", "customer-created");
+        // 订阅方先声明队列再发布；绑定 subject（路由键），与 kun.events 的拓扑命名一致。
+        var queue = KunEventTopology.SubscriptionQueue("kun.sample.crm-tests", "customer-created");
         await channel.ExchangeDeclareAsync(KunEventTopology.Exchange, ExchangeType.Topic, durable: true, cancellationToken: Ct);
         await channel.QueueDeclareAsync(queue, durable: true, exclusive: false, autoDelete: false,
             new Dictionary<string, object?> { ["x-queue-type"] = "quorum" }, cancellationToken: Ct);
@@ -51,7 +51,7 @@ public sealed partial class EventTests(PostgresFixture postgres) : CrmHostFixtur
         var envelope = KunEventEnvelope.Parse(payload);
         Assert.Equal("crm.customer.created", envelope.Subject);
         Assert.Equal(Guid.Parse(A), envelope.TenantId);
-        Assert.Equal("qian.sample.crm", envelope.Producer);
+        Assert.Equal("kun.sample.crm", envelope.Producer);
         Assert.Equal((EventActorKind.Service, Writer), (envelope.Actor.Kind, envelope.Actor.Id));
         Assert.NotNull(envelope.CausationId);
         Assert.Equal(customer.Id, envelope.Payload.GetProperty("customerId").GetGuid());
@@ -66,7 +66,7 @@ public sealed partial class EventTests(PostgresFixture postgres) : CrmHostFixtur
 
         // 后台发布器确认后标记，RabbitMQ 上只有这一条，消息体与 Outbox 行逐字节相同。
         var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
-        while (await Scalar("SELECT count(*) FROM plugin_qian_sample_crm.outbox_messages WHERE status = 1 AND published_at IS NOT NULL") != 1)
+        while (await Scalar("SELECT count(*) FROM plugin_kun_sample_crm.outbox_messages WHERE status = 1 AND published_at IS NOT NULL") != 1)
         {
             if (DateTimeOffset.UtcNow > deadline) Assert.Fail("发布器没有确认这条事件。\n" + host.FailureEvidence);
             await Task.Delay(50, Ct);
@@ -76,7 +76,7 @@ public sealed partial class EventTests(PostgresFixture postgres) : CrmHostFixtur
         Assert.Equal(payload, Encoding.UTF8.GetString(delivered.Body.Span));
         Assert.Equal("crm.customer.created", delivered.RoutingKey);
         Assert.Equal(envelope.EventId.ToString("D"), delivered.BasicProperties.MessageId);
-        Assert.Equal("qian.sample.crm", delivered.BasicProperties.AppId);
+        Assert.Equal("kun.sample.crm", delivered.BasicProperties.AppId);
         Assert.Null(await channel.BasicGetAsync(queue, autoAck: true, Ct));
         Assert.Equal(1, await OutboxCount());
     }

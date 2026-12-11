@@ -85,13 +85,13 @@ public sealed partial class PatchPersistenceTests
     public void 完整摘要不替代静态校验_非法清单与重复元数据键仍被拒绝()
     {
         var (files, _, _) = ArtifactFixture();
-        var manifest = JsonNode.Parse(files[".qian-plugin/plugin.json"].Span)!;
+        var manifest = JsonNode.Parse(files[".kun-plugin/plugin.json"].Span)!;
         manifest["policy"]!["required"] = true; // private 组件不得成为 required 平台组件。
-        files[".qian-plugin/plugin.json"] = Encoding.UTF8.GetBytes(manifest.ToJsonString());
+        files[".kun-plugin/plugin.json"] = Encoding.UTF8.GetBytes(manifest.ToJsonString());
         var invalid = Assert.Throws<ErrorException>(() => RegistryArtifactContent.Read(files, TestDigest(files), new SurfaceValidator(), ArtifactOptions));
-        Assert.Contains(invalid.Error.Errors!, error => error.Pointer == ".qian-plugin/plugin.json#/policy/required");
+        Assert.Contains(invalid.Error.Errors!, error => error.Pointer == ".kun-plugin/plugin.json#/policy/required");
         manifest["policy"]!["required"] = false;
-        files[".qian-plugin/plugin.json"] = Encoding.UTF8.GetBytes(manifest.ToJsonString());
+        files[".kun-plugin/plugin.json"] = Encoding.UTF8.GetBytes(manifest.ToJsonString());
         files["metadata/roles.json"] = Encoding.UTF8.GetBytes("{\"secret\":\"DO-NOT-LEAK\",\"secret\":\"duplicate\"}");
         var duplicate = Assert.Throws<ErrorException>(() => RegistryArtifactContent.Read(files, TestDigest(files), new SurfaceValidator(), ArtifactOptions));
         Assert.Contains(duplicate.Error.Errors!, error => error.Pointer.StartsWith("metadata/roles.json#", StringComparison.Ordinal));
@@ -106,15 +106,15 @@ public sealed partial class PatchPersistenceTests
         var (files, _, _) = ArtifactFixture();
         foreach (var item in files.Where(item => item.Key.StartsWith("metadata/", StringComparison.Ordinal)).ToArray())
         { files.Remove(item.Key); files[prefix + item.Key["metadata/".Length..]] = item.Value; }
-        var manifest = JsonNode.Parse(files[".qian-plugin/plugin.json"].Span)!;
+        var manifest = JsonNode.Parse(files[".kun-plugin/plugin.json"].Span)!;
         manifest["surfaces"] = new JsonObject { ["metadata"] = directory };
-        files[".qian-plugin/plugin.json"] = Encoding.UTF8.GetBytes(manifest.ToJsonString());
+        files[".kun-plugin/plugin.json"] = Encoding.UTF8.GetBytes(manifest.ToJsonString());
         var artifact = RegistryArtifactContent.Read(files, TestDigest(files), new SurfaceValidator(), ArtifactOptions);
         Assert.Equal(2, artifact.Metadata.Count); Assert.Contains(prefix + "roles.json", artifact.Metadata.Keys);
         manifest["surfaces"]!["metadata"] = "./" + prefix + "roles.json";
-        files[".qian-plugin/plugin.json"] = Encoding.UTF8.GetBytes(manifest.ToJsonString());
+        files[".kun-plugin/plugin.json"] = Encoding.UTF8.GetBytes(manifest.ToJsonString());
         var invalid = Assert.Throws<ErrorException>(() => RegistryArtifactContent.Read(files, TestDigest(files), new SurfaceValidator(), ArtifactOptions));
-        Assert.Contains(invalid.Error.Errors!, error => error.Pointer == ".qian-plugin/plugin.json#/surfaces/metadata");
+        Assert.Contains(invalid.Error.Errors!, error => error.Pointer == ".kun-plugin/plugin.json#/surfaces/metadata");
     }
 
     [Fact]

@@ -53,7 +53,7 @@ public static class DeliveryIntegrations
                 throw new ErrorException(new Error(PlatformErrors.AuthzDenied));
             var permission = HttpMethods.IsGet(http.Request.Method) ? "read" : "write";
             var decision = await source().Inject<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey)
-                .AuthorizeAsync(new SuperadminAccess(new AuthorizationSubject(p.Subject, null, "user"), "qian.identity.server:integration:" + permission,
+                .AuthorizeAsync(new SuperadminAccess(new AuthorizationSubject(p.Subject, null, "user"), "kun.identity.server:integration:" + permission,
                     null, http.Request.Path, "api"), http.RequestAborted).ConfigureAwait(false);
             if (!decision.Allow) throw new ErrorException(new Error(PlatformErrors.AuthzDenied));
             return await next(call).ConfigureAwait(false);

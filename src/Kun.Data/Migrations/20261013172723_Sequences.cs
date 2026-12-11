@@ -12,11 +12,11 @@ namespace Kun.Data.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.EnsureSchema(
-                name: "plugin_qian_data");
+                name: "plugin_kun_data");
 
             migrationBuilder.CreateTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_data",
+                schema: "plugin_kun_data",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -39,7 +39,7 @@ namespace Kun.Data.Migrations
 
             migrationBuilder.CreateTable(
                 name: "sequence_counters",
-                schema: "plugin_qian_data",
+                schema: "plugin_kun_data",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
@@ -56,7 +56,7 @@ namespace Kun.Data.Migrations
 
             migrationBuilder.CreateTable(
                 name: "sequence_rules",
-                schema: "plugin_qian_data",
+                schema: "plugin_kun_data",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
@@ -72,19 +72,19 @@ namespace Kun.Data.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_outbox_messages_status_occurred_at",
-                schema: "plugin_qian_data",
+                schema: "plugin_kun_data",
                 table: "outbox_messages",
                 columns: new[] { "status", "occurred_at" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_sequence_counters_tenant_id",
-                schema: "plugin_qian_data",
+                schema: "plugin_kun_data",
                 table: "sequence_counters",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_sequence_rules_tenant_id",
-                schema: "plugin_qian_data",
+                schema: "plugin_kun_data",
                 table: "sequence_rules",
                 column: "tenant_id");
         }
@@ -94,15 +94,15 @@ namespace Kun.Data.Migrations
         {
             migrationBuilder.DropTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_data");
+                schema: "plugin_kun_data");
 
             migrationBuilder.DropTable(
                 name: "sequence_counters",
-                schema: "plugin_qian_data");
+                schema: "plugin_kun_data");
 
             migrationBuilder.DropTable(
                 name: "sequence_rules",
-                schema: "plugin_qian_data");
+                schema: "plugin_kun_data");
         }
     }
 }

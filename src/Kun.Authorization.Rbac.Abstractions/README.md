@@ -6,9 +6,9 @@ Authz seam 的 Definition，承接 ADR-006、ADR-019 与 S1-AZ-001。文件夹�
 
 ## 装配与组件边界
 
-所有 profile 均可引用 Definition；真正提供 `Authz` 的组件是 `Kun.Authorization.Rbac` / `qian.authz`。`ctx.Authz()` 按当前 scope 解析 `IAuthzService`，缺 Provider 或上下文已卸载时拒绝解析。Provider 必须在 Apply 中提供服务，并将错误码登记句柄交给 `ctx.Effect`。
+所有 profile 均可引用 Definition；真正提供 `Authz` 的组件是 `Kun.Authorization.Rbac` / `kun.authz`。`ctx.Authz()` 按当前 scope 解析 `IAuthzService`，缺 Provider 或上下文已卸载时拒绝解析。Provider 必须在 Apply 中提供服务，并将错误码登记句柄交给 `ctx.Effect`。
 
-`qian add authz` 安装组件及其 Provider，本 Definition 包不自行启动服务，也不把平台能力绑定到宿主 DI。当前组件目录仍是骨架；Provider `Kun.Authorization.Rbac` 的 `AuthzPlugin` 已提供 `Authz`、`AuthzPermissions`、`AuthzResourceTypes`、`AuthzSuperadminBypass`、`AuthzSuperadminCheck`、`AuthzTenantRoleGrant` 与 `AuthzEnforcement` 七个服务键及命令 PEP，并在 `tenant/provisioned` 时实例化默认角色（S1-AZ-002 / S1-AZ-003 / S1-TEN-003），细节见 Kun.Authorization.Rbac 主文档。
+`kun add authz` 安装组件及其 Provider，本 Definition 包不自行启动服务，也不把平台能力绑定到宿主 DI。当前组件目录仍是骨架；Provider `Kun.Authorization.Rbac` 的 `AuthzPlugin` 已提供 `Authz`、`AuthzPermissions`、`AuthzResourceTypes`、`AuthzSuperadminBypass`、`AuthzSuperadminCheck`、`AuthzTenantRoleGrant` 与 `AuthzEnforcement` 七个服务键及命令 PEP，并在 `tenant/provisioned` 时实例化默认角色（S1-AZ-002 / S1-AZ-003 / S1-TEN-003），细节见 Kun.Authorization.Rbac 主文档。
 
 ## 平台超管显式旁路
 
@@ -20,7 +20,7 @@ Authz seam 的 Definition，承接 ADR-006、ADR-019 与 S1-AZ-001。文件夹�
 
 `IAuthzService` 直接继承 `Kun.Authorization.IPermissionChecker`，复用 Check、BatchCheck、ListAllowedActions、ListPermissions、Explain 的原始类型；DataPermissions 与 Fields 分别使用原 `IDataPermissionFilter`、`IFieldPolicy`。另加 `ListEffectivePermissionsAsync`：返回主体经角色授权命中的每个权限点 `EffectiveGrant`（完整权限元数据、与 Check 一致的当前判定与原因），需要 step-up 或终端证明的权限点照样列出、判定为拒绝；供 `GET /api/authz/me/permissions` 使用。再加 `ExplainDetailedAsync`：返回 `AuthorizationExplanation`，判定与 Check 一致，外加命中角色、授权记录定位与缺少的权限点；继承来的 `ExplainAsync` 只给判定，Authz API 的 explain 与管理界面等要说明「为什么」的调用方用前者（S1-AZ-003）。PRD 7.5 的 `decision` 与 `reason` 都在 `Decision` 里（`Allow`、`Reason`，另带 `MatchedPolicies`），HTTP 层按 PRD 形状展平。只缺 step-up 或终端证明的拒绝，`Missing` 为空，原因只在 `Reason` 里。`MatchedRoles` 的口径：无匹配授权的拒绝列出主体全部有效角色；放行，以及只缺 step-up 或终端证明的拒绝，只列带有该授权的角色。不复制同名接口，不从令牌中的权限集合推导有效授权。S1 的数据与字段权限端口不等于 S2 求值能力已完成。
 
-`PermissionCode.Format("qian.sample.crm", "customer", "read")` 产生 `qian.sample.crm:customer:read`。组件 id 至少含一个点，资源与动作是插件内短名；拒绝空值、大写、通配符、额外前缀和换行，不静默修正。`PermissionDefinition` 保留 resource/action 短名；Code 始终派生。风险词汇是 low/medium/high/critical，step-up 与终端列表是元数据，不能单凭客户端传来的终端或风险值放行。
+`PermissionCode.Format("kun.sample.crm", "customer", "read")` 产生 `kun.sample.crm:customer:read`。组件 id 至少含一个点，资源与动作是插件内短名；拒绝空值、大写、通配符、额外前缀和换行，不静默修正。`PermissionDefinition` 保留 resource/action 短名；Code 始终派生。风险词汇是 low/medium/high/critical，step-up 与终端列表是元数据，不能单凭客户端传来的终端或风险值放行。
 
 ## Mediator 注册边界
 
@@ -28,7 +28,7 @@ Authz seam 的 Definition，承接 ADR-006、ADR-019 与 S1-AZ-001。文件夹�
 
 编译门禁 KUNAUTHZ001 禁止对受保护请求直接调用或引用 Kun `AddRequestHandler` 的两个重载，也拦截请求类型未知的泛型包装器；只有本包的桥接实现可调用底层入口。普通未受保护命令和无关同名方法不受影响。门禁覆盖测试、生成代码及关闭 TreatWarningsAsErrors 的项目。它检查显式注册代码，不把反射或未纳入此构建的外部程序集宣称为已审计。
 
-这里不实现 `qian.authz` 的完整入口 PEP、生命周期和决策审计。下列能力都在 Provider `Kun.Authorization.Rbac` 实现：
+这里不实现 `kun.authz` 的完整入口 PEP、生命周期和决策审计。下列能力都在 Provider `Kun.Authorization.Rbac` 实现：
 
 - HTTP、gRPC、命令事件的强制执行点，以及授权变更事件：S1-AZ-004；
 - 授权变更后递增 identity_revision 并同步抬高修订下限：S1-AZ-009，同进程宿主；
@@ -38,7 +38,7 @@ Authz seam 的 Definition，承接 ADR-006、ADR-019 与 S1-AZ-001。文件夹�
 
 ## 错误目录
 
-`AuthzErrors.Denied` 是冻结 `PlatformErrors.AuthzDenied` 原对象的别名，保持 AUTHZ_DENIED 的既有 owner、403 与中英文文案。CONSTRAINT_MUTEX（409）、CARDINALITY_USER_LIMIT（422）、PARTIAL_SUCCESS（409）归属 qian.authz。
+`AuthzErrors.Denied` 是冻结 `PlatformErrors.AuthzDenied` 原对象的别名，保持 AUTHZ_DENIED 的既有 owner、403 与中英文文案。CONSTRAINT_MUTEX（409）、CARDINALITY_USER_LIMIT（422）、PARTIAL_SUCCESS（409）归属 kun.authz。
 
 `AuthzErrors.Register(catalog)` 成组登记，失败会撤销已完成的登记；释放句柄幂等，默认目录中的 AUTHZ_DENIED 不会被误删。`catalog.ExportJson()` 导出多语言目录，`catalog.CreateDetail()` 生成统一 ErrorDetail；测试用冻结 JSON Schema 验证。PARTIAL_SUCCESS 只定义错误词汇，批量逐项结果属于具体业务能力输出，不能向封闭的 ErrorDetail 私加 items 字段。
 

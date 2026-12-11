@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """staging 的端到端核验（S1-DEP-011）。
 
-  python3 scripts/staging-e2e.py --shell https://qian-staging.deepsingularity.cn --issuer https://qian-staging-id.deepsingularity.cn \
+  python3 scripts/staging-e2e.py --shell https://jiangxin-staging.deepsingularity.cn --issuer https://jiangxin-staging-id.deepsingularity.cn \
       --operator <平台运营用户名> --operator-password-file <文件> [--operator-new-password-file <文件>] [--out <证据.json>]
 
 经公网主机名、照外壳的真实路径（身份发行方的账号接口 → 网关 /auth/login 授权码 → 网关路由到平台）走一遍任务验收里能从外部验证的部分：
@@ -33,8 +33,8 @@ import urllib.request
 import uuid
 from datetime import datetime, timezone
 
-CLIENT_ID = "qian-gateway"
-USER_AGENT = "qian-staging-e2e/1"
+CLIENT_ID = "jiangxin-gateway"
+USER_AGENT = "kun-staging-e2e/1"
 
 
 class Failed(Exception):
@@ -192,8 +192,8 @@ class Run:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="staging 的端到端核验（S1-DEP-011）")
-    parser.add_argument("--shell", required=True, help="外壳（网关）的地址，如 https://qian-staging.deepsingularity.cn")
-    parser.add_argument("--issuer", required=True, help="身份发行方地址，如 https://qian-staging-id.deepsingularity.cn")
+    parser.add_argument("--shell", required=True, help="外壳（网关）的地址，如 https://jiangxin-staging.deepsingularity.cn")
+    parser.add_argument("--issuer", required=True, help="身份发行方地址，如 https://jiangxin-staging-id.deepsingularity.cn")
     parser.add_argument("--operator", required=True, help="平台运营用户名")
     parser.add_argument("--operator-password-file", required=True, type=Path, help="平台运营当前密码的文件")
     parser.add_argument("--operator-new-password-file", type=Path, help="首登改密时的新密码文件：存在就用，不存在就生成并写入（0600）")
@@ -236,7 +236,7 @@ def main() -> int:
         console = operator.json("GET", run.shell + "/api/shell/bootstrap")
         mounted = sorted(console.get("mounted") or [])
         routes = sorted(item.get("route") for item in console.get("navigation") or [])
-        if console.get("managed") is not False or not {"global|qian.tenancy", "global|qian.tenancy.signup"} <= set(mounted):
+        if console.get("managed") is not False or not {"global|kun.tenancy", "global|kun.tenancy.signup"} <= set(mounted):
             raise Failed(f"平台控制台不对：managed={console.get('managed')} mounted={mounted}")
         run.step("平台运营经外壳登录进平台控制台", firstStatus=first, mounted=mounted, navigation=routes)
 
@@ -296,7 +296,7 @@ def main() -> int:
 
 
 def emit(args, run: Run, ok: bool, failure: str | None = None) -> None:
-    document = {"format": "qian.staging-e2e/v1", "shell": run.shell, "issuer": run.issuer, "suffix": run.suffix, "ok": ok, "steps": run.steps}
+    document = {"format": "kun.staging-e2e/v1", "shell": run.shell, "issuer": run.issuer, "suffix": run.suffix, "ok": ok, "steps": run.steps}
     if failure:
         document["failure"] = failure
     text = json.dumps(document, ensure_ascii=False, indent=2) + "\n"

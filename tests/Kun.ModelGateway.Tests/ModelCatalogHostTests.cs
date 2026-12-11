@@ -389,14 +389,14 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
             await using (var usageDb = new NpgsqlConnection(postgres.AppConnectionString))
             {
                 await usageDb.OpenAsync(Ct);
-                await using var stored = new NpgsqlCommand("SELECT management::text FROM plugin_qian_model_gateway.upstreams WHERE id='gpuworks-fixture'", usageDb);
+                await using var stored = new NpgsqlCommand("SELECT management::text FROM plugin_kun_model_gateway.upstreams WHERE id='gpuworks-fixture'", usageDb);
                 var storedManagement = Assert.IsType<string>(await stored.ExecuteScalarAsync(Ct));
                 Assert.DoesNotContain(rotated, storedManagement, StringComparison.Ordinal);
                 await using var receipts = new NpgsqlCommand("""
                     SELECT request_id, prompt_and_completion
                     FROM (
                        SELECT request_id, input_tokens + output_tokens AS prompt_and_completion
-                       FROM plugin_qian_model_gateway.gpuworks_usage
+                       FROM plugin_kun_model_gateway.gpuworks_usage
                        WHERE upstream_id = 'gpuworks-fixture' AND actor = 'member' AND served_name = 'online-reasoner'
                     ) entries ORDER BY request_id
                     """, usageDb);
@@ -423,18 +423,18 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
                 credentialRef = GpuWorksFixtureHandler.InferenceReference
             });
             var access = JsonNode.Parse(await PlatformText(client, Prefix + "/inference/access", root))!;
-            Assert.Contains(access["permissions"]!.AsArray(), permission => (string?)permission == "qian.model-gateway:compute:read");
+            Assert.Contains(access["permissions"]!.AsArray(), permission => (string?)permission == "kun.model-gateway:compute:read");
             var path = "upstreams/" + managedId;
             using var blocked = await PlatformGet(client, Prefix + "/" + path + "/nodes", Operations("unprivileged"));
             Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
-            Assert.Contains("#/permissions/qian.model-gateway:compute:read", await blocked.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+            Assert.Contains("#/permissions/kun.model-gateway:compute:read", await blocked.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
             const string roleCode = "platform.inference-observer";
             const string observerId = "inference-observer";
-            var grant = new PlatformRoleGrant(roleCode, ["qian.model-gateway:compute:read"], [observerId]);
+            var grant = new PlatformRoleGrant(roleCode, ["kun.model-gateway:compute:read"], [observerId]);
             var observer = Operations(observerId);
             await Send("platform-roles/" + roleCode, grant, method: HttpMethod.Put);
             var visibleToObserver = JsonNode.Parse(await PlatformText(client, Prefix + "/inference/access", observer))!;
-            Assert.Equal("qian.model-gateway:compute:read", (string?)Assert.Single(visibleToObserver["permissions"]!.AsArray()));
+            Assert.Equal("kun.model-gateway:compute:read", (string?)Assert.Single(visibleToObserver["permissions"]!.AsArray()));
             Assert.Contains("fixture-node", await PlatformText(client, Prefix + "/" + path + "/nodes", observer), StringComparison.Ordinal);
             using var observerDenied = await PlatformGet(client, Prefix + "/" + path + "/deployments", observer);
             Assert.Equal(HttpStatusCode.Forbidden, observerDenied.StatusCode);
@@ -474,7 +474,7 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
             {
                 await usageDb.OpenAsync(Ct);
                 await using var insert = new NpgsqlCommand("""
-                    INSERT INTO plugin_qian_model_gateway.gpuworks_usage
+                    INSERT INTO plugin_kun_model_gateway.gpuworks_usage
                         (id, at, upstream_id, served_name, request_id, tenant_id, actor, input_tokens, output_tokens)
                     VALUES (@id, now(), 'managed-gpuworks', 'managed-route', 'r-fixture-trace', @tenant, 'member', 11, 5)
                     """, usageDb);
@@ -505,7 +505,7 @@ public sealed class ModelCatalogHostTests(PostgresFixture postgres) : IClassFixt
             {
                 await auditDb.OpenAsync(Ct);
                 await using var query = new NpgsqlCommand("""
-                    SELECT count(*) FROM plugin_qian_model_gateway.changes
+                    SELECT count(*) FROM plugin_kun_model_gateway.changes
                     WHERE (resource='11' OR resource='0906d17d2e0d42fc89481b5a7dfbb450')
                       AND (action LIKE 'deployment.%' OR action LIKE 'node.%')
                     """, auditDb);

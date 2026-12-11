@@ -90,7 +90,7 @@ const Kun.Errors.AllowedValues.MaxCount = 100 -> int
 const Kun.Errors.ErrorCode.DefaultLocale = "zh-CN" -> string!
 const Kun.Errors.ErrorCode.TypeBaseUri = "https://kun.zcclaw.cn/problems/" -> string!
 const Kun.Errors.ErrorDetailJson.MediaType = "application/problem+json" -> string!
-const Kun.Errors.PlatformErrors.Owner = "qian.runtime" -> string!
+const Kun.Errors.PlatformErrors.Owner = "kun.runtime" -> string!
 override Kun.Errors.ErrorCode.Equals(object? obj) -> bool
 override Kun.Errors.ErrorCode.GetHashCode() -> int
 override Kun.Errors.ErrorCode.ToString() -> string!

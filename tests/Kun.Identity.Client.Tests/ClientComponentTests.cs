@@ -15,9 +15,9 @@ public sealed class ClientComponentTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static readonly IdentityClientOptions Options = new()
     {
-        Authority = new Uri("https://id.qian.test/"),
-        ClientId = "qian-web",
-        RedirectUri = new Uri("https://app.qian.test/auth/callback"),
+        Authority = new Uri("https://id.kun.test/"),
+        ClientId = "kun-web",
+        RedirectUri = new Uri("https://app.kun.test/auth/callback"),
         AllowedReturnPaths = ["/app", "/me"],
         UseInMemorySessionStore = true
     };
@@ -59,16 +59,16 @@ public sealed class ClientComponentTests
         await using var loader = new PluginLoader(services);
         object config = violation switch
         {
-            "issuer" => new { issuer = "https://other.qian.test/", clientId = "qian-web" },
-            "client" => new { issuer = "https://id.qian.test", clientId = "other" },
-            "unknown" => new { issuer = "https://id.qian.test", clientId = "qian-web", authority = "https://id.qian.test" },
-            "plaintext" => new { issuer = "https://id.qian.test", clientId = "qian-web", clientSecret = "synthetic-plaintext-secret" },
-            "tenant-secret" => new { issuer = "https://id.qian.test", clientId = "qian-web", clientSecret = "secretRef://tenant/identity/client-secret" },
-            "number" => new { issuer = "https://id.qian.test", clientId = 42 },
-            _ => new { issuer = "https://id.qian.test", clientId = "qian-web" }
+            "issuer" => new { issuer = "https://other.kun.test/", clientId = "kun-web" },
+            "client" => new { issuer = "https://id.kun.test", clientId = "other" },
+            "unknown" => new { issuer = "https://id.kun.test", clientId = "kun-web", authority = "https://id.kun.test" },
+            "plaintext" => new { issuer = "https://id.kun.test", clientId = "kun-web", clientSecret = "synthetic-plaintext-secret" },
+            "tenant-secret" => new { issuer = "https://id.kun.test", clientId = "kun-web", clientSecret = "secretRef://tenant/identity/client-secret" },
+            "number" => new { issuer = "https://id.kun.test", clientId = 42 },
+            _ => new { issuer = "https://id.kun.test", clientId = "kun-web" }
         };
         var scope = violation == "tenant-scope" ? new ScopeKey("tenant", Guid.CreateVersion7().ToString("D")) : ScopeKey.Global;
-        await loader.MountAsync([new(new PluginEntry("identity", "qian.identity.client", "1.0.0", scope, 0, JsonSerializer.SerializeToElement(config)), new IdentityClientPlugin(), [IdentityDefinition.Key])], Ct);
+        await loader.MountAsync([new(new PluginEntry("identity", "kun.identity.client", "1.0.0", scope, 0, JsonSerializer.SerializeToElement(config)), new IdentityClientPlugin(), [IdentityDefinition.Key])], Ct);
         Assert.Equal(PluginState.Failed, loader.GetState("identity", scope));
         var failure = Assert.IsType<ErrorException>(loader.GetFailure("identity", scope));
         Assert.Equal("INPUT_INVALID", failure.Error.Code.Code);
@@ -82,8 +82,8 @@ public sealed class ClientComponentTests
         await using var services = Services();
         await using var loader = new PluginLoader(services);
         // issuer 末尾斜杠不影响比对；公开客户端不配 clientSecret，因而不依赖 Config 组件。
-        await loader.MountAsync([new(new PluginEntry("identity", "qian.identity.client", "1.0.0", ScopeKey.Global, 0,
-            JsonSerializer.SerializeToElement(new { issuer = "https://id.qian.test/", clientId = "qian-web" })), new IdentityClientPlugin(), [IdentityDefinition.Key])], Ct);
+        await loader.MountAsync([new(new PluginEntry("identity", "kun.identity.client", "1.0.0", ScopeKey.Global, 0,
+            JsonSerializer.SerializeToElement(new { issuer = "https://id.kun.test/", clientId = "kun-web" })), new IdentityClientPlugin(), [IdentityDefinition.Key])], Ct);
         Assert.Equal(PluginState.Ready, loader.GetState("identity", ScopeKey.Global));
         var identity = loader.GetContext("identity", ScopeKey.Global).Identity();
         Assert.Null(identity.CurrentPrincipal);
@@ -103,17 +103,17 @@ public sealed class ClientComponentTests
     [Fact]
     public void 装配参数在登记时校验()
     {
-        Assert.Throws<ArgumentException>(() => new ServiceCollection().AddKunIdentityClient(new IdentityClientOptions { Authority = new Uri("http://id.qian.test/"), ClientId = "qian-web" }));
-        Assert.Throws<ArgumentException>(() => new ServiceCollection().AddKunIdentityClient(new IdentityClientOptions { Authority = new Uri("https://id.qian.test/"), ClientId = "qian-web", Scopes = ["profile"] }));
+        Assert.Throws<ArgumentException>(() => new ServiceCollection().AddKunIdentityClient(new IdentityClientOptions { Authority = new Uri("http://id.kun.test/"), ClientId = "kun-web" }));
+        Assert.Throws<ArgumentException>(() => new ServiceCollection().AddKunIdentityClient(new IdentityClientOptions { Authority = new Uri("https://id.kun.test/"), ClientId = "kun-web", Scopes = ["profile"] }));
         Assert.Throws<ArgumentException>(() => new ServiceCollection().AddKunIdentityClient(new IdentityClientOptions
-        { Authority = new Uri("https://id.qian.test/"), ClientId = "qian-web", RedirectUri = new Uri("https://app.qian.test/cb?x=1") }));
+        { Authority = new Uri("https://id.kun.test/"), ClientId = "kun-web", RedirectUri = new Uri("https://app.kun.test/cb?x=1") }));
         var keys = new JsonWebKeySet();
-        Assert.Throws<ArgumentException>(() => new ServiceCollection().AddKunIdentityS2s(new IdentityS2sOptions { Issuer = "https://gateway.qian.test", Audience = "kun-internal", SigningKeys = keys }));
+        Assert.Throws<ArgumentException>(() => new ServiceCollection().AddKunIdentityS2s(new IdentityS2sOptions { Issuer = "https://gateway.kun.test", Audience = "kun-internal", SigningKeys = keys }));
         Assert.Throws<ArgumentException>(() => new ServiceCollection().AddKunIdentityS2s(new IdentityS2sOptions
-        { Issuer = "https://gateway.qian.test", Audience = "qian-platform", SigningKeys = keys, JwksUri = new Uri("https://gateway.qian.test/jwks") }));
-        Assert.Throws<ArgumentException>(() => new ServiceCollection().AddKunIdentityS2s(new IdentityS2sOptions { Issuer = "https://gateway.qian.test", Audience = "qian-platform" }));
-        var once = new ServiceCollection().AddKunIdentityClient(new IdentityClientOptions { Authority = new Uri("https://id.qian.test/"), ClientId = "qian-web" });
-        Assert.Throws<InvalidOperationException>(() => once.AddKunIdentityClient(new IdentityClientOptions { Authority = new Uri("https://id.qian.test/"), ClientId = "qian-web" }));
+        { Issuer = "https://gateway.kun.test", Audience = "jiangxin-platform", SigningKeys = keys, JwksUri = new Uri("https://gateway.kun.test/jwks") }));
+        Assert.Throws<ArgumentException>(() => new ServiceCollection().AddKunIdentityS2s(new IdentityS2sOptions { Issuer = "https://gateway.kun.test", Audience = "jiangxin-platform" }));
+        var once = new ServiceCollection().AddKunIdentityClient(new IdentityClientOptions { Authority = new Uri("https://id.kun.test/"), ClientId = "kun-web" });
+        Assert.Throws<InvalidOperationException>(() => once.AddKunIdentityClient(new IdentityClientOptions { Authority = new Uri("https://id.kun.test/"), ClientId = "kun-web" }));
     }
 
     private static ServiceProvider Services() => new ServiceCollection().AddLogging().AddKunIdentityClient(Options).BuildServiceProvider();

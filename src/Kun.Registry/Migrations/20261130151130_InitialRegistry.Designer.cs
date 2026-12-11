@@ -20,7 +20,7 @@ namespace Kun.Registry.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasDefaultSchema("plugin_qian_registry")
+                .HasDefaultSchema("plugin_kun_registry")
                 .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
@@ -90,7 +90,7 @@ namespace Kun.Registry.Migrations
                     b.HasIndex("Status", "OccurredAt")
                         .HasDatabaseName("ix_outbox_messages_status_occurred_at");
 
-                    b.ToTable("outbox_messages", "plugin_qian_registry");
+                    b.ToTable("outbox_messages", "plugin_kun_registry");
                 });
 
             modelBuilder.Entity("Kun.Registry.PluginArtifactRow", b =>
@@ -164,7 +164,7 @@ namespace Kun.Registry.Migrations
                     b.HasIndex("PluginId", "Version")
                         .HasDatabaseName("ix_plugin_artifacts_plugin_id_version");
 
-                    b.ToTable("plugin_artifacts", "plugin_qian_registry");
+                    b.ToTable("plugin_artifacts", "plugin_kun_registry");
                 });
 
             modelBuilder.Entity("Kun.Registry.ScopePatchRow", b =>
@@ -240,9 +240,9 @@ namespace Kun.Registry.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_scope_patches_tenant_id");
 
-                    b.ToTable("scope_patches", "plugin_qian_registry");
+                    b.ToTable("scope_patches", "plugin_kun_registry");
 
-                    b.HasAnnotation("Qian:MultiTenant", true);
+                    b.HasAnnotation("Kun:MultiTenant", true);
                 });
 #pragma warning restore 612, 618
         }

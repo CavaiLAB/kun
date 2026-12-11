@@ -20,12 +20,12 @@ public sealed class SessionShutdownTests(PostgresFixture postgres) : IClassFixtu
         await Join(host, tenant, person.Id);
         await host.SignIn.SignInAsync(Input(phone, Password, "web", tenant.Id), Net, Ct);
         await host.Service.RevokeSessionsAsync(new SessionRevocation(person.Id, null, "admin_revoke_all", "test"), Ct);
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoked_at IS NOT NULL AND revocation_processed_at IS NULL"));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE revoked_at IS NOT NULL AND revocation_processed_at IS NULL"));
 
         await host.Service.Sessions.CloseAsync();
         Assert.Equal(0, await host.Service.Sessions.ProcessRevocationsAsync(50, Ct));
         Assert.Equal(0, await host.Service.Sessions.ReconcileTenantsAsync(Ct));
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoked_at IS NOT NULL AND revocation_processed_at IS NULL")); // 没有被处理，等别的副本接手
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE revoked_at IS NOT NULL AND revocation_processed_at IS NULL")); // 没有被处理，等别的副本接手
     }
 
     [Fact]

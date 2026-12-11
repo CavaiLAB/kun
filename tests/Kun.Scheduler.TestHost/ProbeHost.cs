@@ -48,12 +48,12 @@ public sealed class ProbeHost : IAsyncDisposable
         var runtime = new PluginLoader(host.Services, host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("SchedulerProbe"));
         var result = new ProbeHost(host, runtime, tenant);
         await runtime.MountAsync([
-            Define("data", "qian.data", new DataPlugin(), [DataDefinition.Key]),
-            Define("tenancy", "qian.tenancy", new DirectoryPlugin(config), [TenancyDefinition.Key]),
-            Define("probe", "qian.scheduler.probe", new ProbePlugin(), [])], ct);
+            Define("data", "kun.data", new DataPlugin(), [DataDefinition.Key]),
+            Define("tenancy", "kun.tenancy", new DirectoryPlugin(config), [TenancyDefinition.Key]),
+            Define("probe", "kun.scheduler.probe", new ProbePlugin(), [])], ct);
         if (worker) await WarmUpAsync(runtime, tenant, config, ct);
         await runtime.MountAsync([
-            Define("scheduler", "qian.scheduler", worker ? new SchedulerComponent() : new ProducerPlugin(), [SchedulerDefinition.Key],
+            Define("scheduler", "kun.scheduler", worker ? new SchedulerComponent() : new ProducerPlugin(), [SchedulerDefinition.Key],
                 new { workerRole = config.WorkerRole, leaseSeconds = config.LeaseSeconds, maxParallel = 16 })], ct);
         if (runtime.GetState("scheduler", ScopeKey.Global) != PluginState.Ready) throw new InvalidOperationException("调度宿主未就绪", runtime.GetFailure("scheduler", ScopeKey.Global));
         if (runtime.GetState("probe", ScopeKey.Global) != PluginState.Ready) throw new InvalidOperationException("探针未就绪", runtime.GetFailure("probe", ScopeKey.Global));
@@ -91,7 +91,7 @@ public sealed class ProbeHost : IAsyncDisposable
             {
                 db.ChangeTracker.Clear();
                 // BeginAsync → Locked：同一条锁行 SQL，这回物化出触发器行。
-                _ = await db.Triggers.FromSqlInterpolated($"SELECT * FROM plugin_qian_scheduler.job_triggers WHERE tenant_id={claim.TenantId} AND id={claim.Id} FOR UPDATE").SingleOrDefaultAsync(ct);
+                _ = await db.Triggers.FromSqlInterpolated($"SELECT * FROM plugin_kun_scheduler.job_triggers WHERE tenant_id={claim.TenantId} AND id={claim.Id} FOR UPDATE").SingleOrDefaultAsync(ct);
                 // BeginAsync：按主键取定义与 run。谓词同样取自名为 claim 的 JobClaim，EF 才复用编译好的查询。
                 var definition = await db.Definitions.SingleAsync(x => x.Id == claim.Id, ct);
                 // BeginAsync：解作业选项。
@@ -103,7 +103,7 @@ public sealed class ProbeHost : IAsyncDisposable
                 await session.SaveChangesAsync(ct);
             }
             // RenewAsync：同一条续租语句，触发器行的租约在过去，命中 0 行。
-            _ = await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE plugin_qian_scheduler.job_triggers SET lease_until=now()+{TimeSpan.FromSeconds(config.LeaseSeconds)} WHERE tenant_id={claim.TenantId} AND id={claim.Id} AND lease_owner={claim.Worker} AND generation={claim.Generation} AND lease_until>now() AND state='ready'", ct);
+            _ = await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE plugin_kun_scheduler.job_triggers SET lease_until=now()+{TimeSpan.FromSeconds(config.LeaseSeconds)} WHERE tenant_id={claim.TenantId} AND id={claim.Id} AND lease_owner={claim.Worker} AND generation={claim.Generation} AND lease_until>now() AND state='ready'", ct);
             await transaction.RollbackAsync(ct);
         }
     }
@@ -130,12 +130,12 @@ public sealed class ProbeHost : IAsyncDisposable
         }
     }
     private sealed class ServiceUser : ICurrentUser
-    { public string UserId => "qian.scheduler"; public IReadOnlyList<string> Roles => []; public bool IsAuthenticated => true; }
+    { public string UserId => "kun.scheduler"; public IReadOnlyList<string> Roles => []; public bool IsAuthenticated => true; }
     // 权限端口是调度测试依赖替身；真实能力经 Kun 的权限行为执行，不替代 Authz 的集成验收。
     private sealed class ProbePermissions : IPermissionChecker
     {
         public ValueTask<PermissionDecision> CheckAsync(PermissionRequest request, CancellationToken cancellationToken = default)
-            => ValueTask.FromResult(new PermissionDecision(request.Subject.Id == "qian.scheduler" && Guid.TryParse(request.Subject.TenantId, out _) && request.Permission == "qian.scheduler.probe:job:run", "fixture", []));
+            => ValueTask.FromResult(new PermissionDecision(request.Subject.Id == "kun.scheduler" && Guid.TryParse(request.Subject.TenantId, out _) && request.Permission == "kun.scheduler.probe:job:run", "fixture", []));
         public ValueTask<IReadOnlyList<PermissionDecision>> BatchCheckAsync(IReadOnlyList<PermissionRequest> requests, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask<IReadOnlyList<string>> ListAllowedActionsAsync(AuthorizationSubject subject, string resourceType, string? resourceId = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public ValueTask<IReadOnlyList<string>> ListPermissionsAsync(AuthorizationSubject subject, CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -143,7 +143,7 @@ public sealed class ProbeHost : IAsyncDisposable
     }
 }
 
-[KunPlugin("qian.scheduler.probe")]
+[KunPlugin("kun.scheduler.probe")]
 public sealed class ProbePlugin : IKunPlugin
 {
     public IReadOnlyList<ServiceKey> Inject => [];
@@ -152,7 +152,7 @@ public sealed class ProbePlugin : IKunPlugin
 }
 
 [KunJob("probe")]
-[Capability("run", typeof(ProbeResponse), typeof(ProbeJson), Description = "集群调度验收探针：持久记录每次处理器进入与幂等业务效果。", SideEffect = "write", Idempotent = true, RequiredPermission = "qian.scheduler.probe:job:run")]
+[Capability("run", typeof(ProbeResponse), typeof(ProbeJson), Description = "集群调度验收探针：持久记录每次处理器进入与幂等业务效果。", SideEffect = "write", Idempotent = true, RequiredPermission = "kun.scheduler.probe:job:run")]
 public sealed partial record ProbeRequest(Guid IdempotencyKey, string Mode = "normal", int DelayMs = 0);
 public sealed record ProbeResponse(bool Applied);
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]

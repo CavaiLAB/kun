@@ -14,7 +14,7 @@ public sealed class ApolloFixtureTests(InfrastructureFixture infrastructure) : I
     private const string Cluster = ApolloFixture.DefaultCluster;
     private readonly ApolloFixture _apollo = infrastructure.Apollo;
     private readonly HttpClient _client = new() { Timeout = TimeSpan.FromSeconds(90) };
-    private readonly string _appId = $"qian-test-{Guid.NewGuid():N}";
+    private readonly string _appId = $"kun-test-{Guid.NewGuid():N}";
 
     public void Dispose() => _client.Dispose();
 
@@ -22,19 +22,19 @@ public sealed class ApolloFixtureTests(InfrastructureFixture infrastructure) : I
     public async Task Published_namespace_is_served_and_unchanged_release_returns_304()
     {
         var ct = TestContext.Current.CancellationToken;
-        var release = await _apollo.PublishAsync(_appId, "qian.plugin.sample", Config(("pageSize", "20"), ("title", "乾")), cancellationToken: ct);
+        var release = await _apollo.PublishAsync(_appId, "kun.plugin.sample", Config(("pageSize", "20"), ("title", "乾")), cancellationToken: ct);
 
-        using var first = await _client.GetAsync(ConfigsUri("qian.plugin.sample"), ct);
+        using var first = await _client.GetAsync(ConfigsUri("kun.plugin.sample"), ct);
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         var body = await first.Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Equal(release.ReleaseKey, body.GetProperty("releaseKey").GetString());
         Assert.Equal("20", body.GetProperty("configurations").GetProperty("pageSize").GetString());
         Assert.Equal("乾", body.GetProperty("configurations").GetProperty("title").GetString());
 
-        using var unchanged = await _client.GetAsync(ConfigsUri("qian.plugin.sample", $"releaseKey={release.ReleaseKey}"), ct);
+        using var unchanged = await _client.GetAsync(ConfigsUri("kun.plugin.sample", $"releaseKey={release.ReleaseKey}"), ct);
         Assert.Equal(HttpStatusCode.NotModified, unchanged.StatusCode);
 
-        using var json = await _client.GetAsync(At($"configfiles/json/{_appId}/{Cluster}/qian.plugin.sample"), ct);
+        using var json = await _client.GetAsync(At($"configfiles/json/{_appId}/{Cluster}/kun.plugin.sample"), ct);
         var flat = await json.Content.ReadFromJsonAsync<Dictionary<string, string>>(ct);
         Assert.Equal("20", flat!["pageSize"]);
     }
@@ -105,7 +105,7 @@ public sealed class ApolloFixtureTests(InfrastructureFixture infrastructure) : I
     public async Task Access_key_requires_valid_hmac_signature()
     {
         var ct = TestContext.Current.CancellationToken;
-        const string secret = "qian-test-access-key";
+        const string secret = "kun-test-access-key";
         await _apollo.PublishAsync(_appId, "application", Config(("k", "v")), cancellationToken: ct);
         await _apollo.SetAccessKeyAsync(_appId, secret, ct);
         try

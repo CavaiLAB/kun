@@ -1,0 +1,62 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.lifecycle",
+  "version": "1.1.1",
+  "description": "提供 kun.lifecycle 的实际代码入口与配置契约；安装状态按组件验收门管理。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "lifecycle",
+    "category": "platform"
+  },
+  "inject": [
+    "Config",
+    "Data",
+    "Registry"
+  ],
+  "optionalInject": [
+    "Audit",
+    "AuthzSuperadminBypass"
+  ],
+  "provides": [
+    "Lifecycle"
+  ],
+  "policy": {
+    "tier": "system",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": true
+  },
+  "scopes": [
+    "global"
+  ],
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.Lifecycle.LifecycleComponent, Kun.Lifecycle",
+    "configSchema": "./schemas/config.schema.json"
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [],
+    "metadata": {
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "kun.lifecycle",
+        "source": "Kun.Lifecycle.LifecycleComponent, Kun.Lifecycle",
+        "sha256": "5ddc9418167084b99cc3f33ce5f31dbcbef389da30d809714026cf9952711075",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
+}

@@ -68,7 +68,7 @@ public sealed partial class CatalogContractTests
             Assert.Equal("#/name", (await invalidName.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("pointer").GetString());
         }
 
-        var contract = await management.Services.GetRequiredService<IHttpContractSource>().CompileDocumentAsync("qian.tenancy", Ct);
+        var contract = await management.Services.GetRequiredService<IHttpContractSource>().CompileDocumentAsync("kun.tenancy", Ct);
         var document = JsonNode.Parse(contract.GetRawText())!;
         var create = TenantContractSchemaTests.Resolve(document, document["paths"]![path]!["post"]!["requestBody"]!["content"]!["application/json"]!["schema"]!);
         Assert.Equal(64, create["properties"]!["code"]!["maxLength"]!.GetValue<int>());

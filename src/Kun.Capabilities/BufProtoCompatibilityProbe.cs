@@ -22,7 +22,7 @@ public sealed partial class BufProtoCompatibilityProbe : IProtoCompatibilityProb
     public async ValueTask<ReadOnlyMemory<byte>> CompileAsync(ProtoContractSet source, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source); cancellationToken.ThrowIfCancellationRequested();
-        var directory = Directory.CreateTempSubdirectory("qian-proto-compile-");
+        var directory = Directory.CreateTempSubdirectory("kun-proto-compile-");
         try { await Version(directory.FullName, cancellationToken).ConfigureAwait(false); return await Compile(source, directory.FullName, cancellationToken).ConfigureAwait(false); }
         finally { directory.Delete(true); }
     }
@@ -30,7 +30,7 @@ public sealed partial class BufProtoCompatibilityProbe : IProtoCompatibilityProb
     public async ValueTask<ContractCompatibility> CompareAsync(ProtoContractSet baseline, ProtoContractSet candidate, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(baseline); ArgumentNullException.ThrowIfNull(candidate); cancellationToken.ThrowIfCancellationRequested();
-        var directory = Directory.CreateTempSubdirectory("qian-proto-compare-");
+        var directory = Directory.CreateTempSubdirectory("kun-proto-compare-");
         try
         {
             await Version(directory.FullName, cancellationToken).ConfigureAwait(false);
@@ -49,7 +49,7 @@ public sealed partial class BufProtoCompatibilityProbe : IProtoCompatibilityProb
     private async ValueTask<ContractCompatibility> CompareDescriptors(ReadOnlyMemory<byte> baseline, ReadOnlyMemory<byte> candidate, bool runtime, CancellationToken cancellationToken)
     {
         if (baseline.Length is 0 or > 64 * 1024 * 1024 || candidate.Length is 0 or > 64 * 1024 * 1024) throw new ArgumentException("协议描述大小无效。");
-        var directory = Directory.CreateTempSubdirectory("qian-proto-descriptors-");
+        var directory = Directory.CreateTempSubdirectory("kun-proto-descriptors-");
         try
         {
             await Version(directory.FullName, cancellationToken).ConfigureAwait(false);

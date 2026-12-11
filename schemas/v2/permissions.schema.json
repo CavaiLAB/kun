@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/schemas/plugin/v2/permissions",
+  "$id": "https://kun.dev/schemas/plugin/v2/permissions",
   "type": "object",
   "additionalProperties": false,
   "patternProperties": {

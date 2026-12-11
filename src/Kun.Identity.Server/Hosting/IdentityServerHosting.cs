@@ -38,9 +38,9 @@ public static class IdentityServerHosting
         // 会话中心：Redis 索引可选——宿主登记了 IConnectionMultiplexer 才启用，否则完全由 PostgreSQL 承担；后台处理器负责吊销旁路与租户状态对账。
         services.AddSingleton<SessionSignal>();
         services.AddSingleton<ISessionIndex>(sp => sp.GetService<IConnectionMultiplexer>() is { } redis
-            ? new RedisSessionIndex(redis, sp.GetRequiredService<ILoggerFactory>().CreateLogger("Qian.Identity.SessionIndex")) : NoSessionIndex.Instance);
+            ? new RedisSessionIndex(redis, sp.GetRequiredService<ILoggerFactory>().CreateLogger("Kun.Identity.SessionIndex")) : NoSessionIndex.Instance);
         services.AddHostedService<IdentitySessionProcessor>();
-        services.AddHttpClient("Qian.Identity.Backchannel", client => client.Timeout = TimeSpan.FromSeconds(5))
+        services.AddHttpClient("Kun.Identity.Backchannel", client => client.Timeout = TimeSpan.FromSeconds(5))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddAntiforgery(); services.AddKunErrors();
         // 协议库的 Trace 会打印令牌，Hosting 的请求日志会打印 id_token_hint 查询串；保留警告及以上诊断。
@@ -73,10 +73,10 @@ public static class IdentityServerHosting
                 server.RegisterScopes(options.Clients.SelectMany(client => client.Application.Permissions)
                     .Where(permission => permission.StartsWith(Permissions.Prefixes.Scope, StringComparison.Ordinal))
                     .Select(permission => permission[Permissions.Prefixes.Scope.Length..])
-                    .Concat([Scopes.OpenId, Scopes.Profile, Scopes.Email, Scopes.OfflineAccess, "qian.api"])
+                    .Concat([Scopes.OpenId, Scopes.Profile, Scopes.Email, Scopes.OfflineAccess, "kun.api"])
                     .Distinct(StringComparer.Ordinal).ToArray());
                 // RFC 8707 resource 的两层检查。OpenIddict 自带的第一层拿请求原文去比 RegisterResources 登记项的 AbsoluteUri：只有主机的标识
-                // （如 https://api.qian.test，也是 MCP 推荐的不带结尾斜杠写法）规范化后多一个 /，永远对不上（ID2190）。所以关掉它、不再登记，
+                // （如 https://api.kun.test，也是 MCP 推荐的不带结尾斜杠写法）规范化后多一个 /，永远对不上（ID2190）。所以关掉它、不再登记，
                 // 由本包在同一位置按该客户端的白名单逐字比较，越界报 invalid_target。第二层仍是 OpenIddict 的客户端 rsrc: 权限（ID2192），
                 // 只由各自的 Resources 推导，随描述符镜像进 OpenIddict 应用。
                 server.DisableResourceValidation();
@@ -257,7 +257,7 @@ public sealed class IdentityServerPlugin : IKunPlugin
         if (gate.Active) throw new InvalidOperationException("同一宿主只允许一个 Identity Server。");
         var database = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         await using var transaction = await database.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
-        await database.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtextextended('qian.identity:clients', 0))", ct).ConfigureAwait(false);
+        await database.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtextextended('kun.identity:clients', 0))", ct).ConfigureAwait(false);
         var applications = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
         foreach (var client in options.Clients)
         {

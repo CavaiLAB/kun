@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/contracts/identity/v1/directory.position.created.v1.schema.json",
+  "$id": "https://kun.dev/contracts/identity/v1/directory.position.created.v1.schema.json",
   "description": "岗位已创建。载荷只含 id 与结构字段，不含名称。",
   "type": "object",
   "additionalProperties": false,
@@ -19,10 +19,10 @@
       "minimum": 1
     },
     "position_id": {
-      "$ref": "https://qian.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
+      "$ref": "https://kun.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
     },
     "organization_id": {
-      "$ref": "https://qian.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
+      "$ref": "https://kun.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
     },
     "path": {
       "type": "string",
@@ -39,10 +39,10 @@
       "type": "boolean"
     },
     "parent_id": {
-      "$ref": "https://qian.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
+      "$ref": "https://kun.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
     },
     "responsible_membership_id": {
-      "$ref": "https://qian.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
+      "$ref": "https://kun.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
     }
   }
 }

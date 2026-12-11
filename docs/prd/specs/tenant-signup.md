@@ -2,7 +2,7 @@
 
 > 状态：S1（S1-DEC-032）。产品负责人 2026-11-03 指示按开通流程原型完成租户相关开发，PRD 7.3 原列为 S3 的「自助申请 / 审核」随之提前到 S1；加入、退出与邀请仍在 S3。本文是实现与验收的依据，裁决编号见 S1-DEC-032。
 
-开通服务由 Kun 平台组件 `qian.tenancy.signup` 提供。公共页面与运营界面由本仓库的界面包实现，并消费 Qian 前端框架。见[开通组件](../../../src/Kun.Tenancy.Signup/README.md)。
+开通服务由 Kun 平台组件 `kun.tenancy.signup` 提供。公共页面与运营界面由本仓库的界面包实现，并消费 Kun 前端框架。见[开通组件](../../../src/Kun.Tenancy.Signup/README.md)。
 
 ## 1 范围
 
@@ -11,7 +11,7 @@
 - 申请人在公开页面验证手机号、设置密码并提交企业开通申请；手机号已属既有账号且已在该账号上经本人验证时，以该账号申请；号码在既有账号上但未经本人验证、账号也没有加入任何企业时，申请人按新账号填写，提交即认领该账号；账号已加入企业时不认领，按账号不可申请处理（R163）。
 - 申请人查看进度、撤回待审核的申请；被驳回后看到原因，并可另交一条新申请。
 - 平台运营在平台控制台的「开通申请」页列表、筛选、查看自动检查，通过（可修正租户号、选试用或正式、有效期、用户配额）或驳回（原因对申请人可见）；开通失败时重试。
-- 通过后复用 `qian.tenancy` 的开通编排建租户与管理员成员，再激活为试用或正式；结果通知申请人。
+- 通过后复用 `kun.tenancy` 的开通编排建租户与管理员成员，再激活为试用或正式；结果通知申请人。
 - 平台控制台：持平台超管角色的平台身份进入外壳后看到全局 scope 组件的页面（租户管理、开通申请）。
 - 租户管理页按原型改版；企业首次进入时外壳首页显示开通引导与试用提示。
 - 前端框架组件按原型统一刷新样式（§9）。
@@ -24,7 +24,7 @@
 |---|---|---|
 | 申请人 | 验证手机号 → 填管理员账号与企业信息 → 提交 → 查看进度 / 撤回 / 看驳回原因 → 收到开通通知 → 登录进入企业 | 获批前不登录平台，进度页凭手机验证码访问（§6.2） |
 | 平台运营（平台超管） | 在平台控制台审核：通过并开通，或驳回 | 平台身份 + `platform.superadmin`，每次操作经超管旁路并写平台审计链 |
-| 系统 | `qian.identity` 建账号；`qian.tenancy.signup` 保存申请；`qian.tenancy` 开通编排与激活；发送通知 | 通知组件就绪前用开发期发件箱（§7） |
+| 系统 | `kun.identity` 建账号；`kun.tenancy.signup` 保存申请；`kun.tenancy` 开通编排与激活；发送通知 | 通知组件就绪前用开发期发件箱（§7） |
 
 ## 3 申请状态机
 
@@ -52,16 +52,16 @@
 - 通过、驳回、重试都写平台审计链；驳回原因对申请人可见，审核备注只给运营看。
 - 状态只进不退；approved、rejected、withdrawn 是终态。
 
-## 4 组件 `qian.tenancy.signup`
+## 4 组件 `kun.tenancy.signup`
 
 | 问题 | 回答 |
 |---|---|
-| 文件夹里的表面 | `.qian-plugin/plugin.json`；`schemas/config.schema.json`（由代码派生）；`contracts/http-v1.openapi.json` 与 `metadata/contracts.json`；`metadata/permissions.json`（资源 `application`：read / approve / reject）；`ui/manifest.json`（运营页 MF2 远程）。申请人页面是同一 UI 包构建的公开静态页，由申请人接口所在宿主托管 |
-| 装进哪个 profile | `identity`（`qian.bundle.identity-server`）：申请人接口必须在身份服务那个公开入口上（网关对代理路由一律要求认证并剥离 Cookie），建账号要进程内调 `IIdentityAccounts`，开通要进程内调 `ITenantProvisioning`，这两者都与身份服务同宿主 |
+| 文件夹里的表面 | `.kun-plugin/plugin.json`；`schemas/config.schema.json`（由代码派生）；`contracts/http-v1.openapi.json` 与 `metadata/contracts.json`；`metadata/permissions.json`（资源 `application`：read / approve / reject）；`ui/manifest.json`（运营页 MF2 远程）。申请人页面是同一 UI 包构建的公开静态页，由申请人接口所在宿主托管 |
+| 装进哪个 profile | `identity`（`kun.bundle.identity-server`）：申请人接口必须在身份服务那个公开入口上（网关对代理路由一律要求认证并剥离 Cookie），建账号要进程内调 `IIdentityAccounts`，开通要进程内调 `ITenantProvisioning`，这两者都与身份服务同宿主 |
 | seam 角色 | 契约包 `Kun.Tenancy.Signup.Abstractions` 定义 `TenancySignup` 服务键、错误码与 `ISignupMessenger`。实现包 `Kun.Tenancy.Signup` 提供 HTTP 端点和公开页面托管扩展，依赖 Data、TenancyProvisioning、TenancyLifecycle、Tenancy、身份账号、SuperadminBypass 与 Audit 端口。 |
-| 能否 `qian add` | 能；装入即开放公开申请接口，不装即不提供自助开通（取代「数据库开关」） |
+| 能否 `kun add` | 能；装入即开放公开申请接口，不装即不提供自助开通（取代「数据库开关」） |
 
-数据（schema `plugin_qian_tenancy_signup`，全局表、无租户列）：
+数据（schema `plugin_kun_tenancy_signup`，全局表、无租户列）：
 
 - `applications`：申请编号（`AP-yyyyMMdd-NNNN`，同日序号）、自然人 ID、状态、企业名称、租户号、行业、规模、申请说明、联系人姓名、手机号（E.164，只为通知保存，接口一律返回掩码）、联系邮箱、审核结果（方式 / 有效期 / 用户配额 / 驳回原因 / 审核备注 / 审核人 / 时间）、开通结果（租户 ID、成员 ID、失败原因码、尝试次数）、提交与完成时间、并发版本。部分唯一索引：进行中的申请按租户号唯一、按自然人唯一。
 - `verifications`：验证码挑战（手机号、验证码的加盐哈希、尝试次数、到期、消费时间、来源地址）。
@@ -95,7 +95,7 @@
 | `POST /api/signup/applications/{id}:reject` `{reason, note?}` | 驳回，原因必填 |
 | `POST /api/signup/applications/{id}:retry` | 对 failed 的申请续跑开通与激活 |
 
-权限点 `qian.tenancy.signup:application:read|approve|reject`；approve 风险 critical、reject high。approve / reject 在状态机元数据里标 `humanOnly` + `confirm`。
+权限点 `kun.tenancy.signup:application:read|approve|reject`；approve 风险 critical、reject high。approve / reject 在状态机元数据里标 `humanOnly` + `confirm`。
 
 自动检查：租户号可用（未被租户或其它进行中的申请占用）；同名企业（已有租户或其它进行中的申请名称相同）；申请人账号是否已加入其它企业。
 
@@ -128,8 +128,8 @@
 |---|---|---|
 | 注册并申请开通 | 公开页 `/signup`（身份服务公开入口） | 2 |
 | 申请进度 | 公开页 `/signup/status` | 3 |
-| 开通申请列表与审核抽屉 | 外壳远程 `qian.tenancy.signup`，路由 `/tenant-applications` | 5、6 |
-| 租户管理（改版） | 外壳远程 `qian.tenancy`，路由 `/tenants` | 7 |
+| 开通申请列表与审核抽屉 | 外壳远程 `kun.tenancy.signup`，路由 `/tenant-applications` | 5、6 |
+| 租户管理（改版） | 外壳远程 `kun.tenancy`，路由 `/tenants` | 7 |
 | 平台控制台导航 | 外壳：平台身份按平台超管角色加载全局 scope 的页面与菜单 | 5、7 的侧栏 |
 | 企业控制台首次进入 | 外壳首页（租户会话） | 8 |
 
@@ -137,7 +137,7 @@
 
 ## 9 视觉
 
-色值只用 `@cavailab/qian-tokens` 语义色，不改主色。按原型统一调整：应用画布底色、徽标（带状态圆点）、页签（下划线样式，可带计数）、数据表（卡片容器、表头、分页）、侧滑抽屉（页头、可滚动主体、固定页脚）、页头（面包屑与操作区）、外壳（品牌、带图标的导航、用户卡片）、补齐常用图标、新增步骤条。视觉基线随组件改动重新生成并逐张审阅。
+色值只用 `@cavailab/kun-tokens` 语义色，不改主色。按原型统一调整：应用画布底色、徽标（带状态圆点）、页签（下划线样式，可带计数）、数据表（卡片容器、表头、分页）、侧滑抽屉（页头、可滚动主体、固定页脚）、页头（面包屑与操作区）、外壳（品牌、带图标的导航、用户卡片）、补齐常用图标、新增步骤条。视觉基线随组件改动重新生成并逐张审阅。
 
 ## 10 验收
 

@@ -7,6 +7,8 @@ supersedes: none
 superseded_by: ADR-020（部分）
 ---
 
+> 2026-12-11 修订说明：现行框架与匠心产品命名见 [ADR-026](./ADR-026-kun-jiangxin-naming.md)。以下保留决策原文。
+
 # ADR-003 内核边界与 S1 服务拆分
 
 > **2026-10-06 部分被 ADR-020 取代。** D3.1 的内核最小集改为极小的 `Qian.Runtime`（上下文、服务注册、类型化事件、可逆副作用、加载器），插件注册表 / 生命周期控制器 / 能力目录 / 契约仓库改为普通插件（`qian.registry`、`qian.lifecycle`、`qian.capabilities`）；D3.2「不在内核」因「没有特权内核」失去对象，其「全部是插件」的结论保留；D3.3「内核与系统插件的区别」改为「`Qian.Runtime` 与插件」；D3.4 的 5 个可部署单元改为 profile（S1 交付 `platform` / `gateway` / `identity` / `standalone` / `minimal`）。D3.5 的 18 个系统插件成为 `platform` profile 的 base 组合包内容、各自按 seam 三角色拆包，数量由组合包定义而不是决策；D3.6 预装 + 开关随 ADR-002 D2.10 被取代；强制执行点（租户、鉴权、审计，D3.8）保留为 base 组合包里的 waterfall 监听器；D3.7、D3.9、D3.10 的技术结论不变。修订清单见 ADR-020 §6；被取代条目在下文行首标注、原文保留。

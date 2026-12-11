@@ -31,7 +31,7 @@ public static class SecretErrors
         }
         catch { foreach (var handle in handles.AsEnumerable().Reverse()) handle.Dispose(); throw; }
     }
-    private static ErrorCode Code(string code, int status, string chinese, string english) => ErrorCode.Protocol(code, status, "qian.config",
+    private static ErrorCode Code(string code, int status, string chinese, string english) => ErrorCode.Protocol(code, status, "kun.config",
         new Dictionary<string, string> { ["zh-CN"] = chinese, ["en"] = english },
         new Dictionary<string, string> { ["zh-CN"] = chinese + "。", ["en"] = english + "." });
     private sealed class Registration(List<IDisposable> handles) : IDisposable

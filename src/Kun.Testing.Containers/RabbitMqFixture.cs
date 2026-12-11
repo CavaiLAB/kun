@@ -19,7 +19,7 @@ public class RabbitMqFixture : ContainerFixture<RabbitMqContainer>
     /// <inheritdoc />
     protected override RabbitMqContainer CreateContainer()
     {
-        var builder = new RabbitMqBuilder(Image).WithUsername("qian").WithPassword(NewSecret());
+        var builder = new RabbitMqBuilder(Image).WithUsername("kun").WithPassword(NewSecret());
         if (PreservePortAcrossRestarts)
         {
             using var reservation = new TcpListener(IPAddress.Loopback, 0);

@@ -10,7 +10,7 @@ type SidebarEntry = { type: 'file'; name: string } | { type: 'section-header'; l
 interface SearchEntry { routePath: string }
 
 const sensitiveText: Array<[string, RegExp]> = [
-  ['旧产品内容', /\bqian\b/i],
+  ['产品环境标识', /\bjiangxin-(?:prod(?:-qd)?|staging)\b/i],
   ['内部文档链接', /\/(?:design\/(?:adr|prd|ops|research)|ops\/|marketplace\/)/i],
   ['内部主机地址', /\b(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})\b|(?:\.svc\.cluster\.local|\.deepsingularity\.(?:com\.)?cn)\b/i],
   ['本地文件地址', /file:\/\/\/(?:Users|home|private|tmp|github|workspace)\//i],

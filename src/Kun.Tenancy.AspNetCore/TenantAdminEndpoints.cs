@@ -11,7 +11,7 @@ namespace Kun.Tenancy.AspNetCore;
 public static partial class TenancyEndpoints
 {
     // 管理员维护（S1-TEN-010）：账号查找与新建是平台级操作，旁路审计的资源为 tenancy/admin-accounts；其余按目标租户路径授权。
-    // 权限点为 qian.tenancy:admin:<action>。运营入口只收 user 主体，Agent 与委托调用一律拒绝（替换与重置按 R52 即 humanOnly）。
+    // 权限点为 kun.tenancy:admin:<action>。运营入口只收 user 主体，Agent 与委托调用一律拒绝（替换与重置按 R52 即 humanOnly）。
     // 重置密码的动作叫 reset-credential：组件表面的明文扫描把以 password 结尾的键当敏感字段，权限风险表里不能出现 reset-password 键。
     // 更换管理员时带了初始密码，还要 reset-credential（R165），旁路资源为该租户的 admins 集合。
     private static void MapAdministrators(IEndpointRouteBuilder endpoints, Func<HttpContext, IPluginContext> source)
@@ -43,7 +43,7 @@ public static partial class TenancyEndpoints
                 return Results.NoContent();
             }, () => ValidateBody(input)))).Produces(StatusCodes.Status204NoContent).Produces<ErrorDetail>(422, ErrorDetailJson.MediaType);
     }
-    private static string Admin(string action) => "qian.tenancy:admin:" + action;
+    private static string Admin(string action) => "kun.tenancy:admin:" + action;
     private static ITenantAdministration Administration(IPluginContext ctx) => ctx.Inject<ITenantAdministration>(TenantAdministration.Key);
     // 契约里的长度与条数声明在授权之前按同一组标注执行；未知字段与缺失的必填项已在绑定时拒绝。
     private static void ValidateBody(object body)

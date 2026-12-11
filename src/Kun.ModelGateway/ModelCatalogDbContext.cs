@@ -11,7 +11,7 @@ namespace Kun.ModelGateway;
 public sealed partial class ModelCatalogDbContext(DbContextOptions<ModelCatalogDbContext> options, ITenantContext tenant) : KunStrictDbContext(options, tenant)
 {
     /// <summary>模型服务独立的数据库 schema。</summary>
-    public const string Schema = "plugin_qian_model_gateway";
+    public const string Schema = "plugin_kun_model_gateway";
     internal DbSet<Upstream> Upstreams => Set<Upstream>();
     internal DbSet<CatalogModel> Models => Set<CatalogModel>();
     internal DbSet<CatalogChange> Changes => Set<CatalogChange>();
@@ -50,7 +50,7 @@ public sealed partial class ModelCatalogDbContext(DbContextOptions<ModelCatalogD
         modelBuilder.Entity<CatalogChange>().ToTable("changes").HasKey(x => new { x.Actor, x.Key });
         var usage = modelBuilder.Entity<GpuWorksUsageReceipt>();
         // 用量是平台对账数据，只经运营权限按上游读取。租户列标识调用归属。
-        usage.HasAnnotation("Qian:CrossTenantManagement", true);
+        usage.HasAnnotation("Kun:CrossTenantManagement", true);
         usage.ToTable("gpuworks_usage").HasKey(x => x.Id);
         usage.HasIndex(x => new { x.UpstreamId, x.At });
 
@@ -65,14 +65,14 @@ public sealed partial class ModelCatalogDbContext(DbContextOptions<ModelCatalogD
 
         var userQuota = modelBuilder.Entity<UserQuotaRow>();
         userQuota.ToTable("user_quotas").HasKey(x => new { x.TenantId, x.Subject });
-        userQuota.HasAnnotation("Qian:CrossTenantManagement", true);
+        userQuota.HasAnnotation("Kun:CrossTenantManagement", true);
         userQuota.Property(x => x.BonusCredits).HasPrecision(18, 4);
         userQuota.Property(x => x.CustomCreditLimit).HasPrecision(18, 4);
         userQuota.Property(x => x.Revision).IsConcurrencyToken();
 
         var daily = modelBuilder.Entity<ModelUsageDailyRow>();
         daily.ToTable("model_usage_daily").HasKey(x => new { x.TenantId, x.Subject, x.Day });
-        daily.HasAnnotation("Qian:CrossTenantManagement", true);
+        daily.HasAnnotation("Kun:CrossTenantManagement", true);
         daily.Property(x => x.Credits).HasPrecision(18, 6);
         daily.Property(x => x.ModelBreakdownJson).HasColumnName("model_breakdown").HasColumnType("jsonb");
         daily.Property(x => x.EffortBreakdownJson).HasColumnName("effort_breakdown").HasColumnType("jsonb");
@@ -81,7 +81,7 @@ public sealed partial class ModelCatalogDbContext(DbContextOptions<ModelCatalogD
 
         var ev = modelBuilder.Entity<ModelUsageEventRow>();
         ev.ToTable("model_usage_events").HasKey(x => x.Id);
-        ev.HasAnnotation("Qian:CrossTenantManagement", true);
+        ev.HasAnnotation("Kun:CrossTenantManagement", true);
         ev.Property(x => x.Credits).HasPrecision(18, 6);
         ev.HasIndex(x => x.OccurredAt);
         ev.HasIndex(x => new { x.TenantId, x.Subject, x.OccurredAt });

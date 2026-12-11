@@ -35,7 +35,7 @@ internal sealed partial class IdentityBackchannelWorker(IServiceScopeFactory sco
         await using var scope = scopes.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
         var rows = await db.LogoutDeliveries.FromSqlRaw("""
-            SELECT * FROM plugin_qian_identity.logout_deliveries
+            SELECT * FROM plugin_kun_identity.logout_deliveries
             WHERE delivered_at IS NULL AND next_attempt_at <= now()
             ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED
             """).ToListAsync(ct).ConfigureAwait(false);
@@ -67,7 +67,7 @@ internal sealed partial class IdentityBackchannelWorker(IServiceScopeFactory sco
             });
             using var request = new HttpRequestMessage(HttpMethod.Post, client.BackchannelLogoutUri)
             { Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["logout_token"] = token }) };
-            using var response = await clients.CreateClient("Qian.Identity.Backchannel").SendAsync(request, ct).ConfigureAwait(false);
+            using var response = await clients.CreateClient("Kun.Identity.Backchannel").SendAsync(request, ct).ConfigureAwait(false);
             response.EnsureSuccessStatusCode(); row.DeliveredAt = now;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }

@@ -27,7 +27,7 @@ public sealed class PlatformDesktopModelTests(PostgresFixture postgres) : Platfo
 {
     private const string DesktopClientId = "desktop-model", DesktopName = "桌面客户端";
     // 另一个公开客户端：登记的 Resource 与网关受众（Gateway:IdentityAudience）不一致。
-    private const string ForeignClientId = "desktop-foreign", ForeignName = "受众不符的桌面客户端", ForeignResource = "https://elsewhere.qian.test";
+    private const string ForeignClientId = "desktop-foreign", ForeignName = "受众不符的桌面客户端", ForeignResource = "https://elsewhere.kun.test";
     private const string Visible = "api/models/available", Models = "api/models/v1/models", Completions = "api/models/v1/chat/completions";
     // 假上游发出流式回复的第一块以后，最多等这么久让客户端收到它；攒齐了才回的话，客户端在上游发完以前什么都收不到，只能等到这里超时。
     private static readonly TimeSpan FirstChunkWait = TimeSpan.FromSeconds(15);
@@ -98,7 +98,7 @@ public sealed class PlatformDesktopModelTests(PostgresFixture postgres) : Platfo
             using var signing = RSA.Create(2048);
             await using var gateway = await GatewayTestHost.Start(gatewayPort, tls, issuer.AbsoluteUri, settings["Identity:Clients:0:ClientId"]!, audience, clientSecret,
                 redis.ConnectionString, settings["S2S:Issuer"]!, routes, clusters, signing,
-                rateLimits: new GatewayRateLimits { KeyPrefix = "qian:desktop-model:" + Guid.NewGuid().ToString("N"), IpPermitLimit = 10_000, TenantPermitLimit = 10_000, UserPermitLimit = 10_000 });
+                rateLimits: new GatewayRateLimits { KeyPrefix = "kun:desktop-model:" + Guid.NewGuid().ToString("N"), IpPermitLimit = 10_000, TenantPermitLimit = 10_000, UserPermitLimit = 10_000 });
             settings["S2S:JwksUri"] = new Uri(gateway.HttpAddress, ".well-known/jwks.json").AbsoluteUri;
             await using (var job = PlatformIdentityHostTests.Build(["--migrate-only", .. args], settings)) await PlatformMigrations.RunAsync(job, Ct);
             await using (var job = PlatformIdentityHostTests.Build([PlatformSystemRevisions.Argument, .. args], settings)) await PlatformSystemRevisions.RunAsync(job, Ct);
@@ -122,7 +122,7 @@ public sealed class PlatformDesktopModelTests(PostgresFixture postgres) : Platfo
             var adminInitial = NewPassword(); var adminPassword = NewPassword();
             var administrator = await PlatformIdentityHostTests.NewAdmin(operatorBrowser, shell, csrf, "桌面租户管理员", "deskadmin", adminInitial);
             var tenant = await PlatformIdentityHostTests.OpenTenant(operatorBrowser, shell, csrf, runtime, "desk", "桌面租户", administrator, adminInitial,
-                [.. PlatformIdentityHostTests.PreinstalledSystem, "qian.model-gateway"]);
+                [.. PlatformIdentityHostTests.PreinstalledSystem, "kun.model-gateway"]);
             await Catalog(operatorBrowser, shell, csrf, "upstreams",
                 new { id = "fixture", label = "假上游", provider = "openai-compatible", baseUrl = upstreamBase, credentialRef = (string?)null, revision = 0 });
             await Catalog(operatorBrowser, shell, csrf, "models", Model("chat", "fixture-chat", tenant));
@@ -247,7 +247,7 @@ public sealed class PlatformDesktopModelTests(PostgresFixture postgres) : Platfo
                 ["client_id"] = DesktopClientId
             }), Ct))
                 Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
-            Assert.Equal(["logout"], await Strings($"SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = '{new JsonWebToken(renewed).GetClaim("sid").Value}'"));
+            Assert.Equal(["logout"], await Strings($"SELECT revoke_reason FROM plugin_kun_identity.sessions WHERE id = '{new JsonWebToken(renewed).GetClaim("sid").Value}'"));
             await PlatformIdentityHostTests.DesktopToken(issuer, new()
             {
                 ["grant_type"] = "refresh_token",

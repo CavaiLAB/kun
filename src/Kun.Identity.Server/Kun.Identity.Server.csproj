@@ -26,7 +26,7 @@
     <PackageReference Include="MailKit" />
     <PackageReference Include="AlibabaCloud.SDK.Dysmsapi20170525" />
     <PackageReference Include="TencentCloudSDK.Sms" />
-    <!-- Argon2id：纯托管实现，随 qian.lifecycle 已钉版；不引入本机库依赖。 -->
+    <!-- Argon2id：纯托管实现，随 kun.lifecycle 已钉版；不引入本机库依赖。 -->
     <PackageReference Include="BouncyCastle.Cryptography" />
     <InternalsVisibleTo Include="Kun.Identity.Server.Tests" />
   </ItemGroup>

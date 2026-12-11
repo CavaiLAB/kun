@@ -23,8 +23,8 @@ public sealed partial class SurfaceValidator
                         Error(ManifestFile, "/inject/" + index, SurfaceErrors.Reference, "inject 的服务键在目标装配中没有 Provider。");
             }
             var policy = _manifest.GetProperty("policy");
-            if (_id.StartsWith("qian.", StringComparison.Ordinal) && _tier is not ("system" or "official"))
-                Error(ManifestFile, "/id", SurfaceErrors.Policy, "qian. 前缀保留给平台与官方组件。");
+            if (_id.StartsWith("kun.", StringComparison.Ordinal) && _tier is not ("system" or "official"))
+                Error(ManifestFile, "/id", SurfaceErrors.Policy, "kun. 前缀保留给平台与官方组件。");
             if (policy.TryGetProperty("required", out var required) && required.GetBoolean() && _tier != "system")
                 Error(ManifestFile, "/policy/required", SurfaceErrors.Policy, "required 只允许平台插件声明。");
             if (_manifest.TryGetProperty("surfaces", out var pointers))
@@ -167,13 +167,13 @@ public sealed partial class SurfaceValidator
             foreach (var eventEntry in doc.Data.GetProperty("hooks").EnumerateObject())
             {
                 var pointer = "/hooks/" + Diagnostics.Token(eventEntry.Name);
-                if (!Rules.GetProperty("qianEvents").EnumerateArray().Any(e => e.GetString() == eventEntry.Name) && !options.Events.Contains(eventEntry.Name, StringComparer.Ordinal))
+                if (!Rules.GetProperty("kunEvents").EnumerateArray().Any(e => e.GetString() == eventEntry.Name) && !options.Events.Contains(eventEntry.Name, StringComparer.Ordinal))
                 {
                     if (Match(eventEntry.Name, "^[A-Z][A-Za-z0-9]+$"))
                     {
                         if (!Rules.GetProperty("agentEvents").EnumerateArray().Any(e => e.GetString() == eventEntry.Name)) Error(doc.File, pointer, SurfaceErrors.Reference, "未知 Agent 宿主事件，保留透传。", "warning");
                     }
-                    else Error(doc.File, pointer, SurfaceErrors.Reference, "Qian 事件未登记。");
+                    else Error(doc.File, pointer, SurfaceErrors.Reference, "Kun 事件未登记。");
                 }
                 var groupIndex = 0;
                 foreach (var group in eventEntry.Value.EnumerateArray())

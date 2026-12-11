@@ -170,7 +170,7 @@ public sealed class ModelCreditHostTests(PostgresFixture postgres) : IClassFixtu
             await db.OpenAsync(Ct);
             await using var usage = new NpgsqlCommand("""
                 SELECT actor, model_name, unit, source, input_tokens, output_tokens, credits
-                FROM plugin_qian_model_gateway.meter_events WHERE tenant_id = @tenant
+                FROM plugin_kun_model_gateway.meter_events WHERE tenant_id = @tenant
                 AND (actor = 'service/indexer' OR actor = 'stream-user')
                 ORDER BY actor, model_name
                 """, db);

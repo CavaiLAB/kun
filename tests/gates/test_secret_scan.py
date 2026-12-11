@@ -16,7 +16,7 @@ class SecretScanGateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             schema = directory / "schema.json"
-            schema.write_text(json.dumps({"properties": {"credential": {"x-qian-sensitive": True}}}))
+            schema.write_text(json.dumps({"properties": {"credential": {"x-kun-sensitive": True}}}))
             cases = [
                 ({"credential": "synthetic-private-data"}, 1),
                 ({"password": "synthetic-private-data"}, 1),
@@ -33,7 +33,7 @@ class SecretScanGateTests(unittest.TestCase):
                     self.assertNotIn("synthetic-private-data", result.stdout + result.stderr)
                     if expected:
                         self.assertIn("CONFIG_SECRET_EXPOSED", result.stdout)
-            schema.write_text(json.dumps({"properties": {"Service": {"properties": {"credential": {"x-qian-sensitive": True}}}}}))
+            schema.write_text(json.dumps({"properties": {"Service": {"properties": {"credential": {"x-kun-sensitive": True}}}}}))
             config.write_text(json.dumps({"service:credential": "synthetic-private-data"}))
             result = subprocess.run(["dotnet", str(TOOL), "--apollo", str(config), str(schema)], capture_output=True, text=True, cwd=ROOT)
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
@@ -50,7 +50,7 @@ class SecretScanGateTests(unittest.TestCase):
             for key, literal in cases:
                 directory = Path(temporary) / key
                 shutil.copytree(ROOT / "tck/profiles/base", directory)
-                patch = directory / "profiles/test/qian.patch.yml"
+                patch = directory / "profiles/test/kun.patch.yml"
                 rows = json.loads(patch.read_text(encoding="utf-8"))
                 rows[0]["config"][key] = literal
                 patch.write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")

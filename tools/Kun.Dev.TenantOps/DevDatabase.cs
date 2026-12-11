@@ -16,19 +16,19 @@ namespace Kun.Dev.TenantOps;
 // 平台 Authz / Audit 各用一个专用登录（ADR-006 D6.11、Audit 平台链）。口令每次随机生成，只留在本进程内存里。
 internal sealed class DevDatabase
 {
-    internal const string Name = "qian_dev";
-    internal const string AppRole = "qian_dev_app";
-    private const string BusinessRole = "qian_dev_crm";
-    private const string AuditOwnerRole = "qian_dev_audit_fn";
-    private const string MigratorRole = "qian_dev_migrator";
-    internal const string AuthzPlatformRole = "qian_dev_authz_platform";
-    internal const string AuditPlatformRole = "qian_dev_audit_platform";
+    internal const string Name = "kun_dev";
+    internal const string AppRole = "kun_dev_app";
+    private const string BusinessRole = "kun_dev_crm";
+    private const string AuditOwnerRole = "kun_dev_audit_fn";
+    private const string MigratorRole = "kun_dev_migrator";
+    internal const string AuthzPlatformRole = "kun_dev_authz_platform";
+    internal const string AuditPlatformRole = "kun_dev_audit_platform";
 
     private readonly string _admin;
     private DevDatabase(string admin, string app, string business, string migrations, string authzPlatform, string auditPlatform)
     { _admin = admin; App = app; Business = business; Migrations = migrations; AuthzPlatform = authzPlatform; AuditPlatform = auditPlatform; }
 
-    // 通用受限应用角色（与测试夹具的 qian_app 同形）：Authz / Tenancy / Audit / Registry 的在线连接。
+    // 通用受限应用角色（与测试夹具的 kun_app 同形）：Authz / Tenancy / Audit / Registry 的在线连接。
     internal string App { get; }
     // CRM 业务登录：CRM、Capabilities、Lifecycle 的在线连接，经受控入口写审计。
     internal string Business { get; }

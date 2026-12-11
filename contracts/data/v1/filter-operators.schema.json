@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/contracts/data/v1/filter-operators.schema.json",
+  "$id": "https://kun.dev/contracts/data/v1/filter-operators.schema.json",
   "x-status": "frozen",
   "description": "10 个基准字段类型的过滤运算符矩阵，限制各类型允许的比较、集合与空值操作。",
   "title": "FilterOperatorMatrix",

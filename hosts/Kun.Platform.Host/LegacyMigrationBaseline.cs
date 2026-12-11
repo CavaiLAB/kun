@@ -20,7 +20,7 @@ internal static class LegacyMigrationBaseline
         await db.OpenAsync(ct).ConfigureAwait(false);
         await using var transaction = await db.BeginTransactionAsync(ct).ConfigureAwait(false);
         // 与 IDataMigrator 的 schema 锁使用相同的键，重试与并行部署串行检查迁移历史。
-        var key = BinaryPrimitives.ReadInt64BigEndian(SHA256.HashData(Encoding.UTF8.GetBytes("qian.data.migrate:" + schema)));
+        var key = BinaryPrimitives.ReadInt64BigEndian(SHA256.HashData(Encoding.UTF8.GetBytes("kun.data.migrate:" + schema)));
         await using var advisory = new NpgsqlCommand("SELECT pg_advisory_xact_lock(@key)", db, transaction);
         advisory.Parameters.AddWithValue("key", key);
         await advisory.ExecuteNonQueryAsync(ct).ConfigureAwait(false);

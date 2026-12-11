@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/contracts/v0/error-catalog.schema.json",
+  "$id": "https://kun.dev/contracts/v0/error-catalog.schema.json",
   "title": "ErrorCatalog",
   "description": "错误码目录的 JSON 导出格式：每个错误码的类别、状态码、归属组件与多语言文案。平台内置部分冻结在 contracts/v0/error-codes.json；各组件在 Definition 包登记自己的错误码，导出时合并为同一格式。",
   "x-status": "frozen",
@@ -28,12 +28,12 @@
         },
         "status": { "type": "integer", "minimum": 400, "maximum": 599 },
         "type": {
-          "description": "protocol / business 的问题类型 URI，新版导出 https://kun.zcclaw.cn/problems/<kind>/<code>，读取时也接受旧版的 qian.dev。",
+          "description": "protocol / business 的问题类型 URI，新版导出 https://kun.zcclaw.cn/problems/<kind>/<code>，读取时也接受旧版的 kun.dev。",
           "type": "string",
-          "pattern": "^https://(?:kun\\.zcclaw\\.cn|qian\\.dev)/problems/(protocol|business)/[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
+          "pattern": "^https://(?:kun\\.zcclaw\\.cn|kun\\.dev)/problems/(protocol|business)/[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$"
         },
         "owner": {
-          "description": "登记该错误码的组件 id（平台内置为 qian.runtime）。",
+          "description": "登记该错误码的组件 id（平台内置为 kun.runtime）。",
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$"
         },

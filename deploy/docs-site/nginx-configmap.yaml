@@ -1,7 +1,7 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: qian-docs-site-nginx
+  name: kun-docs-site-nginx
 data:
   default.conf: |
     server {

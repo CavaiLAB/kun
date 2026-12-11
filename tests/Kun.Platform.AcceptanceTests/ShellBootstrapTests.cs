@@ -22,7 +22,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace Kun.Platform.AcceptanceTests;
 
 // 外壳 bootstrap 聚合端点（S1-YUE-012）：真实身份（内置账号模型，与业务运行时同进程）→ 网关 Identity.Client BFF 会话 → 网关按路由表换 S2S →
-// 平台表面参考宿主（真实 Registry / Capabilities / Authz，生产模式 PEP）。浏览器只持有 qian.sid，bootstrap 响应里不得出现任何令牌。
+// 平台表面参考宿主（真实 Registry / Capabilities / Authz，生产模式 PEP）。浏览器只持有 kun.sid，bootstrap 响应里不得出现任何令牌。
 public sealed partial class ShellSurfaceTests(PostgresFixture postgres) : CrmHostFixture(postgres), IClassFixture<PostgresFixture>
 {
     [Fact]
@@ -101,10 +101,10 @@ public sealed partial class ShellSurfaceTests(PostgresFixture postgres) : CrmHos
         var first = await Bootstrap(browser, address, cookies);
         var firstPermissions = await AssertConsistent(browser, address, first, A, "成员甲");
         var remote = Assert.Single(first["remotes"]!.AsArray())!;
-        Assert.Equal(("qian.sample.crm", "1.0.0", "global"), ((string?)remote["id"], (string?)remote["version"], (string?)remote["scope"]));
-        Assert.Equal("/remotes/qian.sample.crm/mf-manifest.json", (string?)remote["manifest"]!["federation"]!["manifest"]);
-        Assert.Equal(["global|qian.sample.crm"], first["mounted"]!.AsArray().Select(item => (string)item!));
-        Assert.Contains("qian.sample.crm:customer:read", firstPermissions); Assert.DoesNotContain("qian.sample.crm:customer:write", firstPermissions);
+        Assert.Equal(("kun.sample.crm", "1.0.0", "global"), ((string?)remote["id"], (string?)remote["version"], (string?)remote["scope"]));
+        Assert.Equal("/remotes/kun.sample.crm/mf-manifest.json", (string?)remote["manifest"]!["federation"]!["manifest"]);
+        Assert.Equal(["global|kun.sample.crm"], first["mounted"]!.AsArray().Select(item => (string)item!));
+        Assert.Contains("kun.sample.crm:customer:read", firstPermissions); Assert.DoesNotContain("kun.sample.crm:customer:write", firstPermissions);
         Assert.Equal(["/customers"], first["navigation"]!.AsArray().Select(item => (string)item!["route"]!));
 
         // 授权变更（A 里加授 tenant.owner）：身份修订递增、平台表面的修订下限同步抬高。旧令牌在三条平台表面与 bootstrap 上都是 401（不做权限判定），
@@ -123,7 +123,7 @@ public sealed partial class ShellSurfaceTests(PostgresFixture postgres) : CrmHos
         var renewed = await Bootstrap(browser, address, cookies);
         var ownerPermissions = await AssertConsistent(browser, address, renewed, A, "成员甲");
         Assert.Equal((long)refreshed["identityRevision"]!, (long)renewed["session"]!["identityRevision"]!);
-        Assert.Contains("qian.sample.crm:customer:write", ownerPermissions);
+        Assert.Contains("kun.sample.crm:customer:write", ownerPermissions);
         Assert.Equal(["/customers", "/customers/new"], renewed["navigation"]!.AsArray().Select(item => (string)item!["route"]!));
 
         // 切换到 B（另一次登录选 B）：会话、租户、远程与权限都随之变化；未挂载的参考应用不出现，其远程清单地址也不在响应里。
@@ -134,7 +134,7 @@ public sealed partial class ShellSurfaceTests(PostgresFixture postgres) : CrmHos
         Assert.DoesNotContain("mf-manifest.json", text, StringComparison.Ordinal); Assert.DoesNotContain("/remotes/", text, StringComparison.Ordinal);
         Assert.Empty(switched["navigation"]!.AsArray());
         Assert.NotEqual(ownerPermissions, otherPermissions);
-        Assert.DoesNotContain("qian.sample.crm:customer:write", otherPermissions);
+        Assert.DoesNotContain("kun.sample.crm:customer:write", otherPermissions);
     }
 
     [Fact]
@@ -187,9 +187,9 @@ public sealed partial class ShellSurfaceTests(PostgresFixture postgres) : CrmHos
         var (filtered, text) = await BootstrapText(browser, address, cookies);
         Assert.Equal("甲方", (string?)filtered["context"]!["tenant"]!["name"]);
         var kept = Assert.Single(filtered["remotes"]!.AsArray())!;
-        Assert.Equal(("qian.sample.crm", "/remotes/qian.sample.crm/mf-manifest.json"), ((string?)kept["id"], (string?)kept["manifest"]!["federation"]!["manifest"]));
-        Assert.Equal(["global|qian.sample.crm"], filtered["mounted"]!.AsArray().Select(item => (string)item!));
-        Assert.Equal(["global|qian.sample.crm"], filtered["entitled"]!.AsArray().Select(item => (string)item!));
+        Assert.Equal(("kun.sample.crm", "/remotes/kun.sample.crm/mf-manifest.json"), ((string?)kept["id"], (string?)kept["manifest"]!["federation"]!["manifest"]));
+        Assert.Equal(["global|kun.sample.crm"], filtered["mounted"]!.AsArray().Select(item => (string)item!));
+        Assert.Equal(["global|kun.sample.crm"], filtered["entitled"]!.AsArray().Select(item => (string)item!));
         foreach (var foreign in new[] { "cdn.example", "evil.example", "cdn.remote", "relative.remote", "missing.federation" }) Assert.DoesNotContain(foreign, text, StringComparison.Ordinal);
         Assert.Equal(new[] { (62, LogLevel.Warning), (63, LogLevel.Warning) }, logs.Entries.Select(entry => (entry.EventId, entry.Level)).Order());
         Assert.Equal("cdn.remote,relative.remote,missing.federation", (string?)logs.Entries.Single(entry => entry.EventId == 63).Values["Components"]);

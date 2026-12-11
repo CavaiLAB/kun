@@ -33,7 +33,7 @@ public sealed partial class CommandTests(PostgresFixture postgres) : CrmHostFixt
             Assert.Single(await session.Context.CustomerReceipts.ToListAsync(Ct)); Assert.Single(await session.Context.OutboxMessages.ToListAsync(Ct));
             var audit = host.App.Services.GetRequiredService<CrmCommandRuntime>().Source().Audit();
             var record = Assert.Single(await audit.ReadAsync(0, 10, cancellationToken: Ct));
-            Assert.Equal("qian.sample.crm/customer.create", record.Record.CapabilityId); Assert.Equal("service", record.Record.ActorType); Assert.Equal(Writer, record.Record.ActorId);
+            Assert.Equal("kun.sample.crm/customer.create", record.Record.CapabilityId); Assert.Equal("service", record.Record.ActorType); Assert.Equal(Writer, record.Record.ActorId);
             var projected = JsonSerializer.SerializeToElement(new { idempotencyKey = key, name = "[REDACTED]" });
             var expectedHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(AuditCanonicalizer.Canonicalize(projected))));
             Assert.Equal(expectedHash, record.Record.InputHash);
@@ -56,7 +56,7 @@ public sealed partial class CommandTests(PostgresFixture postgres) : CrmHostFixt
     public async Task 审计失败时真实HTTP命令的客户回执和Outbox全部回滚_恢复后链不跳号()
     {
         await using var host = await Start();
-        await Admin("CREATE FUNCTION plugin_qian_audit.reject_command() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced audit rollback'; END $$; CREATE TRIGGER reject_command BEFORE INSERT ON plugin_qian_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_qian_audit.reject_command();");
+        await Admin("CREATE FUNCTION plugin_kun_audit.reject_command() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced audit rollback'; END $$; CREATE TRIGGER reject_command BEFORE INSERT ON plugin_kun_audit.audit_entries FOR EACH ROW EXECUTE FUNCTION plugin_kun_audit.reject_command();");
         var input = new CreateCustomerCommand(Guid.CreateVersion7(), "rollback customer");
         using var failed = await host.Post(A, input); Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
         using (host.App.Services.GetRequiredService<ITenantContext>().BeginScope(Guid.ParseExact(A, "D")))
@@ -65,7 +65,7 @@ public sealed partial class CommandTests(PostgresFixture postgres) : CrmHostFixt
             Assert.Empty(await session.Context.Customers.ToListAsync(Ct)); Assert.Empty(await session.Context.CustomerReceipts.ToListAsync(Ct)); Assert.Empty(await session.Context.OutboxMessages.ToListAsync(Ct));
             Assert.Equal(new AuditChainVerification(true, 0, null, null), await host.App.Services.GetRequiredService<CrmCommandRuntime>().Source().Audit().VerifyAsync(Ct));
         }
-        await Admin("DROP TRIGGER reject_command ON plugin_qian_audit.audit_entries;");
+        await Admin("DROP TRIGGER reject_command ON plugin_kun_audit.audit_entries;");
         using var recovered = await host.Post(A, input); Assert.Equal(HttpStatusCode.Created, recovered.StatusCode);
         using (host.App.Services.GetRequiredService<ITenantContext>().BeginScope(Guid.ParseExact(A, "D")))
             Assert.Equal(new AuditChainVerification(true, 1, null, null), await host.App.Services.GetRequiredService<CrmCommandRuntime>().Source().Audit().VerifyAsync(Ct));
@@ -76,9 +76,9 @@ public sealed partial class CommandTests(PostgresFixture postgres) : CrmHostFixt
     {
         await using var host = await Start(); var input = new CreateCustomerCommand(Guid.CreateVersion7(), "denied customer");
         using var denied = await host.Post(B, input); Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
-        await Admin($"UPDATE plugin_qian_tenancy.tenants SET status = 'suspended' WHERE id = '{A}'::uuid;");
+        await Admin($"UPDATE plugin_kun_tenancy.tenants SET status = 'suspended' WHERE id = '{A}'::uuid;");
         using var suspended = await host.Post(A, input); Assert.Equal(HttpStatusCode.Forbidden, suspended.StatusCode);
-        await Admin($"UPDATE plugin_qian_tenancy.tenants SET status = 'active' WHERE id = '{A}'::uuid;");
+        await Admin($"UPDATE plugin_kun_tenancy.tenants SET status = 'active' WHERE id = '{A}'::uuid;");
         await host.App.Services.GetRequiredService<CrmCommandRuntime>().Loader.UnmountAsync("audit", ScopeKey.Global, Ct);
         using var unmounted = await host.Post(A, input); Assert.Equal(HttpStatusCode.NotFound, unmounted.StatusCode);
         using (host.App.Services.GetRequiredService<ITenantContext>().BeginScope(Guid.ParseExact(A, "D")))
@@ -131,16 +131,16 @@ public sealed partial class CommandTests(PostgresFixture postgres) : CrmHostFixt
         await using var host = await Start();
         // 故障注入只验证实际 PG -> EF 包装 -> HTTP 重试路径；真正并发另有保存屏障用例。
         await Admin($"""
-            CREATE SEQUENCE plugin_qian_sample_crm.retry_probe;
-            GRANT USAGE ON SEQUENCE plugin_qian_sample_crm.retry_probe TO "{host.BusinessRole}";
-            CREATE FUNCTION plugin_qian_sample_crm.fail_first_save() RETURNS trigger LANGUAGE plpgsql AS $f$
+            CREATE SEQUENCE plugin_kun_sample_crm.retry_probe;
+            GRANT USAGE ON SEQUENCE plugin_kun_sample_crm.retry_probe TO "{host.BusinessRole}";
+            CREATE FUNCTION plugin_kun_sample_crm.fail_first_save() RETURNS trigger LANGUAGE plpgsql AS $f$
             BEGIN
-              IF nextval('plugin_qian_sample_crm.retry_probe') = 1 THEN
+              IF nextval('plugin_kun_sample_crm.retry_probe') = 1 THEN
                 RAISE EXCEPTION 'test serialization failure' USING ERRCODE = '40001';
               END IF;
               RETURN NEW;
             END $f$;
-            CREATE TRIGGER retry_probe BEFORE INSERT ON plugin_qian_sample_crm.customers FOR EACH ROW EXECUTE FUNCTION plugin_qian_sample_crm.fail_first_save();
+            CREATE TRIGGER retry_probe BEFORE INSERT ON plugin_kun_sample_crm.customers FOR EACH ROW EXECUTE FUNCTION plugin_kun_sample_crm.fail_first_save();
             """);
         using var response = await host.Post(A, new CreateCustomerCommand(Guid.CreateVersion7(), "retry wrapped failure"));
         Assert.True(response.StatusCode == HttpStatusCode.Created, host.FailureEvidence);
@@ -175,7 +175,7 @@ public sealed partial class CommandTests(PostgresFixture postgres) : CrmHostFixt
         await using var host = await Start();
         await using var holder = new NpgsqlConnection(Postgres.ConnectionString); await holder.OpenAsync(Ct);
         await using (var acquire = new NpgsqlCommand("SELECT pg_advisory_lock(hashtextextended(@key, 0))", holder))
-        { acquire.Parameters.AddWithValue("key", "qian.audit:tenant:" + A); await acquire.ExecuteNonQueryAsync(Ct); }
+        { acquire.Parameters.AddWithValue("key", "kun.audit:tenant:" + A); await acquire.ExecuteNonQueryAsync(Ct); }
         var pending = host.Post(A, new CreateCustomerCommand(Guid.CreateVersion7(), "cancelled customer"));
         try
         {
@@ -194,7 +194,7 @@ public sealed partial class CommandTests(PostgresFixture postgres) : CrmHostFixt
             await using var session = await data.OpenAsync<CrmDbContext>(Ct);
             Assert.Empty(await session.Context.Customers.ToListAsync(Ct)); Assert.Empty(await session.Context.CustomerReceipts.ToListAsync(Ct)); Assert.Empty(await session.Context.OutboxMessages.ToListAsync(Ct));
             await using var audit = await data.OpenAsync<AuditDbContext>(Ct);
-            Assert.Equal(0L, await audit.Context.Database.SqlQueryRaw<long>("SELECT count(*) AS \"Value\" FROM plugin_qian_audit.audit_entries").SingleAsync(Ct));
+            Assert.Equal(0L, await audit.Context.Database.SqlQueryRaw<long>("SELECT count(*) AS \"Value\" FROM plugin_kun_audit.audit_entries").SingleAsync(Ct));
         }
         finally
         {
@@ -219,12 +219,12 @@ public sealed partial class CommandTests(PostgresFixture postgres) : CrmHostFixt
         {
             var audit = host.App.Services.GetRequiredService<CrmCommandRuntime>().Source().Audit();
             var rows = await audit.ReadAsync(0, 10, cancellationToken: Ct); Assert.Equal(2, rows.Count);
-            Assert.Equal("qian.sample.crm/customer.get", rows[1].Record.CapabilityId);
+            Assert.Equal("kun.sample.crm/customer.get", rows[1].Record.CapabilityId);
             Assert.Equal(new AuditChainVerification(true, 2, null, null), await audit.VerifyAsync(Ct));
             await using var data = await host.App.Services.GetRequiredService<IDataService>().OpenAsync<CrmDbContext>(Ct);
             Assert.Single(await data.Context.OutboxMessages.ToListAsync(Ct));
         }
-        await Admin($"UPDATE plugin_qian_tenancy.tenants SET status = 'suspended' WHERE id = '{A}'::uuid;");
+        await Admin($"UPDATE plugin_kun_tenancy.tenants SET status = 'suspended' WHERE id = '{A}'::uuid;");
         using var suspended = await host.Get(A, "/api/customers"); Assert.Equal(HttpStatusCode.Forbidden, suspended.StatusCode);
     }
 }

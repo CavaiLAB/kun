@@ -15,7 +15,7 @@ public sealed class NativeAotTests(PostgresFixture postgres) : IClassFixture<Pos
     {
         var ct = TestContext.Current.CancellationToken;
         var database = await NativeDataDatabase.Create(postgres, ct);
-        var executable = Environment.GetEnvironmentVariable("QIAN_NATIVE_DATA_EXECUTABLE");
+        var executable = Environment.GetEnvironmentVariable("KUN_NATIVE_DATA_EXECUTABLE");
         string Inside(string connection) => executable is not null ? connection :
             new NpgsqlConnectionStringBuilder(connection) { Host = postgres.Container.IpAddress, Port = 5432 }.ConnectionString;
         var input = JsonSerializer.SerializeToUtf8Bytes(new
@@ -27,7 +27,7 @@ public sealed class NativeAotTests(PostgresFixture postgres) : IClassFixture<Pos
         {
             if (executable is not null)
             {
-                var directory = Directory.CreateTempSubdirectory("qian-native-data-aot-");
+                var directory = Directory.CreateTempSubdirectory("kun-native-data-aot-");
                 try
                 {
                     var path = Path.Combine(directory.FullName, "input.json");
@@ -48,8 +48,8 @@ public sealed class NativeAotTests(PostgresFixture postgres) : IClassFixture<Pos
                 finally { directory.Delete(recursive: true); }
                 return;
             }
-            await using var application = new ContainerBuilder(Environment.GetEnvironmentVariable("QIAN_NATIVE_DATA_IMAGE") ?? "qian-native-data-probe:local")
-                .WithResourceMapping(input, "/run/qian-native-data.json")
+            await using var application = new ContainerBuilder(Environment.GetEnvironmentVariable("KUN_NATIVE_DATA_IMAGE") ?? "kun-native-data-probe:local")
+                .WithResourceMapping(input, "/run/kun-native-data.json")
                 .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("NativeData Linux NativeAOT 真实数据库探针通过。",
                     options => options.WithMode(WaitStrategyMode.OneShot).WithTimeout(TimeSpan.FromSeconds(60))))
                 .Build();

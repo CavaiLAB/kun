@@ -13,7 +13,7 @@ namespace Kun.ModelGateway.Migrations
         {
             migrationBuilder.CreateTable(
                 name: "gpuworks_usage",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -33,7 +33,7 @@ namespace Kun.ModelGateway.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_gpuworks_usage_upstream_id_at",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 table: "gpuworks_usage",
                 columns: new[] { "upstream_id", "at" });
         }
@@ -43,7 +43,7 @@ namespace Kun.ModelGateway.Migrations
         {
             migrationBuilder.DropTable(
                 name: "gpuworks_usage",
-                schema: "plugin_qian_model_gateway");
+                schema: "plugin_kun_model_gateway");
         }
     }
 }

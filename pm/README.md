@@ -1,6 +1,6 @@
 # Kun 任务看板
 
-本仓库的任务保存在根目录的 `pm/tasks/`。前端迁移期间登记的 `S1-YUE-*` 任务继续在这里按原编号查阅。维护者通过 Git 提交任务文件，看板和进度表由脚本生成。[任务目录](tasks/) · [Qian 迁移指南](https://github.com/CavaiLAB/qian/blob/819477ad6a18410342f4156ccf72288ae4580fb2/docs/migration.md)
+本仓库的任务保存在根目录的 `pm/tasks/`。前端迁移期间登记的 `S1-YUE-*` 任务继续在这里按原编号查阅。维护者通过 Git 提交任务文件，看板和进度表由脚本生成。[任务目录](tasks/) · [Kun 迁移指南](https://github.com/CavaiLAB/kun/blob/819477ad6a18410342f4156ccf72288ae4580fb2/docs/migration.md)
 
 ## 1. 为什么这么做
 
@@ -32,7 +32,7 @@ scripts/
 ```markdown
 ---
 id: S1-RT-001
-title: Qian.Runtime 最小运行时：ctx / Provide / Inject / Effect
+title: Kun.Runtime 最小运行时：ctx / Provide / Inject / Effect
 status: todo            # todo | doing | review | done | blocked
 stage: S1               # S1 | S2 | S3 | S4
 area: RT                # 领域代码，见下表
@@ -169,5 +169,5 @@ python3 scripts/pm.py set <ID> --status doing --owner <你的代理名> --by <�
 
 - 集群看板从 `CavaiLAB/kun` 的 `main` 读取 `pm/tasks/`，执行根目录的 `scripts/pm.py` 生成页面。Argo CD 跟踪同一主干的 `deploy/pm-board/`。[集群部署与访问说明](../deploy/pm-board/README.md)
 - 本地运行 `python3 scripts/pm.py build` 后打开 `pm/index.html`。
-- 根 CI 的「文档门禁、任务文件与看板」作业上传 `pm-board`，下载并解压后即可离线打开。[CI 入口](../.github/workflows/ci.yml) · [看板作业](../.github/workflows/qian-docs-and-pm.yml)
+- 根 CI 的「文档门禁、任务文件与看板」作业上传 `pm-board`，下载并解压后即可离线打开。[CI 入口](../.github/workflows/ci.yml) · [看板作业](../.github/workflows/kun-docs-and-pm.yml)
 - 其他静态站点可发布 `python3 scripts/pm.py build --out <目录>` 生成的目录。

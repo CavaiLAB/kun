@@ -22,7 +22,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Kun.Dev.TenantOps;
 
 // 本机租户运营手测宿主（S1-QA-012）。CRM 命令宿主只充当运行时容器（与集成测试同形，监听随机本机端口），
-// 产品负责人调用的是另起的运营宿主 TenantOperationsHost。不是产品宿主，不替代 qian dev（S1-RT-013）与 K3s 部署（S1-DEP-002）。
+// 产品负责人调用的是另起的运营宿主 TenantOperationsHost。不是产品宿主，不替代 kun dev（S1-RT-013）与 K3s 部署（S1-DEP-002）。
 internal static class DevHost
 {
     internal static async Task<int> RunAsync(string state, string adminConnection, string url, Uri identityUrl, CancellationToken ct)
@@ -51,7 +51,7 @@ internal static class DevHost
               运营宿主     {operations.Urls.Single()}
               平台超管     sub={DevKeys.Superadmin}（principal_kind=user，无 tenant_id）
               令牌签发方   iss={DevKeys.Issuer}，aud={DevKeys.OperationsAudience}，RS256，kid={key.KeyId}
-              身份 / 业务  {identity.Issuer}（真实 qian.identity：账号接口 /api/identity、目录 /api/directory；CRM 运行时容器）
+              身份 / 业务  {identity.Issuer}（真实 kun.identity：账号接口 /api/identity、目录 /api/directory；CRM 运行时容器）
             下一步：scripts/dev-tenant-ops.sh walkthrough
             """);
         await operations.WaitForShutdownAsync(ct).ConfigureAwait(false);
@@ -75,8 +75,8 @@ internal static class DevHost
             builder.Services.AddSingleton<ISurfaceReader, SurfaceValidator>();
             builder.Services.AddSingleton<IToolContractHasher, ToolContractHasher>();
             builder.Services.AddKunCapabilities();
-            // 契约检查器只在组件升级准入时调用，手测流程不升级组件；本机装了 oasdiff（QIAN_OASDIFF_PATH）就照常接入。
-            if (Environment.GetEnvironmentVariable("QIAN_OASDIFF_PATH") is { Length: > 0 } oasdiff && File.Exists(oasdiff))
+            // 契约检查器只在组件升级准入时调用，手测流程不升级组件；本机装了 oasdiff（KUN_OASDIFF_PATH）就照常接入。
+            if (Environment.GetEnvironmentVariable("KUN_OASDIFF_PATH") is { Length: > 0 } oasdiff && File.Exists(oasdiff))
                 builder.Services.AddSingleton<IOpenApiCompatibilityProbe>(_ => new OasDiffOpenApiProbe(oasdiff));
             builder.Services.AddKunData<PlatformAuthzDbContext>((_, options) => options.UseNpgsql(database.AuthzPlatform).UseKunSchema(AuthzDbContext.Schema));
             builder.Services.AddKunData<PlatformAuditDbContext>((_, options) => options.UseNpgsql(database.AuditPlatform).UseKunSchema(AuditDbContext.Schema));
@@ -85,8 +85,8 @@ internal static class DevHost
             builder.Services.AddKunSecrets(new SecretResolverOptions
             {
                 MountRoot = trust.SecretRoot,
-                Bindings = [new SecretBinding("secretRef://platform/trust/platform", new KubernetesSecretLocation("qian", "trust-platform", "public-key"))],
-                Policies = [new SecretAccessPolicy("qian.lifecycle", [new("trust/*", "platform")], [new("trust/*", "platform")])]
+                Bindings = [new SecretBinding("secretRef://platform/trust/platform", new KubernetesSecretLocation("kun", "trust-platform", "public-key"))],
+                Policies = [new SecretAccessPolicy("kun.lifecycle", [new("trust/*", "platform")], [new("trust/*", "platform")])]
             });
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {

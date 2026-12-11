@@ -55,7 +55,7 @@ public sealed partial class SubscriberTests
         Assert.Equal((entered.EventId, TenantB), (call.EventId, call.Tenant));
         var dead = await DrainAsync(deadLetter);
         Assert.Equal([unscoped.EventId, misplaced.EventId], dead.Select(message => Guid.Parse(message.BasicProperties.MessageId!)).Order());
-        Assert.All(dead, message => Assert.Equal(("tenant_rejected", typeof(KunEventsException).FullName), (Header(message, "x-qian-reason"), Header(message, "x-qian-error"))));
+        Assert.All(dead, message => Assert.Equal(("tenant_rejected", typeof(KunEventsException).FullName), (Header(message, "x-kun-reason"), Header(message, "x-kun-error"))));
         foreach (var id in new[] { unscoped.EventId, misplaced.EventId })
             Assert.False(await Redis().KeyExistsAsync("idemp:" + service + ".work:" + id));
         // 传播器确实被调用了（判定发生在它返回之后）；进入了别的租户的作用域在拒绝前释放。
@@ -82,7 +82,7 @@ public sealed partial class SubscriberTests
             && await SettledAsync([KunEventTopology.SubscriptionQueue(service, "work")]), "回退分支没有拒绝未进入作用域的消息");
         Assert.Empty(probe.Calls);
         var message = await GetAsync(deadLetter);
-        Assert.Equal((envelope.EventId.ToString("D"), "tenant_rejected"), (message.BasicProperties.MessageId, Header(message, "x-qian-reason")));
+        Assert.Equal((envelope.EventId.ToString("D"), "tenant_rejected"), (message.BasicProperties.MessageId, Header(message, "x-kun-reason")));
         Assert.Contains(probe.Logs.Entries, entry => entry.EventId == 33);
         Assert.Empty(await IdempotencyKeysAsync(service + ".work"));
         await host.StopAsync(Ct);

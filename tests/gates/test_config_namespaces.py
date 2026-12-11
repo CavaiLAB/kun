@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = ROOT / "tools/Kun.Configuration.Tool/bin/Release/net10.0/Kun.Configuration.Tool.dll"
 MOCK = ROOT / "src/Kun.Testing.Containers/ApolloMock/apollo_mock.py"
-NAMESPACE = "qian.plugin.test.sample"
+NAMESPACE = "kun.plugin.test.sample"
 LITERAL = "synthetic-online-value"
 # 本机可能配置了系统代理；回环地址的协议替身不经代理。
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -33,37 +33,37 @@ class ConfigNamespaceGateTests(unittest.TestCase):
             report = json.loads(result.stdout)
             self.assertFalse([item for item in report["diagnostics"] if item["level"] == "error"], result.stdout)
             platform = next(item for item in report["profiles"] if item["profile"] == "platform")
-            self.assertEqual(platform["appId"], "qian-platform")
+            self.assertEqual(platform["appId"], "jiangxin-platform")
             files = {item["name"]: item for item in platform["namespaces"]}
-            self.assertEqual(files["qian.plugin.qian.files"]["required"], 1)
-            skeleton = (Path(temporary) / "platform/qian.plugin.qian.files.properties").read_text(encoding="utf-8")
-            self.assertIn("qian.plugin.qian.files:quota:perTenantBytes = 10737418240", skeleton)
-            self.assertIn("# qian.plugin.qian.files:storage:secretKey = secretRef://platform/…", skeleton)
+            self.assertEqual(files["kun.plugin.kun.files"]["required"], 1)
+            skeleton = (Path(temporary) / "platform/kun.plugin.kun.files.properties").read_text(encoding="utf-8")
+            self.assertIn("kun.plugin.kun.files:quota:perTenantBytes = 10737418240", skeleton)
+            self.assertIn("# kun.plugin.kun.files:storage:secretKey = secretRef://platform/…", skeleton)
             self.assertFalse(any(item["profile"] == "standalone" and item["namespaces"] for item in report["profiles"]))
 
     def test_schema_change_against_protocol_double_fails_on_missing_and_extra_keys(self):
         self.assertTrue(TOOL.exists(), "Build Kun.slnx in Release before running gates")
         with tempfile.TemporaryDirectory() as temporary, ApolloMock() as apollo:
             repo = Path(temporary)
-            for name in (".qian-plugin/plugin.json", "schemas/config.schema.json"):
-                target = repo / "plugins/qian.config.apollo" / name
+            for name in (".kun-plugin/plugin.json", "schemas/config.schema.json"):
+                target = repo / "plugins/kun.config.apollo" / name
                 target.parent.mkdir(parents=True)
-                shutil.copyfile(ROOT / "plugins/qian.config.apollo" / name, target)
+                shutil.copyfile(ROOT / "plugins/kun.config.apollo" / name, target)
             component = repo / "plugins/test.sample"
-            (component / ".qian-plugin").mkdir(parents=True)
+            (component / ".kun-plugin").mkdir(parents=True)
             (component / "schemas").mkdir()
-            (component / ".qian-plugin/plugin.json").write_text(json.dumps({
-                "id": "test.sample", "version": "1.0.0", "description": "namespace 骨架门禁样例", "author": {"name": "Qian"},
+            (component / ".kun-plugin/plugin.json").write_text(json.dumps({
+                "id": "test.sample", "version": "1.0.0", "description": "namespace 骨架门禁样例", "author": {"name": "Kun"},
                 "license": "MIT", "interface": {"displayName": "sample", "category": "test"}, "inject": [], "provides": [],
                 "policy": {"tier": "private", "sandbox": "none", "authentication": "ON_INSTALL", "required": False},
                 "scopes": ["global"]}), encoding="utf-8")
             (repo / "profiles/gate").mkdir(parents=True)
-            (repo / "profiles/gate/qian.profile.yml").write_text(json.dumps({
-                "name": "gate", "bundles": [], "patch": "./qian.patch.yml", "hmr": {"surfaces": True, "code": False},
+            (repo / "profiles/gate/kun.profile.yml").write_text(json.dumps({
+                "name": "gate", "bundles": [], "patch": "./kun.patch.yml", "hmr": {"surfaces": True, "code": False},
                 "build": {"aot": False}, "hooks": {"allowCommand": False}}), encoding="utf-8")
-            (repo / "profiles/gate/qian.patch.yml").write_text(json.dumps([
-                {"id": "config", "plugin": "qian.config.apollo",
-                 "config": {"meta": "http://apollo-config.apollo:8080", "appId": "qian-gate", "namespaces": ["application", NAMESPACE]}},
+            (repo / "profiles/gate/kun.patch.yml").write_text(json.dumps([
+                {"id": "config", "plugin": "kun.config.apollo",
+                 "config": {"meta": "http://apollo-config.apollo:8080", "appId": "kun-gate", "namespaces": ["application", NAMESPACE]}},
                 {"id": "sample", "plugin": "test.sample", "config": {}}]), encoding="utf-8")
 
             def schema(*names, required=()):
@@ -78,13 +78,13 @@ class ConfigNamespaceGateTests(unittest.TestCase):
                 return result
 
             schema("title", "region")
-            apollo.publish("qian-gate", NAMESPACE, {f"{NAMESPACE}:title": LITERAL})
+            apollo.publish("kun-gate", NAMESPACE, {f"{NAMESPACE}:title": LITERAL})
             result = compare()
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
             # Schema 新增必填键 region（profile 条目随之补上）：线上缺键。
             schema("title", "region", required=["region"])
-            (repo / "profiles/gate/qian.patch.yml").write_text((repo / "profiles/gate/qian.patch.yml").read_text(encoding="utf-8")
+            (repo / "profiles/gate/kun.patch.yml").write_text((repo / "profiles/gate/kun.patch.yml").read_text(encoding="utf-8")
                                                                .replace('"config": {}', '"config": {"region": "cn"}'), encoding="utf-8")
             result = compare()
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
@@ -92,7 +92,7 @@ class ConfigNamespaceGateTests(unittest.TestCase):
 
             # Schema 删除 title：线上旧键成为多键。
             schema("region")
-            apollo.publish("qian-gate", NAMESPACE, {f"{NAMESPACE}:title": LITERAL, f"{NAMESPACE}:region": "cn"})
+            apollo.publish("kun-gate", NAMESPACE, {f"{NAMESPACE}:title": LITERAL, f"{NAMESPACE}:region": "cn"})
             result = compare()
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertEqual([(item["kind"], item["key"]) for item in json.loads(result.stdout)["findings"]], [("extra", f"{NAMESPACE}:title")])

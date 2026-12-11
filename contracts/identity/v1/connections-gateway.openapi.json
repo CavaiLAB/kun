@@ -3,7 +3,7 @@
   "info": {
     "title": "连接器代持授权：经网关的接口与代发",
     "version": "1.0.0",
-    "description": "身份组件 Identity Server 经网关的连接接口（ADR-025 取舍八，S1-IDP-051 定稿）：成员查本人的连接；本租户的管理员看、开关本租户的连接器，看、收回本租户成员的连接，看本租户的代发计数合计；代发把 MCP 请求转给连接器。都经网关进来（/api/connections/**，平台受众 qian-platform），由网关核验外部身份、换签内部令牌转给身份服务；运营受众 qian-operations 下没有这一组接口，计数接口也不在那里（D25.14：平台运营这一步不看）。只收用户主体，而且要有成员身份；服务主体、带 act 的委托主体回 403 AUTHZ_DENIED。租户取自内部令牌，请求体与查询串里不收租户，管理员只能看、改本租户的。管理接口的权限点写在 x-qian-permission（qian.identity.server:connection:read 与 qian.identity.server:connection:manage，授给 tenant.owner 与 tenant.admin，取舍十三），判定走 Kun.Authorization，权限不进令牌；平台身份调管理接口回 403。查询与管理接口认网关的登录会话或这个人的访问令牌，经登录会话来的写请求带网关的防伪请求头；代发只认这个人的访问令牌（取舍八）。第三方令牌与它在密钥库里的引用不出现在任何请求与响应里（取舍一）。字段 snake_case，空值字段省略；查询与管理接口的响应 no-store，错误一律是 ErrorDetail；代发里对方的协议答复原样转回。账号页用的接口见 connections-account.openapi.json。现状：规划。由 S1-IDP-049（查询与管理）与 S1-IDP-050（代发与计数）实现，网关的两条路由由 S1-GW-006 加；单测核对契约本身，实现以后再核对路径与实际端点一致。"
+    "description": "身份组件 Identity Server 经网关的连接接口（ADR-025 取舍八，S1-IDP-051 定稿）：成员查本人的连接；本租户的管理员看、开关本租户的连接器，看、收回本租户成员的连接，看本租户的代发计数合计；代发把 MCP 请求转给连接器。都经网关进来（/api/connections/**，平台受众 jiangxin-platform），由网关核验外部身份、换签内部令牌转给身份服务；运营受众 jiangxin-operations 下没有这一组接口，计数接口也不在那里（D25.14：平台运营这一步不看）。只收用户主体，而且要有成员身份；服务主体、带 act 的委托主体回 403 AUTHZ_DENIED。租户取自内部令牌，请求体与查询串里不收租户，管理员只能看、改本租户的。管理接口的权限点写在 x-kun-permission（kun.identity.server:connection:read 与 kun.identity.server:connection:manage，授给 tenant.owner 与 tenant.admin，取舍十三），判定走 Kun.Authorization，权限不进令牌；平台身份调管理接口回 403。查询与管理接口认网关的登录会话或这个人的访问令牌，经登录会话来的写请求带网关的防伪请求头；代发只认这个人的访问令牌（取舍八）。第三方令牌与它在密钥库里的引用不出现在任何请求与响应里（取舍一）。字段 snake_case，空值字段省略；查询与管理接口的响应 no-store，错误一律是 ErrorDetail；代发里对方的协议答复原样转回。账号页用的接口见 connections-account.openapi.json。现状：规划。由 S1-IDP-049（查询与管理）与 S1-IDP-050（代发与计数）实现，网关的两条路由由 S1-GW-006 加；单测核对契约本身，实现以后再核对路径与实际端点一致。"
   },
   "tags": [
     {
@@ -28,7 +28,7 @@
         "operationId": "connections.list",
         "summary": "本人的连接",
         "description": "本人的连接，形状与账号页用的 GET /api/identity/connections 相同（同一份 Connection 定义）。产品服务、桌面端用它判断要不要提示成员去账号页连接；去哪里连，产品自己知道。不要权限点，只回本人的。平台身份得到空列表。",
-        "x-qian-side-effect": "read",
+        "x-kun-side-effect": "read",
         "security": [
           {
             "bearerAuth": []
@@ -102,7 +102,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -118,8 +118,8 @@
         "operationId": "connections.admin.connectors.list",
         "summary": "本租户的连接器与启用状态",
         "description": "列出平台登记的全部连接器，带它在本租户的启用状态，按登记的顺序。enabled 缺省 false（D25.2：连接器对租户缺省关），读不到当关；revision 是启用状态的修订号，从没改过是 0。status 取最近一次核对登记的结果：available 或 unavailable。connected_members 是本租户里有这个连接器授权记录的成员数，不算正在断开或收回的，只有数，就是 D25.16 说的连着的人数。",
-        "x-qian-side-effect": "read",
-        "x-qian-permission": "qian.identity.server:connection:read",
+        "x-kun-side-effect": "read",
+        "x-kun-permission": "kun.identity.server:connection:read",
         "security": [
           {
             "bearerAuth": []
@@ -185,8 +185,8 @@
         "operationId": "connections.admin.connectors.set",
         "summary": "给本租户打开或关掉一个连接器",
         "description": "改连接器在本租户的启用状态（D25.2）。expected_revision 是读到的 revision，对不上回 409 CONFLICT，读最新的再改；连接器没登记回 404。状态没变时不改修订号、不记审计，revoking 是 0。开与关都记审计（ADR-025 取舍十四）。关掉以后成员已有的连接收回（D25.12）：发起连接与代发马上拒绝，刷新停止；同一个事务里本租户成员在这个连接器上的连接都置为断开中，revoking 是这次进入收回的连接数；到对方吊销与删除在后台逐条做，对方吊销失败不挡本地删除，每条记审计「收回」，原因 tenant_disabled；收回进行中，GET /api/connections/admin/grants 里这些连接的 status 是 disconnecting，删完就不再列出。收回没做完又打开，还没删的照样删完；打开以后成员各自重新连接，不会接着用被收回的令牌。经登录会话来的写请求要带网关的防伪请求头。",
-        "x-qian-side-effect": "write",
-        "x-qian-permission": "qian.identity.server:connection:manage",
+        "x-kun-side-effect": "write",
+        "x-kun-permission": "kun.identity.server:connection:manage",
         "security": [
           {
             "bearerAuth": []
@@ -263,7 +263,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -279,7 +279,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -289,7 +289,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 },
                 "examples": {
                   "revision": {
@@ -314,7 +314,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -330,8 +330,8 @@
         "operationId": "connections.admin.grants.list",
         "summary": "本租户成员的连接",
         "description": "列出本租户成员的连接，按连接时间从新到旧，同一时间按 id。connector 可选，按连接器编号筛，没登记的编号得到空列表；limit 1 至 200，缺省 50；offset 缺省 0；total 是筛选以后的总数。status：connected、reauth_required，或 disconnecting（正在断开或收回）。没有令牌与引用，也没有对方的任何账号信息；不带单个成员的计数，也不带最近一次使用的时间（D25.15），计数合计见 GET /api/connections/admin/usage。",
-        "x-qian-side-effect": "read",
-        "x-qian-permission": "qian.identity.server:connection:read",
+        "x-kun-side-effect": "read",
+        "x-kun-permission": "kun.identity.server:connection:read",
         "security": [
           {
             "bearerAuth": []
@@ -397,7 +397,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -419,8 +419,8 @@
         "operationId": "connections.admin.grants.revoke",
         "summary": "收回一个成员的连接",
         "description": "收回本租户一个成员的连接，步骤与本人断开相同：置为断开中、到对方吊销、删除；响应与账号页用的断开相同。记录不在本租户回 404，与不存在答复相同。记审计「收回」，原因 admin，主体是管理员，带被收回的成员与吊销的结果。对方的吊销端点解析到没有放行的地址（ADR-025 D25.13）时不去吊销，本地照样删，upstream_revocation 是 failed。密钥库删不掉回 503 UNAVAILABLE：停在断开中，后台重试删除。没有请求体。经登录会话来的写请求要带网关的防伪请求头。",
-        "x-qian-side-effect": "write",
-        "x-qian-permission": "qian.identity.server:connection:manage",
+        "x-kun-side-effect": "write",
+        "x-kun-permission": "kun.identity.server:connection:manage",
         "security": [
           {
             "bearerAuth": []
@@ -473,7 +473,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -489,7 +489,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -499,7 +499,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -515,8 +515,8 @@
         "operationId": "connections.admin.usage",
         "summary": "本租户的代发计数合计",
         "description": "本租户的代发计数合计（D25.14：本租户管理员看合计）：每行是本租户一个连接器一天（UTC）的三个数之和，字段与账号页用的本人计数相同；没有成员这一维（D25.16：只按连接器合计），也不给用过的人数，连着的人数见 GET /api/connections/admin/connectors 的 connected_members。connector 可选，按连接器筛；from、to 的规矩与本人计数相同，同样保留 180 天（D25.17）。租户取自内部令牌，查不到别的租户的。",
-        "x-qian-side-effect": "read",
-        "x-qian-permission": "qian.identity.server:connection:read",
+        "x-kun-side-effect": "read",
+        "x-kun-permission": "kun.identity.server:connection:read",
         "security": [
           {
             "bearerAuth": []
@@ -577,7 +577,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -605,7 +605,7 @@
         "operationId": "connections.mcp.post",
         "summary": "代发一条 MCP 消息",
         "description": "各修订都用 POST 发 MCP 的每一条消息。请求体原样转发，不解析、不记录；在身份服务里留一份（有上限），供对方回 401 时刷新令牌以后重试一次。",
-        "x-qian-side-effect": "write",
+        "x-kun-side-effect": "write",
         "security": [
           {
             "bearerAuth": []
@@ -627,7 +627,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -637,7 +637,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -647,7 +647,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -657,7 +657,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -667,7 +667,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 },
                 "examples": {
                   "not_enabled": {
@@ -731,7 +731,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -750,7 +750,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -760,7 +760,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 },
                 "examples": {
                   "address": {
@@ -798,7 +798,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -808,7 +808,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -822,7 +822,7 @@
         "operationId": "connections.mcp.get",
         "summary": "打开服务端的流（2025-03-26 至 2025-11-25）",
         "description": "2025-03-26 至 2025-11-25 的修订里用 GET 打开服务端的流，Last-Event-ID 原样转。说 2026-07-28 的服务会回 405，原样转回。",
-        "x-qian-side-effect": "read",
+        "x-kun-side-effect": "read",
         "security": [
           {
             "bearerAuth": []
@@ -837,7 +837,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -847,7 +847,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -857,7 +857,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -867,7 +867,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -877,7 +877,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 },
                 "examples": {
                   "not_enabled": {
@@ -950,7 +950,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -960,7 +960,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 },
                 "examples": {
                   "address": {
@@ -998,7 +998,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -1008,7 +1008,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -1022,7 +1022,7 @@
         "operationId": "connections.mcp.delete",
         "summary": "结束会话（2025-03-26 至 2025-11-25）",
         "description": "2025-03-26 至 2025-11-25 的修订里用 DELETE 带 Mcp-Session-Id 结束会话。说 2026-07-28 的服务会回 405，原样转回。",
-        "x-qian-side-effect": "write",
+        "x-kun-side-effect": "write",
         "security": [
           {
             "bearerAuth": []
@@ -1037,7 +1037,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -1047,7 +1047,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -1057,7 +1057,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -1067,7 +1067,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -1077,7 +1077,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 },
                 "examples": {
                   "not_enabled": {
@@ -1150,7 +1150,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -1160,7 +1160,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 },
                 "examples": {
                   "address": {
@@ -1198,7 +1198,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -1208,7 +1208,7 @@
             "content": {
               "application/problem+json": {
                 "schema": {
-                  "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+                  "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
                 }
               }
             }
@@ -1228,7 +1228,7 @@
       "gatewaySession": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "qian.sid",
+        "name": "kun.sid",
         "description": "网关的登录会话（浏览器经网关登录以后的会话 Cookie）。经它来的写请求还要带网关的防伪请求头 X-CSRF-TOKEN，令牌从网关的防伪令牌端点取（缺省 GET /auth/csrf）。代发不收它。 同次响应返回的 connection_context 放入 X-Connection-Context。"
       }
     },
@@ -1329,7 +1329,7 @@
         "content": {
           "application/problem+json": {
             "schema": {
-              "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+              "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
             }
           }
         }
@@ -1339,7 +1339,7 @@
         "content": {
           "application/problem+json": {
             "schema": {
-              "$ref": "https://qian.dev/contracts/v0/error-detail.schema.json"
+              "$ref": "https://kun.dev/contracts/v0/error-detail.schema.json"
             }
           }
         }

@@ -2,7 +2,7 @@ using Kun.Errors;
 
 namespace Kun.Files;
 
-/// <summary>文件领域的错误词汇，归属 qian.files；跨租户与不存在一律复用 NOT_FOUND，不另立错误码。</summary>
+/// <summary>文件领域的错误词汇，归属 kun.files；跨租户与不存在一律复用 NOT_FOUND，不另立错误码。</summary>
 public static class FilesErrors
 {
     /// <summary>租户字节配额不足（定义与 contracts/v0 §3.6 的示例一致）。</summary>
@@ -60,7 +60,7 @@ public static class FilesErrors
     }
 
     private static ErrorCode Business(string code, int status, string titleZh, string messageZh, string titleEn, string messageEn) =>
-        ErrorCode.Business(code, status, "qian.files",
+        ErrorCode.Business(code, status, "kun.files",
             new Dictionary<string, string> { ["zh-CN"] = titleZh, ["en"] = titleEn },
             new Dictionary<string, string> { ["zh-CN"] = messageZh, ["en"] = messageEn });
 

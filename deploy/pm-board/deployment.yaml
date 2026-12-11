@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: qian-pm-board
+  name: kun-pm-board
 spec:
   replicas: 1
   # 滚动更新（S1-PM-005）：新 Pod 就绪（首版看板生成完）后才停旧 Pod；新 Pod 拉不到镜像或排不上时，旧版照常提供看板。
@@ -15,11 +15,11 @@ spec:
       maxUnavailable: 0
   selector:
     matchLabels:
-      app.kubernetes.io/name: qian-pm-board
+      app.kubernetes.io/name: kun-pm-board
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: qian-pm-board
+        app.kubernetes.io/name: kun-pm-board
     spec:
       # 与文档站一样固定在 qd：worker 节点从 registry.k8s.io 的镜像代理拉 git-sync 时会遇到 502（2026-10-15），
       # qd 上文档站已在用同版本的 git-sync 与 nginx 镜像，无需再拉
@@ -135,7 +135,7 @@ spec:
             sizeLimit: 64Mi
         - name: builder
           configMap:
-            name: qian-pm-board-builder   # kustomize 由 builder.py 生成并加哈希后缀，改脚本即滚动更新
+            name: kun-pm-board-builder   # kustomize 由 builder.py 生成并加哈希后缀，改脚本即滚动更新
         - name: nginx-conf
           configMap:
-            name: qian-pm-board-nginx
+            name: kun-pm-board-nginx

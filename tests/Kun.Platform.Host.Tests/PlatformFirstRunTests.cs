@@ -33,8 +33,8 @@ public sealed class PlatformFirstRunTests(PostgresFixture postgres) : IClassFixt
             settings.Remove("Identity:TrustedProxyNetworks:0");
             settings.Remove("Identity:TrustedProxyNetworks:1");
             var (routes, clusters) = PlatformIdentityHostTests.ProductionRoutes(issuer);
-            await using var gateway = await GatewayTestHost.Start(gatewayPort, tls, issuer.AbsoluteUri, "qian-gateway", "https://api.qian.test", secret,
-                redis.ConnectionString, "https://gateway.qian.test/s2s", routes, clusters, rsa);
+            await using var gateway = await GatewayTestHost.Start(gatewayPort, tls, issuer.AbsoluteUri, "jiangxin-gateway", "https://api.kun.test", secret,
+                redis.ConnectionString, "https://gateway.kun.test/s2s", routes, clusters, rsa);
             settings["S2S:JwksUri"] = new Uri(gateway.HttpAddress, ".well-known/jwks.json").AbsoluteUri;
             string[] args = ["--environment=Development", "--patch", Path.Combine(directory.FullName, "environment.yml")];
             await using (var migration = PlatformIdentityHostTests.Build(["--migrate-only", .. args], settings)) await PlatformMigrations.RunAsync(migration, ct);
@@ -43,7 +43,7 @@ public sealed class PlatformFirstRunTests(PostgresFixture postgres) : IClassFixt
             await platform.StartAsync(ct);
             var (browser, _) = GatewayTestHost.Browser(tls); using var owned = browser;
             var api = new Uri(issuer, "api/identity/setup");
-            var login = new Uri(issuer, "login?ReturnUrl=%2Fconnect%2Fauthorize%3Fclient_id%3Dqian-gateway");
+            var login = new Uri(issuer, "login?ReturnUrl=%2Fconnect%2Fauthorize%3Fclient_id%3Dkun-gateway");
             using var entry = await browser.GetAsync(login, ct);
             Assert.Equal(HttpStatusCode.Redirect, entry.StatusCode);
             Assert.Equal("/login/setup" + login.Query, entry.Headers.Location!.OriginalString);
@@ -88,7 +88,7 @@ public sealed class PlatformFirstRunTests(PostgresFixture postgres) : IClassFixt
             await gateway.CompleteLogin(browser);
             using var access = await browser.GetAsync(new Uri(shell, "api/tenancy/tenants"), ct);
             Assert.Equal(HttpStatusCode.OK, access.StatusCode);
-            await PlatformIdentityHostTests.Admin(postgres, "DELETE FROM plugin_qian_authz.role_assignments WHERE tenant_id IS NULL");
+            await PlatformIdentityHostTests.Admin(postgres, "DELETE FROM plugin_kun_authz.role_assignments WHERE tenant_id IS NULL");
             // 新的判定实例没有进程缓存，撤销后的持久状态仍然关闭首次入口。
             Assert.True(await new PlatformFirstRun(platform.Services, platform.Services.GetRequiredService<PlatformRuntime>()).IsInitializedAsync(ct));
             using var normal = await browser.GetAsync(login, ct);

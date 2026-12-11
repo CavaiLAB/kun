@@ -31,7 +31,7 @@ public sealed class ModelGatewaySecretPolicyTests
                 {
                     observed.AddRange(bindings);
                     // 禁用场景若仍登记了模型策略，解析器会拒绝重复组件 ID。
-                    return new SecretAccessPolicy(enabled ? "test.observer" : "qian.model-gateway", [], []);
+                    return new SecretAccessPolicy(enabled ? "test.observer" : "kun.model-gateway", [], []);
                 }), builder => builder.Configuration.AddInMemoryCollection(settings));
             Assert.NotNull(app.Services.GetRequiredService<Kun.Configuration.ISecretResolverFactory>());
             Assert.Equal(enabled, observed.Any(binding => binding.Reference == "secretRef://platform/models/example"));
@@ -55,10 +55,10 @@ public sealed class ModelGatewaySecretPolicyTests
             var observed = new List<SecretBinding>();
             var inactiveCalled = false;
             await using var app = PlatformHost.Build([], composition => composition
-                .AddSecretPolicy("qian.inactive.example", (_, _) =>
+                .AddSecretPolicy("kun.inactive.example", (_, _) =>
                 {
                     inactiveCalled = true;
-                    return new SecretAccessPolicy("qian.inactive.example", [], []);
+                    return new SecretAccessPolicy("kun.inactive.example", [], []);
                 })
                 .AddSecretPolicy((_, bindings) =>
                 {

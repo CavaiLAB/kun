@@ -47,7 +47,7 @@ internal sealed class TenantProvisioningOrchestrator(IPluginContext context, Pos
             using var tenantScope = _tenant.BeginScope(row.Id);
             await using var session = await context.Data().OpenAsync<TenancyDbContext>(cancellationToken).ConfigureAwait(false);
             await using var transaction = await session.Context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            using var origin = EventEnvelopeScope.Begin(new EventOrigin("qian.tenancy", EventEnvelopeScope.Current?.Actor ?? EventActor.Service(actor)));
+            using var origin = EventEnvelopeScope.Begin(new EventOrigin("kun.tenancy", EventEnvelopeScope.Current?.Actor ?? EventActor.Service(actor)));
             var created = new TenantChange(TenancyEvents.Created, row); row.Raise(created);
             session.Context.Tenants.Add(row);
             session.Context.ProvisionSteps.Add(new TenantProvisionStepRow { Step = "01:directory", Status = "succeeded", Attempts = 1 });
@@ -80,7 +80,7 @@ internal sealed class TenantProvisioningOrchestrator(IPluginContext context, Pos
                 var ready = await session.Context.Database.SqlQueryRaw<bool>("""
                     SELECT bool_and(c.relrowsecurity AND c.relforcerowsecurity AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid)) AS "Value"
                     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-                    WHERE n.nspname = 'plugin_qian_tenancy' AND c.relname IN ('tenant_admins', 'tenant_provision_steps')
+                    WHERE n.nspname = 'plugin_kun_tenancy' AND c.relname IN ('tenant_admins', 'tenant_provision_steps')
                     """).SingleAsync(cancellationToken).ConfigureAwait(false);
                 if (current != id.ToString() || !ready) throw Error(PlatformErrors.PreconditionFailed);
                 return null;

@@ -32,7 +32,7 @@ public static partial class TenancyEndpoints
                 if (reason is null && current.TenantId is { } entered && entered != id) reason = "context_mismatch";
                 if (reason is not null) { LogSummaryDenied(logger, reason, principal.Subject); throw new ErrorException(new Error(PlatformErrors.AuthzDenied)); }
                 var ctx = source(http);
-                if (ctx.Scope != ScopeKey.Global || ctx.Entry.Plugin != "qian.tenancy") throw new ErrorException(new Error(PlatformErrors.NotFound));
+                if (ctx.Scope != ScopeKey.Global || ctx.Entry.Plugin != "kun.tenancy") throw new ErrorException(new Error(PlatformErrors.NotFound));
                 using var scope = current.BeginScope(id);
                 return Results.Ok(await ctx.Inject<ITenantSummaries>(TenantSummaries.Key).CurrentAsync(http.RequestAborted).ConfigureAwait(false));
             }

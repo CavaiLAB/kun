@@ -116,14 +116,14 @@ Kun.Configuration.SecretValue.RevealUtf8() -> string!
 Kun.Configuration.SecretValue.SecretValue(System.ReadOnlySpan<byte> value) -> void
 Kun.Configuration.SecretValueJsonConverter
 Kun.Configuration.SecretValueJsonConverter.SecretValueJsonConverter() -> void
-const Kun.Configuration.ConfigDefinition.ValuesReadPermission = "qian.config:values:read" -> string!
-const Kun.Configuration.ConfigEvents.ReleaseAppliedCapabilityId = "qian.config/release.applied" -> string!
-const Kun.Configuration.ConfigEvents.ReleaseRejectedCapabilityId = "qian.config/release.rejected" -> string!
+const Kun.Configuration.ConfigDefinition.ValuesReadPermission = "kun.config:values:read" -> string!
+const Kun.Configuration.ConfigEvents.ReleaseAppliedCapabilityId = "kun.config/release.applied" -> string!
+const Kun.Configuration.ConfigEvents.ReleaseRejectedCapabilityId = "kun.config/release.rejected" -> string!
 const Kun.Configuration.ConfigEvents.ReloadFailedType = "config.reload.failed.v1" -> string!
-const Kun.Configuration.FeatureFlagManagement.SetCapabilityId = "qian.config.flags/flags.set" -> string!
-const Kun.Configuration.FeatureFlagManagement.SetPermission = "qian.config.flags:flag:set" -> string!
+const Kun.Configuration.FeatureFlagManagement.SetCapabilityId = "kun.config.flags/flags.set" -> string!
+const Kun.Configuration.FeatureFlagManagement.SetPermission = "kun.config.flags:flag:set" -> string!
 const Kun.Configuration.FeatureFlagRules.MaximumTenants = 256 -> int
-const Kun.Configuration.FeatureFlagRules.Namespace = "qian.common.flags" -> string!
+const Kun.Configuration.FeatureFlagRules.Namespace = "kun.common.flags" -> string!
 const Kun.Configuration.FeatureFlagRules.Prefix = "flag." -> string!
 override Kun.Configuration.ConfigReloadFailed.Equals(object? obj) -> bool
 override Kun.Configuration.ConfigReloadFailed.GetHashCode() -> int

@@ -7,7 +7,7 @@
 开户编排第 03 步要求宿主预装的每个 system 级组件在 Lifecycle 里有已激活的修订：Ed25519 签名、
 摘要等于镜像里组件文件夹的制品。staging 没有发布链（S1-DEP-005），由本脚本在构建机上签名：
 
-sign：从镜像（docker create + docker cp 取出 /app/qian/plugins）或本地目录读组件文件夹，
+sign：从镜像（docker create + docker cp 取出 /app/kun/plugins）或本地目录读组件文件夹，
   选 policy.tier 为 system、runtime.form 为 module、不带 x-skeleton 的组件，按 D4 目录摘要算法
   （与平台宿主的预装绑定、Lifecycle 核对制品同一算法）算摘要，用 Ed25519 私钥签摘要的 32 字节
   原始值，输出签名清单 JSON。私钥只在构建机，不进集群；签名清单是公开数据，进部署仓库的 ConfigMap，
@@ -15,9 +15,9 @@ sign：从镜像（docker create + docker cp 取出 /app/qian/plugins）或本�
 verify：用公钥重算并核对签名清单，部署前自查用；有任何一项对不上即退出码 1。
 
 私钥生成（只做一次，权限 0600，保存在构建机）：
-  openssl genpkey -algorithm ed25519 -out ~/.qian/staging-system-revisions.pem
+  openssl genpkey -algorithm ed25519 -out ~/.kun/staging-system-revisions.pem
 公钥（写进 Lifecycle 信任根的 Secret）：
-  openssl pkey -in ~/.qian/staging-system-revisions.pem -pubout
+  openssl pkey -in ~/.kun/staging-system-revisions.pem -pubout
 """
 from __future__ import annotations
 
@@ -31,11 +31,11 @@ import subprocess
 import sys
 import tempfile
 
-FORMAT = "qian.system-revisions.signatures/v1"
-MANIFEST = ".qian-plugin/plugin.json"
+FORMAT = "kun.system-revisions.signatures/v1"
+MANIFEST = ".kun-plugin/plugin.json"
 # 不属于制品的构建产物与依赖目录：与平台宿主 PlatformRuntime.Artifact.Read 的排除口径相同。
 EXCLUDED = {"bin", "obj", "node_modules", "dist"}
-IMAGE_PLUGINS = "/app/qian/plugins"
+IMAGE_PLUGINS = "/app/kun/plugins"
 
 
 def fail(message: str) -> None:
@@ -118,7 +118,7 @@ def sign(args) -> None:
     private_key = serialization.load_pem_private_key(Path(args.key).read_bytes(), password=None)
     if not isinstance(private_key, ed25519.Ed25519PrivateKey):
         fail("私钥必须是 Ed25519（openssl genpkey -algorithm ed25519）。")
-    with tempfile.TemporaryDirectory(prefix="qian-sign-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="kun-sign-") as scratch:
         plugins, source = plugins_from(args, Path(scratch))
         artifacts = [
             {"plugin": plugin, "version": version, "digest": value,
@@ -145,7 +145,7 @@ def verify(args) -> None:
         fail("签名清单的 keyId 与公钥指纹不一致。")
     signed = {(item["plugin"], item["version"]): item for item in document.get("artifacts", [])}
     problems = []
-    with tempfile.TemporaryDirectory(prefix="qian-verify-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="kun-verify-") as scratch:
         plugins, _ = plugins_from(args, Path(scratch))
         for plugin, version, value in components(plugins):
             item = signed.get((plugin, version))
@@ -170,7 +170,7 @@ def main() -> None:
     for name in ("sign", "verify"):
         command = commands.add_parser(name)
         source = command.add_mutually_exclusive_group(required=True)
-        source.add_argument("--image", help="平台镜像引用（建议按 digest），从中取出 /app/qian/plugins")
+        source.add_argument("--image", help="平台镜像引用（建议按 digest），从中取出 /app/kun/plugins")
         source.add_argument("--plugins", help="本地组件目录（如仓库的 plugins/），本机自查用")
         if name == "sign":
             command.add_argument("--key", required=True, help="Ed25519 私钥 PEM（只在构建机）")

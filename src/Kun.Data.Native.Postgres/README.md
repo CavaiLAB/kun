@@ -1,10 +1,10 @@
 # NativeData PostgreSQL Provider
 
-`Kun.Data.Native.Postgres` 实现 `qian.data.native`，提供独立 `NativeData` 服务键，消费 [NativeData Definition](../Kun.Data.Native.Abstractions/README.md)。它不实现 EF 的 `IDataService`，不更改平台、调度器或既有 EF 模型安全约束。
+`Kun.Data.Native.Postgres` 实现 `kun.data.native`，提供独立 `NativeData` 服务键，消费 [NativeData Definition](../Kun.Data.Native.Abstractions/README.md)。它不实现 EF 的 `IDataService`，不更改平台、调度器或既有 EF 模型安全约束。
 
 ## 组件与宿主边界
 
-组件文件夹为 `plugins/qian.data.native`，只有唯一清单、派生配置 Schema 与说明，没有模型工具。默认用于 gateway 原生组合；global 是唯一允许的挂载 scope。安装分发仍需正式发布与 `qian add` 验收，未完成前保留骨架标记。
+组件文件夹为 `plugins/kun.data.native`，只有唯一清单、派生配置 Schema 与说明，没有模型工具。默认用于 gateway 原生组合；global 是唯一允许的挂载 scope。安装分发仍需正式发布与 `kun add` 验收，未完成前保留骨架标记。
 
 宿主通过 `AddKunNativeData(NativeDataBinding)` 登记具名绑定：名字、明确的 Tenant / Platform 用途、专用登录角色、凭据工厂与声明的表。工厂只在挂载时读取受信任 Secret；组件 JSON 只列绑定名，例如 `{"connections":["audit_tenant","audit_platform"]}`，不含连接串、口令或运行时授权字段。凭据轮换通过重挂载生效。
 

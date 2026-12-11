@@ -41,7 +41,7 @@ internal sealed partial class OrgConsoleService(IdentityAccountContext context, 
     {
         using var scope = context.TenantScope(tenant);
         using var origin = actor is null ? IdentityAccountContext.OpenOrigin() :
-            EventEnvelopeScope.Begin(new EventOrigin("qian.identity", EventEnvelopeScope.Current?.Actor ?? EventActor.User(actor)));
+            EventEnvelopeScope.Begin(new EventOrigin("kun.identity", EventEnvelopeScope.Current?.Actor ?? EventActor.User(actor)));
         await using var session = await context.OpenAsync(ct).ConfigureAwait(false);
         var db = session.Context;
         await using var transaction = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);

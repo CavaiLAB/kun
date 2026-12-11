@@ -38,8 +38,8 @@ public sealed class SignupUnitTests
         Assert.Equal((30, 30), (Default("codeAvailability", "perSourcePerMinute"), options.CodeChecksPerSourcePerMinute));
         Assert.Equal(("86", "86"), (properties.GetProperty("defaultCountryCode").GetProperty("default").GetString(), options.DefaultCountryCode));
         Assert.Equal(TenancySignupOptions.DefaultReserved, properties.GetProperty("code").GetProperty("properties").GetProperty("reserved").GetProperty("default").EnumerateArray().Select(item => item.GetString()!));
-        // 组件目录里的 Schema 与代码真相源语义一致（qian-plugin sync 派生，清单门禁比对摘要）。
-        using var published = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "plugins/qian.tenancy.signup/schemas/config.schema.json")));
+        // 组件目录里的 Schema 与代码真相源语义一致（kun-plugin sync 派生，清单门禁比对摘要）。
+        using var published = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "plugins/kun.tenancy.signup/schemas/config.schema.json")));
         Assert.True(JsonElement.DeepEquals(schema.RootElement, published.RootElement));
     }
 
@@ -146,7 +146,7 @@ public sealed class SignupUnitTests
     [Fact]
     public void 清单的optionalInject与入口代码一致_权限目录与UI清单符合规格_状态机给通过与驳回标humanOnly与确认()
     {
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "plugins/qian.tenancy.signup/.qian-plugin/plugin.json")));
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "plugins/kun.tenancy.signup/.kun-plugin/plugin.json")));
         var optional = manifest.RootElement.GetProperty("optionalInject").EnumerateArray().Select(key => key.GetString()!).ToArray();
         Assert.Equal([AuthzDefinition.SuperadminBypassKey.Name, TenancySignupDefinition.MessengerKey.Name], optional);
         Assert.Equal(optional, TenancySignupComponent.OptionalInject.Select(key => key.Name));
@@ -157,17 +157,17 @@ public sealed class SignupUnitTests
         Assert.Equal(["TenancySignup"], manifest.RootElement.GetProperty("provides").EnumerateArray().Select(key => key.GetString()));
         Assert.Empty(optional.Intersect(inject)); Assert.DoesNotContain(TenancySignupDefinition.Key.Name, optional);
 
-        using var permissions = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "plugins/qian.tenancy.signup/metadata/permissions.json")));
+        using var permissions = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "plugins/kun.tenancy.signup/metadata/permissions.json")));
         var application = Assert.Single(permissions.RootElement.EnumerateArray());
         Assert.Equal("application", application.GetProperty("resource").GetString());
         Assert.Equal(["read", "approve", "reject"], application.GetProperty("actions").EnumerateArray().Select(item => item.GetString()));
         Assert.Equal(("critical", "high"), (application.GetProperty("risk").GetProperty("approve").GetString(), application.GetProperty("risk").GetProperty("reject").GetString()));
 
-        using var ui = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "plugins/qian.tenancy.signup/ui/manifest.json")));
-        Assert.Equal("/remotes/qian.tenancy.signup/mf-manifest.json", ui.RootElement.GetProperty("federation").GetProperty("manifest").GetString());
+        using var ui = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "plugins/kun.tenancy.signup/ui/manifest.json")));
+        Assert.Equal("/remotes/kun.tenancy.signup/mf-manifest.json", ui.RootElement.GetProperty("federation").GetProperty("manifest").GetString());
         Assert.Equal(["ApplicationsPage"], ui.RootElement.GetProperty("federation").GetProperty("exposes").EnumerateArray().Select(item => item.GetString()));
         var page = Assert.Single(ui.RootElement.GetProperty("pages").EnumerateArray());
-        Assert.Equal(("/tenant-applications", "ApplicationsPage", "qian.tenancy.signup:application:read", "开通申请", 20),
+        Assert.Equal(("/tenant-applications", "ApplicationsPage", "kun.tenancy.signup:application:read", "开通申请", 20),
             (page.GetProperty("route").GetString(), page.GetProperty("expose").GetString(), page.GetProperty("permission").GetString(),
                 page.GetProperty("nav").GetProperty("title").GetString(), page.GetProperty("nav").GetProperty("order").GetInt32()));
 

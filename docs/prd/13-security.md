@@ -51,10 +51,10 @@
 
 | 层 | 对象 | 判定点（PEP） | 决策依据与存储 | 阶段 |
 |---|---|---|---|---|
-| **L0 租户隔离** | 所有业务数据 | ① `qian.gateway` 验签后注入 `tenant_id`；② 每服务入口的租户解析中间件 / 消息订阅器 / Saga 执行器建作用域；③ EF 全局过滤 + 插入自动填充；④ PostgreSQL RLS（`FORCE ROW LEVEL SECURITY` + `WITH CHECK`） | 令牌 claim `tenant_id`；`tenancy.tenant`；每张业务表的 `tenant_id` 列与 RLS 策略 | S1 |
-| **L1 角色** | 平台超管；租户 Owner / Admin / 开发者 / 使用者；自定义角色 | `qian.authz` 求值：有效角色 = 直接授予 ∪ 经组织 / 岗位 / 用户组获得 | `authz.role`、`authz.role_assignment`（主体类型 × 主体 id） | S1（职责分离约束 S3） |
+| **L0 租户隔离** | 所有业务数据 | ① `kun.gateway` 验签后注入 `tenant_id`；② 每服务入口的租户解析中间件 / 消息订阅器 / Saga 执行器建作用域；③ EF 全局过滤 + 插入自动填充；④ PostgreSQL RLS（`FORCE ROW LEVEL SECURITY` + `WITH CHECK`） | 令牌 claim `tenant_id`；`tenancy.tenant`；每张业务表的 `tenant_id` 列与 RLS 策略 | S1 |
+| **L1 角色** | 平台超管；租户 Owner / Admin / 开发者 / 使用者；自定义角色 | `kun.authz` 求值：有效角色 = 直接授予 ∪ 经组织 / 岗位 / 用户组获得 | `authz.role`、`authz.role_assignment`（主体类型 × 主体 id） | S1（职责分离约束 S3） |
 | **L2 功能权限** | 应用、菜单、页面、按钮、API 端点、流程、打印等（资源类型由插件注册） | 端点声明权限点 → ASP.NET Core 策略 / Mediator 行为 / gRPC 拦截器调用 `IPermissionChecker.Check`；缺省拒绝 | `authz.permission_definition`（清单派生）、`authz.grant`、`authz.resource_type` | S1 |
-| **L3 资源实例** | 应用 / 表单 / 流程 / 报表 / 文件夹的所有者、编辑者、查看者、共享人；市场授权 | `qian.authz` 内置 ACL 表查询（S2）；OpenFGA 适配插件（S3，仅层级继承与共享，不做行过滤） | `authz.resource_acl`；OpenFGA 元组经 Outbox 同步 | S2 可选 / S3 |
+| **L3 资源实例** | 应用 / 表单 / 流程 / 报表 / 文件夹的所有者、编辑者、查看者、共享人；市场授权 | `kun.authz` 内置 ACL 表查询（S2）；OpenFGA 适配插件（S3，仅层级继承与共享，不做行过滤） | `authz.resource_acl`；OpenFGA 元组经 Outbox 同步 | S2 可选 / S3 |
 | **L4 数据权限（行级）** | 列表、查询、导出、报表、API 的记录集 | `IDataPermissionFilter` 把条件树 + 系统变量编译为 EF / SQL 谓词，在数据引擎唯一入口注入；与 L0 RLS 叠加；覆盖读、改、删、导出全部路径 | `authz.data_scope_rule`（条件树 JSON、全部数据标志）；系统变量目录 | S2（契约 S1） |
 | **L5 字段** | 字段可见 / 可编辑 / 脱敏 | 读：投影或按脱敏规则替换；写：白名单之外的字段拒绝；前端框架按元数据渲染，以服务端为准 | `authz.field_policy`；字段敏感度标签 | S2 |
 | **L6 上下文条件（ABAC）** | IP、时间窗、端类型、套餐、数据密级、step-up、Agent 委派 | 作为条件挂在 L1–L4 规则上；Agent 有效权限 = 委托人权限 ∩ scope | 规则 JSON 中的 `conditions[]`；令牌 `acr / amr / act / profile` | S1 部分（IP、端、step-up）/ S4 |
@@ -75,7 +75,7 @@
 
 ### 13.2.2 判定端口语义
 
-`Kun.Authorization` 只定义端口，`qian.authz` 提供内置实现，OpenFGA / OPA 为 S3 可选适配插件。端口语义如下，所有入口（ASP.NET Core 策略、Mediator 行为、gRPC 拦截器、数据引擎、MCP 门面）只能经它们判定，不得自行读取授权表：
+`Kun.Authorization` 只定义端口，`kun.authz` 提供内置实现，OpenFGA / OPA 为 S3 可选适配插件。端口语义如下，所有入口（ASP.NET Core 策略、Mediator 行为、gRPC 拦截器、数据引擎、MCP 门面）只能经它们判定，不得自行读取授权表：
 
 | 方法 | 输入 | 输出 | 用途 |
 |---|---|---|---|
@@ -97,7 +97,7 @@
 
 ### 13.3.1 令牌内容
 
-**用户访问令牌**（`qian.identity` 签发，非对称签名，短时）：
+**用户访问令牌**（`kun.identity` 签发，非对称签名，短时）：
 
 ```
 iss   规范 issuer（每环境一个）
@@ -116,7 +116,7 @@ sid, iat, nbf, exp, jti
 
 **选择令牌**：命中多个 Membership 时签发 5 分钟、只能换正式令牌的受限令牌。
 
-**S2S 令牌**（`qian.gateway` 换签下行，与下游智能体平台契约同形、各签各的，Q15）：
+**S2S 令牌**（`kun.gateway` 换签下行，与下游智能体平台契约同形、各签各的，Q15）：
 
 ```
 iss / aud[]（每服务一个）/ sub / tenant_id / project_id? / roles[]（粗粒度角色代码）/ scope / session_id / iat, nbf, exp, jti
@@ -130,7 +130,7 @@ plugin_id（服务主体为插件时）
 
 | 规则 | 内容 |
 |---|---|
-| 两类会话 | SSO 会话（`qian.identity` 持有，sid cookie 不透明）与应用会话（各前端 / 插件）分离 |
+| 两类会话 | SSO 会话（`kun.identity` 持有，sid cookie 不透明）与应用会话（各前端 / 插件）分离 |
 | refresh | 设备级 refresh 令牌、轮换、重用检测即吊销整族 |
 | 索引 | 服务端会话表 + 用户 → 会话索引，可按用户、按租户、按设备吊销 |
 | 登录策略（租户可覆盖） | 单端登录（同端类型后踢先，PC / 移动分别判定）或并发上限 2–10（默认 5）；空闲 / 绝对超时；IP 白名单（超管例外须策略显式）；上次登录提示 |
@@ -164,8 +164,8 @@ plugin_id（服务主体为插件时）
 │    TLS 终止、HTTP 安全头、连接级限流、WAF 规则（可选）                        │
 │    不做：鉴权、租户解析、业务路由                                            │
 ├──────────────────────────────────────────────────────────────────────────┤
-│ 1. qian.gateway（Kun.Gateway 加固；业务 API 边界）                           │
-│    强制认证（只信任 qian.identity 单 issuer）、aud 校验、identity_revision   │
+│ 1. kun.gateway（Kun.Gateway 加固；业务 API 边界）                           │
+│    强制认证（只信任 kun.identity 单 issuer）、aud 校验、identity_revision   │
 │    白名单转发、路由级限流、可信代理、私钥热轮换、Cookie 会话换 60s S2S、      │
 │    「插件未挂载」路由拦截（R32）、匿名路由只放行标「匿名可用」的能力（S3 外链）  │
 │    不做：业务权限判定、行级过滤                                              │
@@ -177,7 +177,7 @@ plugin_id（服务主体为插件时）
 │    幂等键、dryRun；非 HTTP 入口（消费者 / Saga / Outbox / 作业）按消息或实例的  │
 │    tenant_id 回灌作用域                                                     │
 ├──────────────────────────────────────────────────────────────────────────┤
-│ 3. 数据引擎唯一入口（qian.dynamic-data，S2；S1 为 qian.data 的仓储层）         │
+│ 3. 数据引擎唯一入口（kun.dynamic-data，S2；S1 为 kun.data 的仓储层）         │
 │    「资源 + 动作 + 行级」三段式：L2 资源动作 → L4 谓词注入 → L5 字段投影 /       │
 │    写白名单；Filter AST → 参数化 SQL + 标识符白名单；强制租户与软删谓词；        │
 │    值翻译按需批量；数据日志同事务                                             │
@@ -197,7 +197,7 @@ plugin_id（服务主体为插件时）
 | 层 | 典型失败 | 处置 |
 |---|---|---|
 | Traefik | 证书过期、安全头缺失 | 可观测告警；不影响鉴权正确性 |
-| `qian.gateway` | 配置了多 issuer 过渡开关未关闭；`aud` 未校验；限流未挂路由 | 生产环境以「强制装配」替代 opt-in；配置项由 Apollo 校验器拒绝不安全值 |
+| `kun.gateway` | 配置了多 issuer 过渡开关未关闭；`aud` 未校验；限流未挂路由 | 生产环境以「强制装配」替代 opt-in；配置项由 Apollo 校验器拒绝不安全值 |
 | 服务 PEP | 新端点忘记声明权限点；流式方法绕过拦截器 | C3 / C4 门禁扫描 100% 端点；缺省拒绝使漏声明表现为 403 而不是放行 |
 | 数据引擎 | Filter AST 透传客户端 `tenant_id`；标识符未走白名单 | 契约 lint 拒绝租户字段；SQL 生成只接受编译后模型中的标识符 |
 | RLS | 新表未建策略；事务外读到空集被当成「没数据」 | C8 门禁；事务外读在集成测试中断言为缺陷 |
@@ -250,12 +250,12 @@ plugin_id（服务主体为插件时）
 
 规则：
 - **第三方代码永不进共享进程**；组合包与声明式表面对所有 tier 开放（应用 = 组合包 + marketplace 条目，ISV 应用即 `policy.tier: partner` 的组合包，R28；原「`bundle` 对所有 tier 开放」R22 据此改读），按 tier 收紧的是组合包内各组件的 `runtime.form` 与 `policy.sandbox`：`partner / private / community` 的组件不得使用 `module`，`service` 仅在 S3 沙箱策略另行开放；校验器与装载器（Resolve 阶段拒绝为非 `system / official` 组件加载程序集）两道检查互为冗余（specs/component-model.md §11.1）。
-- **默认强制验签**：未签名或签名不符直接安装失败，不是警告。签名在清单外：代码制品 = 清单 + 文件摘要 + SBOM 打成 OCI 制品，cosign 出独立签名与证明；元数据包与 SKILL.md 用「文件 URI + SHA-256 + 字节数」清单 + 分离签名；市场文件 `.qian/marketplace.json` 用 Ed25519 分离签名，公钥须命中客户端信任根（specs/component-model.md §11.5）。
+- **默认强制验签**：未签名或签名不符直接安装失败，不是警告。签名在清单外：代码制品 = 清单 + 文件摘要 + SBOM 打成 OCI 制品，cosign 出独立签名与证明；元数据包与 SKILL.md 用「文件 URI + SHA-256 + 字节数」清单 + 分离签名；市场文件 `.kun/marketplace.json` 用 Ed25519 分离签名，公钥须命中客户端信任根（specs/component-model.md §11.5）。
 - **按 digest 引用**：清单里只接受 `@sha256:`；标签引用安装失败。
 - **审核分级**：免费元数据模板快审；付费或带代码走安全审查；权限扩大、付费模式变更触发复审。
 - **工具描述哈希钉死**（S3）：注册表保存已批准能力的「名称 + 描述 + 规范化 inputSchema」哈希，变更即下线待复审；`schemaSha256` 变即旧授权失效。
 - **发布者撤销与黑名单**：命中即自动卸载并通知租户管理员。
-- **未验签市场条目只允许无代码组件**（R40）：未签名市场或未命中信任根的条目需 `--allow-unverified` 才参与 `qian add` 解析，且只允许安装无代码组件（`runtime` 为空）、tier 最高 `community`；`qian list` 持续标记 `unverified`。
+- **未验签市场条目只允许无代码组件**（R40）：未签名市场或未命中信任根的条目需 `--allow-unverified` 才参与 `kun add` 解析，且只允许安装无代码组件（`runtime` 为空）、tier 最高 `community`；`kun list` 持续标记 `unverified`。
 - **hooks `command` 类型仅限 `system / official`，argv 不经 shell**（R41）：`hooks.json` 的 `command` 是 argv 数组，不经 shell 解释（无管道、重定向、通配），在受限执行器中运行（工作目录为组件目录、环境变量白名单、默认超时 30s / 上限 600s、无网络除非 `policy.egress` 非空）；平台宿主默认关闭 `command` 执行，`platform` profile 需显式开启，`gateway` / `identity` profile 拒绝开启；`commands/*.md` 的内联 shell 遵守同一规则并须被 `allowed-tools` 逐条覆盖，`community / private` 组件出现内联 shell 即校验失败。
 - **连接器 = 为某个 seam 注册 Provider 的组件**（R28 / R38）：`connector` 不是 `runtime.form`；清单上 `provides[]` 写「注册表键:名称」（如 `Identity.Connectors:oidc`）向该 seam 的注册表子服务按名称注册，`policy.egress[]` 声明允许的出网目标（为空 = 默认拒绝出网），`runtime.form` 按实现取 `module` 或 `service`；出网只经出口代理，白名单来自 `policy.egress`（§13.8）。
 
@@ -266,12 +266,12 @@ plugin_id（服务主体为插件时）
 | 段 | 内容 | 运行时强制点 |
 |---|---|---|
 | `platform[]` | 如 `tenant:read`、`user:read`、`file:write`、`notify:send` | 服务 PEP 以插件主体身份判定 |
-| `data[]` | 字符串数组，每项是一个跨组件数据访问目标，如 `qian.sample.crm:customer`（R120 ⑥；v1 的 `{ entity, access }` 对象形状不再使用） | 数据引擎唯一入口；每插件独立 PG schema 与数据库角色，不得直连他人表 |
+| `data[]` | 字符串数组，每项是一个跨组件数据访问目标，如 `kun.sample.crm:customer`（R120 ⑥；v1 的 `{ entity, access }` 对象形状不再使用） | 数据引擎唯一入口；每插件独立 PG schema 与数据库角色，不得直连他人表 |
 | `policy.egress[]`（原 `permissions.egress`，R28 升为 `policy` 顶层字段；seam Provider 组件必填） | 允许出网目标 `<host>[:<port>]`（小写，host 可带 `*.` 前缀匹配子域）；为空 = 默认拒绝出网 | 生成 NetworkPolicy / 出口网关规则；私网与云元数据地址默认阻断；`hooks.json`、`.mcp.json` 的 `url` 域名必须在其中 |
 | `secrets[]` | `{ name, scope }` 只有名字；`name` 为精确路径或末尾 `/*` 前缀，`scope` 为 `platform` / `tenant` / `dev` | `ISecretResolver` 在使用点解析，永不回传明文 |
 | `ui.connectSrc[]` | 前端允许连接的源 | 生成 CSP `connect-src`；MF2 远程只能从白名单加载 |
 
-与之相对，`metadata/permissions.json`（原 `provides.permissions`，R37）是插件定义的、可被授予他人的权限点；两者都由 `qian.authz` 登记。
+与之相对，`metadata/permissions.json`（原 `provides.permissions`，R37）是插件定义的、可被授予他人的权限点；两者都由 `kun.authz` 登记。
 
 ### 13.6.3 运行时强制点
 
@@ -288,11 +288,11 @@ plugin_id（服务主体为插件时）
 | 规则 | 内容 | 阶段 |
 |---|---|---|
 | 唯一来源 | 密钥只能来自 K8s Secret（或后续的 Infisical 运行时解析）；配置、清单、事件、日志、审计中只出现 `secretRef{ name, backend, version }` | S1 |
-| Apollo 边界 | 只存平台 / 服务级非敏感配置与 secretRef；租户级配置不进 Apollo；Portal 接运维侧 Authentik OIDC、不公网；发布事件进 `qian.audit`；webhook 扫描拦截疑似密钥键名与值 | S1 |
+| Apollo 边界 | 只存平台 / 服务级非敏感配置与 secretRef；租户级配置不进 Apollo；Portal 接运维侧 Authentik OIDC、不公网；发布事件进 `kun.audit`；webhook 扫描拦截疑似密钥键名与值 | S1 |
 | 配置 Schema | 插件配置以 JSON Schema 2020-12 声明，`sensitive: true` 字段只能填 secretRef；取值范围进 Schema；运行期变更先校验、失败保留上一份有效值并告警 | S1 |
 | K8s Secret | K3s 开启静态加密（`--secrets-encryption`）；仓库只存模板 / 键名 / secretRef；Secret 以文件形式挂载（KeyPerFile），不进环境变量明文日志 | S1 |
 | Infisical | 现状为「纸面权威」；补 Operator / ESO 或应用内 `ISecretResolver` 解析后才算运行时权威 —— **过渡态（2026-10）** | S1 评估 |
-| 轮换 | `qian.identity` JWKS 轮换（新旧并存窗口）；`qian.gateway` S2S 私钥热轮换；连接器客户端凭据按 `version` 轮换，可由管理端显式指定上一版的交接期限（至多 24 小时），仅可按版本读取。成员代持令牌轮换后立即撤下旧值 | S1 |
+| 轮换 | `kun.identity` JWKS 轮换（新旧并存窗口）；`kun.gateway` S2S 私钥热轮换；连接器客户端凭据按 `version` 轮换，可由管理端显式指定上一版的交接期限（至多 24 小时），仅可按版本读取。成员代持令牌轮换后立即撤下旧值 | S1 |
 | 凭据回传 | 任何详情接口不回传密钥 / 密码 / 连接串明文；参考平台「数据库连接密码可回传还原」是反例 | S1 |
 | 服务间信任 | 控制面 ↔ 数据面走 S2S 令牌（mTLS 可选）；回调（调度、外部任务、Webhook）带签名或令牌 + 幂等键 + 超时 + 租户路由；不接受「请求头存在即信任」 | S1 |
 | 对称密钥 | 不使用共享对称密钥作跨服务信任；不存在带默认值的 AES Key | S1 |
@@ -311,7 +311,7 @@ plugin_id（服务主体为插件时）
 | 用户注销 | 注销 = 停用 + 脱敏 + 数据导出（PIPL）；管理员禁止自助注销；SSO 同步删除只置禁用 | S3 |
 | 软删与回收站 | 业务记录软删为默认；破坏性命令带试运行与影响行数预估；元数据版本可回滚 | S1 |
 | 数据日志 | 新建 / 编辑 / 删除 / 导入写字段级差异，同事务；不覆盖删除与导入的做法是反例 | S1 schema / S2 接入 |
-| 数据接口 SQL 文本 | 只读数据库账号由平台供给（平台 PG 中每租户绑定 RLS 的只读角色，运行时按租户切换）、语句超时、行数上限、参数化、禁止多语句、审计；高级权限 = 独立权限点 `qian.data-api:sql:author`（默认不在开发者角色内，租户管理员显式授予）；发布需租户管理员批准（R11 / R25） | S2 |
+| 数据接口 SQL 文本 | 只读数据库账号由平台供给（平台 PG 中每租户绑定 RLS 的只读角色，运行时按租户切换）、语句超时、行数上限、参数化、禁止多语句、审计；高级权限 = 独立权限点 `kun.data-api:sql:author`（默认不在开发者角色内，租户管理员显式授予）；发布需租户管理员批准（R11 / R25） | S2 |
 | 出网与 SSRF | 连接器 / Webhook / 任意 URL 代理一律经出口代理：域名白名单（清单 `egress`）、阻断私网与云元数据地址、不携带用户令牌外发 | S1（平台自有出网点：OIDC 发现、企业微信、SMTP、短信、Apollo、对象存储）/ S2（低代码连接器与第三方出网点） |
 | 备份与恢复 | 专属 PG 的备份加密、恢复演练纳入阶段退出准则（§14）；高隔离档独立备份 | S1 |
 | 多租户缓存 / 存储 | 缓存键与对象存储路径带租户前缀；共享 Redis 不与 L1 平台组件混用 `allkeys-lru` 实例 | S1 |
@@ -452,7 +452,7 @@ CREATE INDEX ON identity.session (tenant_id) WHERE revoked_at IS NULL;
 
 -- 权限点（由插件清单派生，平台表）
 CREATE TABLE authz.permission_definition (
-  code               text PRIMARY KEY,                     -- 如 qian.crm:customer.export
+  code               text PRIMARY KEY,                     -- 如 kun.crm:customer.export
   plugin_id          text NOT NULL,
   resource_type      text NOT NULL,                        -- 由插件注册的资源类型
   action             text NOT NULL,
@@ -473,7 +473,7 @@ CREATE TABLE authz.grant (
   subject_type       text NOT NULL CHECK (subject_type IN ('membership','org','position','group','role','client','agent')),
   subject_id         uuid NOT NULL,
   permission_code    text REFERENCES authz.permission_definition(code),
-  resource_ref       text,                                 -- URN qian:{tenant}:{app}:{type}:{id}；L3 实例授权时使用
+  resource_ref       text,                                 -- URN kun:{tenant}:{app}:{type}:{id}；L3 实例授权时使用
   conditions         jsonb,                                -- L6 上下文条件（IP、时间窗、端）
   source             text NOT NULL CHECK (source IN ('direct','policy_pack','default_role','entitlement')),
   granted_by         uuid NOT NULL,
@@ -553,8 +553,8 @@ CREATE TABLE audit.chain_state (                           -- 链头持久化，
 
 | # | 过渡态 | 目标态 | 落点 |
 |---|---|---|---|
-| G1 | 无任何鉴权抽象（无 `IPermissionChecker`、策略、`[Authorize]`） | `Kun.Authorization` 端口 + `qian.authz` 实现 | ADR-006 |
-| G2 | 网关外部 issuer 只能配一个 | `qian.identity` 唯一 issuer；多 issuer 仅作过渡开关 | ADR-005 |
+| G1 | 无任何鉴权抽象（无 `IPermissionChecker`、策略、`[Authorize]`） | `Kun.Authorization` 端口 + `kun.authz` 实现 | ADR-006 |
+| G2 | 网关外部 issuer 只能配一个 | `kun.identity` 唯一 issuer；多 issuer 仅作过渡开关 | ADR-005 |
 | G3 | OIDC 客户端不发 `code_verifier`、不校验 nonce、无 refresh / client_credentials、discovery 不刷新 | 全部补齐；OIDC 一致性测试 | ADR-005 |
 | G4 | 会话无用户 → 会话索引；无后通道登出；日志打印明文 sid | 会话中心重做；只记 sid 哈希 | §13.3 |
 | G5 | CSRF 推迟 | Cookie 方案上线即带 CSRF | §13.3 |

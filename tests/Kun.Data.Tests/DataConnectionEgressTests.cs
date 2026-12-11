@@ -151,7 +151,7 @@ public sealed class DataConnectionEgressTests
     {
         var services = new ServiceCollection();
         if (environment is not null)
-            services.AddSingleton<IHostEnvironment>(new HostingEnvironment { EnvironmentName = environment, ApplicationName = "qian-tests" });
+            services.AddSingleton<IHostEnvironment>(new HostingEnvironment { EnvironmentName = environment, ApplicationName = "kun-tests" });
         before?.Invoke(services);
         services.AddKunDataConnections((_, builder) => builder.UseNpgsql("Host=127.0.0.1"), options);
         after?.Invoke(services);

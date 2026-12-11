@@ -3,7 +3,7 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: qian-pm-board
+  name: kun-pm-board
   namespace: argocd
 spec:
   project: default
@@ -13,7 +13,7 @@ spec:
     targetRevision: main
   destination:
     server: https://kubernetes.default.svc
-    namespace: qian-tools
+    namespace: kun-tools
   syncPolicy:
     automated:
       prune: false

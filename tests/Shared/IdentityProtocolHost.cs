@@ -40,14 +40,14 @@ internal static class IdentityProtocolHost
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     // 新地址的端口要在构建宿主前确定：建表、挂载期间被占时换端口从头启动（S1-QA-014）。沿用已停主节点的地址时端口是给定的，不换。
-    internal static Task<Running> Start(PostgresFixture postgres, Running? primary = null, Guid? serviceTenant = null, string serviceClient = "machine", string serviceScope = "qian.api", bool rotateSigningKey = false, bool reuseAddress = false) =>
+    internal static Task<Running> Start(PostgresFixture postgres, Running? primary = null, Guid? serviceTenant = null, string serviceClient = "machine", string serviceScope = "kun.api", bool rotateSigningKey = false, bool reuseAddress = false) =>
         reuseAddress ? StartOn(primary!.Issuer, postgres, primary, serviceTenant, serviceClient, serviceScope, rotateSigningKey)
             : LoopbackPort.StartAsync(port => StartOn($"http://127.0.0.1:{port}/", postgres, primary, serviceTenant, serviceClient, serviceScope, rotateSigningKey));
 
     private static async Task<Running> StartOn(string address, PostgresFixture postgres, Running? primary, Guid? serviceTenant, string serviceClient, string serviceScope, bool rotateSigningKey)
     {
         var issuer = primary?.Issuer ?? address;
-        using var rsa = RSA.Create(2048); var cert = new CertificateRequest("CN=Qian integration", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
+        using var rsa = RSA.Create(2048); var cert = new CertificateRequest("CN=Kun integration", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
             .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
         var secret = primary?.Secret ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         X509Certificate2? retired = null;
@@ -64,12 +64,12 @@ internal static class IdentityProtocolHost
         builder.Services.AddSingleton<ITenantContext>(new AsyncLocalTenantContext()); builder.Services.AddKunEventBus(_ => { });
         builder.Services.AddKunData<IdentityDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(IdentityDbContext.Schema));
         builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
-        builder.Services.AddAuthentication("qian.identity.signin").AddCookie("qian.identity.signin");
+        builder.Services.AddAuthentication("kun.identity.signin").AddCookie("kun.identity.signin");
         var web = new OpenIddictApplicationDescriptor { ClientId = "web", ClientSecret = secret, ClientType = ClientTypes.Confidential, ConsentType = ConsentTypes.Implicit };
         web.RedirectUris.Add(new Uri(issuer + "callback")); web.PostLogoutRedirectUris.Add(new Uri(issuer + "signed-out"));
         web.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.Endpoints.EndSession,
             Permissions.Endpoints.Revocation, Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken,
-            Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "qian.api"]);
+            Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "kun.api"]);
         var machine = new OpenIddictApplicationDescriptor { ClientId = serviceClient, ClientSecret = secret, ClientType = ClientTypes.Confidential, ConsentType = ConsentTypes.Implicit };
         machine.Permissions.UnionWith([Permissions.Endpoints.Token, Permissions.Endpoints.Introspection, Permissions.Endpoints.Revocation,
             Permissions.GrantTypes.ClientCredentials, Permissions.Prefixes.Scope + serviceScope]);
@@ -81,7 +81,7 @@ internal static class IdentityProtocolHost
             AllowLoopbackHttp = true,
             SigningCertificates = retired is null ? [cert] : [cert, retired],
             EncryptionCertificates = retired is null ? [cert] : [cert, retired],
-            Clients = [new() { Application = publicWeb, Resources = ["https://api.qian.test"] }, new() { Application = web, Resources = ["https://api.qian.test"], BackchannelLogoutUri = new Uri(issuer + "_test/backchannel") }, new() { Application = machine, Resources = ["https://api.qian.test"], TenantId = serviceTenant, PluginId = serviceTenant is null ? null : "qian.sample.crm" }]
+            Clients = [new() { Application = publicWeb, Resources = ["https://api.kun.test"] }, new() { Application = web, Resources = ["https://api.kun.test"], BackchannelLogoutUri = new Uri(issuer + "_test/backchannel") }, new() { Application = machine, Resources = ["https://api.kun.test"], TenantId = serviceTenant, PluginId = serviceTenant is null ? null : "kun.sample.crm" }]
         }, builder.Environment);
         var app = builder.Build(); app.UseKunIdentityServer(); app.UseAuthentication(); app.MapKunIdentityServer();
         var person = Guid.CreateVersion7(); var tenant = Guid.CreateVersion7(); var sid = Guid.CreateVersion7();
@@ -90,7 +90,7 @@ internal static class IdentityProtocolHost
         {
             new Claim("sub", person.ToString()), new Claim("tenant_id", tenant.ToString()), new Claim("membership_id", Guid.CreateVersion7().ToString()),
             new Claim("identity_revision", "0"), new Claim("sid", sid.ToString()), new Claim("amr", "pwd"), new Claim("permissions", "must-never-escape")
-        }, "test-account")), authenticationScheme: "qian.identity.signin"));
+        }, "test-account")), authenticationScheme: "kun.identity.signin"));
         // 仅测试程序集：宿主自带账号服务时没有 /api/identity/csrf，确认页提交决定用的防伪令牌由宿主自己发。
         app.MapGet("/_test/csrf", (HttpContext http, Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery) =>
         {
@@ -108,14 +108,14 @@ internal static class IdentityProtocolHost
         {
             var sql = scope.ServiceProvider.GetRequiredService<IdentityDbContext>().GetService<IMigrator>().GenerateScript();
             await using var db = new NpgsqlConnection(postgres.ConnectionString); await db.OpenAsync(Ct);
-            await using var command = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_qian_identity CASCADE;" + sql +
-                "GRANT USAGE ON SCHEMA plugin_qian_identity TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_identity TO qian_app;", db);
+            await using var command = new NpgsqlCommand("DROP SCHEMA IF EXISTS plugin_kun_identity CASCADE;" + sql +
+                "GRANT USAGE ON SCHEMA plugin_kun_identity TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_identity TO kun_app;", db);
             await command.ExecuteNonQueryAsync(Ct);
         }
         var loader = new PluginLoader(app.Services);
         await loader.MountAsync([
-            new(new PluginEntry("data", "qian.data", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new DataPlugin(), [DataDefinition.Key]),
-            new(new PluginEntry("identity", "qian.identity.server", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { issuer })), new IdentityServerPlugin(new AccountFixture()), [IdentityDefinition.Key])], Ct);
+            new(new PluginEntry("data", "kun.data", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new DataPlugin(), [DataDefinition.Key]),
+            new(new PluginEntry("identity", "kun.identity.server", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { issuer })), new IdentityServerPlugin(new AccountFixture()), [IdentityDefinition.Key])], Ct);
         Assert.True(loader.GetState("identity", ScopeKey.Global) == PluginState.Ready, loader.GetFailure("identity", ScopeKey.Global)?.ToString());
         // 启动失败（含端口被占）先释放这次建的宿主，LoopbackPort 才能换端口重来。
         try { await app.StartAsync(Ct); }
@@ -149,7 +149,7 @@ internal static class IdentityProtocolHost
                 ["client_id"] = client,
                 ["redirect_uri"] = client == "public" ? issuer + "public-callback" : Redirect,
                 ["response_type"] = "code",
-                ["scope"] = "openid offline_access qian.api",
+                ["scope"] = "openid offline_access kun.api",
                 ["nonce"] = nonce,
                 ["code_challenge_method"] = "S256",
                 ["code_challenge"] = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)))

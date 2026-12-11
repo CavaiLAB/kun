@@ -50,7 +50,7 @@ public sealed partial class EventTests
             Assert.All(seen.Rows, row => Assert.Equal(tenant, row.TenantId));
             Assert.Contains(seen.Rows, row => row.Id == seen.CustomerId);
             Assert.DoesNotContain(seen.Rows, row => owners.TryGetValue(row.Id, out var owner) && owner != tenant);
-            Assert.Equal(("qian.sample.crm", Writer), (seen.Producer, seen.Actor));
+            Assert.Equal(("kun.sample.crm", Writer), (seen.Producer, seen.Actor));
         }
         // 重叠确实发生：探针停在一个租户的事件里时，对端处理着另一个租户的事件，两边的观察都取自重叠期间，且各自只见本租户。
         var overlapping = probe.Seen.Concat(probe.PeerSeen).Where(seen => seen.DuringOverlap).ToArray();
@@ -67,7 +67,7 @@ public sealed partial class EventTests
         Assert.All(probe.Scopes.GroupBy(scope => scope.EventId), entries => Assert.True(entries.Count() >= 3, entries.Key + " 只经传播器进入了 " + entries.Count() + " 次"));
         // 幂等记录在 handler 返回之后才写入，handler 里记下观察不代表键已经写好：等到键出现再断言。
         await using var keys = await ConnectionMultiplexer.ConnectAsync(redis.ConnectionString);
-        var expected = probe.Seen.SelectMany(seen => ProbedSubscriptions.Select(subscription => "idemp:qian.sample.crm." + subscription + ":" + seen.EventId)).ToArray();
+        var expected = probe.Seen.SelectMany(seen => ProbedSubscriptions.Select(subscription => "idemp:kun.sample.crm." + subscription + ":" + seen.EventId)).ToArray();
         await UntilAsync(async () => (await Task.WhenAll(expected.Select(key => keys.GetDatabase().KeyExistsAsync(key)))).All(exists => exists), "幂等记录没有全部写入");
     }
 
@@ -89,7 +89,7 @@ public sealed partial class EventTests
         Assert.Equal(A, positive.Tenant);
         Assert.Contains(probe.Scopes, scope => scope.EventId == positive.EventId && scope.Authorized == Guid.Parse(A) && scope.Rejected is null);
 
-        // 反例：绕过 Outbox 发布器直接发到 qian.events，消息体或 AMQP 头的 tenant_id 不满足契约。
+        // 反例：绕过 Outbox 发布器直接发到 kun.events，消息体或 AMQP 头的 tenant_id 不满足契约。
         var crafted = new (string Name, KunEventEnvelope Envelope, Func<string, string> Body, string? Header)[]
         {
             ("missing", Envelope(customer.Id, A), json => Without(json, "tenant_id"), A),
@@ -99,9 +99,9 @@ public sealed partial class EventTests
             ("platform", Envelope(customer.Id, null), json => json, null),
         };
         foreach (var (_, envelope, body, header) in crafted) await RawPublishAsync(rabbit, envelope, body(envelope.ToJson()), header);
-        var probeDeadLetter = KunEventTopology.DeadLetterQueue("qian.sample.crm", "tenant-probe");
+        var probeDeadLetter = KunEventTopology.DeadLetterQueue("kun.sample.crm", "tenant-probe");
         await UntilAsync(async () => await MessagesAsync(rabbit, probeDeadLetter) == crafted.Length, "反例没有全部进死信队列");
-        await UntilAsync(async () => await MessagesAsync(rabbit, KunEventTopology.DeadLetterQueue("qian.sample.crm", "customer-created")) == crafted.Length,
+        await UntilAsync(async () => await MessagesAsync(rabbit, KunEventTopology.DeadLetterQueue("kun.sample.crm", "customer-created")) == crafted.Length,
             "参考宿主自己的订阅没有拒绝反例");
         // 结束态：两个主队列的 messages（就绪加未确认）都为 0，反例在死信队列里，之后不会再有投递。
         await UntilAsync(async () => await MessagesAsync(rabbit, TenantProbeQueue) == 0 && await MessagesAsync(rabbit, CustomerCreatedQueue) == 0, "主队列没有清空");
@@ -110,7 +110,7 @@ public sealed partial class EventTests
         Assert.Equal(0, await MessagesAsync(rabbit, TenantProbeQueue));
         var dead = await DrainAsync(rabbit, probeDeadLetter);
         Assert.Equal(crafted.Select(item => item.Envelope.EventId.ToString("D")).Order(), dead.Select(message => message.BasicProperties.MessageId!).Order());
-        var reasons = dead.ToDictionary(message => Guid.Parse(message.BasicProperties.MessageId!), message => Encoding.UTF8.GetString((byte[])message.BasicProperties.Headers!["x-qian-reason"]!));
+        var reasons = dead.ToDictionary(message => Guid.Parse(message.BasicProperties.MessageId!), message => Encoding.UTF8.GetString((byte[])message.BasicProperties.Headers!["x-kun-reason"]!));
         Assert.Equal(["invalid_envelope", "tenant_mismatch", "tenant_rejected", "tenant_mismatch", "platform_event"], crafted.Select(item => reasons[item.Envelope.EventId]));
         // 原文里两个 tenant_id 的那条由传播器判定拒绝（两个订阅各进入一次）；其余在进入租户之前就被信封或 AMQP 头的核对拦下，传播器没有被调用。
         var duplicate = crafted[2].Envelope.EventId;
@@ -121,8 +121,8 @@ public sealed partial class EventTests
         await using var keys = await ConnectionMultiplexer.ConnectAsync(redis.ConnectionString);
         foreach (var (_, envelope, _, _) in crafted)
         {
-            Assert.False(await keys.GetDatabase().KeyExistsAsync("idemp:qian.sample.crm.tenant-probe:" + envelope.EventId));
-            Assert.False(await keys.GetDatabase().KeyExistsAsync("idemp:qian.sample.crm.customer-created:" + envelope.EventId));
+            Assert.False(await keys.GetDatabase().KeyExistsAsync("idemp:kun.sample.crm.tenant-probe:" + envelope.EventId));
+            Assert.False(await keys.GetDatabase().KeyExistsAsync("idemp:kun.sample.crm.customer-created:" + envelope.EventId));
         }
     }
 }

@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Kun.Lifecycle;
 
 /// <summary>清单分发的稳定入口；程序化适配模式由 LifecyclePlugin 保留。</summary>
-[KunPlugin("qian.lifecycle")]
+[KunPlugin("kun.lifecycle")]
 [KunConfigSchema(ComponentConfiguration.Schema)]
 [DelegatePlugin(typeof(LifecyclePlugin))]
 [Provides(typeof(LifecycleDefinition), nameof(LifecycleDefinition.Key))]

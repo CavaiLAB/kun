@@ -18,15 +18,15 @@ public sealed class KunFilesOptions
 public static class KunFilesExtensions
 {
     /// <summary>
-    /// 在宿主的 AddKunMediator 中登记 qian.files 的六个能力（presign-upload、complete-upload、get、download-url、delete、quota）；
-    /// <paramref name="source"/> 返回当前请求可注入 Files 的组件上下文（通常是 qian.files 条目按请求租户收窄的上下文），请求体不能选择它。
+    /// 在宿主的 AddKunMediator 中登记 kun.files 的六个能力（presign-upload、complete-upload、get、download-url、delete、quota）；
+    /// <paramref name="source"/> 返回当前请求可注入 Files 的组件上下文（通常是 kun.files 条目按请求租户收窄的上下文），请求体不能选择它。
     /// 宿主另须 AddKunData&lt;FilesDbContext&gt; 并在 AddKunEventBus 中 RegisterFilesEvents。
     /// </summary>
     public static KunMediatorBuilder AddKunFiles(this KunMediatorBuilder builder, Func<IServiceProvider, IPluginContext> source,
         Action<KunFilesOptions>? configure = null, string channel = "api")
     {
         ArgumentNullException.ThrowIfNull(builder); ArgumentNullException.ThrowIfNull(source);
-        if (builder.Services.Any(service => service.ServiceType == typeof(FilesCapabilitySource))) throw new InvalidOperationException("qian.files 的能力不能重复登记。");
+        if (builder.Services.Any(service => service.ServiceType == typeof(FilesCapabilitySource))) throw new InvalidOperationException("kun.files 的能力不能重复登记。");
         builder.Services.AddOptions<KunFilesOptions>();
         if (configure is not null) builder.Services.Configure(configure);
         builder.Services.AddSingleton(new FilesCapabilitySource(source));

@@ -10,7 +10,7 @@ namespace Kun.Tenancy;
 public sealed class TenancyDbContext(DbContextOptions<TenancyDbContext> options, ITenantContext tenant) : KunStrictDbContext(options, tenant)
 {
     /// <summary>与 Data 的插件 schema 约定一致。</summary>
-    public const string Schema = "plugin_qian_tenancy";
+    public const string Schema = "plugin_kun_tenancy";
     internal DbSet<TenantRow> Tenants => Set<TenantRow>();
     internal DbSet<TenantAdminRow> Administrators => Set<TenantAdminRow>();
     internal DbSet<TenantProvisionStepRow> ProvisionSteps => Set<TenantProvisionStepRow>();

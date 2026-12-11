@@ -25,7 +25,7 @@ public sealed class PublicClientTests(PostgresFixture postgres) : IClassFixture<
 
     // 与平台宿主给官方客户端的权限相同：授权、令牌、结束会话与撤销端点，授权码与刷新两种授权方式，没有客户端凭据。
     private static readonly string[] Granted = [Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.Endpoints.EndSession, Permissions.Endpoints.Revocation,
-        Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "qian.api"];
+        Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "kun.api"];
 
     private static IdentityClientRegistration DesktopClient()
     {
@@ -59,8 +59,8 @@ public sealed class PublicClientTests(PostgresFixture postgres) : IClassFixture<
         await using var host = await AccountsHost.Start(postgres, clients: [DesktopClient()]);
         var (browser, person, _) = await SignedIn(host);
         // 登记成公开的本机应用，不存密钥；Kun 的客户端镜像记为 public。
-        Assert.Equal("public|native|", await host.Text($"SELECT client_type || '|' || coalesce(application_type, '') || '|' || coalesce(client_secret, '') FROM plugin_qian_identity.open_iddict_applications WHERE client_id = '{Desktop}'"));
-        Assert.Equal("public", await host.Text($"SELECT type FROM plugin_qian_identity.clients WHERE client_id = '{Desktop}'"));
+        Assert.Equal("public|native|", await host.Text($"SELECT client_type || '|' || coalesce(application_type, '') || '|' || coalesce(client_secret, '') FROM plugin_kun_identity.open_iddict_applications WHERE client_id = '{Desktop}'"));
+        Assert.Equal("public", await host.Text($"SELECT type FROM plugin_kun_identity.clients WHERE client_id = '{Desktop}'"));
 
         var redirect = $"http://127.0.0.1:{Port()}/callback";
         var authorization = await Authorize(browser, Desktop, redirect);
@@ -202,9 +202,9 @@ public sealed class PublicClientTests(PostgresFixture postgres) : IClassFixture<
             ["code_verifier"] = secret.Verifier
         })));
         // 客户端凭据：不带密钥时协议库要求先认证客户端（invalid_request），带了密钥也不是这个客户端能用的授权方式（unauthorized_client），都拿不到令牌。
-        var machine = await Token(browser, new() { ["grant_type"] = "client_credentials", ["client_id"] = Desktop, ["scope"] = "qian.api" });
+        var machine = await Token(browser, new() { ["grant_type"] = "client_credentials", ["client_id"] = Desktop, ["scope"] = "kun.api" });
         Assert.Equal((HttpStatusCode.BadRequest, "invalid_request"), Error(machine));
-        var forged = await Token(browser, new() { ["grant_type"] = "client_credentials", ["client_id"] = Desktop, ["client_secret"] = "not-a-secret", ["scope"] = "qian.api" });
+        var forged = await Token(browser, new() { ["grant_type"] = "client_credentials", ["client_id"] = Desktop, ["client_secret"] = "not-a-secret", ["scope"] = "kun.api" });
         Assert.Equal((HttpStatusCode.BadRequest, "unauthorized_client"), Error(forged));
         Assert.False(machine.Body.TryGetProperty("access_token", out _) || forged.Body.TryGetProperty("access_token", out _));
     }
@@ -263,7 +263,7 @@ public sealed class PublicClientTests(PostgresFixture postgres) : IClassFixture<
             ["client_id"] = client,
             ["redirect_uri"] = redirect,
             ["response_type"] = "code",
-            ["scope"] = "openid offline_access qian.api",
+            ["scope"] = "openid offline_access kun.api",
             ["nonce"] = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(24))
         };
         if (method is not null)

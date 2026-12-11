@@ -58,7 +58,7 @@ public sealed class ClusterObservabilityTests(PostgresFixture postgres) : IClass
         var operatorPerson = await AccountSupport.CreatePerson(host, "平台运营", platform: true);
         var stubAuthz = new StubSuperadminPlugin(operatorPerson.Person.Id.ToString("D"));
         await host.Loader.MountAsync(
-            [new(new PluginEntry("authz", "qian.authz", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
+            [new(new PluginEntry("authz", "kun.authz", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
                 stubAuthz, [AuthzDefinition.SuperadminBypassKey])],
             Ct);
         await host.Loader.WhenIdleAsync(Ct);
@@ -126,7 +126,7 @@ public sealed class ClusterObservabilityTests(PostgresFixture postgres) : IClass
                     useInCluster = false,
                     apiServerUrl = "https://k3s-api.observability.test:6443",
                     bearerToken = "k3s-sa-secret-token-xyz",
-                    defaultNamespace = "qian"
+                    defaultNamespace = "kun"
                 },
                 otel = new
                 {
@@ -382,7 +382,7 @@ public sealed class ClusterObservabilityTests(PostgresFixture postgres) : IClass
                         {
                             new
                             {
-                                metadata = new { name = "kun-platform-0", @namespace = "qian", creationTimestamp = "2026-12-10T00:00:00Z" },
+                                metadata = new { name = "kun-platform-0", @namespace = "kun", creationTimestamp = "2026-12-10T00:00:00Z" },
                                 spec = new { nodeName = "k3s-worker-01", containers = new[] { new { resources = new { requests = new { cpu = "500m", memory = "512Mi" } } } } },
                                 status = new { phase = "Running", containerStatuses = new[] { new { restartCount = 0 } } }
                             }

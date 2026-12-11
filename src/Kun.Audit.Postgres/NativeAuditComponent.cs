@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Kun.Audit.Postgres;
 
 /// <summary>原生 PostgreSQL 审计的唯一组件入口。</summary>
-[KunPlugin("qian.audit.native")]
+[KunPlugin("kun.audit.native")]
 [KunConfigSchema(NativeAuditConfiguration.Schema)]
 [DelegatePlugin(typeof(NativeAuditPlugin))]
 [Provides(typeof(AuditDefinition), nameof(AuditDefinition.Key))]

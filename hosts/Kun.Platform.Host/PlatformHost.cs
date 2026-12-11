@@ -89,7 +89,7 @@ public static class PlatformHost
     private static readonly string[] JobSwitches = ["--migrate-only", PlatformOperatorBootstrap.Argument, PlatformSystemRevisions.Argument];
 
     /// <summary>
-    /// 配置源与网关宿主相同：<c>appsettings.json</c>（及环境名文件）→ <c>QIAN_</c> 前缀环境变量 → 命令行；内容根是程序目录。
+    /// 配置源与网关宿主相同：<c>appsettings.json</c>（及环境名文件）→ <c>KUN_</c> 前缀环境变量 → 命令行；内容根是程序目录。
     /// Job 开关（<c>--migrate-only</c>、<c>--bootstrap-operator</c>、<c>--install-system-revisions</c>）不带值，交给命令行配置之前先去掉——否则它们会把紧跟的参数（如 <c>--environment=…</c>）吞成自己的值。
     /// </summary>
     public static WebApplicationBuilder CreateBuilder(string[] args)
@@ -100,7 +100,7 @@ public static class PlatformHost
         builder.Configuration.Sources.Clear();
         builder.Configuration.SetBasePath(AppContext.BaseDirectory).AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
             .AddJsonFile("appsettings." + builder.Environment.EnvironmentName + ".json", optional: true, reloadOnChange: false)
-            .AddEnvironmentVariables("QIAN_").AddCommandLine(settings);
+            .AddEnvironmentVariables("KUN_").AddCommandLine(settings);
         return builder;
     }
 
@@ -130,7 +130,7 @@ public static class PlatformHost
     }
 
     /// <summary>
-    /// 健康端点（匿名）、平台表面（受众 <c>qian-platform</c>）、扩展端点（平台受众），以及运营端点组（受众 <c>qian-operations</c>）：租户运营接口与经
+    /// 健康端点（匿名）、平台表面（受众 <c>jiangxin-platform</c>）、扩展端点（平台受众），以及运营端点组（受众 <c>jiangxin-operations</c>）：租户运营接口与经
     /// <see cref="PlatformHostComposition.AddOperations"/> 挂上的端点。映射完核对运营端点组与声明的运营前缀一致，不一致即抛错。
     /// </summary>
     public static WebApplication MapKunPlatform(this WebApplication app, PlatformHostComposition composition)
@@ -171,6 +171,6 @@ internal sealed class PlatformSecretAudit(Func<IPluginContext> source) : ISecret
         var inputHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(access.Reference)));
         var trace = Activity.Current?.TraceId.ToHexString() ?? ActivityTraceId.CreateRandom().ToHexString();
         await context.Audit().AppendPlatformAsync(context, new AuditRecord(Guid.CreateVersion7(), null, "service", access.Caller, null,
-            "qian.config:secret:resolve", "1.0.0", inputHash, "api", null, access.Outcome, trace, DateTimeOffset.UtcNow, payload.RootElement), cancellationToken).ConfigureAwait(false);
+            "kun.config:secret:resolve", "1.0.0", inputHash, "api", null, access.Outcome, trace, DateTimeOffset.UtcNow, payload.RootElement), cancellationToken).ConfigureAwait(false);
     }
 }

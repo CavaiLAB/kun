@@ -37,7 +37,7 @@ var gateway = new GatewayConfiguration(Required("Gateway:IdentityIssuer"), Requi
 {
     RateLimits = new GatewayRateLimits
     {
-        KeyPrefix = builder.Configuration["Gateway:RateLimits:KeyPrefix"] ?? "qian:gateway:rate",
+        KeyPrefix = builder.Configuration["Gateway:RateLimits:KeyPrefix"] ?? "kun:gateway:rate",
         WindowSeconds = RateLimit("WindowSeconds", 60),
         IpPermitLimit = RateLimit("IpPermitLimit", 100),
         TenantPermitLimit = RateLimit("TenantPermitLimit", 100),
@@ -61,7 +61,7 @@ builder.Services.AddKunNativeData(new("audit_platform", auditRoles.PlatformLogin
     _ => ValueTask.FromResult(ReadCredential(Required("ConnectionFiles:PlatformAudit"))), auditTables));
 builder.Services.AddSingleton<IProxyConfigFilter>(new GatewayProxyTimeouts(builder.Configuration.GetSection("Gateway:Clusters")));
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(ReadCredential(Required("ConnectionFiles:Redis"))));
-builder.Services.AddDataProtection().SetApplicationName("qian.gateway")
+builder.Services.AddDataProtection().SetApplicationName("kun.gateway")
     .PersistKeysToFileSystem(new DirectoryInfo(Required("Identity:DataProtectionKeysDirectory")));
 var observer = new GatewaySecretAudit();
 builder.Services.AddSingleton<ISecretAccessObserver>(observer);
@@ -69,8 +69,8 @@ const string identitySecret = "secretRef://platform/identity/client-secret";
 builder.Services.AddKunSecrets(new SecretResolverOptions
 {
     MountRoot = Required("Identity:SecretMountRoot"),
-    Bindings = [new(identitySecret, new KubernetesSecretLocation("qian", "identity", "client-secret"))],
-    Policies = [new("qian.identity.client", [new("identity/*", "platform")], [new("identity/*", "platform")])]
+    Bindings = [new(identitySecret, new KubernetesSecretLocation("kun", "identity", "client-secret"))],
+    Policies = [new("kun.identity.client", [new("identity/*", "platform")], [new("identity/*", "platform")])]
 });
 builder.Services.AddKunIdentityClient(new IdentityClientOptions
 {
@@ -78,13 +78,13 @@ builder.Services.AddKunIdentityClient(new IdentityClientOptions
     ClientId = Required("Identity:ClientId"),
     Resource = gateway.IdentityAudience,
     RedirectUri = new Uri(Required("Identity:RedirectUri")),
-    Scopes = ["openid", "offline_access", "qian.api"],
+    Scopes = ["openid", "offline_access", "kun.api"],
     PathPrefix = "/auth",
     RequireHttpsMetadata = !builder.Environment.IsDevelopment(),
     RequireSecureCookies = !builder.Environment.IsDevelopment() || !string.Equals(builder.Configuration["Identity:RequireSecureCookies"], "false", StringComparison.OrdinalIgnoreCase),
     AllowedReturnPaths = ["/"],
     DefaultReturnPath = "/",
-    SessionKeyPrefix = "qian:gateway:sessions:"
+    SessionKeyPrefix = "kun:gateway:sessions:"
 });
 builder.Services.AddKunGatewayShell();
 builder.Services.AddKunGateway(gateway, IdentityClientDefaults.SessionScheme);
@@ -120,7 +120,7 @@ using var auditConfig = JsonDocument.Parse(new JsonObject
     ["platformRole"] = auditRoles.PlatformLogin,
     ["maxAttempts"] = 6
 }.ToJsonString());
-// 配置组件跟随配置源：Apollo（缺省）或只读宿主配置根的 qian.config（staging 过渡形状，R150 ①）。
+// 配置组件跟随配置源：Apollo（缺省）或只读宿主配置根的 kun.config（staging 过渡形状，R150 ①）。
 using var configConfig = JsonDocument.Parse(configurationOptions.UseApollo ? new JsonObject
 {
     ["appId"] = Required("Apollo:AppId"),
@@ -129,13 +129,13 @@ using var configConfig = JsonDocument.Parse(configurationOptions.UseApollo ? new
     ["namespaces"] = new JsonArray(builder.Configuration.GetSection("Apollo:Namespaces").GetChildren().Select(item => (JsonNode?)JsonValue.Create(item.Value)).ToArray())
 }.ToJsonString() : "{}");
 await loader.MountAsync([
-    Definition("data", "qian.data.native", new NativeDataComponent(), dataConfig.RootElement, NativeDataDefinition.Key),
+    Definition("data", "kun.data.native", new NativeDataComponent(), dataConfig.RootElement, NativeDataDefinition.Key),
     configurationOptions.UseApollo
-        ? Definition("config", "qian.config.apollo", new ApolloConfigurationPlugin(), configConfig.RootElement, ConfigDefinition.Key)
-        : Definition("config", "qian.config", new ConfigurationPlugin(), configConfig.RootElement, ConfigDefinition.Key),
-    Definition("audit", "qian.audit.native", new NativeAuditComponent(), auditConfig.RootElement, AuditDefinition.Key, CommandPolicies.AuditKey),
-    Definition("identity", "qian.identity.client", new IdentityClientComponent(), identityConfig.RootElement, IdentityDefinition.Key),
-    Definition("gateway", "qian.gateway", new GatewayComponent(), gatewayJson, GatewayDefinition.Key)
+        ? Definition("config", "kun.config.apollo", new ApolloConfigurationPlugin(), configConfig.RootElement, ConfigDefinition.Key)
+        : Definition("config", "kun.config", new ConfigurationPlugin(), configConfig.RootElement, ConfigDefinition.Key),
+    Definition("audit", "kun.audit.native", new NativeAuditComponent(), auditConfig.RootElement, AuditDefinition.Key, CommandPolicies.AuditKey),
+    Definition("identity", "kun.identity.client", new IdentityClientComponent(), identityConfig.RootElement, IdentityDefinition.Key),
+    Definition("gateway", "kun.gateway", new GatewayComponent(), gatewayJson, GatewayDefinition.Key)
 ]);
 foreach (var id in new[] { "data", "config", "audit", "identity", "gateway" })
     if (loader.GetState(id, ScopeKey.Global) != PluginState.Ready)
@@ -165,7 +165,7 @@ internal sealed partial class HostJson : JsonSerializerContext;
 
 internal static partial class HostLog
 {
-    [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "qian.gateway 全部业务组件已就绪；dynamic-code={DynamicCode}")]
+    [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "kun.gateway 全部业务组件已就绪；dynamic-code={DynamicCode}")]
     internal static partial void Ready(ILogger logger, bool dynamicCode);
 }
 
@@ -180,6 +180,6 @@ internal sealed class GatewaySecretAudit : ISecretAccessObserver
         var inputHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(access.Reference)));
         var trace = Activity.Current?.TraceId.ToHexString() ?? ActivityTraceId.CreateRandom().ToHexString();
         await source.Audit().AppendPlatformAsync(source, new AuditRecord(Guid.CreateVersion7(), null, "service", access.Caller, null,
-            "qian.config:secret:resolve", "1.0.0", inputHash, "api", null, access.Outcome, trace, DateTimeOffset.UtcNow, payload.RootElement), cancellationToken);
+            "kun.config:secret:resolve", "1.0.0", inputHash, "api", null, access.Outcome, trace, DateTimeOffset.UtcNow, payload.RootElement), cancellationToken);
     }
 }

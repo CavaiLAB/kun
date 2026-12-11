@@ -12,14 +12,14 @@
 |---|---|---|---|
 | Kun（自研 .NET 10 微服务框架） | MIT | 四层依赖、Result 错误模型、显式注册的 Mediator、Outbox 与稳定事件 ID、schema-per-service、RLS、PublicAPI 门禁 | 引入代码（NuGet + CalVer 锁版本）；S1 修关键缺口，上游 PR 优先 |
 | 下游智能体平台（同一所有者的 Agent 运行时项目） | 内部项目 | 文档体系与 PRD 体例、前端工程规范与令牌架构、S2S JWT claim 形状、事件信封、工具元数据、Higress 治理契约、部署三层范式 | 引入代码仅限四处：审计拦截器、租户主数据模型、OIDC 授权码实现、通知通道范式；其余只借鉴思路 |
-| 对标项目（见 ADR-020 §1）：三类 Agent 时代组件化设计 | 以引入时在仓库内核验为准（其中「一切皆插件」运行时为 MIT） | ① 文件即组件与一键安装：组件目录按领域分文件夹、每个组件是带 front matter 的 Markdown 或一份 JSON、`npx … --yes` 一条命令安装、健康检查与目录网站；② `plugin.json` 清单 + 若干声明式表面（skills / agents / commands / hooks / MCP）+ `marketplace.json` 目录市场（条目只写来源与策略）；③ 「一切皆插件」运行时：无特权内核、服务 / 类型化事件 / 可逆副作用、`inject` 声明依赖、能力 seam 三角色、scope 遮蔽与 restrict、profile / 组合包 / patch 层叠、文档由代码生成并设 CI 新鲜度门禁 | 只借鉴设计：.NET 侧自研同语义 `Kun.Runtime`、`qian` CLI 与 `.qian-plugin/plugin.json` / `.qian/marketplace.json` 格式；TypeScript 侧（前端框架外壳、CLI）公共 API 为 `@cavailab/qian-runtime`，S1 内部以固定版本 vendor 的 Cordis（MIT）作为实现、薄适配层对齐我们的语义（已拍板，ADR-020 §7 第 1 条，见下一行） |
+| 对标项目（见 ADR-020 §1）：三类 Agent 时代组件化设计 | 以引入时在仓库内核验为准（其中「一切皆插件」运行时为 MIT） | ① 文件即组件与一键安装：组件目录按领域分文件夹、每个组件是带 front matter 的 Markdown 或一份 JSON、`npx … --yes` 一条命令安装、健康检查与目录网站；② `plugin.json` 清单 + 若干声明式表面（skills / agents / commands / hooks / MCP）+ `marketplace.json` 目录市场（条目只写来源与策略）；③ 「一切皆插件」运行时：无特权内核、服务 / 类型化事件 / 可逆副作用、`inject` 声明依赖、能力 seam 三角色、scope 遮蔽与 restrict、profile / 组合包 / patch 层叠、文档由代码生成并设 CI 新鲜度门禁 | 只借鉴设计：.NET 侧自研同语义 `Kun.Runtime`、`kun` CLI 与 `.kun-plugin/plugin.json` / `.kun/marketplace.json` 格式；TypeScript 侧（前端框架外壳、CLI）公共 API 为 `@cavailab/kun-runtime`，S1 内部以固定版本 vendor 的 Cordis（MIT）作为实现、薄适配层对齐我们的语义（已拍板，ADR-020 §7 第 1 条，见下一行） |
 | Rspress 2.0 | MIT | 文档站生成器：MDX、内置搜索、`llms.txt` 与 SSG-MD、组件预览 / 演练场 / API 生成插件 | 引入使用（ADR-013 D13.18）；配套 DocFX（MIT）生成 .NET API 参考、Scalar（MIT）渲染 OpenAPI |
-| Cordis | MIT | TS 侧「一切皆插件」运行时实现：ctx / inject / 可逆副作用 / 五种分发 / scope / loader 与 HMR | 引入代码：S1 以固定版本 vendor 为 `@cavailab/qian-runtime` 的内部实现，对外只暴露 `@cavailab/qian-runtime`，TCK 以我们的语义为准、可替换为自研（ADR-020 §7 第 1 条）；.NET 侧不引入 |
-| OpenIddict | Apache-2.0 | OIDC / OAuth 2.1 服务器实现 | 引入代码（`qian.identity` 的协议层） |
+| Cordis | MIT | TS 侧「一切皆插件」运行时实现：ctx / inject / 可逆副作用 / 五种分发 / scope / loader 与 HMR | 引入代码：S1 以固定版本 vendor 为 `@cavailab/kun-runtime` 的内部实现，对外只暴露 `@cavailab/kun-runtime`，TCK 以我们的语义为准、可替换为自研（ADR-020 §7 第 1 条）；.NET 侧不引入 |
+| OpenIddict | Apache-2.0 | OIDC / OAuth 2.1 服务器实现 | 引入代码（`kun.identity` 的协议层） |
 | Apollo（配置中心） | Apache-2.0 | 配置中心服务与公开 HTTP 协议 | 运维侧使用；.NET provider 自研（官方 SDK 只作 PoC） |
-| Higress | Apache-2.0 | AI 网关、模型路由、MCP 托管、token 限流 | 运维侧使用；Qian 只写 Provider Adapter 与路由配置 |
+| Higress | Apache-2.0 | AI 网关、模型路由、MCP 托管、token 限流 | 运维侧使用；Kun 只写 Provider Adapter 与路由配置 |
 | GPUStack | Apache-2.0 | OpenAI 兼容的模型推理上游、模型生命周期 | 运维侧使用；通过 Provider Adapter 接入 |
-| Nacos | Apache-2.0 | AI 资产 / MCP 注册（收窄后职责） | 运维侧使用；不承担 Qian 配置职责 |
+| Nacos | Apache-2.0 | AI 资产 / MCP 注册（收窄后职责） | 运维侧使用；不承担 Kun 配置职责 |
 | Traefik | MIT | 北向入口 | 运维侧使用 |
 | PostgreSQL | PostgreSQL License | 唯一一等数据库；RLS | 运维侧使用 |
 | Redis | 8.x 起三许可（RSALv2 / SSPLv1 / AGPLv3） | 缓存、幂等、限流背板 | 运维侧使用；私有化交付前核验许可路径 |
@@ -54,9 +54,9 @@
 | React / Vite / TypeScript | MIT / MIT / Apache-2.0 | 基础栈 | 引入代码 |
 | Tailwind CSS v4 | MIT | 原子化样式与主题变量 | 引入代码 |
 | Base UI | MIT | 无样式原语 | 引入代码；首迭代验证门，不过则整体切 Radix（MIT），不混用 |
-| shadcn/ui | MIT | 源码自有化的组件起点 | 引入代码（拷贝进 `@cavailab/qian-core` 后自有化维护） |
+| shadcn/ui | MIT | 源码自有化的组件起点 | 引入代码（拷贝进 `@cavailab/kun-core` 后自有化维护） |
 | TanStack Table / Virtual / Query | MIT | 数据表格、虚拟滚动、数据获取 | 引入代码（DataTable 基础） |
-| react-hook-form + Ajv | MIT / MIT | 表单状态与 JSON Schema 校验 | 引入代码（react-hook-form 是 SchemaForm 基础；S1-YUE-014 起 SchemaForm 校验解释执行，Ajv 对它只作差分对照；Ajv 运行期仍用于 qian-cli 与 qian-surfaces，构建期用于 plugin-sdk 预编译清单校验器） |
+| react-hook-form + Ajv | MIT / MIT | 表单状态与 JSON Schema 校验 | 引入代码（react-hook-form 是 SchemaForm 基础；S1-YUE-014 起 SchemaForm 校验解释执行，Ajv 对它只作差分对照；Ajv 运行期仍用于 kun-cli 与 kun-surfaces，构建期用于 plugin-sdk 预编译清单校验器） |
 | Zustand | MIT | 轻量状态 | 引入代码 |
 | react-router / i18next | MIT / MIT | 路由、国际化 | 引入代码 |
 | Module Federation 2 | MIT | 外壳运行时加载与共享依赖 | 引入代码 |
@@ -108,4 +108,4 @@
 
 - 2026-10-06：草案 v1。
 - 2026-10-06：组件模型 v2 回填（ADR-020）——17.1 新增「对标项目（见 ADR-020 §1）：三类 Agent 时代组件化设计」一行（文件即组件与一键安装；`plugin.json` + `marketplace.json`；一切皆插件运行时），不写项目名称与链接。
-- 2026-10-07：ADR-020 §7 第 1 条拍板——对标项目行的 TS 侧态度改为「公共 API `@qian/runtime`，S1 内部 vendor Cordis」，并新增 Cordis（MIT，引入代码）一行；对标项目名称仍不写。
+- 2026-10-07：ADR-020 §7 第 1 条拍板——对标项目行的 TS 侧态度改为「公共 API `@kun/runtime`，S1 内部 vendor Cordis」，并新增 Cordis（MIT，引入代码）一行；对标项目名称仍不写。

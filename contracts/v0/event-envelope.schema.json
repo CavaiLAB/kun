@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/contracts/v0/event-envelope.schema.json",
+  "$id": "https://kun.dev/contracts/v0/event-envelope.schema.json",
   "title": "EventEnvelope",
-  "description": "跨进程集成事件（qian.events，PRD 7.10）的信封：与 iClaw events-schema.json 的 EventEnvelope 同形并加 Qian 字段。payload 由事件目录中该 type 的 JSON Schema 约束，信封不约束其内容。进程内运行时事件（emit / waterfall / parallel / serial / bail）不用本信封。",
+  "description": "跨进程集成事件（kun.events，PRD 7.10）的信封：与 iClaw events-schema.json 的 EventEnvelope 同形并加 Kun 字段。payload 由事件目录中该 type 的 JSON Schema 约束，信封不约束其内容。进程内运行时事件（emit / waterfall / parallel / serial / bail）不用本信封。",
   "x-status": "frozen",
   "type": "object",
   "additionalProperties": false,
@@ -39,7 +39,7 @@
       "oneOf": [{ "$ref": "s2s-claims.schema.json#/$defs/Uuid" }, { "type": "null" }]
     },
     "producer": {
-      "description": "发布方组件 id，如 qian.identity.server、qian.sample.crm。",
+      "description": "发布方组件 id，如 kun.identity.server、kun.sample.crm。",
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$"
     },

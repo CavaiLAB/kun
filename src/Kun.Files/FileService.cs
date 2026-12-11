@@ -24,14 +24,14 @@ internal sealed class FilesRuntime(TimeProvider clock, UploadPolicyRegistry poli
     internal void Use(FileStorageMount backend) => _backend = backend;
 
     // 上限：租户配置覆盖（ITenantSettings，经 TEN-004 写入 Registry 合成配置）优先，其次组件配置默认。
-    // 宿主没有 Registry（参考宿主、独立模式）或 Registry 里没有 qian.files 条目时，租户覆盖不可用，回退组件配置。
+    // 宿主没有 Registry（参考宿主、独立模式）或 Registry 里没有 kun.files 条目时，租户覆盖不可用，回退组件配置。
     internal async ValueTask<long> QuotaLimitAsync(CancellationToken cancellationToken)
     {
         if (settings() is { } tenant)
         {
             try
             {
-                if (await tenant.Get<long?>("qian.files", "quota.perTenantBytes", cancellationToken).ConfigureAwait(false) is { } value && value >= 0) return value;
+                if (await tenant.Get<long?>("kun.files", "quota.perTenantBytes", cancellationToken).ConfigureAwait(false) is { } value && value >= 0) return value;
             }
             catch (ServiceNotReadyException) { }
             catch (KeyNotFoundException) { }
@@ -59,7 +59,7 @@ internal static class FileKeys
     internal static string Upload(string storageKey, Guid id) => storageKey[..(storageKey.LastIndexOf('/') + 1)] + id.ToString("D") + FileStorageMount.UploadSuffix;
 }
 
-// IFileService 的实现：每个操作作为 qian.files 的能力经 Kun Mediator 发送，进入 SDK 命令管道（租户、授权、审计与同事务 Outbox）。
+// IFileService 的实现：每个操作作为 kun.files 的能力经 Kun Mediator 发送，进入 SDK 命令管道（租户、授权、审计与同事务 Outbox）。
 internal sealed class FileService(ISender sender, FilesRuntime runtime) : IFileService
 {
     internal FilesRuntime Runtime => runtime;
@@ -156,7 +156,7 @@ internal sealed class UploadPolicyRegistry(DeclaredUploadPolicies? declared = nu
         return Array.AsReadOnly(visible.OrderBy(item => item.Purpose, StringComparer.Ordinal).ToArray());
     }
 
-    internal static Dictionary<string, string> Conflict(ServiceKey key, string name) => new() { ["key"] = key.Name + ":" + name, ["owner"] = "qian.files" };
+    internal static Dictionary<string, string> Conflict(ServiceKey key, string name) => new() { ["key"] = key.Name + ":" + name, ["owner"] = "kun.files" };
 }
 
 internal sealed class Release(Action release) : IDisposable

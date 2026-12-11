@@ -27,18 +27,18 @@ public sealed class SchedulerMinuteTests(SchedulerFixture fixture) : IClassFixtu
             var caller = producer.Caller.Scoped(new ScopeKey("tenant", tenant));
             await caller.Scheduler().ScheduleCron(caller, "minute-" + i, "0 * * * * ?", Target, Parameters, cancellationToken: ct);
         });
-        await SchedulerFixture.WaitUntil(async () => await fixture.Scalar<long>("SELECT count(*) FROM plugin_qian_scheduler.job_runs WHERE status='succeeded'") >= 200, TimeSpan.FromSeconds(135));
+        await SchedulerFixture.WaitUntil(async () => await fixture.Scalar<long>("SELECT count(*) FROM plugin_kun_scheduler.job_runs WHERE status='succeeded'") >= 200, TimeSpan.FromSeconds(135));
         Assert.Equal(200, await fixture.Scalar<long>("SELECT count(*) FROM public.sch_probe_attempts"));
         Assert.Equal(200, await fixture.Scalar<long>("SELECT count(*) FROM public.sch_probe_effects"));
-        Assert.Equal(2, await fixture.Scalar<long>("SELECT count(*) FROM (SELECT scheduled_at FROM plugin_qian_scheduler.job_runs GROUP BY scheduled_at HAVING count(*)=100) t"));
-        Assert.Equal(0, await fixture.Scalar<long>("SELECT count(*) FROM (SELECT tenant_id,trigger_id,scheduled_at FROM plugin_qian_scheduler.job_runs GROUP BY 1,2,3 HAVING count(*)<>1) t"));
+        Assert.Equal(2, await fixture.Scalar<long>("SELECT count(*) FROM (SELECT scheduled_at FROM plugin_kun_scheduler.job_runs GROUP BY scheduled_at HAVING count(*)=100) t"));
+        Assert.Equal(0, await fixture.Scalar<long>("SELECT count(*) FROM (SELECT tenant_id,trigger_id,scheduled_at FROM plugin_kun_scheduler.job_runs GROUP BY 1,2,3 HAVING count(*)<>1) t"));
         Assert.Equal(2, await fixture.Scalar<long>("SELECT count(*) FROM (SELECT tenant_id FROM public.sch_probe_effects GROUP BY tenant_id HAVING count(*)=100) t"));
         Assert.Equal(3, await fixture.Scalar<long>("SELECT count(DISTINCT process_id) FROM public.sch_probe_attempts"));
-        using var minutes = JsonDocument.Parse(await fixture.Scalar<string>("SELECT json_agg(m)::text FROM (SELECT scheduled_at,count(*) AS runs FROM plugin_qian_scheduler.job_runs GROUP BY scheduled_at ORDER BY scheduled_at) m"));
+        using var minutes = JsonDocument.Parse(await fixture.Scalar<string>("SELECT json_agg(m)::text FROM (SELECT scheduled_at,count(*) AS runs FROM plugin_kun_scheduler.job_runs GROUP BY scheduled_at ORDER BY scheduled_at) m"));
         SchedulerFixture.Evidence("three-process-minute", new
         {
             processIds = new[] { a.Id, b.Id, c.Id },
-            triggerCount = await fixture.Scalar<long>("SELECT count(*) FROM plugin_qian_scheduler.job_triggers"),
+            triggerCount = await fixture.Scalar<long>("SELECT count(*) FROM plugin_kun_scheduler.job_triggers"),
             attempts = await fixture.Scalar<long>("SELECT count(*) FROM public.sch_probe_attempts"),
             effects = await fixture.Scalar<long>("SELECT count(*) FROM public.sch_probe_effects"),
             minutes = minutes.RootElement.Clone()

@@ -22,7 +22,7 @@ namespace Kun.Sample.Crm;
 /// <summary>参考应用的数据入口；只接受指定内部服务的有效租户 S2S 令牌。</summary>
 public static class CrmApplication
 {
-    public const string ListQueryTag = "qian.sample.crm.customer-list";
+    public const string ListQueryTag = "kun.sample.crm.customer-list";
 
     public static WebApplication Build(string[] args, Action<WebApplicationBuilder>? configure = null, bool mapReadEndpoints = true)
     {

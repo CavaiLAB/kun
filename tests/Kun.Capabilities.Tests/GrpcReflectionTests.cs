@@ -31,12 +31,12 @@ public sealed class GrpcReflectionTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static readonly string[] GlobalScopes = ["global"];
-    private const string Issuer = "qian-contract-test";
-    private const string Audience = "qian-contract-peer";
+    private const string Issuer = "kun-contract-test";
+    private const string Audience = "kun-contract-peer";
     [Fact]
     public async System.Threading.Tasks.Task 真实认证HTTP2反射与实际RPC一致_声明类型漂移拒绝_匿名不能探测()
     {
-        var compiler = new BufProtoCompatibilityProbe(Environment.GetEnvironmentVariable("QIAN_BUF_PATH") ?? throw new InvalidOperationException("缺少真实 proto 检查器。"));
+        var compiler = new BufProtoCompatibilityProbe(Environment.GetEnvironmentVariable("KUN_BUF_PATH") ?? throw new InvalidOperationException("缺少真实 proto 检查器。"));
         var descriptor = FileDescriptorSet.Parser.ParseFrom((await compiler.CompileAsync(Source(), Ct)).Span);
         var files = FileDescriptor.BuildFromByteStrings(descriptor.File.Select(file => file.ToByteString()));
         var service = files.SelectMany(file => file.Services).Single();
@@ -60,7 +60,7 @@ public sealed class GrpcReflectionTests
                 ClockSkew = TimeSpan.Zero
             };
         });
-        builder.Services.AddAuthorizationBuilder().AddPolicy("contracts", policy => policy.RequireAuthenticatedUser().RequireClaim("scope", "qian.registry:contract:read"));
+        builder.Services.AddAuthorizationBuilder().AddPolicy("contracts", policy => policy.RequireAuthenticatedUser().RequireClaim("scope", "kun.registry:contract:read"));
         await using var app = builder.Build(); app.UseAuthentication(); app.UseAuthorization();
         app.MapGrpcService<EchoService>().RequireAuthorization("contracts"); app.MapGrpcService<ReflectionServiceImpl>().RequireAuthorization("contracts");
         await app.StartAsync(Ct);
@@ -68,7 +68,7 @@ public sealed class GrpcReflectionTests
         {
             var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
             using var channel = GrpcChannel.ForAddress(address, new GrpcChannelOptions { HttpHandler = new SocketsHttpHandler { UseProxy = false }, DisposeHttpClient = true }); var invoker = channel.CreateCallInvoker();
-            var token = new JwtSecurityToken(Issuer, Audience, [new Claim("sub", "registry-checker"), new Claim("scope", "qian.registry:contract:read")],
+            var token = new JwtSecurityToken(Issuer, Audience, [new Claim("sub", "registry-checker"), new Claim("scope", "kun.registry:contract:read")],
                 DateTime.UtcNow.AddSeconds(-1), DateTime.UtcNow.AddMinutes(2), new SigningCredentials(key, SecurityAlgorithms.RsaSha256));
             var headers = new Metadata { { "authorization", "Bearer " + new JwtSecurityTokenHandler().WriteToken(token) } };
             using (var call = invoker.AsyncUnaryCall(Binding.Method, null, new CallOptions(headers, cancellationToken: Ct), new StringValue { Value = "real protobuf" }))
@@ -121,12 +121,12 @@ public sealed class GrpcReflectionTests
     {
         var files = new Dictionary<string, ReadOnlyMemory<byte>>(StringComparer.Ordinal)
         {
-            [".qian-plugin/plugin.json"] = JsonSerializer.SerializeToUtf8Bytes(new
+            [".kun-plugin/plugin.json"] = JsonSerializer.SerializeToUtf8Bytes(new
             {
                 id = "test.rpc",
                 version,
                 description = "外部协议准入的真实声明式组件测试。",
-                author = new { name = "Qian" },
+                author = new { name = "Kun" },
                 license = "Apache-2.0",
                 @interface = new { displayName = "协议", category = "testing" },
                 inject = Array.Empty<string>(),
@@ -138,7 +138,7 @@ public sealed class GrpcReflectionTests
             ["echo.proto"] = Source().ReadFile("echo.proto"),
             ["commands/inspect.md"] = Encoding.UTF8.GetBytes("---\ndescription: 只有实际协议探测成功后才公开的声明式命令。\n---\n检查远程服务。\n")
         };
-        var directory = Directory.CreateTempSubdirectory("qian-grpc-contract-artifact-");
+        var directory = Directory.CreateTempSubdirectory("kun-grpc-contract-artifact-");
         try
         {
             foreach (var file in files)

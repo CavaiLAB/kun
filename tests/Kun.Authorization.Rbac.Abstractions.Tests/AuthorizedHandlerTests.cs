@@ -14,7 +14,7 @@ namespace Kun.Authorization.Rbac.Abstractions.Tests;
 
 internal sealed record ProtectedCommand : IRequest<int>, IPermissionProtectedRequest
 {
-    public static IReadOnlyList<string> RequiredPermissions => ["qian.sample.crm:customer:read", "qian.sample.crm:customer:export"];
+    public static IReadOnlyList<string> RequiredPermissions => ["kun.sample.crm:customer:read", "kun.sample.crm:customer:export"];
 }
 internal sealed record EmptyCommand : IRequest<int>, IPermissionProtectedRequest
 {
@@ -61,16 +61,16 @@ public sealed class AuthorizedHandlerTests
         var ct = TestContext.Current.CancellationToken;
         using var host = new ServiceCollection().BuildServiceProvider();
         await using var loader = new PluginLoader(host);
-        await loader.MountAsync([new PluginDefinition(new PluginEntry("tenancy", "qian.tenancy", "1.0.0", ScopeKey.Global, 0,
+        await loader.MountAsync([new PluginDefinition(new PluginEntry("tenancy", "kun.tenancy", "1.0.0", ScopeKey.Global, 0,
             JsonSerializer.SerializeToElement(new { })), new Provider(null), [])], ct);
         var source = loader.GetContext("tenancy", ScopeKey.Global).Scoped(new ScopeKey("tenant", tenant));
 
         Assert.Equal(-1, await sender.Send(new ProtectedCommand(), ct));
-        using (TenantInitializationAccess.Begin(source, "operator", new HashSet<string> { "qian.sample.crm:seed" }))
+        using (TenantInitializationAccess.Begin(source, "operator", new HashSet<string> { "kun.sample.crm:seed" }))
         {
             // 有开户凭据、还没进这条能力的调用：照旧拒绝。
             Assert.Equal(-1, await sender.Send(new ProtectedCommand(), ct));
-            using (TenantInitializationAccess.Enter(source, "qian.sample.crm:seed", typeof(ProtectedCommand), ProtectedCommand.RequiredPermissions))
+            using (TenantInitializationAccess.Enter(source, "kun.sample.crm:seed", typeof(ProtectedCommand), ProtectedCommand.RequiredPermissions))
             {
                 Assert.Equal(42, await sender.Send(new ProtectedCommand(), ct));
                 // 开户分支给权限行为的取法：主体是开户的执行人，判定原因是 tenant_initialization，没有问服务里的判定器。
@@ -150,14 +150,14 @@ public sealed class AuthorizedHandlerTests
         await using var loader = new PluginLoader(services);
         var checker = new Checker(true, []);
         await loader.MountAsync([new PluginDefinition(
-            new PluginEntry("authz", "qian.authz", "0.1.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
+            new PluginEntry("authz", "kun.authz", "0.1.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
             new Provider(checker), [AuthzDefinition.Key])], TestContext.Current.CancellationToken);
         var context = loader.GetContext("authz", ScopeKey.Global);
         Assert.Same(checker, context.Authz());
         await loader.UnmountAsync("authz", ScopeKey.Global, TestContext.Current.CancellationToken);
         Assert.Throws<ObjectDisposedException>(() => context.Authz());
         await loader.MountAsync([new PluginDefinition(
-            new PluginEntry("empty", "qian.empty", "0.1.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
+            new PluginEntry("empty", "kun.empty", "0.1.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
             new Provider(null), [])], TestContext.Current.CancellationToken);
         Assert.Throws<ServiceNotReadyException>(() => loader.GetContext("empty", ScopeKey.Global).Authz());
     }

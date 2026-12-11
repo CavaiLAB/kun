@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/contracts/identity/v1/directory.member.created.v1.schema.json",
+  "$id": "https://kun.dev/contracts/identity/v1/directory.member.created.v1.schema.json",
   "description": "租户成员已建立。不含姓名、账号与联系方式。",
   "type": "object",
   "additionalProperties": false,
@@ -17,10 +17,10 @@
       "minimum": 1
     },
     "membership_id": {
-      "$ref": "https://qian.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
+      "$ref": "https://kun.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
     },
     "person_id": {
-      "$ref": "https://qian.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
+      "$ref": "https://kun.dev/contracts/v0/s2s-claims.schema.json#/$defs/Uuid"
     },
     "status": {
       "type": "string",

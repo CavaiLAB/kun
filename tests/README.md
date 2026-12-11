@@ -25,7 +25,7 @@ tests/
   Kun.EventBus.IntegrationTests/             事件信封、Outbox 和消息代理
   Kun.Files.Tests/                           文件服务与 HTTP 端点
   Kun.Identity.Client.Standalone.Tests/      独立宿主 E2E：只引用 Kun.Identity.Client，对接 Dex（DexFixture）完成登录与登出，并断言依赖闭包
-  Kun.Identity.Client.Tests/                 依赖方：真实 qian-identity（内置账号模型、强制 PKCE）上的服务端换码与 qian.sid 会话、篡改 nonce / iss / state 重放、刷新单飞与轮换（真实 Redis）、登出防伪、卸载、后通道登出；会话主体经 Kun 网关签发器铸 S2S 后下游接受；S2S 契约逐条违约与透传拒绝
+  Kun.Identity.Client.Tests/                 依赖方：真实 kun-identity（内置账号模型、强制 PKCE）上的服务端换码与 kun.sid 会话、篡改 nonce / iss / state 重放、刷新单飞与轮换（真实 Redis）、登出防伪、卸载、后通道登出；会话主体经 Kun 网关签发器铸 S2S 后下游接受；S2S 契约逐条违约与透传拒绝
   Kun.Identity.Server.Tests/                 真实 OpenIddict + PostgreSQL + Kun 客户端协议验收、跨宿主吊销、后通道与密钥轮换；账号模型（Argon2id、标识与绑定守卫、sub 不碰撞、配额）、统一登录流水线（审计、限流与并发、强制改密、租户选择与切换、MFA 不降级）与账号 HTTP 面端到端（可控时钟 + 可控租户目录）、会话中心（吊销即时与旁路、并发上限与单端、租户冻结、真实 Redis 索引与宕机降级、管理面、多副本竞争、日志卫生）
   Kun.Tenancy.Tests/                         租户目录与宿主契约
   Kun.Testing.Containers.Tests/              fixture 自身的集成测试与单元测试
@@ -57,17 +57,17 @@ dotnet test --solution /tmp/kun-tests-a.slnf -c Release --no-build
 外壳与界面包使用仓库根的 pnpm 工作区。运行 `pnpm ui:gates` 检查界面规则，运行 `pnpm e2e:directory` 验收目录选择器。
 
 - 本机跑全量 `dotnet test` 前先补齐 CI 的两个前置，否则 `Kun.Capabilities.Tests` 与 `Kun.Sample.Crm.Tests` 会出现 19 个环境性失败（S1-DEC-019）：
-  - 在仓库根 运行 `pnpm install --frozen-lockfile && pnpm --filter "qian..." build`（装依赖要 GitHub Packages 的令牌，见 `README.md`「前端依赖与包源」）：doctor 用例要调用 `packages/qian-cli/dist/main.js`；
-  - `python3 scripts/prepare_contract_tools.py --destination <目录>`，再导出 `QIAN_BUF_PATH=<目录>/buf` 与 `QIAN_OASDIFF_PATH=<目录>/oasdiff`：能力契约的真实兼容检查器，缺失时相关用例按设计拒绝跳过。
+  - 在仓库根 运行 `pnpm install --frozen-lockfile && pnpm --filter "kun..." build`（装依赖要 GitHub Packages 的令牌，见 `README.md`「前端依赖与包源」）：doctor 用例要调用 `packages/kun-cli/dist/main.js`；
+  - `python3 scripts/prepare_contract_tools.py --destination <目录>`，再导出 `KUN_BUF_PATH=<目录>/buf` 与 `KUN_OASDIFF_PATH=<目录>/oasdiff`：能力契约的真实兼容检查器，缺失时相关用例按设计拒绝跳过。
 - `dotnet test` 走 Microsoft Testing Platform（仓库根 [global.json](../global.json) 的 `test.runner`）；xUnit v3 测试项目是可执行程序，csproj 里写 `<OutputType>Exe</OutputType>`。
 - 单跑一个测试项目用 `dotnet run --project tests/<X>.Tests -c Release`；`dotnet test <项目路径>` 或 `dotnet test --project …` 在部分机器上会报「运行了零个测试、退出码 5」，以 `--solution` 或 `dotnet run` 的结果为准。
-- 已发布组件的 CLI 安装测试单独执行 `pnpm --filter qian test:feed`。设置环境变量 `KUN_PLATFORM_FEED_USER`（GitHub 用户名）与 `KUN_PLATFORM_FEED_TOKEN`（有 `read:packages` 权限的令牌）。测试从 nuget.org 还原稳定版内核、从 GitHub Packages 还原平台包，并检查每个包的实际来源。网络较慢时可另设 `QIAN_PACKAGE_TIMEOUT`（整数秒，缺省 600）。
-- 集成测试需要 Docker。本机没有 Docker 时集成测试**跳过**；在 CI（`CI=true`）或设置了 `QIAN_REQUIRE_DOCKER=1` 时**直接失败**，不会悄悄跳过（C10：集成测试必须跑）。
+- 已发布组件的 CLI 安装测试单独执行 `pnpm --filter kun test:feed`。设置环境变量 `KUN_PLATFORM_FEED_USER`（GitHub 用户名）与 `KUN_PLATFORM_FEED_TOKEN`（有 `read:packages` 权限的令牌）。测试从 nuget.org 还原稳定版内核、从 GitHub Packages 还原平台包，并检查每个包的实际来源。网络较慢时可另设 `KUN_PACKAGE_TIMEOUT`（整数秒，缺省 600）。
+- 集成测试需要 Docker。本机没有 Docker 时集成测试**跳过**；在 CI（`CI=true`）或设置了 `KUN_REQUIRE_DOCKER=1` 时**直接失败**，不会悄悄跳过（C10：集成测试必须跑）。
 - 首次运行要拉镜像。连接器长流用例实等 105 秒，运行身份服务整组时要留出这段时间。
 
 ### 连接器代持与网关流式验收
 
-在仓库根运行 `QIAN_REQUIRE_DOCKER=1 dotnet test --project tests/Kun.Identity.Server.Tests`。如开发机设有 HTTP 代理，将 `127.0.0.1,localhost,::1` 加入 `NO_PROXY` 与 `no_proxy`。测试项目在分片 c，`python3 scripts/dotnet_ci.py images c` 包含所需的 PostgreSQL 16 与 Redis 7。假 OAuth 和 MCP 仅监听本机随机端口。
+在仓库根运行 `KUN_REQUIRE_DOCKER=1 dotnet test --project tests/Kun.Identity.Server.Tests`。如开发机设有 HTTP 代理，将 `127.0.0.1,localhost,::1` 加入 `NO_PROXY` 与 `no_proxy`。测试项目在分片 c，`python3 scripts/dotnet_ci.py images c` 包含所需的 PostgreSQL 16 与 Redis 7。假 OAuth 和 MCP 仅监听本机随机端口。
 
 | 验收范围 | 可执行用例 |
 | --- | --- |
@@ -110,13 +110,13 @@ public sealed class OrderVisibilityTests(InfrastructureFixture infra)
 
 | fixture | 默认镜像（覆盖用的环境变量） | 提供什么 |
 |---|---|---|
-| `PostgresFixture` | `postgres:16-alpine`（`QIAN_TEST_IMAGE_POSTGRES`） | `ConnectionString`：超级用户，做 DDL 与造数；`AppConnectionString`：应用角色 `qian_app`（NOSUPERUSER NOBYPASSRLS，只有 DML 权限）。验证 RLS 必须用应用角色——超级用户会绕过 `FORCE ROW LEVEL SECURITY` |
-| `RedisFixture` | `redis:7-alpine`（`QIAN_TEST_IMAGE_REDIS`） | `ConnectionString` |
-| `RabbitMqFixture` | `rabbitmq:4.3-alpine`（`QIAN_TEST_IMAGE_RABBITMQ`） | `ConnectionString`（AMQP URI）；`Container` 可停启 broker，做「重启后消息不丢」这类韧性测试 |
-| `ApolloFixture` | `python:3.13-alpine` 运行 `apollo_mock.py`（`QIAN_TEST_IMAGE_APOLLO_MOCK`） | `ConfigServiceUri`（即客户端的 `Apollo__ConfigServer__0`）；`PublishAsync`、`DeleteAsync`、`SetAccessKeyAsync`、`SetHoldAsync`、`ResetAsync` |
+| `PostgresFixture` | `postgres:16-alpine`（`KUN_TEST_IMAGE_POSTGRES`） | `ConnectionString`：超级用户，做 DDL 与造数；`AppConnectionString`：应用角色 `kun_app`（NOSUPERUSER NOBYPASSRLS，只有 DML 权限）。验证 RLS 必须用应用角色——超级用户会绕过 `FORCE ROW LEVEL SECURITY` |
+| `RedisFixture` | `redis:7-alpine`（`KUN_TEST_IMAGE_REDIS`） | `ConnectionString` |
+| `RabbitMqFixture` | `rabbitmq:4.3-alpine`（`KUN_TEST_IMAGE_RABBITMQ`） | `ConnectionString`（AMQP URI）；`Container` 可停启 broker，做「重启后消息不丢」这类韧性测试 |
+| `ApolloFixture` | `python:3.13-alpine` 运行 `apollo_mock.py`（`KUN_TEST_IMAGE_APOLLO_MOCK`） | `ConfigServiceUri`（即客户端的 `Apollo__ConfigServer__0`）；`PublishAsync`、`DeleteAsync`、`SetAccessKeyAsync`、`SetHoldAsync`、`ResetAsync` |
 | `InfrastructureFixture` | 以上四个并行启动 | `Postgres`、`Redis`、`RabbitMq`、`Apollo` |
-| `K3sFixture` | `rancher/k3s:v1.31.5-k3s1`（`QIAN_TEST_IMAGE_K3S`），特权容器 | `Kubeconfig`（API Server 已映射到宿主端口）；`KubectlAsync` 在容器内执行 kubectl（含 kustomize），`CopyAsync` 写入待 apply 的清单。K3s 启动时会短暂占满 CPU，容器在就绪前自行退出时重建，最多三次（只重建容器，不重试断言）；用例里的工作负载镜像由集群自行拉取，需要出网 |
-| `DexFixture` | `ghcr.io/dexidp/dex:v2.41.1`（`QIAN_TEST_IMAGE_DEX`） | 独立实现的外部 OIDC 发行方（S1-IDP-005 的独立宿主 E2E）：`Issuer`、`RedirectUri`（登记给公开 PKCE 客户端 `ClientId` 的唯一回调，依赖方须在该端口以 HTTPS 监听）、`Email` / `Password`（本地密码库用户，口令每次随机、配置里只有 bcrypt 哈希）。issuer 要写进配置，宿主端口在启动前选定，不用随机映射 |
+| `K3sFixture` | `rancher/k3s:v1.31.5-k3s1`（`KUN_TEST_IMAGE_K3S`），特权容器 | `Kubeconfig`（API Server 已映射到宿主端口）；`KubectlAsync` 在容器内执行 kubectl（含 kustomize），`CopyAsync` 写入待 apply 的清单。K3s 启动时会短暂占满 CPU，容器在就绪前自行退出时重建，最多三次（只重建容器，不重试断言）；用例里的工作负载镜像由集群自行拉取，需要出网 |
+| `DexFixture` | `ghcr.io/dexidp/dex:v2.41.1`（`KUN_TEST_IMAGE_DEX`） | 独立实现的外部 OIDC 发行方（S1-IDP-005 的独立宿主 E2E）：`Issuer`、`RedirectUri`（登记给公开 PKCE 客户端 `ClientId` 的唯一回调，依赖方须在该端口以 HTTPS 监听）、`Email` / `Password`（本地密码库用户，口令每次随机、配置里只有 bcrypt 哈希）。issuer 要写进配置，宿主端口在启动前选定，不用随机映射 |
 
 - 版本：PostgreSQL 16、Redis 7 与部署基线一致（ADR-017 D17.2）；RabbitMQ 取当前 4.x 稳定线。可通过环境变量选择与预发一致的版本或指定镜像源。
 - 容器口令每次运行随机生成，仓库里没有写死的凭据。
@@ -197,7 +197,7 @@ CRM 参考应用用例在 `Kun.Sample.Crm.Tests`，生产宿主装配与首次�
 
 ### 4.2 依赖图（C19 / G3）
 
-依赖门禁已移到仓库根（S1-KUN-020）：[scripts/check_deps.py](../scripts/check_deps.py) 检查 `Kun.slnx` 里每个可打包的项目，按项目文件里写的档位（`KunTier`：内核档或平台档）与角色（`KunRole`：契约或提供者）判定，不再按 `Qian.` 前缀与 `.Abstractions` 后缀。规则、例外的写法与本机跑法见仓库根 [AGENTS.md](../AGENTS.md)「档位与依赖」，自测与样例在仓库根的 `tests/gates/`。
+依赖门禁已移到仓库根（S1-KUN-020）：[scripts/check_deps.py](../scripts/check_deps.py) 检查 `Kun.slnx` 里每个可打包的项目，按项目文件里写的档位（`KunTier`：内核档或平台档）与角色（`KunRole`：契约或提供者）判定，不再按 `Kun.` 前缀与 `.Abstractions` 后缀。规则、例外的写法与本机跑法见仓库根 [AGENTS.md](../AGENTS.md)「档位与依赖」，自测与样例在仓库根的 `tests/gates/`。
 
 - 本目录的项目写了 `<IsPackable>true</IsPackable>`，就要同时写档位与角色，否则构建报 KUNTIER001。
 - 原来按名字的几条规则这样对应：组件之间只经契约包引用、不依赖平台插件 `Kun.Registry` / `Kun.Lifecycle` / `Kun.Capabilities`，对应规则 P（平台档包只依赖内核档的包与平台档的契约包）；Definition 的 Kun 直接依赖对应规则 D（契约包直接依赖的内核档包只能是契约）。
@@ -237,7 +237,7 @@ CRM 参考应用用例在 `Kun.Sample.Crm.Tests`，生产宿主装配与首次�
 
 | 重新纳入 | 读取方 |
 |---|---|
-| `docs/generated/**` | `Kun.Tenancy.Tests` 的 `TenancyConfigurationTests` 读 `docs/generated/config-catalog.md`，核对 tenancy 的实际配置与发布的配置目录一致。`Kun.Docs.Tests` 只用样例项目测生成器，不读这个目录；派生文档与源码是否一致（新鲜度）由仓库根的 [qian-documentation.yml](../.github/workflows/qian-documentation.yml) 重新生成后比对，它所在的 documentation 区域含 `docs/generated/**` |
+| `docs/generated/**` | `Kun.Tenancy.Tests` 的 `TenancyConfigurationTests` 读 `docs/generated/config-catalog.md`，核对 tenancy 的实际配置与发布的配置目录一致。`Kun.Docs.Tests` 只用样例项目测生成器，不读这个目录；派生文档与源码是否一致（新鲜度）由仓库根的 [kun-documentation.yml](../.github/workflows/kun-documentation.yml) 重新生成后比对，它所在的 documentation 区域含 `docs/generated/**` |
 | `docs/ops/configuration-runbook.md` | `Kun.Platform.AcceptanceTests` 的 `CapabilityInvokeTests` 原样执行手册里的过期回执清理 SQL |
 
 测试或门禁新读一个这类文件时，把它加进那一组（写相对本目录的路径）。门禁作业的触发过滤自检（`python3 scripts/dotnet_ci.py paths-check`）读这一组，按各组匹配式与全局触发清单，从下面三处核对引用的仓库文件，对得上 git 跟踪的文件、而只改该文件的 PR 不跑 dotnet 区域的作业即失败：
@@ -252,7 +252,7 @@ CRM 参考应用用例在 `Kun.Sample.Crm.Tests`，生产宿主装配与首次�
   - 以仓库根为锚的路径才算：`Path(__file__)` 推出的路径与模块顶层赋给名字的这类路径（`ROOT = Path(__file__).resolve().parents[1]`、`SCRIPT = ROOT / "scripts" / "x.py"`）、`Path.cwd()`，在锚上用 `/`、`joinpath`、`os.path.join` 拼的常量段（f-string 取常量前缀）；传给 `Path()`、`os.path.join()`、`open()` 的相对路径字符串按仓库根算（作业在仓库根 下运行这些脚本）。
   - 临时目录等别的锚上拼的路径不算。被测试按名字加载、又被该测试换成临时目录的模块级名字，在函数里不算：`test_check_docs.py` 把 `check_docs.ROOT` 换掉，`check_docs.py` 函数里读的 `docs/` 就是临时目录。
 
-写法约定：读取仓库里的文件，写成仓库根（或上面的锚）后跟常量路径段。自检认不出的写法：路径来自变量、配置、命令行参数或文件内容，目录枚举后按名字筛选（如 `Directory.GetFiles(root)`），以及经外部程序间接读取（测试调用的 qian CLI 是 TypeScript，不在扫描范围）。这些情况改用常量路径，或者手工把读到的文件加进区域表的那一组。各类写法的正反例见 [gates/test_dotnet_ci.py](gates/test_dotnet_ci.py)。
+写法约定：读取仓库里的文件，写成仓库根（或上面的锚）后跟常量路径段。自检认不出的写法：路径来自变量、配置、命令行参数或文件内容，目录枚举后按名字筛选（如 `Directory.GetFiles(root)`），以及经外部程序间接读取（测试调用的 kun CLI 是 TypeScript，不在扫描范围）。这些情况改用常量路径，或者手工把读到的文件加进区域表的那一组。各类写法的正反例见 [gates/test_dotnet_ci.py](gates/test_dotnet_ci.py)。
 
 本机照 CI 只跑一个分片：`python3 scripts/dotnet_ci.py shard a --out /tmp/a.slnf && dotnet test --solution /tmp/a.slnf -c Release --no-build`；仓库根测试的跑法见仓库根 `AGENTS.md` 的「构建与测试」。CI 在 GitHub 托管的 ubuntu-24.04 上跑（自带 Docker），不接自托管 runner（S1-DEC-038 D21）。
 
@@ -291,6 +291,6 @@ KUNEVENT001 落实「集成事件只能在命令 handler 同 scope 发出」：�
 
 ### 能力契约的真实兼容检查
 
-运行 `Kun.Capabilities.Tests` 和客户目录契约挂载用例前，先执行 `python3 scripts/prepare_contract_tools.py --destination /tmp/qian-contract-tools`，再设置 `QIAN_OASDIFF_PATH=/tmp/qian-contract-tools/oasdiff`（Windows 使用对应 exe）。下载版本与 SHA-256 固定在 `scripts/contract-tools.lock.json`，不会运行远程安装脚本。全部 .NET 测试也需要此环境变量；工具缺失按失败处理。CI 已包含安装步骤。
+运行 `Kun.Capabilities.Tests` 和客户目录契约挂载用例前，先执行 `python3 scripts/prepare_contract_tools.py --destination /tmp/kun-contract-tools`，再设置 `KUN_OASDIFF_PATH=/tmp/kun-contract-tools/oasdiff`（Windows 使用对应 exe）。下载版本与 SHA-256 固定在 `scripts/contract-tools.lock.json`，不会运行远程安装脚本。全部 .NET 测试也需要此环境变量；工具缺失按失败处理。CI 已包含安装步骤。
 
-proto 与反射用例还需设置 `QIAN_BUF_PATH=/tmp/qian-contract-tools/buf`（Windows 使用 buf.exe）；同一安装脚本会下载并核验该二进制。运行全部 .NET 测试时同时提供 QIAN_OASDIFF_PATH 与 QIAN_BUF_PATH。
+proto 与反射用例还需设置 `KUN_BUF_PATH=/tmp/kun-contract-tools/buf`（Windows 使用 buf.exe）；同一安装脚本会下载并核验该二进制。运行全部 .NET 测试时同时提供 KUN_OASDIFF_PATH 与 KUN_BUF_PATH。

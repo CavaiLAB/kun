@@ -172,8 +172,8 @@ Kun.EventBus.Outbox.OutboxStatus.Published = 1 -> Kun.EventBus.Outbox.OutboxStat
 const Kun.EventBus.IntegrationEventTypes.MaxSubjectLength = 200 -> int
 const Kun.EventBus.IntegrationEventTypes.MaxTypeLength = 210 -> int
 const Kun.EventBus.KunEventEnvelope.CurrentVersion = "v1" -> string!
-const Kun.EventBus.KunEventTopology.DeadLetterExchange = "qian.dlx" -> string!
-const Kun.EventBus.KunEventTopology.Exchange = "qian.events" -> string!
+const Kun.EventBus.KunEventTopology.DeadLetterExchange = "kun.dlx" -> string!
+const Kun.EventBus.KunEventTopology.Exchange = "kun.events" -> string!
 override Kun.EventBus.EventActor.ToString() -> string!
 override Kun.EventBus.EventOrigin.Equals(object? obj) -> bool
 override Kun.EventBus.EventOrigin.GetHashCode() -> int

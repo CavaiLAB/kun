@@ -79,15 +79,12 @@ class AreaTableTests(unittest.TestCase):
             "docs/prd/specs/frontend.md": ({"docs-and-pm"}, {"docs-site", "dotnet", "images"}),
             "docs/generated/event-graph.md": ({"dotnet", "docs-and-pm", "documentation"}, {"docs-site", "images"}),
             "deploy/pm-board/builder.py": ({"dotnet", "docs-and-pm"}, {"images", "docs-site"}),
-            "deploy/images/jit.Dockerfile": ({"dotnet", "images"}, {"shell-auth"}),
-            "apps/qian-shell/package.json": ({"shell-auth", "shell-federation", "ui"}, {"images"}),
-            "packages/qian-surfaces/package.json": ({"surfaces", "documentation"}, {"shell-federation"}),
-            "tests/directory-e2e/package.json": ({"directory-e2e", "ui"}, {"tenant-ui"}),
-            "tck/runtime/harness-ts.mjs": ({"documentation", "surfaces"}, {"shell-auth"}),
-            "tools/openapi-codegen/package.json": ({"directory-e2e", "tenant-ui", "ui"}, {"images"}),
-            "samples/qian-sample-crm-ui/package.json": ({"ui", "shell-auth", "dev-tenant-ops"}, {"images"}),
-            "plugins/qian.shell/.qian-plugin/plugin.json": ({"shell-federation", "documentation", "surfaces"}, {"ui"}),
-            ".npmrc": ({"docs-site", "documentation", "directory-e2e", "shell-auth", "shell-federation", "surfaces", "tenant-ui", "ui"}, {"images"}),
+            "deploy/images/jit.Dockerfile": ({"dotnet", "images"}, set()),
+            "packages/kun-surfaces/package.json": ({"surfaces", "documentation"}, {"images"}),
+            "tck/runtime/harness-ts.mjs": ({"documentation", "surfaces"}, {"images"}),
+            "tools/openapi-codegen/package.json": ({"dotnet", "docs-and-pm"}, {"images"}),
+            "plugins/kun.shell/.kun-plugin/plugin.json": ({"documentation", "surfaces"}, set()),
+            ".npmrc": ({"docs-site", "documentation", "surfaces"}, {"images"}),
             # 文档的相对链接指向代码目录下的说明、源码、测试与脚本：这些文件重命名或删除，文档门禁要跑。
             "src/Kun.Capabilities/README.md": ({"dotnet", "docs-and-pm"}, set()),
             "hosts/Kun.Platform.Host/README.md": ({"docs-and-pm"}, {"images"}),
@@ -110,7 +107,7 @@ class AreaTableTests(unittest.TestCase):
             "scripts/release_finish.py": ({"docs-examples", "dotnet"}, {"docs-site"}),
             "scripts/release_feed.py": ({"docs-examples", "dotnet", "docs-site"}, set()),
             "website/public-guide/index.md": ({"docs-site"}, {"docs-examples"}),
-            "packages/qian-cli/package.json": ({"surfaces"}, {"docs-examples"}),
+            "packages/kun-cli/package.json": ({"surfaces"}, {"docs-examples"}),
             "pm/tasks/S1-DOCS-010.md": ({"docs-and-pm"}, {"docs-examples"}),
         }
         for path, (required, excluded) in cases.items():
@@ -200,7 +197,7 @@ class SummaryTests(unittest.TestCase):
         return data
 
     def test_skipped_jobs_pass(self) -> None:
-        _, problems = ci_changes.summarize(self.needs(**{"dotnet-build": "skipped", "ui": "skipped"}))
+        _, problems = ci_changes.summarize(self.needs(**{"dotnet-build": "skipped", "surfaces": "skipped"}))
         self.assertEqual([], problems)
 
     def test_failed_or_cancelled_jobs_fail(self) -> None:

@@ -43,7 +43,7 @@ internal static class OrgConsoleEndpoints
                 throw Denied();
             var decision = await source().Inject<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey)
                 .AuthorizeAsync(new SuperadminAccess(new AuthorizationSubject(principal.Subject, null, "user"),
-                    "qian.identity.server:integration:read", null, http.Request.Path, "api"), ct).ConfigureAwait(false);
+                    "kun.identity.server:integration:read", null, http.Request.Path, "api"), ct).ConfigureAwait(false);
             var requestedTenant = http.Request.Query["tenantId"].FirstOrDefault();
             return Results.Json(await Service(http).EvaluatePlatformConsoleAccessAsync(decision.Allow, requestedTenant, ct).ConfigureAwait(false), OrgConsoleService.Json);
         });
@@ -74,7 +74,7 @@ internal static class OrgConsoleEndpoints
                     throw Denied();
                 var decision = await source().Inject<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey)
                     .AuthorizeAsync(new SuperadminAccess(new AuthorizationSubject(principal.Subject, null, "user"),
-                        "qian.identity.server:integration:read", null, http.Request.Path, "api"), ct).ConfigureAwait(false);
+                        "kun.identity.server:integration:read", null, http.Request.Path, "api"), ct).ConfigureAwait(false);
                 if (!decision.Allow) throw Denied();
             }
 
@@ -125,7 +125,7 @@ internal static class OrgConsoleEndpoints
                 var permission = HttpMethods.IsGet(http.Request.Method) ? "read" : "write";
                 var decision = await source().Inject<ISuperadminBypass>(AuthzDefinition.SuperadminBypassKey)
                     .AuthorizeAsync(new SuperadminAccess(new AuthorizationSubject(principal.Subject, null, "user"),
-                        "qian.identity.server:integration:" + permission, null, http.Request.Path, "api"), http.RequestAborted).ConfigureAwait(false);
+                        "kun.identity.server:integration:" + permission, null, http.Request.Path, "api"), http.RequestAborted).ConfigureAwait(false);
                 if (!decision.Allow) throw Denied();
             }
             http.Items[CallerKey] = new Admin(principal.Subject, personId, tenant);

@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Kun.Gateway.Shell;
 
 /// <summary>网关唯一组件入口；宿主准备网络装配，插件挂载与卸载决定业务路由是否可以执行。</summary>
-[KunPlugin("qian.gateway")]
+[KunPlugin("kun.gateway")]
 [KunConfigSchema(ComponentConfiguration.Schema)]
 public sealed class GatewayComponent : IKunPlugin
 {

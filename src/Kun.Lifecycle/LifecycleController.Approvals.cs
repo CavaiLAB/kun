@@ -150,6 +150,6 @@ internal sealed partial class LifecycleController
     private static string ApprovalResource(string tenantId, string pluginId, string version) => "lifecycle/install:" + tenantId + "/" + pluginId + "@" + version;
 
     // 批准条目的稳定能力 ID（R23 component/name）与审计载荷上限（AuditRecord 拒绝超过 64 KiB 的载荷）。
-    internal const string ApprovalAuditCapability = "qian.lifecycle/permissions.approve";
+    internal const string ApprovalAuditCapability = "kun.lifecycle/permissions.approve";
     private const int AuditPayloadLimit = 65536;
 }

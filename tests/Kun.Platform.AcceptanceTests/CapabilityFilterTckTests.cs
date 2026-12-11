@@ -55,7 +55,7 @@ public sealed partial class CapabilityTests
                 }
                 index++;
             }
-            if (Environment.GetEnvironmentVariable("QIAN_PRODUCT_FILTER_REPORT") is { Length: > 0 } report)
+            if (Environment.GetEnvironmentVariable("KUN_PRODUCT_FILTER_REPORT") is { Length: > 0 } report)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(report))!);
                 File.WriteAllText(report, JsonSerializer.Serialize(new { id = spec.GetProperty("id").GetString(), checks = reports }));

@@ -1,6 +1,6 @@
 # 模型服务管理面
 
-平台 profile 按需挂载 `qian.model-gateway`。组件依赖 Data 和 Config，提供 `ModelCatalog`。平台宿主负责绑定独立 PostgreSQL schema 与 HTTP 客户端。组件清单及权限点在 [插件目录](../../plugins/qian.model-gateway/README.md)。
+平台 profile 按需挂载 `kun.model-gateway`。组件依赖 Data 和 Config，提供 `ModelCatalog`。平台宿主负责绑定独立 PostgreSQL schema 与 HTTP 客户端。组件清单及权限点在 [插件目录](../../plugins/kun.model-gateway/README.md)。
 
 部署的环境 overlay 可启用组件并登记经评审的出口。数组里的每一项固定上游编号、适配类型、规范化基础地址和可选的凭据引用。配置受部署方控制。修改表单会保存提案；重新装配后使用部署已批准的绑定。替换提案期间，已获批的旧绑定继续工作。撤销部署绑定会立即从重新装配后的用户目录撤下该上游的所有模型。
 
@@ -15,7 +15,7 @@
         credentialRef: secretRef://platform/models/enterprise-key
 ```
 
-需要凭据时，在平台宿主设置 `ModelGateway:SecretKeys` 为批准的键名数组，凭据文件以只读方式挂至 `<Secrets:MountRoot>/qian/model-upstreams/<键名>`。凭据只在发往已批准 HTTPS 地址时由 Kun 解析。无凭据的内网上游也可使用 HTTP。GPUWorks 的 OpenAI 兼容地址使用 `provider: gpuworks`，基地址以 GPUWorks 的 `/v1` 结尾，凭据引用指向限定部署范围的推理 key。GPUStack 的供应商取值为 `gpustack`。
+需要凭据时，在平台宿主设置 `ModelGateway:SecretKeys` 为批准的键名数组，凭据文件以只读方式挂至 `<Secrets:MountRoot>/kun/model-upstreams/<键名>`。凭据只在发往已批准 HTTPS 地址时由 Kun 解析。无凭据的内网上游也可使用 HTTP。GPUWorks 的 OpenAI 兼容地址使用 `provider: gpuworks`，基地址以 GPUWorks 的 `/v1` 结尾，凭据引用指向限定部署范围的推理 key。GPUStack 的供应商取值为 `gpustack`。
 
 GPUWorks 管理适配固定为 v26.12。管理端创建或编辑 `gpuworks` 上游时，可一并保存 `managementBaseUrl`、`managementToken` 和推理 `apiKeys`。内网模式允许 HTTP，公网模式的管理地址须使用 HTTPS。Kun 用 DataProtection 加密管理令牌，读取只返回地址和 `managementTokenMask`。编辑时省略令牌可继续使用同一地址的已保存凭据，更换地址时提供该地址的令牌。空字符串地址清除在线管理绑定。
 
@@ -24,7 +24,7 @@ GPUWorks 管理适配固定为 v26.12。管理端创建或编辑 `gpuworks` 上�
 - \`GET /api/model-gateway/upstreams/{id}/deployments\` 以 \`servedName\` 匹配路由，使用 GPUWorks 的就绪副本数判断健康。
 - \`GET /api/model-gateway/upstreams/{id}/usage?day=YYYY-MM-DD\` 按 GPUWorks 统计时区对账当前推理 key 的请求与 Token 数。Kun 的推理用量记录保存响应中的 \`X-Request-ID\`。缺少上游 Token 数的请求在 \`noUsage\` 单列。
 
-首次启用时先运行平台宿主的 `--migrate-only` 和签名修订安装。模型目录的 EF 迁移随本包发布。升级原先离线建表的数据库时，迁移任务使用已配置的 `ConnectionFiles:MigrationAdmin` 比对历史表结构、登记对应版本并将表交给迁移属主。其余版本由迁移属主顺序执行。浏览器经网关调用 `/api/model-gateway`，该前缀应签给 `qian-operations`。所有写入携带 GUID 格式的 `Idempotency-Key`，修改已有记录还需带当前 `revision`。重复请求、版本冲突和发布操作均由服务器处理，成功变更与其审计记录在同一事务保存。管理操作按 Kun 的平台角色授予对应权限点，平台超管保留兜底权限。
+首次启用时先运行平台宿主的 `--migrate-only` 和签名修订安装。模型目录的 EF 迁移随本包发布。升级原先离线建表的数据库时，迁移任务使用已配置的 `ConnectionFiles:MigrationAdmin` 比对历史表结构、登记对应版本并将表交给迁移属主。其余版本由迁移属主顺序执行。浏览器经网关调用 `/api/model-gateway`，该前缀应签给 `jiangxin-operations`。所有写入携带 GUID 格式的 `Idempotency-Key`，修改已有记录还需带当前 `revision`。重复请求、版本冲突和发布操作均由服务器处理，成功变更与其审计记录在同一事务保存。管理操作按 Kun 的平台角色授予对应权限点，平台超管保留兜底权限。
 
 | 用途 | 接口 |
 |---|---|
@@ -66,7 +66,7 @@ GPUWorks 管理适配固定为 v26.12。管理端创建或编辑 `gpuworks` 上�
 
 对话和 `POST /api/models/v1/embeddings` 按已验签的租户和主体记入 `meter_events`。结算优先采用上游报告的输入、缓存命中与输出 Token。流中断或上游未报告时，按可观测的内容估算并标记来源。模型按每百万 Token 配置输入、输出及缓存兑换积分的倍率，峰谷窗口以北京时间计算。
 
-平台以 `GET /api/model-gateway/limits` 查看策略，用 `PUT /api/model-gateway/limits/{scope}` 设置平台默认或指定租户的开关、周期、封顶、成员默认额度和 TPM。提交成员标识和模型组可设置单独额度。应用主体的标识使用 `service/{subject}`，与成员分桶。有租户级 `qian.model-gateway:limit:assign` 权限的管理员可通过 `/api/models/limits` 分配本租户成员或应用额度，租户封顶由平台侧设置。
+平台以 `GET /api/model-gateway/limits` 查看策略，用 `PUT /api/model-gateway/limits/{scope}` 设置平台默认或指定租户的开关、周期、封顶、成员默认额度和 TPM。提交成员标识和模型组可设置单独额度。应用主体的标识使用 `service/{subject}`，与成员分桶。有租户级 `kun.model-gateway:limit:assign` 权限的管理员可通过 `/api/models/limits` 分配本租户成员或应用额度，租户封顶由平台侧设置。
 
 调用方从 `GET /me/quota` 或 `GET /api/models/me/quota` 查询可用模型组的已用积分、可用余额及重置时间。自定义网关路由的部署将 `/me/quota` 指向平台受众。日、周、月按北京时间零点重置，缺省每周一。关掉积分拦截仍照常结算，独立的 TPM 限额仍生效。
 

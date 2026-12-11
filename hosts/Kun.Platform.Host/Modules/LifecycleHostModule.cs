@@ -5,7 +5,7 @@ namespace Kun.Platform.Host;
 
 internal sealed class LifecycleHostModule : IPlatformHostModule
 {
-    public PlatformComponent Component { get; } = new("qian.lifecycle", "Kun.Lifecycle.LifecycleComponent, Kun.Lifecycle", _ => new LifecycleComponent(), services =>
+    public PlatformComponent Component { get; } = new("kun.lifecycle", "Kun.Lifecycle.LifecycleComponent, Kun.Lifecycle", _ => new LifecycleComponent(), services =>
     {
         services.AddAppData<LifecycleDbContext>(LifecycleDbContext.Schema);
         services.Services.AddSingleton(sp => sp.GetRequiredService<PlatformRuntime>().LifecycleOptions);
@@ -17,8 +17,8 @@ internal sealed class LifecycleHostModule : IPlatformHostModule
             .AddMediator(mediator => mediator.AddKunLifecycleEvents())
             .AddSecretPolicy(Component.Plugin, (_, bindings) =>
             {
-                bindings.Add(new SecretBinding("secretRef://platform/trust/platform", new KubernetesSecretLocation("qian", "trust-platform", "public-key")));
-                return new SecretAccessPolicy("qian.lifecycle", [new("trust/*", "platform")], [new("trust/*", "platform")]);
+                bindings.Add(new SecretBinding("secretRef://platform/trust/platform", new KubernetesSecretLocation("kun", "trust-platform", "public-key")));
+                return new SecretAccessPolicy("kun.lifecycle", [new("trust/*", "platform")], [new("trust/*", "platform")]);
             });
     }
 }

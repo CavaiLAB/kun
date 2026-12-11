@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Kun.Tenancy.Signup;
 
 /// <summary>
-/// 清单分发的稳定入口（<c>qian.tenancy.signup</c>，装进 identity profile）；程序化装配用 <see cref="TenancySignupPlugin"/>。
+/// 清单分发的稳定入口（<c>kun.tenancy.signup</c>，装进 identity profile）；程序化装配用 <see cref="TenancySignupPlugin"/>。
 /// 装入即开放公开申请接口，不装即不提供自助开通。
 /// </summary>
 [KunPlugin(TenancySignupDefinition.ComponentId)]

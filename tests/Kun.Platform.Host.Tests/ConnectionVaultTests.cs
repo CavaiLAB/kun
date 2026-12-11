@@ -28,7 +28,7 @@ public sealed class ConnectionVaultTests(PostgresFixture postgres) : IClassFixtu
         await generic.OpenAsync(Ct);
         await SecretStoreStorage.MigrateAsync(generic, tenant, platform, Ct);
         await Assert.ThrowsAsync<InvalidOperationException>(() => ConnectionVaultDatabase.VerifyAsync(generic, tenant, platform, true, Ct));
-        await using (var check = new NpgsqlCommand("SELECT to_regnamespace('kun_identity_vault') IS NULL AND to_regclass('plugin_qian_config_secrets.secret_versions') IS NOT NULL", generic))
+        await using (var check = new NpgsqlCommand("SELECT to_regnamespace('kun_identity_vault') IS NULL AND to_regclass('plugin_kun_config_secrets.secret_versions') IS NOT NULL", generic))
             Assert.True(await check.ExecuteScalarAsync(Ct) is true);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => ConnectionVaultDatabase.VerifyAsync(db, tenant, platform, false, Ct));
@@ -63,7 +63,7 @@ public sealed class ConnectionVaultTests(PostgresFixture postgres) : IClassFixtu
         await using var host = new PluginLoader(services);
         await using var other = new PluginLoader(services);
         var cfg = JsonSerializer.SerializeToElement(new { });
-        var entry = new PluginDefinition(new PluginEntry("identity", "qian.identity.server", "1.0.0", ScopeKey.Global, 0, cfg), new EmptyPlugin(), []);
+        var entry = new PluginDefinition(new PluginEntry("identity", "kun.identity.server", "1.0.0", ScopeKey.Global, 0, cfg), new EmptyPlugin(), []);
         await host.MountAsync([entry], Ct);
         await other.MountAsync([entry], Ct);
         var plugin = PlatformConnectionVault.Component(builder.Configuration, builder.Environment, host);
@@ -77,7 +77,7 @@ public sealed class ConnectionVaultTests(PostgresFixture postgres) : IClassFixtu
         var tenant = Guid.NewGuid().ToString("D");
         var member = Guid.NewGuid().ToString("D");
         var reference = $"secretRef://tenant/{tenant}/connections/example/{member}/{Guid.NewGuid():D}";
-        var access = new SecretAccessEvent("qian.identity.server", reference, tenant, false, SecretErrors.IntegrityFailed.Code);
+        var access = new SecretAccessEvent("kun.identity.server", reference, tenant, false, SecretErrors.IntegrityFailed.Code);
         var record = ConnectionVaultObserver.Record(access, tenant);
         Assert.Equal(member, record.OnBehalfOf);
         Assert.Equal(SecretErrors.IntegrityFailed.Code, record.Result);

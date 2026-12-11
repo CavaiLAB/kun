@@ -50,8 +50,8 @@ public sealed partial class PatchPersistenceTests
         Assert.Equal("test.catalog", binding.Metadata.PluginId);
         Assert.Throws<ArgumentException>(() => new RegistryComponentBinding(definition with { Entry = definition.Entry with { Version = "2.0.0" } }, validation));
         Assert.Throws<ArgumentException>(() => new RegistryComponentBinding(definition with { Entry = definition.Entry with { Plugin = "test.other" } }, validation));
-        var manifest = JsonNode.Parse(files[".qian-plugin/plugin.json"].Span)!; manifest["x-skeleton"] = true;
-        files[".qian-plugin/plugin.json"] = Encoding.UTF8.GetBytes(manifest.ToJsonString());
+        var manifest = JsonNode.Parse(files[".kun-plugin/plugin.json"].Span)!; manifest["x-skeleton"] = true;
+        files[".kun-plugin/plugin.json"] = Encoding.UTF8.GetBytes(manifest.ToJsonString());
         var skeleton = RegistryArtifactContent.Read(files, TestDigest(files), new SurfaceValidator(), ArtifactOptions);
         Assert.Throws<ArgumentException>(() => new RegistryComponentBinding(definition, new SurfaceValidationResult(skeleton.Component, [])));
     }

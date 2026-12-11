@@ -28,7 +28,7 @@ public sealed class PublicClientConsentTests(PostgresFixture postgres) : IClassF
         { ClientId = Desktop, ClientType = ClientTypes.Public, ApplicationType = ApplicationTypes.Native, ConsentType = ConsentTypes.Explicit, DisplayName = DesktopName };
         descriptor.RedirectUris.UnionWith([new Uri("http://127.0.0.1/callback"), new Uri("http://[::1]/callback")]);
         descriptor.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.Token, Permissions.Endpoints.EndSession, Permissions.Endpoints.Revocation,
-            Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "qian.api"]);
+            Permissions.GrantTypes.AuthorizationCode, Permissions.GrantTypes.RefreshToken, Permissions.ResponseTypes.Code, Permissions.Prefixes.Scope + "kun.api"]);
         return new IdentityClientRegistration { Application = descriptor, Resources = [AccountsHost.Resource] };
     }
 
@@ -49,10 +49,10 @@ public sealed class PublicClientConsentTests(PostgresFixture postgres) : IClassF
             Assert.Equal(HttpStatusCode.NotFound, (await browser.Consent(page.Flow)).Status);
             page = again;
         }
-        Assert.Equal("1|pending", await host.Text($"SELECT count(*) || '|' || min(status) FROM plugin_qian_identity.consent_requests WHERE client_id = '{Desktop}'"));
+        Assert.Equal("1|pending", await host.Text($"SELECT count(*) || '|' || min(status) FROM plugin_kun_identity.consent_requests WHERE client_id = '{Desktop}'"));
         // 库里只有哈希，没有流程编号与请求参数的原文。
-        Assert.Equal("32|32", await host.Text($"SELECT length(binding_hash) || '|' || length(flow_hash) FROM plugin_qian_identity.consent_requests WHERE client_id = '{Desktop}'"));
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.consent_requests r WHERE r::text LIKE '%' || @challenge || '%' OR r::text LIKE '%' || @state || '%' OR r::text LIKE '%' || @flow || '%'",
+        Assert.Equal("32|32", await host.Text($"SELECT length(binding_hash) || '|' || length(flow_hash) FROM plugin_kun_identity.consent_requests WHERE client_id = '{Desktop}'"));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.consent_requests r WHERE r::text LIKE '%' || @challenge || '%' OR r::text LIKE '%' || @state || '%' OR r::text LIKE '%' || @flow || '%'",
             ("challenge", request.Challenge), ("state", request.State), ("flow", page.Flow)));
 
         // 点「允许」：回到原来的授权请求，这一次才签发到这次请求的回调上；换码成功。
@@ -64,7 +64,7 @@ public sealed class PublicClientConsentTests(PostgresFixture postgres) : IClassF
         Assert.Equal(Id(person), new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(exchanged.Body.GetProperty("access_token").GetString()).Subject);
 
         // 同一条允许用第二次：记录在签发时已经删掉，同一个授权地址再来一遍只是重新去确认页；原来的流程编号再提交也改不到任何记录。
-        Assert.Equal("0", await host.Text($"SELECT count(*) FROM plugin_qian_identity.consent_requests WHERE client_id = '{Desktop}' AND status <> 'pending'"));
+        Assert.Equal("0", await host.Text($"SELECT count(*) FROM plugin_kun_identity.consent_requests WHERE client_id = '{Desktop}' AND status <> 'pending'"));
         var second = await Asked(browser, request);
         Assert.NotEqual(page.Flow, second.Flow);
         Assert.Equal(HttpStatusCode.NotFound, (await browser.Decide(page.Flow, "allow")).Status);
@@ -111,7 +111,7 @@ public sealed class PublicClientConsentTests(PostgresFixture postgres) : IClassF
             Assert.Equal(HttpStatusCode.NotFound, (await other.Decide(page.Flow, "allow")).Status);
         }
         // 别的会话的那些尝试没有改到记录：发起请求的浏览器回到授权地址，仍然没有签发。
-        Assert.Equal("pending", await host.Text($"SELECT status FROM plugin_qian_identity.consent_requests WHERE client_id = '{Desktop}'"));
+        Assert.Equal("pending", await host.Text($"SELECT status FROM plugin_kun_identity.consent_requests WHERE client_id = '{Desktop}'"));
         await Asked(browser, request);
 
         // 平台身份没有租户：platform 为 true，没有 tenant。
@@ -145,7 +145,7 @@ public sealed class PublicClientConsentTests(PostgresFixture postgres) : IClassF
             // 同一个端口、换一套 PKCE。
             first with { Verifier = NewRequest().Verifier },
             // 回调与 PKCE 都相同，只换 state、nonce 或 scope。
-            first with { State = "another-state" }, first with { Nonce = "another-nonce" }, first with { Scope = "openid qian.api" },
+            first with { State = "another-state" }, first with { Nonce = "another-nonce" }, first with { Scope = "openid kun.api" },
             // 多带一个参数。
             first with { Extra = new() { ["login_hint"] = "someone" } }
         })
@@ -240,13 +240,13 @@ public sealed class PublicClientConsentTests(PostgresFixture postgres) : IClassF
         // 拒绝也只用一次：同一个授权地址再来一遍是重新去确认页，不是再回一次拒绝。
         await Asked(browser, request);
         // 回调没过协议库的校验（不是登记的地址）：直接 400，不回跳，也不会走到确认这一步。
-        var before = await host.Text($"SELECT count(*) FROM plugin_qian_identity.consent_requests WHERE client_id = '{Desktop}'");
+        var before = await host.Text($"SELECT count(*) FROM plugin_kun_identity.consent_requests WHERE client_id = '{Desktop}'");
         foreach (var redirect in new[] { $"http://localhost:{Port()}/callback", $"https://desktop.example/callback", $"http://127.0.0.1:{Port()}/other" })
         {
             using var rejected = await browser.Http.GetAsync((request with { Redirect = redirect }).Url, Ct);
             Assert.True(rejected.StatusCode == HttpStatusCode.BadRequest && rejected.Headers.Location is null, redirect + " " + rejected.StatusCode);
         }
-        Assert.Equal(before, await host.Text($"SELECT count(*) FROM plugin_qian_identity.consent_requests WHERE client_id = '{Desktop}'"));
+        Assert.Equal(before, await host.Text($"SELECT count(*) FROM plugin_kun_identity.consent_requests WHERE client_id = '{Desktop}'"));
     }
 
     [Fact]
@@ -264,7 +264,7 @@ public sealed class PublicClientConsentTests(PostgresFixture postgres) : IClassF
         Assert.Equal(HttpStatusCode.NotFound, (await browser.Decide(page.Flow, "allow")).Status);
         var fresh = await Asked(browser, request);
         // 过期的记录在下一次建记录时清掉。
-        Assert.Equal("1", await host.Text($"SELECT count(*) FROM plugin_qian_identity.consent_requests WHERE client_id = '{Desktop}'"));
+        Assert.Equal("1", await host.Text($"SELECT count(*) FROM plugin_kun_identity.consent_requests WHERE client_id = '{Desktop}'"));
         // 点了「允许」以后要在一分钟内回到授权地址用掉：过了这个时间，这个允许作废，仍然不签发。
         Assert.Equal(HttpStatusCode.OK, (await browser.Decide(fresh.Flow, "allow")).Status);
         host.Clock.Advance(TimeSpan.FromSeconds(61));
@@ -301,7 +301,7 @@ public sealed class PublicClientConsentTests(PostgresFixture postgres) : IClassF
         Assert.Equal(HttpStatusCode.BadRequest, (await browser.Json(HttpMethod.Get, "connect/consent")).Status);
         // GET 只读：地址里带 decision 不算决定。授权地址里夹带的 decision、consent 参数也不算（而且它成了另一个请求）。
         Assert.Equal(HttpStatusCode.OK, (await browser.Json(HttpMethod.Get, "connect/consent?flow=" + page.Flow + "&decision=allow")).Status);
-        Assert.Equal("pending", await host.Text($"SELECT status FROM plugin_qian_identity.consent_requests WHERE client_id = '{Desktop}'"));
+        Assert.Equal("pending", await host.Text($"SELECT status FROM plugin_kun_identity.consent_requests WHERE client_id = '{Desktop}'"));
         await Asked(browser, request with { Extra = new() { ["decision"] = "allow", ["consent"] = "allow", ["flow"] = page.Flow } });
         // 以上都没有让请求通过：回到授权地址仍然去确认页。
         await Asked(browser, request);
@@ -322,7 +322,7 @@ public sealed class PublicClientConsentTests(PostgresFixture postgres) : IClassF
             Assert.Equal(("consent_required", silent.State), (query["error"].ToString(), query["state"].ToString()));
             Assert.False(query.ContainsKey("code"));
         }
-        Assert.Equal("0", await host.Text($"SELECT count(*) FROM plugin_qian_identity.consent_requests WHERE client_id = '{Desktop}'"));
+        Assert.Equal("0", await host.Text($"SELECT count(*) FROM plugin_kun_identity.consent_requests WHERE client_id = '{Desktop}'"));
         // 没登录、prompt=none：照旧是 login_required。
         using (var response = await host.NewBrowser().Http.GetAsync(silent.Url, Ct))
             Assert.Equal("login_required", QueryHelpers.ParseQuery(new Uri(response.Headers.Location!.OriginalString).Query)["error"].ToString());
@@ -343,8 +343,8 @@ public sealed class PublicClientConsentTests(PostgresFixture postgres) : IClassF
             Assert.StartsWith(host.Redirect + "?", response.Headers.Location!.OriginalString, StringComparison.Ordinal);
             Assert.True(QueryHelpers.ParseQuery(new Uri(response.Headers.Location.OriginalString).Query).ContainsKey("code"));
         }
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.consent_requests"));
-        Assert.Equal("explicit|implicit", await host.Text($"SELECT string_agg(consent_type, '|' ORDER BY client_id) FROM plugin_qian_identity.open_iddict_applications WHERE client_id IN ('{Desktop}', 'web')"));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.consent_requests"));
+        Assert.Equal("explicit|implicit", await host.Text($"SELECT string_agg(consent_type, '|' ORDER BY client_id) FROM plugin_kun_identity.open_iddict_applications WHERE client_id IN ('{Desktop}', 'web')"));
         // 发现文档：prompt_values_supported 不列 consent。
         using var metadata = JsonDocument.Parse(await browser.Http.GetStringAsync(".well-known/openid-configuration", Ct));
         Assert.Equal(["login", "none", "select_account"], metadata.RootElement.GetProperty("prompt_values_supported").EnumerateArray().Select(value => value.GetString()!).Order(StringComparer.Ordinal));
@@ -369,14 +369,14 @@ public sealed class PublicClientConsentTests(PostgresFixture postgres) : IClassF
         Assert.Equal(HttpStatusCode.NotFound, (await browser.Decide(allowedPage.Flow, "allow")).Status);
 
         // 审计沿用登录审计：阶段 consent，结果 allowed / denied，各一条；记客户端、账号、成员、租户与会话的哈希。
-        Assert.Equal("allowed,denied", await host.Text("SELECT string_agg(outcome, ',' ORDER BY occurred_at) FROM plugin_qian_identity.login_audits WHERE stage = 'consent'"));
+        Assert.Equal("allowed,denied", await host.Text("SELECT string_agg(outcome, ',' ORDER BY occurred_at) FROM plugin_kun_identity.login_audits WHERE stage = 'consent'"));
         Assert.Equal("2", await host.Text("""
-            SELECT count(*) FROM plugin_qian_identity.login_audits a JOIN plugin_qian_identity.sessions s ON s.person_id = a.person_id
+            SELECT count(*) FROM plugin_kun_identity.login_audits a JOIN plugin_kun_identity.sessions s ON s.person_id = a.person_id
             WHERE a.stage = 'consent' AND a.client_id = @client AND a.person_id = @person::uuid AND a.tenant_id = @tenant AND a.membership_id = s.membership_id
               AND length(a.session_hash) = 16 AND a.session_hash <> s.id::text AND a.identifier_masked IS NULL AND a.reason IS NULL
             """, ("client", Desktop), ("person", Id(person)), ("tenant", Id(tenant.Id))));
         // 审计行里没有请求参数。
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits a WHERE a.stage = 'consent' AND (a::text LIKE '%' || @challenge || '%' OR a::text LIKE '%' || @state || '%')",
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits a WHERE a.stage = 'consent' AND (a::text LIKE '%' || @challenge || '%' OR a::text LIKE '%' || @state || '%')",
             ("challenge", allowedRequest.Challenge), ("state", allowedRequest.State)));
 
         // 日志：授权码、PKCE 的 challenge 与校验串、state、流程编号的原文都不出现。
@@ -443,7 +443,7 @@ public sealed class PublicClientConsentTests(PostgresFixture postgres) : IClassF
 
     private static Request NewRequest(string client = Desktop, string? redirect = null, Dictionary<string, string>? extra = null) => new(client, redirect ?? $"http://127.0.0.1:{Port()}/callback",
         Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(48)), Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(24)), Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(24)),
-        "openid offline_access qian.api", extra);
+        "openid offline_access kun.api", extra);
 
     // 发出授权请求并断言：没有签发，被带到了同源的确认页；地址里只有流程编号与回去的授权地址，没有决定。
     private static async Task<(string Flow, string ReturnUrl)> Asked(AccountsHost.Browser browser, Request request)

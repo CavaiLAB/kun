@@ -9,7 +9,7 @@ namespace Kun.Registry;
 public sealed class RegistryDbContext(DbContextOptions<RegistryDbContext> options, ITenantContext tenant) : KunStrictDbContext(options, tenant)
 {
     /// <summary>组件规格 §7.6 的唯一数据库 schema。</summary>
-    public const string Schema = "plugin_qian_registry";
+    public const string Schema = "plugin_kun_registry";
     internal DbSet<ScopePatchRow> ScopePatches => Set<ScopePatchRow>();
     internal DbSet<PluginArtifactRow> PluginArtifacts => Set<PluginArtifactRow>();
 

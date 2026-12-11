@@ -13,7 +13,7 @@ namespace Kun.ModelGateway.Migrations
         {
             migrationBuilder.CreateTable(
                 name: "dsh_runtime_policies",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 columns: table => new
                 {
                     scope_key = table.Column<string>(type: "text", nullable: false),
@@ -28,7 +28,7 @@ namespace Kun.ModelGateway.Migrations
 
             migrationBuilder.CreateTable(
                 name: "model_usage_daily",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 columns: table => new
                 {
                     tenant_id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -53,7 +53,7 @@ namespace Kun.ModelGateway.Migrations
 
             migrationBuilder.CreateTable(
                 name: "model_usage_events",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -80,7 +80,7 @@ namespace Kun.ModelGateway.Migrations
 
             migrationBuilder.CreateTable(
                 name: "quota_tiers",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 columns: table => new
                 {
                     id = table.Column<string>(type: "text", nullable: false),
@@ -104,7 +104,7 @@ namespace Kun.ModelGateway.Migrations
 
             migrationBuilder.CreateTable(
                 name: "tenant_quota_policies",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 columns: table => new
                 {
                     scope_key = table.Column<string>(type: "text", nullable: false),
@@ -120,7 +120,7 @@ namespace Kun.ModelGateway.Migrations
 
             migrationBuilder.CreateTable(
                 name: "user_quotas",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 columns: table => new
                 {
                     tenant_id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -145,25 +145,25 @@ namespace Kun.ModelGateway.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_model_usage_daily_day",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 table: "model_usage_daily",
                 column: "day");
 
             migrationBuilder.CreateIndex(
                 name: "ix_model_usage_daily_subject_day",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 table: "model_usage_daily",
                 columns: new[] { "subject", "day" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_model_usage_events_occurred_at",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 table: "model_usage_events",
                 column: "occurred_at");
 
             migrationBuilder.CreateIndex(
                 name: "ix_model_usage_events_tenant_id_subject_occurred_at",
-                schema: "plugin_qian_model_gateway",
+                schema: "plugin_kun_model_gateway",
                 table: "model_usage_events",
                 columns: new[] { "tenant_id", "subject", "occurred_at" });
         }
@@ -173,27 +173,27 @@ namespace Kun.ModelGateway.Migrations
         {
             migrationBuilder.DropTable(
                 name: "dsh_runtime_policies",
-                schema: "plugin_qian_model_gateway");
+                schema: "plugin_kun_model_gateway");
 
             migrationBuilder.DropTable(
                 name: "model_usage_daily",
-                schema: "plugin_qian_model_gateway");
+                schema: "plugin_kun_model_gateway");
 
             migrationBuilder.DropTable(
                 name: "model_usage_events",
-                schema: "plugin_qian_model_gateway");
+                schema: "plugin_kun_model_gateway");
 
             migrationBuilder.DropTable(
                 name: "quota_tiers",
-                schema: "plugin_qian_model_gateway");
+                schema: "plugin_kun_model_gateway");
 
             migrationBuilder.DropTable(
                 name: "tenant_quota_policies",
-                schema: "plugin_qian_model_gateway");
+                schema: "plugin_kun_model_gateway");
 
             migrationBuilder.DropTable(
                 name: "user_quotas",
-                schema: "plugin_qian_model_gateway");
+                schema: "plugin_kun_model_gateway");
         }
     }
 }

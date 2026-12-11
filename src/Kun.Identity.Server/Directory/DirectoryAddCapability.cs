@@ -18,9 +18,9 @@ namespace Kun.Identity.Server;
 [Permission("member", "create", Risk = PermissionRisk.Medium)]
 internal sealed class DirectoryAddCapability(IPluginContext owner, IdentityAccountService accounts) : IExecutableCapability, IDisposable
 {
-    internal const string Permission = "qian.identity.server:member:create";
-    internal static CapabilityContract Definition { get; } = new("qian.identity.server",
-        """{"name":"directory.member.add","description":"在当前租户新增成员：新建自然人并设初始密码、首次登录强制修改；手机号或用户名已被占用时返回冲突；本租户从目录删除的成员按标识恢复原成员。受用户配额约束，新成员获得初始角色 tenant.user。","sideEffect":"write","policyHint":"confirm","idempotent":true,"async":"none","requiredScopes":[],"requiredSecrets":[],"dataClassification":"pii","costTier":"low","contractVersion":"directory-v1","audit":true,"agent":{"expose":false,"requiresConfirmation":true},"binding":{"kind":"command","id":"qian.identity.server/directory.member.add"},"requiredPermission":"qian.identity.server:member:create"}""",
+    internal const string Permission = "kun.identity.server:member:create";
+    internal static CapabilityContract Definition { get; } = new("kun.identity.server",
+        """{"name":"directory.member.add","description":"在当前租户新增成员：新建自然人并设初始密码、首次登录强制修改；手机号或用户名已被占用时返回冲突；本租户从目录删除的成员按标识恢复原成员。受用户配额约束，新成员获得初始角色 tenant.user。","sideEffect":"write","policyHint":"confirm","idempotent":true,"async":"none","requiredScopes":[],"requiredSecrets":[],"dataClassification":"pii","costTier":"low","contractVersion":"directory-v1","audit":true,"agent":{"expose":false,"requiresConfirmation":true},"binding":{"kind":"command","id":"kun.identity.server/directory.member.add"},"requiredPermission":"kun.identity.server:member:create"}""",
         DirectoryCapabilityJson.Default.AddDirectoryMember, DirectoryCapabilityJson.Default.DirectoryMemberAddResult, ["initialPassword"]);
     // 能力输入是 camelCase：身份组件按 HTTP 请求（snake_case）给出的错误位置换成能力输入的字段。
     private static readonly Dictionary<string, string> Pointers = new(StringComparer.Ordinal)
@@ -45,7 +45,7 @@ internal sealed class DirectoryAddCapability(IPluginContext owner, IdentityAccou
         try { request = input.Deserialize(DirectoryCapabilityJson.Default.AddDirectoryMember) ?? throw new JsonException(); }
         catch (JsonException) { throw new ErrorException(new Error(PlatformErrors.InputInvalid)); }
         if (request.IdempotencyKey == Guid.Empty) throw new ErrorException(new Error(PlatformErrors.InputInvalid));
-        using var origin = EventEnvelopeScope.Begin(new EventOrigin("qian.identity", EventActor.User(personId.ToString("D"))));
+        using var origin = EventEnvelopeScope.Begin(new EventOrigin("kun.identity", EventActor.User(personId.ToString("D"))));
         var fingerprint = new AuditInputProjection(JsonSerializer.SerializeToElement(Definition.InputSchema), isCommand: true).InputHash(input)!;
         using var password = request.InitialPassword is null ? null : new AuthenticationProof(Encoding.UTF8.GetBytes(request.InitialPassword));
         DirectoryMemberAdded added;
@@ -72,7 +72,7 @@ internal sealed class DirectoryAddCapability(IPluginContext owner, IdentityAccou
 // 开始记录写不进去就不执行；业务失败记 failure（只有稳定错误码），成功记 success。收尾写入有 5 秒上限，不受调用方取消影响。
 internal static class DirectoryMemberAddition
 {
-    internal const string CapabilityId = "qian.identity.server/directory.member.add";
+    internal const string CapabilityId = "kun.identity.server/directory.member.add";
     internal const string ContractVersion = "directory-v1";
 
     internal static async Task<DirectoryMemberAdded> RunAsync(IdentityAccountService accounts, IAuditService? audit, Guid tenantId, Guid actor, string channel, string inputHash,

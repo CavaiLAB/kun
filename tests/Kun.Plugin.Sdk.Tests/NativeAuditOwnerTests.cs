@@ -8,11 +8,11 @@ namespace Kun.Plugin.Sdk.Tests;
 public sealed class NativeAuditOwnerTests
 {
     [Theory]
-    [InlineData("qian.audit.native", CommandPolicyKind.Audit, true)]
-    [InlineData("qian.audit.native", CommandPolicyKind.Tenancy, false)]
-    [InlineData("qian.audit.native", CommandPolicyKind.Authorization, false)]
-    [InlineData("qian.audit.native.forged", CommandPolicyKind.Audit, false)]
-    [InlineData("qian.other", CommandPolicyKind.Audit, false)]
+    [InlineData("kun.audit.native", CommandPolicyKind.Audit, true)]
+    [InlineData("kun.audit.native", CommandPolicyKind.Tenancy, false)]
+    [InlineData("kun.audit.native", CommandPolicyKind.Authorization, false)]
+    [InlineData("kun.audit.native.forged", CommandPolicyKind.Audit, false)]
+    [InlineData("kun.other", CommandPolicyKind.Audit, false)]
     public async Task 只有真实原生审计组件ID可登记Audit策略_不能冒充其他强制策略(string component, CommandPolicyKind kind, bool allowed)
     {
         using var services = new ServiceCollection().BuildServiceProvider(); await using var loader = new PluginLoader(services);
@@ -28,8 +28,8 @@ public sealed class NativeAuditOwnerTests
         using var services = new ServiceCollection().BuildServiceProvider(); await using var loader = new PluginLoader(services);
         var source = new Source();
         await loader.MountAsync([
-            new PluginDefinition(new PluginEntry("source", "qian.test", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), source, []),
-            new PluginDefinition(new PluginEntry("audit", "qian.audit.native", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new Policy(CommandPolicyKind.Audit), [])], TestContext.Current.CancellationToken);
+            new PluginDefinition(new PluginEntry("source", "kun.test", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), source, []),
+            new PluginDefinition(new PluginEntry("audit", "kun.audit.native", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })), new Policy(CommandPolicyKind.Audit), [])], TestContext.Current.CancellationToken);
         var sameNameNewDefinition = KunEvent.Define<string, object?>(CommandEvents.Dispatching.Name, DispatchMode.Waterfall);
         Assert.ThrowsAny<Exception>(() => source.Context!.On(sameNameNewDefinition, DispatchMode.Waterfall,
             (Func<string, Func<ValueTask<object?>>, ValueTask<object?>>)((_, next) => next())));

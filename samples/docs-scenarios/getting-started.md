@@ -141,7 +141,7 @@ curl -s http://127.0.0.1:5199/nope
 {"type":"https://kun.zcclaw.cn/problems/protocol/NOT_FOUND","title":"资源不存在","status":404,"detail":"请求的资源不存在或对当前调用者不可见。","instance":"/nope","code":"NOT_FOUND","message":"请求的资源不存在或对当前调用者不可见。","trace_id":"ff8ca2ccfaab9d907a161fbe8f586d91"}
 ```
 
-问题类型地址里的 `qian.dev` 是保留下来的历史字面，不是一个能打开的网站。
+问题类型地址里的 `kun.dev` 是保留下来的历史字面，不是一个能打开的网站。
 
 ## 刚才用到了什么
 

@@ -1,20 +1,20 @@
 # Kun.Tenancy.Signup
 
-租户自助开通的 Provider（组件 `qian.tenancy.signup`，规格 [租户自助开通](../../docs/prd/specs/tenant-signup.md)，S1-TEN-019）：申请人在公开页凭手机号与验证码提交开通申请，平台运营审核，通过后经 `qian.tenancy` 的开通编排建立租户与管理员成员，申请人用自己的密码经统一登录流水线直接登录新租户。Definition 在 [Kun.Tenancy.Signup.Abstractions](../Kun.Tenancy.Signup.Abstractions/README.md)，组件表面在 [plugins/qian.tenancy.signup](../../plugins/qian.tenancy.signup/README.md)。
+租户自助开通的 Provider（组件 `kun.tenancy.signup`，规格 [租户自助开通](../../docs/prd/specs/tenant-signup.md)，S1-TEN-019）：申请人在公开页凭手机号与验证码提交开通申请，平台运营审核，通过后经 `kun.tenancy` 的开通编排建立租户与管理员成员，申请人用自己的密码经统一登录流水线直接登录新租户。Definition 在 [Kun.Tenancy.Signup.Abstractions](../Kun.Tenancy.Signup.Abstractions/README.md)，组件表面在 [plugins/kun.tenancy.signup](../../plugins/kun.tenancy.signup/README.md)。
 
 ## 组件四问
 
 | 问题 | 回答 |
 |---|---|
 | 文件夹里的表面 | 清单、配置 Schema（由 `ComponentConfiguration` 派生）、HTTP 契约、权限目录（`application`：read / approve / reject）、运营页 UI 清单 |
-| 装进哪个 profile | `identity`（`qian.bundle.identity-server`）：申请人接口与公开页必须在身份服务的公开入口上；建账号进程内调 `IIdentityAccounts`，开通进程内调 `ITenantProvisioning` |
+| 装进哪个 profile | `identity`（`kun.bundle.identity-server`）：申请人接口与公开页必须在身份服务的公开入口上；建账号进程内调 `IIdentityAccounts`，开通进程内调 `ITenantProvisioning` |
 | seam 角色 | 提供 `TenancySignup`（`ITenantSignup`）。Inject：`Data`、`Tenancy`、`TenancyProvisioning`、`TenancyLifecycle`、`TenancyOperations`、`IdentityAccounts`；optionalInject：`AuthzSuperadminBypass`（运营端点）、`TenancySignupMessenger`（发件端口） |
-| 能否 `qian add` | 能；装入即开放公开申请接口，不装即不提供自助开通 |
+| 能否 `kun add` | 能；装入即开放公开申请接口，不装即不提供自助开通 |
 
 ## 宿主装配
 
 ```csharp
-// 数据：全局表，schema plugin_qian_tenancy_signup；迁移随包提供（与其它带迁移的组件一样由迁移任务或建表脚本执行）。
+// 数据：全局表，schema plugin_kun_tenancy_signup；迁移随包提供（与其它带迁移的组件一样由迁移任务或建表脚本执行）。
 builder.Services.AddKunData<TenancySignupDbContext>((_, options) => options.UseNpgsql(connection).UseKunSchema(TenancySignupDbContext.Schema));
 
 // 身份服务的公开入口：申请人接口与公开页走自己的分支，不经业务的租户入口管线。
@@ -49,7 +49,7 @@ app.MapKunTenancySignupOperations(_ => loader.GetContext("tenancy.signup", Scope
 
 | 接口 | 权限点 |
 |---|---|
-| `GET /api/signup/applications?status=&keyword=&size=&skip=&take=` → `{items, total, counts}` | `qian.tenancy.signup:application:read` |
+| `GET /api/signup/applications?status=&keyword=&size=&skip=&take=` → `{items, total, counts}` | `kun.tenancy.signup:application:read` |
 | `GET /api/signup/applications/{id}` → 详情（企业、申请人掩码、自动检查、审核、开通步骤、缺省值） | read |
 | `POST /api/signup/applications/{id}:approve` `{plan, code?, validUntil?, users?, note?}` | approve |
 | `POST /api/signup/applications/{id}:reject` `{reason, note?}` | reject |
@@ -58,7 +58,7 @@ app.MapKunTenancySignupOperations(_ => loader.GetContext("tenancy.signup", Scope
 
 ## 安全
 
-- 写请求只收 `application/json`，`Origin`（缺省时 `Sec-Fetch-Site`）必须同源；会话 Cookie `qian.signup`：`HttpOnly`、`SameSite=Strict`、`Path=/api/signup`，回环之外 `Secure`。令牌只存 SHA-256，提交后轮换并绑定到申请人的自然人。
+- 写请求只收 `application/json`，`Origin`（缺省时 `Sec-Fetch-Site`）必须同源；会话 Cookie `kun.signup`：`HttpOnly`、`SameSite=Strict`、`Path=/api/signup`，回环之外 `Secure`。令牌只存 SHA-256，提交后轮换并绑定到申请人的自然人。
 - 验证码只存 HMAC-SHA256 加盐哈希，单次有效，错误达到上限即作废；发送按手机号（重发间隔、每小时次数）与来源地址（每小时次数）限流，核验次数随之受限。响应不区分号码是否已注册，核验通过后才告诉申请人「将以既有账号申请」。
 - 密码只交给身份组件的建账号或认领端口（Argon2id），本组件不保存、不记录；密码策略错误原样转出（位置换成 `#/password`）。
 - **既有账号（R163）**：号码属于既有账号时，经 `IIdentityAccounts.IsIdentifierVerifiedAsync` 按原值判断它是否已在该账号上经本人验证。验证过：以该账号申请，不再填姓名与密码。没验证过、账号也没有加入任何企业：申请人视图按新号码显示，申请人照新账号填写姓名与密码，提交即经 `ClaimPersonAsync` 认领这个账号，换成申请人的密码与显示名、号码标为已验证；认领在提交时生效，不等运营审核，申请之后被驳回或撤回也不回退。没验证过而账号已加入企业：不认领，核验与提交都返回 403 `SIGNUP_ACCOUNT_UNAVAILABLE`——已在企业中使用的账号，凭据由本人或企业管理员维护。前两种情况运营审核时看到的申请人资料里 `existingAccount` 都为 true。
@@ -67,7 +67,7 @@ app.MapKunTenancySignupOperations(_ => loader.GetContext("tenancy.signup", Scope
 
 ## 开通
 
-通过时申请转 `provisioning`，管理员成员 ID 在申请上只生成一次；以申请的租户号、企业名称、成员 ID 与申请人自然人、用户配额调 `ITenantProvisioning.ProvisionAsync`（编排第 05–07 步建管理员成员、写指针、授 `tenant.owner`），三步都成功后 `ITenantLifecycle.ActivateAsync` 激活为试用或正式。任何一步失败申请转 `failed` 并记原因码（Qian 错误码或编排步骤的原因码），接口照常 200；重试把同一份输入再交给编排，编排按租户号幂等、只续跑没成功的步骤，不重复建租户或成员。审核结果经发件端口通知，发不出不阻断审核。
+通过时申请转 `provisioning`，管理员成员 ID 在申请上只生成一次；以申请的租户号、企业名称、成员 ID 与申请人自然人、用户配额调 `ITenantProvisioning.ProvisionAsync`（编排第 05–07 步建管理员成员、写指针、授 `tenant.owner`），三步都成功后 `ITenantLifecycle.ActivateAsync` 激活为试用或正式。任何一步失败申请转 `failed` 并记原因码（Kun 错误码或编排步骤的原因码），接口照常 200；重试把同一份输入再交给编排，编排按租户号幂等、只续跑没成功的步骤，不重复建租户或成员。审核结果经发件端口通知，发不出不阻断审核。
 
 ## 已知限制
 

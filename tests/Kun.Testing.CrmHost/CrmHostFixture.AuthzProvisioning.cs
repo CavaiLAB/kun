@@ -12,10 +12,10 @@ public abstract partial class CrmHostFixture
     private protected const string Provisioned = "01900000-0000-7000-8000-000000000003";
     private protected const string ProvisionedOwner = "crm-provisioned-owner";
     private protected const string ProvisionedReader = "crm-provisioned-reader";
-    private protected static readonly string[] CustomerPermissions = ["qian.sample.crm:customer:export", "qian.sample.crm:customer:read", "qian.sample.crm:customer:write"];
+    private protected static readonly string[] CustomerPermissions = ["kun.sample.crm:customer:export", "kun.sample.crm:customer:read", "kun.sample.crm:customer:write"];
     private protected static readonly string[] BuiltinRoles = ["tenant.admin", "tenant.developer", "tenant.owner", "tenant.user"];
-    private protected static readonly string[] DefaultGrants = ["tenant.owner=qian.sample.crm:customer:export", "tenant.owner=qian.sample.crm:customer:read",
-        "tenant.owner=qian.sample.crm:customer:write", "tenant.user=qian.sample.crm:customer:read"];
+    private protected static readonly string[] DefaultGrants = ["tenant.owner=kun.sample.crm:customer:export", "tenant.owner=kun.sample.crm:customer:read",
+        "tenant.owner=kun.sample.crm:customer:write", "tenant.user=kun.sample.crm:customer:read"];
 }
 
 public abstract partial class CrmHostFixture

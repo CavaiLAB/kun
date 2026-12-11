@@ -1,3 +1,5 @@
+> 2026-12-11 修订说明：现行框架与匠心产品命名见 [ADR-026](../ADR-026-kun-jiangxin-naming.md)。以下保留决策原文。
+
 # ADR-003: Introduce `Kun.Audit` and `Kun.Audit.EntityFrameworkCore` Modules
 
 > 本文是原 Kun 的决策记录，引用时写「Kun ADR-003」。2026-11-18 搬入本仓库时清理了引擎与下游产品的名字：正文照原文，方括号里是整理时替换的说法。

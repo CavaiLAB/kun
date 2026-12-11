@@ -1,6 +1,6 @@
 namespace Kun.Identity.Client;
 
-// 配置声明的代码真相源；组件目录中的 Schema 由 qian-plugin sync 派生。
+// 配置声明的代码真相源；组件目录中的 Schema 由 kun-plugin sync 派生。
 internal static class ComponentConfiguration
 {
     internal const string Schema = """
@@ -22,7 +22,7 @@ internal static class ComponentConfiguration
               "type": "string",
               "description": "机密客户端的密钥引用（secretRef，platform 或 dev），第一次换码时经 Config 的密钥策略解析，不写进组件配置；公开客户端省略。",
               "pattern": "^secretRef://(platform|dev)/[^\\s?#]+$",
-              "x-qian-sensitive": true
+              "x-kun-sensitive": true
             }
           },
           "required": [

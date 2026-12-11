@@ -25,7 +25,7 @@ public sealed partial class PatchPersistenceTests
     [Fact]
     public async Task 管理写入复用生命周期_修订与禁用幂等_过期冲突_租户隔离_权限权益和别名错误头_运营CLI单条撤销()
     {
-        var role = "qian_authz_platform_" + Guid.NewGuid().ToString("N")[..8]; var platform = await CreatePlatformLogin(role);
+        var role = "kun_authz_platform_" + Guid.NewGuid().ToString("N")[..8]; var platform = await CreatePlatformLogin(role);
         var tenant = new AsyncLocalTenantContext();
         await using var running = await CreateRunningRegistry(tenant, events: true, services: services =>
         {
@@ -36,21 +36,21 @@ public sealed partial class PatchPersistenceTests
         }, prepareHost: async host =>
         {
             using var scope = host.Services.CreateScope();
-            await AdminExec("DROP SCHEMA IF EXISTS plugin_qian_lifecycle CASCADE;" + scope.ServiceProvider.GetRequiredService<LifecycleDbContext>().GetService<IMigrator>().GenerateScript() +
-                "GRANT USAGE ON SCHEMA plugin_qian_lifecycle TO qian_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_qian_lifecycle TO qian_app;");
+            await AdminExec("DROP SCHEMA IF EXISTS plugin_kun_lifecycle CASCADE;" + scope.ServiceProvider.GetRequiredService<LifecycleDbContext>().GetService<IMigrator>().GenerateScript() +
+                "GRANT USAGE ON SCHEMA plugin_kun_lifecycle TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_lifecycle TO kun_app;");
         });
         await AdminExec("BEGIN;" + AuthzPlatformAccess.CreateMigrationSql(role) + "COMMIT;");
         using var active = await GrantRegistryRoles(running, tenant);
         await new PostgresPlatformRoleStore(running.Host.Services.GetRequiredService<IDataService>(), tenant, role).AssignSuperadminAsync("root", "operator", Ct);
         await running.Runtime.MountAsync([
-            new PluginDefinition(new PluginEntry("audit", "qian.audit", "1.0.0", ScopeKey.Global, 0, Patch("{}")), new AuditPlugin(), [AuditDefinition.Key]),
-            new PluginDefinition(new PluginEntry("authz", "qian.authz", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { platformRole = role })),
+            new PluginDefinition(new PluginEntry("audit", "kun.audit", "1.0.0", ScopeKey.Global, 0, Patch("{}")), new AuditPlugin(), [AuditDefinition.Key]),
+            new PluginDefinition(new PluginEntry("authz", "kun.authz", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { platformRole = role })),
                 new AuthzPlugin(), [AuthzDefinition.Key, AuthzDefinition.PermissionsKey, AuthzDefinition.ResourceTypesKey, AuthzDefinition.SuperadminBypassKey]),
-            new PluginDefinition(new PluginEntry("config", "qian.config", "1.0.0", ScopeKey.Global, 0, Patch("{}")), new ConfigurationPlugin(), [ConfigDefinition.Key]),
-            new PluginDefinition(new PluginEntry("lifecycle", "qian.lifecycle", "1.0.0", ScopeKey.Global, 0, Patch("{}")), new LifecyclePlugin(new LifecycleRuntimeOptions()), [LifecycleDefinition.Key])], Ct);
+            new PluginDefinition(new PluginEntry("config", "kun.config", "1.0.0", ScopeKey.Global, 0, Patch("{}")), new ConfigurationPlugin(), [ConfigDefinition.Key]),
+            new PluginDefinition(new PluginEntry("lifecycle", "kun.lifecycle", "1.0.0", ScopeKey.Global, 0, Patch("{}")), new LifecyclePlugin(new LifecycleRuntimeOptions()), [LifecycleDefinition.Key])], Ct);
         Assert.Equal(PluginState.Ready, running.Runtime.GetState("lifecycle", ScopeKey.Global));
         // 本任务只写 scope；先前开通的租户安装记录由夹具准备，不把挂载误当作安装/开通。
-        await AdminExec($"INSERT INTO plugin_qian_lifecycle.tenant_plugin_installs (tenant_id,plugin_id,state,version,updated_by,updated_at,row_version) VALUES ('{HttpTenantA}','test.private','Installed','1.0.0','fixture',now(),1);");
+        await AdminExec($"INSERT INTO plugin_kun_lifecycle.tenant_plugin_installs (tenant_id,plugin_id,state,version,updated_by,updated_at,row_version) VALUES ('{HttpTenantA}','test.private','Installed','1.0.0','fixture',now(),1);");
         await using var http = await StartManagementHost(running, tenant, platformTargetTenant: HttpTenantA);
         await using var business = await StartEndpointHost(running, tenant, true);
         var path = $"/api/registry/tenants/{HttpTenantA}/patches/tenant:{HttpTenantA}/shared";
@@ -132,10 +132,10 @@ public sealed partial class PatchPersistenceTests
     private static async Task<(int Exit, string Output, string Error)> RunScopeCli(ManagementHost host, params string[] arguments)
     {
         var info = new ProcessStartInfo("node") { WorkingDirectory = RepositoryRoot(), RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        info.ArgumentList.Add(Path.Combine(RepositoryRoot(), "packages/qian-cli/dist/main.js"));
+        info.ArgumentList.Add(Path.Combine(RepositoryRoot(), "packages/kun-cli/dist/main.js"));
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
         foreach (var argument in new[] { "--scope", "tenant:" + HttpTenantA, "--url", host.Address.TrimEnd('/'), "--json", "--no-home" }) info.ArgumentList.Add(argument);
-        info.Environment["QIAN_ACCESS_TOKEN"] = host.Token(null, "root");
+        info.Environment["KUN_ACCESS_TOKEN"] = host.Token(null, "root");
         using var process = Process.Start(info)!; var output = process.StandardOutput.ReadToEndAsync(Ct); var error = process.StandardError.ReadToEndAsync(Ct);
         await process.WaitForExitAsync(Ct); return (process.ExitCode, await output, await error);
     }

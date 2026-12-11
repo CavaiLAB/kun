@@ -10,7 +10,7 @@
 set -euo pipefail
 
 REPO="CavaiLAB/kun"
-NS="qian-tools"
+NS="kun-tools"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 KUBE_SSH=""; CHECK=0
 while [[ $# -gt 0 ]]; do
@@ -35,32 +35,32 @@ echo "== 环境：kubectl 在 ${KUBE_SSH:-本机}"
 check() {
   local ok=1
   echo "-- 工作负载"
-  local ready; ready="$(kc -n "$NS" get deploy qian-pm-board -o jsonpath='{.status.readyReplicas}')"
+  local ready; ready="$(kc -n "$NS" get deploy kun-pm-board -o jsonpath='{.status.readyReplicas}')"
   if [[ "$ready" == "1" ]]; then echo "   ok：1/1 就绪"; else echo "   未就绪（readyReplicas=${ready:-0}）"; ok=0; fi
   echo "-- 同步的仓库与前缀"
   local repo prefix
-  repo="$(kc -n "$NS" get deploy qian-pm-board -o jsonpath="'{.spec.template.spec.containers[?(@.name==\"git-sync\")].env[?(@.name==\"GITSYNC_REPO\")].value}'")"
-  prefix="$(kc -n "$NS" get deploy qian-pm-board -o jsonpath="'{.spec.template.spec.containers[?(@.name==\"builder\")].env[?(@.name==\"BOARD_PREFIX\")].value}'")"
+  repo="$(kc -n "$NS" get deploy kun-pm-board -o jsonpath="'{.spec.template.spec.containers[?(@.name==\"git-sync\")].env[?(@.name==\"GITSYNC_REPO\")].value}'")"
+  prefix="$(kc -n "$NS" get deploy kun-pm-board -o jsonpath="'{.spec.template.spec.containers[?(@.name==\"builder\")].env[?(@.name==\"BOARD_PREFIX\")].value}'")"
   echo "   仓库 ${repo:-?}，前缀 ${prefix:-（检出根）}"
   if [[ "$repo" != "https://github.com/${REPO}.git" ]]; then echo "   仓库不是 ${REPO}"; ok=0; fi
   if [[ -n "$prefix" ]]; then echo "   BOARD_PREFIX 应为空，任务位于检出根"; ok=0; fi
   echo "-- 同步到的提交 vs origin/main"
   local synced head
-  synced="$(kc -n "$NS" exec deploy/qian-pm-board -c nginx -- readlink /git/current | tr -d '\r' | sed 's#.*/##')"
+  synced="$(kc -n "$NS" exec deploy/kun-pm-board -c nginx -- readlink /git/current | tr -d '\r' | sed 's#.*/##')"
   head="$(git ls-remote -q "https://github.com/${REPO}.git" refs/heads/main 2>/dev/null | cut -f1 || true)"
   if [[ -n "$synced" && "$synced" == "$head" ]]; then echo "   ok：${synced:0:7}"; else echo "   看板 ${synced:0:7} ≠ main ${head:0:7}（等下一次同步或检查 git-sync 日志）"; ok=0; fi
   echo "-- 生成看板的提交 vs 同步到的提交"
   local built
-  built="$(kc -n "$NS" exec deploy/qian-pm-board -c nginx -- readlink /site/current | tr -d '\r')"
+  built="$(kc -n "$NS" exec deploy/kun-pm-board -c nginx -- readlink /site/current | tr -d '\r')"
   if [[ -n "$built" && "$built" == "$synced" ]]; then echo "   ok：${built:0:7}"; else echo "   生成 ${built:0:7} ≠ 同步 ${synced:0:7}（等几秒再查，或看 builder 容器日志）"; ok=0; fi
   echo "-- 任务源文件（/tasks/ 经 /site/source 取 /git/current/pm/tasks/）"
   local tasks
-  tasks="$(kc -n "$NS" exec deploy/qian-pm-board -c nginx -- sh -c "'ls /site/source/pm/tasks | wc -l'" | tr -d '\r ')"
+  tasks="$(kc -n "$NS" exec deploy/kun-pm-board -c nginx -- sh -c "'ls /site/source/pm/tasks | wc -l'" | tr -d '\r ')"
   if [[ "$tasks" =~ ^[0-9]+$ && "$tasks" -gt 0 ]]; then echo "   ok：${tasks} 个文件"; else echo "   取不到任务源文件（${tasks:-无输出}）"; ok=0; fi
   echo "-- 入口"
   local np lb
-  np="$(kc -n "$NS" get svc qian-pm-board -o jsonpath='{.spec.ports[0].nodePort}')"
-  lb="$(kc -n "$NS" get svc qian-pm-board -o jsonpath='{.status.loadBalancer.ingress[0].ip}')"
+  np="$(kc -n "$NS" get svc kun-pm-board -o jsonpath='{.spec.ports[0].nodePort}')"
+  lb="$(kc -n "$NS" get svc kun-pm-board -o jsonpath='{.status.loadBalancer.ingress[0].ip}')"
   echo "   NodePort ${np:-?}，LoadBalancer ${lb:-未分配}，Ingress $(grep -m1 'host:' "$HERE/ingress.yaml" | awk '{print $3}')"
   [[ $ok == 1 ]] && echo "== 核验通过" || { echo "== 核验未通过"; return 1; }
 }
@@ -71,7 +71,7 @@ if [[ $CHECK == 1 ]]; then check; exit $?; fi
 echo "1/2 应用清单（含命名空间）"
 if [[ -n "$KUBE_SSH" ]]; then kubectl kustomize "$HERE" | ssh -o BatchMode=yes "$KUBE_SSH" 'kubectl apply -f -' 2>&1 | grep -v 'level=warning'
 else kubectl apply -k "$HERE"; fi
-kc -n "$NS" rollout status deploy/qian-pm-board --timeout=180s
+kc -n "$NS" rollout status deploy/kun-pm-board --timeout=180s
 
 echo "2/2 核验"
 check || true

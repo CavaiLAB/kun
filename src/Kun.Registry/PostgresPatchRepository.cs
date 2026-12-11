@@ -15,7 +15,7 @@ namespace Kun.Registry;
 // 仅供注册表服务使用的持久化原语；不公开绕过权限、权益或组件配置校验的写入端口。
 internal sealed partial class PostgresPatchRepository(IDataService data, ITenantContext tenant, ISurfaceReader reader)
 {
-    internal const string ChangeChannel = "qian_registry_patch_changed";
+    internal const string ChangeChannel = "kun_registry_patch_changed";
     private const string File = "registry/scope-patches.json";
 
     internal async Task<IReadOnlyList<ScopePatchSnapshot>> ListAsync(ScopeKey scope, CancellationToken ct)

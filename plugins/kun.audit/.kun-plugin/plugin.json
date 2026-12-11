@@ -1,0 +1,58 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.audit",
+  "version": "1.1.1",
+  "description": "提供 kun.audit 的实际代码入口与配置契约；安装状态按组件验收门管理。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "audit",
+    "category": "platform"
+  },
+  "inject": [
+    "Data"
+  ],
+  "provides": [
+    "Audit",
+    "CommandAudit"
+  ],
+  "policy": {
+    "tier": "system",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false
+  },
+  "scopes": [
+    "global",
+    "tenant"
+  ],
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.Audit.AuditComponent, Kun.Audit.EntityFrameworkCore",
+    "configSchema": "./schemas/config.schema.json"
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [],
+    "metadata": {
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "kun.audit",
+        "source": "Kun.Audit.AuditComponent, Kun.Audit.EntityFrameworkCore",
+        "sha256": "0edafc766c33850433e8d18c470aacc21575905f7c6cec48818f1c2825e8a28e",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
+}

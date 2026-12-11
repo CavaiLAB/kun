@@ -10,7 +10,7 @@ public static class CapabilitiesErrors
     /// <c>response_too_large</c>（响应超过回执上限）或 <c>data_classification</c>（能力的数据分级不是 public 或 internal：pii、finance、secret 与未知分级）。
     /// 回执过期（24 小时）前，同一主体、同一能力、同一键的请求都得到该错误。
     /// </summary>
-    public static readonly ErrorCode ReplayUnavailable = ErrorCode.Business("CAPABILITY_REPLAY_UNAVAILABLE", 409, "qian.capabilities",
+    public static readonly ErrorCode ReplayUnavailable = ErrorCode.Business("CAPABILITY_REPLAY_UNAVAILABLE", 409, "kun.capabilities",
         new Dictionary<string, string> { ["zh-CN"] = "调用结果不可重放", ["en"] = "Invocation result cannot be replayed" },
         new Dictionary<string, string>
         {

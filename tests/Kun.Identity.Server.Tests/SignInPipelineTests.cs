@@ -28,11 +28,11 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
     private static string Id(Guid id) => id.ToString("D");
 
     private static Task<string> PersonValue(AccountsHost.Running host, Guid person, string expression) =>
-        host.Text($"SELECT {expression} FROM plugin_qian_identity.persons WHERE id = @p::uuid", ("p", Id(person)));
+        host.Text($"SELECT {expression} FROM plugin_kun_identity.persons WHERE id = @p::uuid", ("p", Id(person)));
 
     private static async Task<IReadOnlyList<KunEventEnvelope>> Events(AccountsHost.Running host, string type)
     {
-        var joined = await host.Text("SELECT coalesce(string_agg(payload, E'\\n' ORDER BY occurred_at, id), '') FROM plugin_qian_identity.outbox_messages WHERE event_type_id = @t", ("t", type));
+        var joined = await host.Text("SELECT coalesce(string_agg(payload, E'\\n' ORDER BY occurred_at, id), '') FROM plugin_kun_identity.outbox_messages WHERE event_type_id = @t", ("t", type));
         return joined.Length == 0 ? [] : [.. joined.Split('\n').Select(KunEventEnvelope.Parse)];
     }
 
@@ -53,32 +53,32 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal(session.AuthenticatedAt + TimeSpan.FromDays(30), session.ExpiresAt);
         Assert.Equal(0, session.IdentityRevision);
         Assert.Equal("1", await host.Text("""
-            SELECT count(*) FROM plugin_qian_identity.sessions
+            SELECT count(*) FROM plugin_kun_identity.sessions
             WHERE id = @sid::uuid AND person_id = @p::uuid AND membership_id = @m::uuid AND tenant_id = @t AND client_id = 'web' AND device_type = 'pc'
               AND amr = ARRAY['pwd']::text[] AND revoked_at IS NULL AND remote_address = '203.0.113.9' AND user_agent = 'UT-Agent/1.0'
             """, ("sid", Id(session.SessionId)), ("p", Id(person.Id)), ("m", Id(member.Id)), ("t", Id(tenant.Id))));
 
         // 一次登录请求恰好一条审计：标识只留类型与掩码，sid 只留哈希。
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits"));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits"));
         var audit = await host.Text("""
             SELECT concat_ws('|', stage, outcome, coalesce(reason, '-'), person_id, membership_id, tenant_id, identifier_kind, identifier_masked, client_id, method, remote_address, user_agent, session_hash)
-            FROM plugin_qian_identity.login_audits
+            FROM plugin_kun_identity.login_audits
             """);
         var sidHash = Convert.ToHexStringLower(SHA256.HashData(session.SessionId.ToByteArray()))[..16];
         Assert.Equal($"authenticate|success|-|{Id(person.Id)}|{Id(member.Id)}|{Id(tenant.Id)}|phone|{phone[..3]}****{phone[^4..]}|web|password|203.0.113.9|UT-Agent/1.0|{sidHash}", audit);
         Assert.DoesNotContain(phone, audit, StringComparison.Ordinal); Assert.DoesNotContain(Id(session.SessionId), audit, StringComparison.Ordinal);
         Assert.Equal("true", await PersonValue(host, person.Id, "(last_login_at IS NOT NULL AND failed_attempts = 0)::text"));
 
-        // 登录事件与会话同事务入 Outbox：信封租户是所属租户，来源是 qian.identity，行为主体是该用户；载荷不含令牌或凭据。
+        // 登录事件与会话同事务入 Outbox：信封租户是所属租户，来源是 kun.identity，行为主体是该用户；载荷不含令牌或凭据。
         var envelope = Assert.Single(await Events(host, "identity.login.v1"));
-        Assert.Equal(tenant.Id, envelope.TenantId); Assert.Equal("qian.identity", envelope.Producer);
+        Assert.Equal(tenant.Id, envelope.TenantId); Assert.Equal("kun.identity", envelope.Producer);
         Assert.Equal((EventActorKind.User, Id(person.Id)), (envelope.Actor.Kind, envelope.Actor.Id));
         Assert.Equal(Id(session.SessionId), envelope.Payload.GetProperty("session_id").GetString());
         Assert.Equal(Id(member.Id), envelope.Payload.GetProperty("membership_id").GetString());
         Assert.Equal("web", envelope.Payload.GetProperty("client_id").GetString());
-        var raw = await host.Text("SELECT payload FROM plugin_qian_identity.outbox_messages WHERE event_type_id = 'identity.login.v1'");
+        var raw = await host.Text("SELECT payload FROM plugin_kun_identity.outbox_messages WHERE event_type_id = 'identity.login.v1'");
         Assert.DoesNotContain(Password, raw, StringComparison.Ordinal); Assert.DoesNotContain("argon2", raw, StringComparison.Ordinal);
-        Assert.Equal(Id(tenant.Id), await host.Text("SELECT tenant_id FROM plugin_qian_identity.outbox_messages WHERE event_type_id = 'identity.login.v1'"));
+        Assert.Equal(Id(tenant.Id), await host.Text("SELECT tenant_id FROM plugin_kun_identity.outbox_messages WHERE event_type_id = 'identity.login.v1'"));
     }
 
     [Fact]
@@ -97,12 +97,12 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
             Assert.Equal("INVALID_CREDENTIALS", failed.Error!.Code.Code); Assert.Equal(401, failed.Error.Code.Status);
             Assert.Empty(failed.Error.Args); Assert.Empty(failed.Error.Errors); Assert.Null(failed.Session); Assert.Null(failed.Ticket); Assert.Null(failed.RetryAfter);
         }
-        Assert.Equal("3", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits WHERE outcome = 'failure'"));
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits WHERE reason = 'bad_credentials' AND person_id = @p::uuid", ("p", Id(person.Id))));
-        Assert.Equal("2", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits WHERE reason = 'unknown_account' AND person_id IS NULL"));
-        Assert.Equal("len=14", await host.Text("SELECT identifier_masked FROM plugin_qian_identity.login_audits WHERE identifier_kind = 'invalid'"));
-        Assert.Equal("139****0001", await host.Text("SELECT identifier_masked FROM plugin_qian_identity.login_audits WHERE identifier_kind = 'phone' AND person_id IS NULL"));
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions"));
+        Assert.Equal("3", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits WHERE outcome = 'failure'"));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits WHERE reason = 'bad_credentials' AND person_id = @p::uuid", ("p", Id(person.Id))));
+        Assert.Equal("2", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits WHERE reason = 'unknown_account' AND person_id IS NULL"));
+        Assert.Equal("len=14", await host.Text("SELECT identifier_masked FROM plugin_kun_identity.login_audits WHERE identifier_kind = 'invalid'"));
+        Assert.Equal("139****0001", await host.Text("SELECT identifier_masked FROM plugin_kun_identity.login_audits WHERE identifier_kind = 'phone' AND person_id IS NULL"));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions"));
         Assert.Equal("1", await PersonValue(host, person.Id, "failed_attempts::text"));
 
         // 请求本身不完整或指向不存在的方式：400 + 出错位置，同样审计，且不消耗该账号的密码尝试。
@@ -112,7 +112,7 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal("#/proof", await Pointer(new LoginInput("web", null, null, null, null) { Identifier = phone }));
         Assert.Equal("#/connector_id", await Pointer(Input(phone, Password) with { ConnectorId = "wecom" }));
         Assert.Equal("#/factor_id", await Pointer(Input(phone, Password) with { FactorId = "sms" }));
-        Assert.Equal("8", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits"));
+        Assert.Equal("8", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits"));
         Assert.Equal("1", await PersonValue(host, person.Id, "failed_attempts::text"));
         // 凭据对了之后才暴露账号状态：停用账号输错密码仍是同一个错误，输对才知道已停用。
         await host.Accounts.SetPersonStatusAsync(person.Id, AccountStatuses.Disabled, "ops", Ct);
@@ -151,9 +151,9 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal("0|", await PersonValue(host, person.Id, "failed_attempts::text || '|' || coalesce(lockout_until::text, '')"));
         Assert.Single(await Events(host, "identity.locked.v1")); // 到期恢复不重复通知
         // 每次调用恰好一条审计：3 次失败（含越线那次）+ 2 次锁定期间被拒 + 1 次成功。
-        Assert.Equal("6", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits"));
-        Assert.Equal("2", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits WHERE reason = 'locked'"));
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits WHERE reason = 'locked_now'"));
+        Assert.Equal("6", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits"));
+        Assert.Equal("2", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits WHERE reason = 'locked'"));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits WHERE reason = 'locked_now'"));
     }
 
     [Fact]
@@ -214,9 +214,9 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         var results = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Wrong(host, phone)));
         Assert.Equal(4, results.Count(r => Code(r) == "INVALID_CREDENTIALS"));
         Assert.Equal(16, results.Count(r => Code(r) == "ACCOUNT_LOCKED"));
-        Assert.Equal("4", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits WHERE reason = 'bad_credentials'"));
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits WHERE reason = 'locked_now'"));
-        Assert.Equal("15", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits WHERE reason = 'locked'"));
+        Assert.Equal("4", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits WHERE reason = 'bad_credentials'"));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits WHERE reason = 'locked_now'"));
+        Assert.Equal("15", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits WHERE reason = 'locked'"));
         Assert.Equal("5", await PersonValue(host, person.Id, "failed_attempts::text"));
         Assert.Single(await Events(host, "identity.locked.v1"));
         Assert.Equal("ACCOUNT_LOCKED", Code(await Right(host, phone)));
@@ -233,11 +233,11 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal((false, SignInStatus.PasswordChangeRequired), (first.Succeeded, first.Status));
         Assert.Equal(LoginTicketPurpose.PasswordChange, first.Ticket!.Purpose); Assert.Null(first.Session);
         Assert.Equal(host.Clock.GetUtcNow() + TimeSpan.FromMinutes(5), first.Ticket.ExpiresAt);
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions")); // 没有改密之前没有任何会话
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions")); // 没有改密之前没有任何会话
         // 再登录一次仍然被要求改密——没有绕过的路径；改密令牌也不能当作选择令牌兑换会话。
         Assert.Equal(SignInStatus.PasswordChangeRequired, (await Right(host, phone)).Status);
         Assert.Equal("LOGIN_TICKET_INVALID", Code(await Pick(host, first.Ticket, member.Id)));
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions"));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions"));
 
         async Task<SignInResult> Change(string ticket, string password)
         {
@@ -249,7 +249,7 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal(("PASSWORD_POLICY_VIOLATION", "minLength=8"), (Code(weak), weak.Error!.Args["rule"]));
         Assert.Equal("PASSWORD_REUSED", Code(await Change(first.Ticket.Token, Password)));
         Assert.Equal("true", await PersonValue(host, person.Id, "must_change_password::text"));
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions"));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions"));
         var changed = await Change(first.Ticket.Token, "Brand-New-Pass-7");
         Assert.Equal(SignInStatus.Authenticated, changed.Status);
         Assert.Equal((tenant.Id, member.Id, "pwd"), (changed.Session!.TenantId, changed.Session.MembershipId, Assert.Single(changed.Session.Amr)));
@@ -278,7 +278,7 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
     {
         await using var world = await TwoTenants(postgres);
         var (host, a, _, person, phone, inA, _) = world;
-        await host.Exec("UPDATE plugin_qian_identity.persons SET must_change_password = true WHERE id = @p::uuid", ("p", Id(person.Id)));
+        await host.Exec("UPDATE plugin_kun_identity.persons SET must_change_password = true WHERE id = @p::uuid", ("p", Id(person.Id)));
         var pending = await Right(host, phone);
         Assert.Equal(SignInStatus.PasswordChangeRequired, pending.Status);
         using var proof = Proof("Brand-New-Pass-7");
@@ -302,12 +302,12 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal(new[] { ("alpha", "ALPHA", "甲方成员", inA.Id), ("beta", "BETA", "乙方成员", inB.Id) },
             first.Choices.OrderBy(c => c.TenantCode).Select(c => (c.TenantCode!, c.TenantName!, c.DisplayName, c.MembershipId!.Value)));
         Assert.All(first.Choices, c => Assert.False(c.IsPlatform));
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions"));
-        Assert.Equal("selection_required", await host.Text("SELECT outcome FROM plugin_qian_identity.login_audits"));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions"));
+        Assert.Equal("selection_required", await host.Text("SELECT outcome FROM plugin_kun_identity.login_audits"));
         // 库里只有令牌的 SHA-256，没有令牌本身。
         var expected = Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(first.Ticket.Token)));
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_tickets WHERE encode(token_hash, 'hex') = @h AND purpose = 'selection'", ("h", expected)));
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_tickets t WHERE t::text LIKE '%' || @t || '%'", ("t", first.Ticket.Token)));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_tickets WHERE encode(token_hash, 'hex') = @h AND purpose = 'selection'", ("h", expected)));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_tickets t WHERE t::text LIKE '%' || @t || '%'", ("t", first.Ticket.Token)));
 
         // 不在签发时确认过的集合内的成员（别人的、不存在的、平台身份）选不了，也不会烧掉票据。
         var (stranger, _) = await CreatePerson(host, "陌生人");
@@ -324,7 +324,7 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal("LOGIN_TICKET_INVALID", Code(await Pick(host, first.Ticket, inB.Id))); // 一次性
         // 登录事件落在选中的租户 A 的作用域内，而不是 B。
         Assert.Equal(a.Id, Assert.Single(await Events(host, "identity.login.v1")).TenantId);
-        Assert.Equal("select", await host.Text("SELECT stage FROM plugin_qian_identity.login_audits WHERE outcome = 'success'"));
+        Assert.Equal("select", await host.Text("SELECT stage FROM plugin_kun_identity.login_audits WHERE outcome = 'success'"));
 
         // 选择令牌 5 分钟过期：差一秒还能用，过了一秒不行。
         var second = await Right(host, phone);
@@ -348,9 +348,9 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Pick(host, ticket, inA.Id)));
         Assert.Equal(1, results.Count(r => r.Succeeded));
         Assert.Equal(7, results.Count(r => Code(r) == "LOGIN_TICKET_INVALID"));
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions"));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions"));
         Assert.Single(await Events(host, "identity.login.v1"));
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_audits WHERE outcome = 'success'"));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_audits WHERE outcome = 'success'"));
     }
 
     [Fact]
@@ -372,14 +372,14 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal(inAlpha.ExpiresAt, switched.ExpiresAt);
         Assert.Equal(inAlpha.Amr, switched.Amr);
         Assert.Equal(inAlpha.Acr, switched.Acr);
-        Assert.Equal("switch", await host.Text("SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = @sid::uuid", ("sid", Id(inAlpha.SessionId))));
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoked_at IS NULL"));
+        Assert.Equal("switch", await host.Text("SELECT revoke_reason FROM plugin_kun_identity.sessions WHERE id = @sid::uuid", ("sid", Id(inAlpha.SessionId))));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE revoked_at IS NULL"));
         Assert.Null(await host.Service.Sessions.ValidateAsync(inAlpha.SessionId, person.Id, inA.Id, Ct));
         Assert.NotNull(await host.Service.Sessions.ValidateAsync(switched.SessionId, person.Id, inB.Id, Ct));
         // 审计按阶段记录：登录选择、选 A、发起切换、切换完成各一条。
         Assert.Equal("authenticate/selection_required:1,select/success:1,switch/selection_required:1,switch/success:1", await host.Text("""
             SELECT string_agg(stage || '/' || outcome || ':' || n, ',' ORDER BY stage, outcome)
-            FROM (SELECT stage, outcome, count(*) AS n FROM plugin_qian_identity.login_audits GROUP BY stage, outcome) s
+            FROM (SELECT stage, outcome, count(*) AS n FROM plugin_kun_identity.login_audits GROUP BY stage, outcome) s
             """));
         var logins = await Events(host, "identity.login.v1");
         Assert.Equal(new[] { a.Id, b.Id }, logins.Select(e => e.TenantId!.Value));
@@ -405,8 +405,8 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal(SignInStatus.SelectionRequired, begin.Status);
         await host.Service.RevokeSessionsAsync(new SessionRevocation(person.Id, inAlpha.SessionId, "logout", "logout:switch-test"), Ct);
         Assert.Equal("LOGIN_TICKET_INVALID", Code(await Pick(host, begin.Ticket!, inB.Id)));
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE revoked_at IS NULL"));
-        Assert.Equal("session_invalid", await host.Text("SELECT reason FROM plugin_qian_identity.login_audits WHERE stage = 'switch' AND outcome = 'failure'"));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE revoked_at IS NULL"));
+        Assert.Equal("session_invalid", await host.Text("SELECT reason FROM plugin_kun_identity.login_audits WHERE stage = 'switch' AND outcome = 'failure'"));
 
         var again = (await Pick(host, (await Right(host, phone)).Ticket!, inA.Id)).Session!;
         var next = await host.SignIn.BeginSwitchAsync(again, Net, Ct);
@@ -424,8 +424,8 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
             await Join(host, host.Tenants.Add("t" + status.ToString().ToLowerInvariant(), status), person.Id);
         var denied = await Right(host, phone);
         Assert.Equal(("TENANT_NOT_ACTIVE", 403), (Code(denied), denied.Error!.Code.Status));
-        Assert.Equal("tenant_not_active", await host.Text("SELECT reason FROM plugin_qian_identity.login_audits"));
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions"));
+        Assert.Equal("tenant_not_active", await host.Text("SELECT reason FROM plugin_kun_identity.login_audits"));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions"));
 
         var trial = host.Tenants.Add("trialco", TenantStatus.Trial);
         var trialMember = await Join(host, trial, person.Id);
@@ -464,8 +464,8 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal((SignInStatus.Authenticated, (Guid?)null, (Guid?)null), (onlyPlatform.Status, onlyPlatform.Session!.TenantId, onlyPlatform.Session.MembershipId));
         var platformLogin = Assert.Single(await Events(host, "identity.login.v1"));
         Assert.Null(platformLogin.TenantId);
-        Assert.Equal("", await host.Text("SELECT coalesce(tenant_id, '') FROM plugin_qian_identity.outbox_messages WHERE event_type_id = 'identity.login.v1'"));
-        Assert.Equal("", await host.Text("SELECT coalesce(membership_id::text, '') FROM plugin_qian_identity.sessions"));
+        Assert.Equal("", await host.Text("SELECT coalesce(tenant_id, '') FROM plugin_kun_identity.outbox_messages WHERE event_type_id = 'identity.login.v1'"));
+        Assert.Equal("", await host.Text("SELECT coalesce(membership_id::text, '') FROM plugin_kun_identity.sessions"));
         Assert.NotNull(await host.Service.Sessions.ValidateAsync(onlyPlatform.Session.SessionId, operatorPerson.Id, null, Ct));
         // 同时是租户成员：需要选择，其中有一项是平台身份。
         var member = await Join(host, tenant, operatorPerson.Id);
@@ -482,7 +482,7 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         await Join(host, tenant, ordinary.Id); await Join(host, host.Tenants.Add("other"), ordinary.Id);
         Assert.DoesNotContain((await Right(host, ordinaryPhone)).Choices, c => c.IsPlatform);
         // 平台资格被收回之后，平台会话立即失效。
-        await host.Exec("UPDATE plugin_qian_identity.persons SET platform_access = false WHERE id = @p::uuid", ("p", Id(operatorPerson.Id)));
+        await host.Exec("UPDATE plugin_kun_identity.persons SET platform_access = false WHERE id = @p::uuid", ("p", Id(operatorPerson.Id)));
         Assert.Null(await host.Service.Sessions.ValidateAsync(platformChoice.Session.SessionId, operatorPerson.Id, null, Ct));
         Assert.Null(await host.Service.Sessions.ValidateAsync(onlyPlatform.Session.SessionId, operatorPerson.Id, null, Ct));
     }
@@ -494,11 +494,11 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         var tenant = host.Tenants.Add("acme");
         var (person, phone) = await CreatePerson(host);
         await Join(host, tenant, person.Id);
-        await host.Exec("""UPDATE plugin_qian_identity.persons SET mfa_factors = '[{"type":"totp","enrolled_at":"2026-10-01T00:00:00Z","secret_ref":"secretRef://x"}]'::jsonb WHERE id = @p::uuid""", ("p", Id(person.Id)));
+        await host.Exec("""UPDATE plugin_kun_identity.persons SET mfa_factors = '[{"type":"totp","enrolled_at":"2026-10-01T00:00:00Z","secret_ref":"secretRef://x"}]'::jsonb WHERE id = @p::uuid""", ("p", Id(person.Id)));
         var result = await Right(host, phone);
         Assert.Equal(("MFA_UNAVAILABLE", 503), (Code(result), result.Error!.Code.Status));
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions"));
-        Assert.Equal("mfa_unavailable", await host.Text("SELECT reason FROM plugin_qian_identity.login_audits"));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions"));
+        Assert.Equal("mfa_unavailable", await host.Text("SELECT reason FROM plugin_kun_identity.login_audits"));
         // 即使宿主另外注册了别的因子，也不能让账号只凭密码通过。
         using var registration = host.Factors.Register(new CodeFactor("otp", "123456"));
         Assert.Equal("MFA_UNAVAILABLE", Code(await Right(host, phone)));
@@ -524,7 +524,7 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         var good = await host.SignIn.SignInAsync(Otp("123456"), Net, Ct);
         Assert.Equal((SignInStatus.Authenticated, "2"), (good.Status, good.Session!.Acr));
         Assert.Equal("otp", Assert.Single(good.Session.Amr));
-        Assert.Equal("otp", await host.Text("SELECT method FROM plugin_qian_identity.login_audits WHERE outcome = 'success'"));
+        Assert.Equal("otp", await host.Text("SELECT method FROM plugin_kun_identity.login_audits WHERE outcome = 'success'"));
         Assert.Single(await Events(host, "identity.login.v1"));
         // 其他因子同样受错误次数限制：与密码共用同一个计数。
         Assert.Equal("INVALID_CREDENTIALS", Code(await host.SignIn.SignInAsync(Otp("000000"), Net, Ct)));
@@ -564,8 +564,8 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         var (solved, challenge) = await Solved();
         // 库里只有答案的加盐哈希：32 字节，且不是裸答案的哈希。
         var answerText = Solve(challenge.ImageSvg);
-        Assert.Equal("32", await host.Text("SELECT length(answer_hash)::text FROM plugin_qian_identity.login_captchas WHERE id = @id::uuid", ("id", Id(challenge.Id))));
-        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_qian_identity.login_captchas WHERE id = @id::uuid AND answer_hash = sha256(convert_to(@a, 'UTF8'))", ("id", Id(challenge.Id)), ("a", answerText)));
+        Assert.Equal("32", await host.Text("SELECT length(answer_hash)::text FROM plugin_kun_identity.login_captchas WHERE id = @id::uuid", ("id", Id(challenge.Id))));
+        Assert.Equal("0", await host.Text("SELECT count(*) FROM plugin_kun_identity.login_captchas WHERE id = @id::uuid AND answer_hash = sha256(convert_to(@a, 'UTF8'))", ("id", Id(challenge.Id)), ("a", answerText)));
         Assert.Equal(SignInStatus.Authenticated, (await host.SignIn.SignInAsync(solved, Net, Ct)).Status);
         // 挑战单次有效：同一个挑战与答案重放被拒。
         Assert.Equal("CAPTCHA_INVALID", Code(await host.SignIn.SignInAsync(solved, Net, Ct)));
@@ -624,18 +624,18 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         Assert.Null(await host.Service.Sessions.ValidateAsync(session.SessionId, person.Id, null, Ct));
         Assert.Null(await host.Service.Sessions.ValidateAsync(Guid.NewGuid(), person.Id, inA.Id, Ct));
         // 纵深防御：失效来自账号与成员的当前状态，而不只是会话行——绕过 API 直接改库也立刻生效，改回即恢复。
-        await host.Exec("UPDATE plugin_qian_identity.persons SET status = 'disabled' WHERE id = @p::uuid", ("p", Id(person.Id)));
+        await host.Exec("UPDATE plugin_kun_identity.persons SET status = 'disabled' WHERE id = @p::uuid", ("p", Id(person.Id)));
         Assert.Null(await host.Service.Sessions.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct));
-        await host.Exec("UPDATE plugin_qian_identity.persons SET status = 'active' WHERE id = @p::uuid", ("p", Id(person.Id)));
+        await host.Exec("UPDATE plugin_kun_identity.persons SET status = 'active' WHERE id = @p::uuid", ("p", Id(person.Id)));
         Assert.NotNull(await host.Service.Sessions.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct));
-        await host.Exec("UPDATE plugin_qian_identity.memberships SET status = 'disabled' WHERE id = @m::uuid", ("m", Id(inA.Id)));
+        await host.Exec("UPDATE plugin_kun_identity.memberships SET status = 'disabled' WHERE id = @m::uuid", ("m", Id(inA.Id)));
         Assert.Null(await host.Service.Sessions.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct));
-        await host.Exec("UPDATE plugin_qian_identity.memberships SET status = 'active' WHERE id = @m::uuid", ("m", Id(inA.Id)));
+        await host.Exec("UPDATE plugin_kun_identity.memberships SET status = 'active' WHERE id = @m::uuid", ("m", Id(inA.Id)));
         Assert.NotNull(await host.Service.Sessions.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct));
         // 修订：Person 与成员各自递增后相加，调用方据此判断持有的修订是否过期；新登录的会话带最新值。
-        await host.Exec("UPDATE plugin_qian_identity.persons SET identity_revision = identity_revision + 1 WHERE id = @p::uuid", ("p", Id(person.Id)));
+        await host.Exec("UPDATE plugin_kun_identity.persons SET identity_revision = identity_revision + 1 WHERE id = @p::uuid", ("p", Id(person.Id)));
         Assert.Equal(1, (await host.Service.Sessions.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct))!.IdentityRevision);
-        await host.Exec("UPDATE plugin_qian_identity.memberships SET identity_revision = identity_revision + 2 WHERE id = @m::uuid", ("m", Id(inA.Id)));
+        await host.Exec("UPDATE plugin_kun_identity.memberships SET identity_revision = identity_revision + 2 WHERE id = @m::uuid", ("m", Id(inA.Id)));
         Assert.Equal(3, (await host.Service.Sessions.ValidateAsync(session.SessionId, person.Id, inA.Id, Ct))!.IdentityRevision);
         var renewed = (await Pick(host, (await Right(host, phone)).Ticket!, inA.Id)).Session!;
         Assert.Equal(3, renewed.IdentityRevision);
@@ -644,7 +644,7 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         Assert.Null(await host.Service.Sessions.ValidateAsync(renewed.SessionId, person.Id, inA.Id, Ct));
         await host.Accounts.SetPersonStatusAsync(person.Id, AccountStatuses.Active, "ops", Ct);
         Assert.Null(await host.Service.Sessions.ValidateAsync(renewed.SessionId, person.Id, inA.Id, Ct));
-        Assert.Equal("disabled", await host.Text("SELECT revoke_reason FROM plugin_qian_identity.sessions WHERE id = @sid::uuid", ("sid", Id(renewed.SessionId))));
+        Assert.Equal("disabled", await host.Text("SELECT revoke_reason FROM plugin_kun_identity.sessions WHERE id = @sid::uuid", ("sid", Id(renewed.SessionId))));
         // 显式吊销：指定会话只吊销它；不指定则吊销该账号的全部会话。
         var one = (await Pick(host, (await Right(host, phone)).Ticket!, inA.Id)).Session!;
         var two = (await Pick(host, (await Right(host, phone)).Ticket!, inA.Id)).Session!;
@@ -670,11 +670,11 @@ public sealed class SignInPipelineTests(PostgresFixture postgres) : IClassFixtur
         Assert.Equal("pc", (await Right(host, phone)).Session!.DeviceType);
         Assert.Equal("agent", (await host.SignIn.SignInAsync(Input(phone, Password), Net with { DeviceType = "agent" }, Ct)).Session!.DeviceType);
         Assert.Equal("pc", (await host.SignIn.SignInAsync(Input(phone, Password), Net with { DeviceType = "PC; DROP TABLE" }, Ct)).Session!.DeviceType);
-        Assert.Equal("4", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE person_id = @p::uuid", ("p", Id(person.Id))));
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.sessions WHERE client_id = 'mobile' AND device_type = 'mobile'"));
-        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_qian_identity.clients WHERE client_id = 'mobile' AND device_type = 'mobile' AND type = 'public' AND status = 'active'"));
-        Assert.Equal("machine", await host.Text("SELECT type FROM plugin_qian_identity.clients WHERE client_id = 'machine'"));
-        Assert.Equal("confidential", await host.Text("SELECT type FROM plugin_qian_identity.clients WHERE client_id = 'web'"));
+        Assert.Equal("4", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE person_id = @p::uuid", ("p", Id(person.Id))));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.sessions WHERE client_id = 'mobile' AND device_type = 'mobile'"));
+        Assert.Equal("1", await host.Text("SELECT count(*) FROM plugin_kun_identity.clients WHERE client_id = 'mobile' AND device_type = 'mobile' AND type = 'public' AND status = 'active'"));
+        Assert.Equal("machine", await host.Text("SELECT type FROM plugin_kun_identity.clients WHERE client_id = 'machine'"));
+        Assert.Equal("confidential", await host.Text("SELECT type FROM plugin_kun_identity.clients WHERE client_id = 'web'"));
     }
 
     // 一个固定验证码的第二因子：用来证明其他认证方式走的是同一条流水线。

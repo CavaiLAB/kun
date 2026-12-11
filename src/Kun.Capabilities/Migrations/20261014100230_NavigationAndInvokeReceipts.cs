@@ -12,11 +12,11 @@ namespace Kun.Capabilities.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.EnsureSchema(
-                name: "plugin_qian_capabilities");
+                name: "plugin_kun_capabilities");
 
             migrationBuilder.CreateTable(
                 name: "invoke_receipts",
-                schema: "plugin_qian_capabilities",
+                schema: "plugin_kun_capabilities",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -35,7 +35,7 @@ namespace Kun.Capabilities.Migrations
 
             migrationBuilder.CreateTable(
                 name: "navigation_preferences",
-                schema: "plugin_qian_capabilities",
+                schema: "plugin_kun_capabilities",
                 columns: table => new
                 {
                     tenant_id = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
@@ -54,7 +54,7 @@ namespace Kun.Capabilities.Migrations
 
             migrationBuilder.CreateTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_capabilities",
+                schema: "plugin_kun_capabilities",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -77,25 +77,25 @@ namespace Kun.Capabilities.Migrations
 
             migrationBuilder.CreateIndex(
                 name: "ix_invoke_receipts_tenant_id",
-                schema: "plugin_qian_capabilities",
+                schema: "plugin_kun_capabilities",
                 table: "invoke_receipts",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_invoke_receipts_tenant_id_expires_at",
-                schema: "plugin_qian_capabilities",
+                schema: "plugin_kun_capabilities",
                 table: "invoke_receipts",
                 columns: new[] { "tenant_id", "expires_at" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_navigation_preferences_tenant_id",
-                schema: "plugin_qian_capabilities",
+                schema: "plugin_kun_capabilities",
                 table: "navigation_preferences",
                 column: "tenant_id");
 
             migrationBuilder.CreateIndex(
                 name: "ix_outbox_messages_status_occurred_at",
-                schema: "plugin_qian_capabilities",
+                schema: "plugin_kun_capabilities",
                 table: "outbox_messages",
                 columns: new[] { "status", "occurred_at" });
         }
@@ -105,15 +105,15 @@ namespace Kun.Capabilities.Migrations
         {
             migrationBuilder.DropTable(
                 name: "invoke_receipts",
-                schema: "plugin_qian_capabilities");
+                schema: "plugin_kun_capabilities");
 
             migrationBuilder.DropTable(
                 name: "navigation_preferences",
-                schema: "plugin_qian_capabilities");
+                schema: "plugin_kun_capabilities");
 
             migrationBuilder.DropTable(
                 name: "outbox_messages",
-                schema: "plugin_qian_capabilities");
+                schema: "plugin_kun_capabilities");
         }
     }
 }

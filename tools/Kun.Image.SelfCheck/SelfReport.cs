@@ -14,7 +14,7 @@ internal static class SelfReport
 
     internal static int Write(Stream output)
     {
-        var probe = Environment.GetEnvironmentVariable("QIAN_WRITE_PROBE") ?? DefaultProbe;
+        var probe = Environment.GetEnvironmentVariable("KUN_WRITE_PROBE") ?? DefaultProbe;
         var (written, writeError) = TryWrite(probe);
         var temp = Path.GetTempPath();
         var (tempWritten, tempError) = TryWrite(temp);

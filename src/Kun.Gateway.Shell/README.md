@@ -1,16 +1,16 @@
 # Kun.Gateway.Shell
 
-本包负责平台外壳托管、引导接口和网关组件登记。网关组件组合 Kun.Gateway 的签发器、JWKS、热轮换、可信代理与限流契约，把外部访问令牌或 `qian.sid` 会话转换为目标服务的短时 S2S。真实宿主入口为 [Kun.Gateway.Host](../../hosts/Kun.Gateway.Host/README.md)。
+本包负责平台外壳托管、引导接口和网关组件登记。网关组件组合 Kun.Gateway 的签发器、JWKS、热轮换、可信代理与限流契约，把外部访问令牌或 `kun.sid` 会话转换为目标服务的短时 S2S。真实宿主入口为 [Kun.Gateway.Host](../../hosts/Kun.Gateway.Host/README.md)。
 
 ## 组件与装配
 
-- 组件文件夹是 `plugins/qian.gateway`：唯一清单、派生配置 Schema 与说明；没有模型工具、技能或 UI 表面。
+- 组件文件夹是 `plugins/kun.gateway`：唯一清单、派生配置 Schema 与说明；没有模型工具、技能或 UI 表面。
 - 默认进入 gateway profile。Definition 是 `Kun.Gateway.Abstractions` / `Gateway`，本包是 Provider，消费 `Identity` 与 `Config`。
 - `GatewayComponent` 是唯一 `runtime.entry`，仅允许 global scope。宿主的网络配置与挂载条目必须一致；卸载即停止代理请求，撤销服务键，并令 `/readyz` 返回 503。
 - 本包只依赖 Runtime、SDK、所需 Abstractions 与 Kun，不引用 Identity.Client、Data 或 Audit Provider；它们由宿主组合。
-- `qian add gateway` 的正式私有源安装尚未验证，组件保留 `x-skeleton`。真实代码入口与可构建宿主不等于已完成发布或安装验收。
+- `kun add gateway` 的正式私有源安装尚未验证，组件保留 `x-skeleton`。真实代码入口与可构建宿主不等于已完成发布或安装验收。
 
-组件配置由 `ComponentConfiguration.Schema` 派生到唯一 Schema。`GatewayHosting.ReadConfiguration()` 严格拒绝重复成员、未知字段、缺失下游、带凭据的 URL、相对密钥路径与全网代理 CIDR。示例在 [gateway 组合包](../../plugins/qian.bundle.gateway/config/qian.patch.yml)。密钥路径指向宿主的 Secret 文件，永不把 PEM 内容写进配置。
+组件配置由 `ComponentConfiguration.Schema` 派生到唯一 Schema。`GatewayHosting.ReadConfiguration()` 严格拒绝重复成员、未知字段、缺失下游、带凭据的 URL、相对密钥路径与全网代理 CIDR。示例在 [gateway 组合包](../../plugins/kun.bundle.gateway/config/kun.patch.yml)。密钥路径指向宿主的 Secret 文件，永不把 PEM 内容写进配置。
 
 ## 固定安全边界
 
@@ -30,7 +30,7 @@ YARP 选定 cluster 后，Kun.Gateway 的请求变换按其 id 调用一次 S2sT
 
 ## 路由限流（S1-GW-002）
 
-每条 `routes[]` 必须显式填写 `rateLimiterPolicy`，值为 `kun-default`、`tenant` 或 `user`。组件 Schema、静态 profile/CLI 校验与宿主装配均拒绝缺失、空值、`disable` 或未知值。C# 属性标为 `required`，遗漏时编译器报 CS9035；既有 C# 宿主也须初始化 `GatewayRoute.RateLimiterPolicy`，例如 `new GatewayRoute("api", "/api/{**rest}", "qian-platform") { RateLimiterPolicy = "tenant" }`；仓库宿主与组合包已同步。
+每条 `routes[]` 必须显式填写 `rateLimiterPolicy`，值为 `kun-default`、`tenant` 或 `user`。组件 Schema、静态 profile/CLI 校验与宿主装配均拒绝缺失、空值、`disable` 或未知值。C# 属性标为 `required`，遗漏时编译器报 CS9035；既有 C# 宿主也须初始化 `GatewayRoute.RateLimiterPolicy`，例如 `new GatewayRoute("api", "/api/{**rest}", "jiangxin-platform") { RateLimiterPolicy = "tenant" }`；仓库宿主与组合包已同步。
 
 | 策略 | 分区依据 |
 |---|---|
@@ -44,7 +44,7 @@ YARP 选定 cluster 后，Kun.Gateway 的请求变换按其 id 调用一次 S2sT
 
 | 配置 | 缺省值 | 边界 |
 |---|---|---|
-| `keyPrefix` | `qian:gateway:rate` | 1–128 个 ASCII 字母、数字、冒号、下划线或连字符；同组副本保持一致 |
+| `keyPrefix` | `kun:gateway:rate` | 1–128 个 ASCII 字母、数字、冒号、下划线或连字符；同组副本保持一致 |
 | `windowSeconds` | 60 | 1–86400 秒，窗口从该桶首次请求开始 |
 | `ipPermitLimit` | 100 | 1–1000000，IP 策略及身份缺失时使用 |
 | `tenantPermitLimit` | 100 | 1–1000000 |
@@ -92,19 +92,19 @@ app.MapKunShell(shell);          // 可选：/app-config.json 与外壳入口兜
 
 ## 外壳：bootstrap 聚合与静态托管（S1-YUE-012）
 
-外壳（`apps/qian-shell`）是 platform 的 shell 组合包，经网关同源提供。代理路由一律要求认证，所以外壳的静态制品由网关进程自己从目录提供（`GatewayShellHosting`）：
+外壳（`apps/kun-shell`）是 platform 的 shell 组合包，经网关同源提供。代理路由一律要求认证，所以外壳的静态制品由网关进程自己从目录提供（`GatewayShellHosting`）：
 
 - **`UseKunShell(ShellStaticOptions)`**：`Root` 是外壳构建产物（含 `index.html`），`Remotes` 把已部署组件的远程制品目录挂在 `/remotes/{组件 id}/`。HTML `no-store`，`/assets/` 下带哈希的资源长缓存，其余与远程制品 `no-cache`；全部响应带 `nosniff`、`Referrer-Policy: no-referrer` 与 `Content-Security-Policy: frame-ancestors 'none'`（脚本来源由构建产物 `index.html` 的 meta CSP 声明）。目录缺入口、远程键不是组件 id 或目录不存在时启动即抛错。
 - **`MapKunShell(ShellStaticOptions)`**：`ConfigFile`（K8s 里 ConfigMap 挂成的 JSON 文件）以同源 `GET /app-config.json` 提供，每次现读、`no-store`，文件不在即 404。没有命中任何端点、不带扩展名、接受 `text/html` 的 GET / HEAD 回 `index.html`（页面导航与深链接）；API 前缀下打错的路径、脚本请求与其它方法一律 404，不拿 HTML 冒充 JSON。
 - **`MapKunShellBootstrap(path = "/api/shell/bootstrap")`**：会话取自 Identity.Client 的 Cookie 会话，`session` 与 `GET /auth/session` 同形，未认证 401。平台身份（没有租户，S1-YUE-018）：人类用户按同一方式只调平台控制台目录 `GET /api/capabilities/console`，持平台超管时交出平台组件（清单 `scopes` 只含 `global`，如租户管理、开通申请）的远程、菜单与可用权限码，`managed` 为 `false`；目录为空（不持角色）、下游 404 或没有路由时回代管上下文（`managed: true`），401 / 403 / 其余失败与租户成员同一映射；平台服务主体不调下游，直接代管。租户成员：网关按自己的路由表为平台表面的三条路径（`GET /api/capabilities/shell`、`/api/capabilities/navigation`、`/api/authz/me/permissions`）选 cluster，签该 cluster 受众的 60 秒 S2S 后并发调用并组合，与浏览器直调同一路由、同一受众。任一下游 401 即 401（客户端刷新会话后重放），外壳目录或有效权限 403 即 403，其余失败 502，能力导航失败降级为 `null`，下游 404（未挂载或未部署）按空处理。响应 `private, no-store`，不含任何令牌：`{ session, context, remotes, mounted, entitled, permissions, navigation, managed }`；`mounted` / `entitled` 的键是 `scope|组件 id`，权益（entitled）的真实来源归 S1-ENT-002，此前与 mounted 等价。
 
-平台表面（用户主体的能力目录、导航、外壳目录与有效权限）在生产里由 platform profile 的平台宿主提供，网关路由表把 `/api/capabilities/**`、`/api/authz/**` 分簇给它（受众 `qian-platform`）；参考宿主是 `samples/Kun.Sample.Crm` 的 `PlatformSurfaceHost`，生产宿主归 S1-DEP-009，镜像接线（外壳与远程制品进网关 Pod、实测响应头）归 S1-DEP-008。
+平台表面（用户主体的能力目录、导航、外壳目录与有效权限）在生产里由 platform profile 的平台宿主提供，网关路由表把 `/api/capabilities/**`、`/api/authz/**` 分簇给它（受众 `jiangxin-platform`）；参考宿主是 `samples/Kun.Sample.Crm` 的 `PlatformSurfaceHost`，生产宿主归 S1-DEP-009，镜像接线（外壳与远程制品进网关 Pod、实测响应头）归 S1-DEP-008。
 
 ## 验证
 
 `tests/Kun.Gateway.IntegrationTests` 使用真实 Kestrel、Identity/OpenIddict、PostgreSQL、Redis 和 RSA，验证用户 Cookie 与机器令牌换签、逐服务受众、冻结 S2S Schema、原始凭据清除、错误 Bearer 不降级、10 分钟双钥轮换与在途请求、非可信 XFF 不改变 IP/分区、实际 429、卸载与就绪状态。限流专项以真实账号完成 PKCE 后的访问令牌驱动两个独立网关，对每种策略按 200 RPS 发出 200 个请求；两次预热后，50 次共享额度仅余 48 次，断言 48 个成功、152 个 429、Retry-After 与 ErrorDetail、下游总计 50 次。另覆盖窗口过期、孤儿桶 TTL 修复、分区隔离及 Redis 故障关闭。时钟只推进轮换环，旧令牌仍处于真实寿命内，因此窗口后拒绝证明的是旧 kid 移除。
 
-`tests/Kun.Platform.AcceptanceTests/GatewayAcceptanceTests.cs` 连接真实 `TenantOperationsHost` 的 `/api/tenancy/tenants`，通过真实账号 PKCE 登录获取 Cookie、真实平台超管角色放行；验证 `aud = qian-platform`、平台 `tenant_id = null` 与 60 秒寿命。租户 UUID 由另一个真实 Cookie 路径单独验证，不把平台运营端点误当作租户业务接口。
+`tests/Kun.Platform.AcceptanceTests/GatewayAcceptanceTests.cs` 连接真实 `TenantOperationsHost` 的 `/api/tenancy/tenants`，通过真实账号 PKCE 登录获取 Cookie、真实平台超管角色放行；验证 `aud = jiangxin-platform`、平台 `tenant_id = null` 与 60 秒寿命。租户 UUID 由另一个真实 Cookie 路径单独验证，不把平台运营端点误当作租户业务接口。
 
 `tests/Kun.Gateway.IntegrationTests/GatewayShellHostingTests.cs` 验证外壳静态托管的缓存与安全头、深链接与非页面请求、`/app-config.json` 每次现读与远程制品目录，以及选项非法时拒绝启动；`tests/Kun.Platform.AcceptanceTests/ShellBootstrapTests.cs` 经真实网关、平台表面参考宿主与 PostgreSQL 验证 bootstrap：匿名 401、成员结果与会话 / 导航 / 有效权限端点一致、不持角色的平台身份代管、切换租户后远程与权限随之变化、未挂载组件不出现、旧修订 401 刷新后恢复、响应体不含令牌样式串；`tests/Kun.Platform.Host.Tests/PlatformConsoleTests.cs` 验证持平台超管的平台身份经 bootstrap 拿到平台组件的远程、菜单与权限码（不代管、只读判定不写旁路审计），租户成员、Agent 与不持角色的平台身份拿不到。
 

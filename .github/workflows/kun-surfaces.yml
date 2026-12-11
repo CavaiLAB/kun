@@ -1,0 +1,91 @@
+name: kun-surfaces
+
+# 用共用样例检查 TypeScript 和 .NET 的表面契约、诊断、市场规则与 profile 装载。
+
+on:
+  # 由 ci.yml 调用：路径过滤在 scripts/ci_changes.py 的区域表（区域 surfaces），并发组由 ci.yml 统一管（S1-KUN-020）。
+  workflow_call:
+permissions:
+  contents: read
+  packages: read
+jobs:
+  parity:
+    name: 声明式表面双侧一致性
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: https://npm.pkg.github.com
+          scope: '@cavailab'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.9.1
+          package_json_file: package.json
+      - run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: 共用样例新鲜度
+        run: |
+          python3 scripts/generate_surface_fixtures.py
+          git diff --exit-code -- tck/surfaces
+      - run: pnpm --filter @kun/surfaces build
+      - run: pnpm --filter @kun/surfaces check:api
+      - name: TypeScript 样例与 JCS
+        run: KUN_HOT_RELOAD_REPORT="$GITHUB_WORKSPACE/TestResults/hotreload-ts.json" KUN_SURFACE_REPORT="$GITHUB_WORKSPACE/TestResults/surfaces-ts.json" KUN_MARKET_REPORT="$GITHUB_WORKSPACE/TestResults/markets-ts.json" pnpm --filter @kun/surfaces test
+      - name: .NET 样例、JCS 与 scope/effect
+        run: KUN_HOT_RELOAD_REPORT="$GITHUB_WORKSPACE/TestResults/hotreload-dotnet.json" KUN_SURFACE_REPORT="$GITHUB_WORKSPACE/TestResults/surfaces-dotnet.json" KUN_MARKET_REPORT="$GITHUB_WORKSPACE/TestResults/markets-dotnet.json" dotnet run --project tests/Kun.Surfaces.Tests -c Release
+      - name: 精确比较自动热重载场景
+        run: node packages/kun-surfaces/scripts/compare-fixtures.mjs TestResults/hotreload-dotnet.json TestResults/hotreload-ts.json
+      - name: 精确比较诊断
+        run: node packages/kun-surfaces/scripts/compare-fixtures.mjs TestResults/surfaces-dotnet.json TestResults/surfaces-ts.json
+      - name: 精确比较市场文件规则
+        run: node packages/kun-surfaces/scripts/compare-fixtures.mjs TestResults/markets-dotnet.json TestResults/markets-ts.json
+      - name: profile CLI 构建与验收
+        run: |
+          pnpm --filter kun... build
+          KUN_SKILL_ONLY_REPORT="$GITHUB_WORKSPACE/TestResults/skill-only-ts.json" KUN_PROFILE_REPORT="$GITHUB_WORKSPACE/TestResults/profiles-ts.json" pnpm --filter kun test
+      - name: profile .NET 装配与真实 Runtime 装载
+        run: KUN_SKILL_ONLY_REPORT="$GITHUB_WORKSPACE/TestResults/skill-only-dotnet.json" KUN_PROFILE_REPORT="$GITHUB_WORKSPACE/TestResults/profiles-dotnet.json" dotnet run --project tests/Kun.Profiles.Tests -c Release
+      - name: 精确比较 minimal 无代码技能与隔离
+        run: node packages/kun-surfaces/scripts/compare-fixtures.mjs TestResults/skill-only-dotnet.json TestResults/skill-only-ts.json
+      - name: 精确比较 profile 来源、配置和诊断
+        run: node packages/kun-surfaces/scripts/compare-fixtures.mjs TestResults/profiles-dotnet.json TestResults/profiles-ts.json
+
+  private-feed:
+    name: 已发布组件的 kun add E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # 平台包使用本次运行的只读凭据，正式版内核包从 nuget.org 还原。
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: https://npm.pkg.github.com
+          scope: '@cavailab'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.9.1
+          package_json_file: package.json
+      - run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: 构建 CLI
+        run: pnpm --filter kun... build
+      - name: 空白宿主经签名市场安装 data / events / config、data / files（standalone）与 identity，运行 Provider 后逆序卸载
+        env:
+          KUN_PLATFORM_FEED_USER: ${{ github.actor }}
+          KUN_PLATFORM_FEED_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: pnpm --filter kun test:feed

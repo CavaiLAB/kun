@@ -13,7 +13,7 @@ public class SchedulerDbContext : KunStrictDbContext
     /// <summary>专用领取上下文复用同一模型。</summary>
     protected SchedulerDbContext(DbContextOptions options, ITenantContext tenant) : base(options, tenant) { }
     /// <summary>组件独占的 schema。</summary>
-    public const string Schema = "plugin_qian_scheduler";
+    public const string Schema = "plugin_kun_scheduler";
     internal DbSet<JobDefinitionRow> Definitions => Set<JobDefinitionRow>();
     internal DbSet<JobTriggerRow> Triggers => Set<JobTriggerRow>();
     internal DbSet<JobRunRow> Runs => Set<JobRunRow>();

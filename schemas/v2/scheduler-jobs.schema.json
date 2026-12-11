@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://qian.dev/schemas/scheduler-jobs/v2",
+  "$id": "https://kun.dev/schemas/scheduler-jobs/v2",
   "type": "array",
   "items": {
     "type": "object",

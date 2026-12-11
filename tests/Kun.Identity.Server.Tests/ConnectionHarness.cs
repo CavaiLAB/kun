@@ -174,7 +174,7 @@ internal sealed class ConnectionHarness : IAsyncDisposable
 
         var alpha = primary?.Alpha ?? host.Tenants.Add("alpha");
         var beta = primary?.Beta ?? host.Tenants.Add("beta");
-        await host.Loader.MountAsync([new(new PluginEntry("audit", "qian.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
+        await host.Loader.MountAsync([new(new PluginEntry("audit", "kun.audit", "1.0.0", ScopeKey.Global, 0, JsonSerializer.SerializeToElement(new { })),
             new AuditComponent(), [AuditDefinition.Key, CommandPolicies.AuditKey])], ConnectionSupport.Ct);
         Assert.Equal(PluginState.Ready, host.Loader.GetState("audit", ScopeKey.Global));
         if (installTenantAuditShadow)
@@ -231,13 +231,13 @@ internal sealed class ConnectionHarness : IAsyncDisposable
         return new Principal
         {
             Issuer = "https://gateway.test",
-            Audience = ["qian-platform"],
+            Audience = ["jiangxin-platform"],
             Subject = subject,
             Kind = kind,
             TenantId = tenantId,
             MembershipId = membershipId,
             Roles = [],
-            Scope = "qian.api",
+            Scope = "kun.api",
             SessionId = sessionId.ToString("D"),
             Actor = actor,
             IssuedAt = now,

@@ -404,18 +404,18 @@ Kun.Data.SequenceRule.Pattern.init -> void
 Kun.Data.SequenceRule.Revision.get -> int
 Kun.Data.SequenceRule.Revision.init -> void
 Kun.Data.SequenceRule.SequenceRule(string! Code, string! Pattern, int Revision) -> void
-const Kun.Data.DataDialectContract.ExtensionPoint = "qian.data.dialect/v1" -> string!
+const Kun.Data.DataDialectContract.ExtensionPoint = "kun.data.dialect/v1" -> string!
 const Kun.Data.DataDialectContract.Registry = "Data.Dialects" -> string!
-const Kun.Data.DataPermissions.ConnectionRead = "qian.data:connection:read" -> string!
-const Kun.Data.DataPermissions.ConnectionTest = "qian.data:connection:test" -> string!
-const Kun.Data.DataPermissions.ConnectionWrite = "qian.data:connection:write" -> string!
-const Kun.Data.DataPermissions.TypeDelete = "qian.data:type:delete" -> string!
-const Kun.Data.DataPermissions.TypeRead = "qian.data:type:read" -> string!
+const Kun.Data.DataPermissions.ConnectionRead = "kun.data:connection:read" -> string!
+const Kun.Data.DataPermissions.ConnectionTest = "kun.data:connection:test" -> string!
+const Kun.Data.DataPermissions.ConnectionWrite = "kun.data:connection:write" -> string!
+const Kun.Data.DataPermissions.TypeDelete = "kun.data:type:delete" -> string!
+const Kun.Data.DataPermissions.TypeRead = "kun.data:type:read" -> string!
 const Kun.Data.DataTypeFacets.Length = "length" -> string!
 const Kun.Data.DataTypeFacets.Precision = "precision" -> string!
 const Kun.Data.DataTypeFacets.Range = "range" -> string!
 const Kun.Data.DataTypeFacets.Scale = "scale" -> string!
-const Kun.Data.RecordChangedPayload.EventType = "qian.record.changed.v1" -> string!
+const Kun.Data.RecordChangedPayload.EventType = "kun.record.changed.v1" -> string!
 override Kun.Data.BaseDataType.Equals(object? obj) -> bool
 override Kun.Data.BaseDataType.GetHashCode() -> int
 override Kun.Data.BaseDataType.ToString() -> string!

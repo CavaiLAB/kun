@@ -2,7 +2,7 @@ using Kun.Errors;
 
 namespace Kun.Authorization.Rbac.Abstractions;
 
-/// <summary>授权领域的错误词汇；协议拒绝复用冻结内置码，其余定义归属 qian.authz。</summary>
+/// <summary>授权领域的错误词汇；协议拒绝复用冻结内置码，其余定义归属 kun.authz。</summary>
 public static class AuthzErrors
 {
     /// <summary>复用既有 AUTHZ_DENIED，避免为同一个全局错误码登记不同定义。</summary>
@@ -28,7 +28,7 @@ public static class AuthzErrors
         "不能移除最后一个管理员", "{role} 是租户最后一个持有成员管理权限的绑定，移除或降级会使租户无人可管理。",
         "Last administrator lockout", "{role} is the tenant's last binding that holds member-management permissions; removing or downgrading it would lock the tenant out.");
     /// <summary>权限声明字段无效，放在 INPUT_INVALID 的 errors 中。</summary>
-    public static readonly ErrorCode MetadataInvalid = ErrorCode.Field("AUTHZ_METADATA_INVALID", "qian.authz",
+    public static readonly ErrorCode MetadataInvalid = ErrorCode.Field("AUTHZ_METADATA_INVALID", "kun.authz",
         new Dictionary<string, string> { ["zh-CN"] = "权限元数据无效", ["en"] = "Invalid authorization metadata" },
         new Dictionary<string, string> { ["zh-CN"] = "{reason}", ["en"] = "{reason}" });
     /// <summary>可登记和导出的完整错误词汇。</summary>
@@ -52,7 +52,7 @@ public static class AuthzErrors
     }
 
     private static ErrorCode Business(string code, int status, string titleZh, string messageZh, string titleEn, string messageEn) =>
-        ErrorCode.Business(code, status, "qian.authz",
+        ErrorCode.Business(code, status, "kun.authz",
             new Dictionary<string, string> { ["zh-CN"] = titleZh, ["en"] = titleEn },
             new Dictionary<string, string> { ["zh-CN"] = messageZh, ["en"] = messageEn });
 

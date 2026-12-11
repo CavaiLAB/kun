@@ -16,7 +16,7 @@
   {
     "name": "旧版业务错误 409：无字段",
     "data": {
-      "type": "https://qian.dev/problems/business/CONFLICT",
+      "type": "https://kun.dev/problems/business/CONFLICT",
       "title": "状态冲突",
       "status": 409,
       "code": "CONFLICT",
@@ -80,12 +80,12 @@
       "code": "INPUT_INVALID",
       "message": "输入不符合该能力的输入 Schema，逐项错误见 errors。",
       "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
-      "pointer": ".qian-plugin/plugin.json#/runtime/nuget/0",
+      "pointer": ".kun-plugin/plugin.json#/runtime/nuget/0",
       "errors": [
         {
           "code": "PATTERN_MISMATCH",
           "message": "取值不符合要求的模式。",
-          "pointer": ".qian-plugin/plugin.json#/runtime/nuget/0"
+          "pointer": ".kun-plugin/plugin.json#/runtime/nuget/0"
         }
       ]
     }

@@ -30,8 +30,9 @@ GPUWorks 管理适配固定为 v26.12。管理端创建或编辑 `gpuworks` 上�
 |---|---|
 | 管理目录 | `GET /api/model-gateway/upstreams` 与 `GET /api/model-gateway/models` |
 | 新增、修改上游 | `POST /api/model-gateway/upstreams` 与 `PUT /api/model-gateway/upstreams/{id}` |
-| 检查并发现模型 | `POST /api/model-gateway/upstreams/{id}:sync`，读取已评审出口的 `GET /models` |
-| 查询供应商参考目录 | `GET /api/model-gateway/provider-catalog/{provider}`，返回 Models.dev 模型规格、价格、缓存时间和过期状态。来源提供 OpenAI 兼容地址时返回 `baseUrl`，其余为 `null`。 |
+| 检查并发现模型 | `POST /api/model-gateway/upstreams/{id}:sync` 读取已保存出口的 `GET /models`；`POST /api/model-gateway/upstreams:discover-preview` 支持在添加或编辑供应商保存前按直填密钥、已存连接密钥或保险库凭据实时探测上游 `GET /models`（及 GPUWorks 部署列表） |
+| 查询与刷新供应商参考目录 | `GET /api/model-gateway/provider-catalog` 返回 Models.dev 全量兼容供应商清单与模型计数；`GET /api/model-gateway/provider-catalog/{provider}` 返回指定供应商模型规格与参考报价（首次读取限时等待实时同步并将压缩快照落库持久化，支持 `?refresh=true`）；`POST /api/model-gateway/provider-catalog:refresh` 强制立即联网同步最新目录并更新数据库缓存 |
+| 配置与密钥保险库 | `GET /api/model-gateway/vault/items`、`GET /api/model-gateway/vault/upstream-options`、`POST`/`PUT`/`DELETE /api/model-gateway/vault/items*`、`GET /api/model-gateway/vault/items/{id}/versions`、`POST /api/model-gateway/vault/items/{id}:rollback`（按历史版本一键回滚并即时对关联供应商生效）、`POST /api/model-gateway/vault/items/{id}:reveal`（仅限平台超管，显式审计后返回指定条目明文） |
 | 测试指定模型 | `POST /api/model-gateway/upstreams/{id}:test-model`，提交 remoteName、kind 和 revision，读取供应商记录的 probe 得到耗时及结果。请求通过已批准的凭据发送。 |
 | 新增、修改逻辑模型 | `POST /api/model-gateway/models` 与 `PUT /api/model-gateway/models/{name}` |
 | 上线、下线 | `POST /api/model-gateway/models/{name}:enable` 与 `:disable` |
@@ -41,7 +42,7 @@ GPUWorks 管理适配固定为 v26.12。管理端创建或编辑 `gpuworks` 上�
 | DSH 运行时版本与默认插件 | `GET`/`PUT /api/model-gateway/dsh-runtime`（管理端配置目标版本、灰度名单、Jx-Sandbox 策略及默认启用插件）、`GET /api/model-gateway/dsh-runtime/patch` |
 | 用户可选目录与个人账本 | `GET /api/models/available`、`GET /api/models/me/profile`（本人全年 Token/积分热力图、连续天数与当前额度）、`GET /api/models/dsh-runtime/effective`（实例拉取生效的运行时版本与 Cordis 补丁） |
 
-新增、修改上游时，平台超级管理员可在管理端直接填写一组或多组命名的在线 API Key（`apiKeys`，每项含名称与密钥明文，最多 16 组）并选择连接方式（`connectionMode`：`public` 公网直连或 `internal` 内网/自托管直连）。在线密钥由宿主 DataProtection 按上游编号隔离加密落库，读取接口只返回 `hasApiKey` 与带掩码摘要的 `apiKeys`（绝不返回明文），编辑时省略明文但保留密钥 `id` 可在不重填密钥的情况下改名或增删其他密钥，转发与探测时按轮询并在遇到鉴权、额度、限流或上游 5xx 错误时自动切换下一把密钥。在线直填密钥或免密直连的上游保存即生效（`reviewed = true`），同时兼容公网 HTTPS 与内网自托管 HTTP 地址；若显式指定部署挂载凭据引用 `credentialRef`（`secretRef://platform/models/...`），仍须命中部署 `approvedUpstreams` 白名单后才放行。`candidateModels` 可随连接保存最多 4096 个远端模型 ID，每项最长 200 个字符。返回值按首次选择的顺序去重。编辑时省略该字段会保留现有选择，传空数组会清空。升级已有数据库时先运行新版宿主的 `--migrate-only`。
+新增、修改上游时，平台超级管理员既可从平台配置保险库绑定已有凭据项目（`vaultItemId`，支持多密钥自动轮询与故障切换，在保险库中轮换或回滚密钥后所有引用上游即时生效，被引用中的保险库项目拒绝误删），也可直接填写一组或多组命名的在线 API Key（`apiKeys`，每项含名称与密钥明文，最多 16 组，并可通过 `saveToVault` 在同一事务中自动创建或同步写入配置保险库）并选择连接方式（`connectionMode`：`public` 公网直连或 `internal` 内网/自托管直连）。在线密钥与配置保险库加密条目均由宿主 DataProtection 按资源与版本隔离加密落库，列表与详情读取接口只返回掩码摘要（绝不返回明文），编辑时省略明文但保留密钥标识可在不重填密钥的情况下改名或增删其他条目，转发与探测时按轮询并在遇到鉴权、额度、限流或上游 5xx 错误时自动切换下一把密钥。在线直填密钥、绑定保险库凭据或免密直连的上游保存即生效（`reviewed = true`），同时兼容公网 HTTPS 与内网自托管 HTTP 地址；若显式指定部署挂载凭据引用 `credentialRef`（`secretRef://platform/models/...`），仍须命中部署 `approvedUpstreams` 白名单后才放行。`candidateModels` 可随连接保存最多 4096 个远端模型 ID，每项最长 200 个字符。返回值按首次选择的顺序去重。编辑时省略该字段会保留现有选择，传空数组会清空。升级已有数据库时先运行新版宿主的 `--migrate-only`。
 
 管理员从候选列表登记逻辑模型后，可以向全部租户或指定租户开放。模型可附带输入输出模态、Token 上限、工具调用和思考能力，以及积分倍率、TPM、模型组 `quotaGroup` 和备用模型 ID。模型组留空时使用逻辑模型名。管理端还可按内置 5 档或自定义额度档位为成员指派周期 Token + 积分双轨额度、发放加油包与查看 365 天活动明细，并统一配置面向客户端、托管实例与 `Jx-Sandbox` 的 DSH 运行时版本与默认插件策略补丁。
 

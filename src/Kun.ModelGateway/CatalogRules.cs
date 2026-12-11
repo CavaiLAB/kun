@@ -22,7 +22,9 @@ internal sealed record UpstreamInput(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ConnectionMode = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UpstreamApiKeyInput[]? ApiKeys = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ManagementBaseUrl = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ManagementToken = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ManagementToken = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? VaultItemId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SaveToVaultInput? SaveToVault = null);
 
 internal sealed record ModelInput(
     string Name,

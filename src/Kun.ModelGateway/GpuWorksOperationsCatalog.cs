@@ -13,7 +13,11 @@ internal sealed partial class ModelCatalog
         await using var session = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
         var rows = await session.Context.Upstreams.AsNoTracking().Where(row => row.Provider == "gpuworks")
             .OrderBy(x => x.Id).ToListAsync(ct).ConfigureAwait(false);
-        return rows.Where(row => GpuWorks(row) is not null).Select(row => new { row.Id, row.Label }).ToArray();
+        var vaultIds = rows.Where(x => x.VaultItemId is not null).Select(x => x.VaultItemId!).Distinct(StringComparer.Ordinal).ToArray();
+        var vaults = vaultIds.Length == 0
+            ? new Dictionary<string, VaultItemRow>(StringComparer.Ordinal)
+            : await session.Context.VaultItems.AsNoTracking().Where(x => vaultIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, StringComparer.Ordinal, ct).ConfigureAwait(false);
+        return rows.Where(row => GpuWorks(row, row.VaultItemId is null ? null : vaults.GetValueOrDefault(row.VaultItemId)) is not null).Select(row => new { row.Id, row.Label }).ToArray();
     }
 
     internal async Task<object> InferenceUsageAsync(string groupBy, DateOnly day, CancellationToken ct)
@@ -63,7 +67,8 @@ internal sealed partial class ModelCatalog
         }
 
         var row = await db.Upstreams.FindAsync([id], ct).ConfigureAwait(false) ?? throw CatalogRules.Missing();
-        var adapter = GpuWorks(row) ?? throw CatalogRules.Conflict("managementBinding");
+        var vaultRow = row.VaultItemId is null ? null : await db.VaultItems.AsNoTracking().SingleOrDefaultAsync(x => x.Id == row.VaultItemId, ct).ConfigureAwait(false);
+        var adapter = GpuWorks(row, vaultRow) ?? throw CatalogRules.Conflict("managementBinding");
         await adapter.CheckVersionAsync(ct).ConfigureAwait(false);
         var resource = await command(adapter, row, ct).ConfigureAwait(false);
         db.Changes.Add(new CatalogChange { Actor = actor, Key = key, Action = action, Resource = resource, Digest = digest, At = DateTimeOffset.UtcNow });
@@ -86,11 +91,11 @@ internal sealed partial class ModelCatalog
     private static GpuWorksCandidateSource[] ReadSources(Upstream row) =>
         row.DeploymentSourcesJson is null ? [] : JsonSerializer.Deserialize<GpuWorksCandidateSource[]>(row.DeploymentSourcesJson, JsonSerializerOptions.Web) ?? [];
 
-    private async Task<GpuWorksCandidateSource[]> ReadDeploymentSourcesAsync(Upstream row, CancellationToken ct)
+    private async Task<GpuWorksCandidateSource[]> ReadDeploymentSourcesAsync(Upstream row, CancellationToken ct, VaultItemRow? vaultRow = null)
     {
         var sources = ReadSources(row);
         if (sources.Length == 0) return sources;
-        if (GpuWorks(row) is { } adapter)
+        if (GpuWorks(row, vaultRow) is { } adapter)
         {
             try
             {

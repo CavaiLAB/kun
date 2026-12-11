@@ -51,7 +51,22 @@ public static partial class ModelCatalogEndpoints
             return Write(h, "limit.update", resource, input, (db, ct) => ModelCatalog.SaveLimitAsync(db, tenant, input, ct), tenant);
         }).WithMetadata(new Operation("limit:write"));
         group.MapGet("/upstreams", (CancellationToken ct) => Catalog().UpstreamsAsync(ct)).WithMetadata(new Operation("upstream:read"));
-        group.MapGet("/provider-catalog/{provider}", (string provider) => Catalog().Directory.Read(provider)).WithMetadata(new Operation("model:read"));
+        group.MapGet("/provider-catalog", (HttpContext h, CancellationToken ct) =>
+            Catalog().Directory.ListProvidersAsync(string.Equals(h.Request.Query["refresh"], "true", StringComparison.OrdinalIgnoreCase), ct))
+            .WithMetadata(new Operation("model:read"));
+        group.MapPost("/provider-catalog:refresh", (HttpContext h, CancellationToken ct) =>
+        {
+            _ = WriteKey(h);
+            return Catalog().Directory.RefreshCatalogAsync(User(h).Subject, ct);
+        }).WithMetadata(new Operation("model:write"));
+        group.MapGet("/provider-catalog/{provider}", (HttpContext h, string provider, CancellationToken ct) =>
+            Catalog().Directory.ReadAsync(provider, string.Equals(h.Request.Query["refresh"], "true", StringComparison.OrdinalIgnoreCase), ct))
+            .WithMetadata(new Operation("model:read"));
+        group.MapPost("/upstreams:discover-preview", (HttpContext h, UpstreamPreviewInput input, CancellationToken ct) =>
+        {
+            _ = WriteKey(h);
+            return Catalog().DiscoverPreviewAsync(input, ct);
+        }).WithMetadata(new Operation("upstream:write"));
         group.MapPost("/upstreams/{id}:test-model", (HttpContext h, string id, ProbeInput input) =>
             Write(h, "upstream.test-model", id, input, (db, ct) => Catalog().ProbeAsync(db, id, input, ct))).WithMetadata(new Operation("upstream:test"));
         group.MapGet("/upstreams/{id}/deployments", async (string id, CancellationToken ct) =>
@@ -64,25 +79,25 @@ public static partial class ModelCatalogEndpoints
             Write(h, "upstream.create", input.Id, input, (db, ct) =>
             {
                 var catalog = Catalog();
-                return ModelCatalog.SaveUpstreamAsync(db, null, input, ct, catalog.Protection);
+                return ModelCatalog.SaveUpstreamAsync(db, null, input, ct, catalog.Protection, User(h).Subject);
             })).WithMetadata(new Operation("upstream:write"));
         group.MapPost("/upstreams:configure", (HttpContext h, UpstreamBundle input) =>
             Write(h, "upstream.configure", input.Upstream.Id, input, (db, ct) =>
             {
                 var catalog = Catalog();
-                return ModelCatalog.SaveBundleAsync(db, null, input, ct, catalog.Protection, catalog.IsReviewed);
+                return ModelCatalog.SaveBundleAsync(db, null, input, ct, catalog.Protection, catalog.IsReviewed, User(h).Subject);
             })).WithMetadata(new Operation("upstream:write"));
         group.MapPut("/upstreams/{id}", (HttpContext h, string id, UpstreamInput input) =>
             Write(h, "upstream.update", id, input, (db, ct) =>
             {
                 var catalog = Catalog();
-                return ModelCatalog.SaveUpstreamAsync(db, id, input, ct, catalog.Protection);
+                return ModelCatalog.SaveUpstreamAsync(db, id, input, ct, catalog.Protection, User(h).Subject);
             })).WithMetadata(new Operation("upstream:write"));
         group.MapPut("/upstreams/{id}:configure", (HttpContext h, string id, UpstreamBundle input) =>
             Write(h, "upstream.configure", id, input, (db, ct) =>
             {
                 var catalog = Catalog();
-                return ModelCatalog.SaveBundleAsync(db, id, input, ct, catalog.Protection, catalog.IsReviewed);
+                return ModelCatalog.SaveBundleAsync(db, id, input, ct, catalog.Protection, catalog.IsReviewed, User(h).Subject);
             })).WithMetadata(new Operation("upstream:write"));
         group.MapPost("/upstreams/{id}:sync", (HttpContext h, string id, RevisionInput input) =>
             Write(h, "upstream.sync", id, input, (db, ct) => Catalog().DiscoverAsync(db, id, input, ct))).WithMetadata(new Operation("upstream:test"));
@@ -130,6 +145,45 @@ public static partial class ModelCatalogEndpoints
         }).WithMetadata(new Operation("model:read"));
         group.MapPut("/dsh-runtime", (HttpContext h, DshRuntimePolicyInput input) =>
             WriteResource(h, "dsh-runtime.save", input.TenantId?.ToString("D") ?? "platform", input, (db, ct) => DshRuntimeGovernance.SavePolicyAsync(db, input, ct))).WithMetadata(new Operation("model:write"));
+
+        group.MapGet("/vault/items", (CancellationToken ct) =>
+            ConfigVault.ListAsync(Catalog().Data, ct)).WithMetadata(new Operation("vault:read"));
+        group.MapGet("/vault/upstream-options", (CancellationToken ct) =>
+            ConfigVault.ListUpstreamOptionsAsync(Catalog().Data, Catalog().Protection, ct)).WithMetadata(new Operation("upstream:read"));
+        group.MapGet("/vault/items/{id}/versions", (string id, CancellationToken ct) =>
+            ConfigVault.ListVersionsAsync(Catalog().Data, id, ct)).WithMetadata(new Operation("vault:read"));
+        group.MapPost("/vault/items", (HttpContext h, VaultItemInput input) =>
+            Write(h, "vault.create", input.Id, input,
+                (db, ct) => ConfigVault.SaveItemAsync(db, null, input, User(h).Subject, Catalog().Protection, ct)))
+            .WithMetadata(new Operation("vault:write"));
+        group.MapPut("/vault/items/{id}", (HttpContext h, string id, VaultItemInput input) =>
+            Write(h, "vault.update", id, input,
+                (db, ct) => ConfigVault.SaveItemAsync(db, id, input, User(h).Subject, Catalog().Protection, ct)))
+            .WithMetadata(new Operation("vault:write"));
+        group.MapPost("/vault/items/{id}:rollback", (HttpContext h, string id, VaultRollbackInput input) =>
+            Write(h, "vault.rollback", id, input,
+                (db, ct) => ConfigVault.RollbackAsync(db, id, input, User(h).Subject, Catalog().Protection, ct)))
+            .WithMetadata(new Operation("vault:write"));
+        group.MapPost("/vault/items/{id}:reveal", async (HttpContext h, string id, VaultRevealInput? input) =>
+        {
+            object? revealed = null;
+            var requestedKey = input?.Key;
+            await Catalog().WriteAsync(
+                User(h).Subject,
+                WriteKey(h),
+                "vault.reveal",
+                CatalogRules.Id(id),
+                new { key = requestedKey },
+                async (db, ct) =>
+                {
+                    revealed = await ConfigVault.RevealAsync(db, id, requestedKey, Catalog().Protection, ct).ConfigureAwait(false);
+                },
+                h.RequestAborted).ConfigureAwait(false);
+            return Results.Ok(revealed);
+        }).WithMetadata(new Operation("vault:reveal", SuperadminOnly: true));
+        group.MapDelete("/vault/items/{id}", (HttpContext h, string id, [Microsoft.AspNetCore.Mvc.FromBody] RevisionInput input) =>
+            Write(h, "vault.delete", id, input, (db, ct) => ConfigVault.DeleteItemAsync(db, id, input, ct)))
+            .WithMetadata(new Operation("vault:write"));
 
         ModelCatalog Catalog() => source().Inject<ModelCatalog>(ModelGatewayComponent.CatalogKey);
         Task<IResult> Write<T>(HttpContext http, string action, string name, T input, Func<ModelCatalogDbContext, CancellationToken, Task> change,

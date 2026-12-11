@@ -78,6 +78,11 @@
     "risk": { "write": "high", "assign": "medium" }
   },
   {
+    "resource": "vault",
+    "actions": ["read", "write", "reveal"],
+    "risk": { "read": "medium", "write": "critical", "reveal": "critical" }
+  },
+  {
     "resource": "platform-role",
     "actions": ["manage"],
     "risk": { "manage": "critical" }

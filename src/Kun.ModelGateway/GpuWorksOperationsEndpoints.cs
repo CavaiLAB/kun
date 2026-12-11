@@ -13,7 +13,7 @@ public static partial class ModelCatalogEndpoints
     private static readonly string[] InferencePermissions =
         ["compute:read", "compute:manage", "usage:read", "deployment:read", "deployment:write", "deployment:retire", "deployment:logs", "model:write", "model-file:read", "model-file:write", "trace:read", "limit:read", "limit:write"];
     private static readonly string[] GrantableModelPermissions = InferencePermissions
-        .Concat(["model:read", "model:publish", "upstream:read", "upstream:write", "upstream:test"])
+        .Concat(["model:read", "model:publish", "upstream:read", "upstream:write", "upstream:test", "vault:read", "vault:write"])
         .Select(PermissionName).ToArray();
 
     private static void MapInferenceOperations(RouteGroupBuilder group, Func<IPluginContext> context, Func<ModelCatalog> catalog)

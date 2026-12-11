@@ -17,14 +17,16 @@ internal sealed partial class GpuWorksAdapter : IModelDeploymentAdapter
     internal async Task<JsonElement> NodesAsync(CancellationToken ct)
     {
         var result = await ReadAsync("/api/v1/nodes", ct).ConfigureAwait(false);
-        return Rows(result, "uuid", "name", "state", "scheduling", "last_seen_at", "gpu_count", "runtime_driver");
+        return Rows(result, "uuid", "name", "state", "scheduling", "last_seen_at", "gpu_count", "runtime_driver",
+            "hostname", "gpu_vendor", "gpu_driver", "nvidia_driver", "framework", "framework_version", "labels");
     }
 
     internal async Task<JsonElement> AcceleratorsAsync(CancellationToken ct)
     {
         var result = await ReadAsync("/api/v1/gpus", ct).ConfigureAwait(false);
-        return Rows(result, "uuid", "index", "name", "node_uuid", "node_name", "vendor", "schedulable", "available_bytes",
-            "allocated_bytes", "foreign_bytes", "memory_total_bytes", "load", "health_status", "allocation_state");
+        if (!result.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array) throw Unavailable();
+        var cards = items.EnumerateArray().Select(Accelerator).ToArray();
+        return JsonSerializer.SerializeToElement(new { items = cards });
     }
 
     internal async Task<object> OverviewAsync(CancellationToken ct)
@@ -66,7 +68,7 @@ internal sealed partial class GpuWorksAdapter : IModelDeploymentAdapter
     internal async Task<object> ModelsAsync(CancellationToken ct)
     {
         var result = await ReadAsync("/api/v1/models", ct).ConfigureAwait(false);
-        return Rows(result, "id", "name", "source_id", "weight_gib", "context_length", "input_modalities");
+        return Rows(result, "id", "name", "source", "source_id", "weight_gib", "context_length", "input_modalities", "presence");
     }
 
     internal async Task<object> TemplatesAsync(int page, string? query, CancellationToken ct)
@@ -122,7 +124,8 @@ internal sealed partial class GpuWorksAdapter : IModelDeploymentAdapter
     internal async Task<object> EvaluateAsync(GpuWorksDeployInput input, CancellationToken ct)
     {
         var result = await SendAsync(HttpMethod.Post, "/api/v1/evaluate", DeploymentPayload(input), ct).ConfigureAwait(false);
-        return Select(result, "ok", "memory", "gpu_memory", "vram", "placement", "placement_status", "parallelism", "errors", "warnings", "model_weight_bytes");
+        return Select(result, "ok", "memory", "gpu_memory", "vram", "placement", "placement_status", "parallelism", "errors", "warnings",
+            "model_weight_bytes", "breakdown", "capacity_bytes", "per_gpu_bytes", "weight_bytes", "kv_pool_bytes", "reserve_bytes");
     }
 
     public async Task<GpuWorksDeployment> DeployAsync(JsonElement request, CancellationToken ct) =>
@@ -194,8 +197,65 @@ internal sealed partial class GpuWorksAdapter : IModelDeploymentAdapter
 
     private static JsonElement[] Instances(JsonElement raw) =>
         raw.TryGetProperty("instances", out var rows) && rows.ValueKind == JsonValueKind.Array
-            ? rows.EnumerateArray().Select(row => Select(row, "uuid", "node_uuid", "state", "gpu_indexes", "replica")).ToArray()
+            ? rows.EnumerateArray().Select(row => JsonSerializer.SerializeToElement(new
+            {
+                // Existing fields retain their upstream spellings.
+                node_uuid = Text(row, "node_uuid"),
+                uuid = Text(row, "uuid"),
+                state = Text(row, "state"),
+                gpu_indexes = OptionalValue(row, "gpu_indexes"),
+                replica = OptionalValue(row, "replica"),
+                node_name = Text(row, "node_name") ?? NestedText(row, "model_progress", "node_name"),
+                container_id = Text(row, "container_id"),
+                vram_limit_bytes = OptionalNumber(row, "vram_limit_bytes") ?? OptionalNumber(row, "limit_bytes"),
+                started_at = Text(row, "started_at"),
+                restart_count = OptionalNumber(row, "restart_count")
+            })).ToArray()
             : [];
+
+    private static JsonElement Accelerator(JsonElement row) =>
+        JsonSerializer.SerializeToElement(new
+        {
+            uuid = Text(row, "uuid"),
+            index = OptionalNumber(row, "index"),
+            name = Text(row, "name"),
+            node_uuid = Text(row, "node_uuid"),
+            node_name = Text(row, "node_name"),
+            vendor = Text(row, "vendor"),
+            schedulable = OptionalValue(row, "schedulable"),
+            available_bytes = OptionalNumber(row, "available_bytes"),
+            allocated_bytes = OptionalNumber(row, "allocated_bytes"),
+            foreign_bytes = OptionalNumber(row, "foreign_bytes"),
+            memory_total_bytes = OptionalNumber(row, "memory_total_bytes"),
+            health_status = Text(row, "health_status"),
+            allocation_state = Text(row, "allocation_state"),
+            memoryTotalBytes = OptionalNumber(row, "memory_total_bytes"),
+            allocatedBytes = OptionalNumber(row, "allocated_bytes"),
+            availableBytes = OptionalNumber(row, "available_bytes"),
+            foreignBytes = OptionalNumber(row, "foreign_bytes"),
+            allocationState = Text(row, "allocation_state"),
+            healthStatus = Text(row, "health_status"),
+            power_limit_watts = OptionalValue(row, "power_limit_watts"),
+            load = row.TryGetProperty("load", out var load) && load.ValueKind == JsonValueKind.Object
+                ? Select(load, "utilization_pct", "memory_used_bytes", "temperature_c", "power_watts", "power_limit_watts", "updated_at")
+                : (JsonElement?)null
+        });
+
+    private static JsonElement? OptionalValue(JsonElement row, string name) =>
+        row.TryGetProperty(name, out var value) ? value : null;
+
+    private static long? OptionalNumber(JsonElement row, string name) =>
+        row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
+        value.TryGetInt64(out var result) && result >= 0 ? result : null;
+
+    private static string? NestedText(JsonElement row, string parent, string name) =>
+        row.TryGetProperty(parent, out var value) && value.ValueKind == JsonValueKind.Object ? Text(value, name) : null;
+
+    private static string[]? StringArray(JsonElement row, string name) =>
+        row.TryGetProperty(name, out var values) && values.ValueKind == JsonValueKind.Array
+            ? values.EnumerateArray().Where(value => value.ValueKind == JsonValueKind.String)
+                .Select(value => value.GetString()!).ToArray()
+            : null;
 
     private static JsonElement Rows(JsonElement raw, params string[] fields)
     {
@@ -207,9 +267,9 @@ internal sealed partial class GpuWorksAdapter : IModelDeploymentAdapter
     private static JsonElement Select(JsonElement row, params string[] fields)
     {
         if (row.ValueKind != JsonValueKind.Object) throw Unavailable();
-        var result = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        var result = new Dictionary<string, JsonElement?>(StringComparer.Ordinal);
         foreach (var key in fields)
-            if (row.TryGetProperty(key, out var value)) result.Add(key, value);
+            result.Add(key, OptionalValue(row, key));
         return JsonSerializer.SerializeToElement(result);
     }
 

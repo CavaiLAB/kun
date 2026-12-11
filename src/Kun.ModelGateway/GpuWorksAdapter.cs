@@ -8,6 +8,14 @@ namespace Kun.ModelGateway;
 internal sealed record GpuWorksDeployment(long Id, string Name, string ServedName, string State, int DesiredReplicas, int ReadyReplicas)
 {
     public string Health => ReadyReplicas > 0 && ReadyReplicas >= DesiredReplicas ? "healthy" : "degraded";
+    public string? ModelName { get; init; }
+    public string? Engine { get; init; }
+    public string? Image { get; init; }
+    public string[]? NodeNames { get; init; }
+    public long? GpusPerReplica { get; init; }
+    public long? VramLimitBytes { get; init; }
+    public string? PlacementStrategy { get; init; }
+    public string? CreatedAt { get; init; }
 }
 
 internal sealed record GpuWorksUsageRow(string ServedName, long Requests, long InputTokens, long OutputTokens, long NoUsage);
@@ -121,7 +129,17 @@ internal sealed partial class GpuWorksAdapter(
         var ready = row.GetProperty("ready_replicas").GetInt32();
         if (id <= 0 || name is null || state is null || replicas < 0 || ready < 0) throw new JsonException();
         if (state == "stopped") replicas = 0;
-        return new GpuWorksDeployment(id, name, route!, state, replicas, ready);
+        return new GpuWorksDeployment(id, name, route!, state, replicas, ready)
+        {
+            ModelName = Text(row, "model_name"),
+            Engine = Text(row, "engine"),
+            Image = Text(row, "image"),
+            NodeNames = StringArray(row, "node_names"),
+            GpusPerReplica = OptionalNumber(row, "gpus_per_replica"),
+            VramLimitBytes = OptionalNumber(row, "vram_limit_bytes"),
+            PlacementStrategy = Text(row, "placement_strategy"),
+            CreatedAt = Text(row, "created_at")
+        };
     }
 
     internal Task<JsonElement> ReadAsync(string path, CancellationToken ct, bool authenticated = true) =>

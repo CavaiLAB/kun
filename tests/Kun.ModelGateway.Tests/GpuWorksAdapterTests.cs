@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Kun.Errors;
 
 namespace Kun.ModelGateway.Tests;
@@ -10,6 +11,8 @@ public sealed class GpuWorksAdapterTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private const string Management = "gwp_fixture-management";
     private const string InferencePrefix = "sk-fixture00";
+    private static readonly string[] DisplayNodeNames = ["worker"];
+    private static readonly string[] DisplayModalities = ["text", "image"];
     private static readonly string[] DeploymentWrites =
     [
         "POST /api/v1/deployments/7/stop", "PUT /api/v1/deployments/7/replicas", "POST /api/v1/deployments/7/start",
@@ -151,6 +154,117 @@ public sealed class GpuWorksAdapterTests
 
     private static object Deployment(int id, string state, int ready) =>
         new { id, name = $"deployment-{id}", served_name = $"route-{id}", state, replicas = 1, ready_replicas = ready };
+
+    [Fact]
+    public void 展示元数据补全且不改变必填契约校验()
+    {
+        var full = JsonSerializer.SerializeToElement(new
+        {
+            id = 7, name = "service", served_name = "route", state = "running", replicas = 1, ready_replicas = 1,
+            model_name = "Example", engine = "callable", image = "example/engine:v1", node_names = DisplayNodeNames,
+            gpus_per_replica = 1, vram_limit_bytes = 536870912L, placement_strategy = "spread", created_at = "2026-12-11T00:00:00Z"
+        });
+        var deployment = GpuWorksAdapter.ParseDeployment(full);
+        Assert.Equal("Example", deployment.ModelName);
+        Assert.Equal("callable", deployment.Engine);
+        Assert.Equal("example/engine:v1", deployment.Image);
+        Assert.Equal("worker", Assert.Single(deployment.NodeNames!));
+        Assert.Equal(1, deployment.GpusPerReplica);
+        Assert.Equal(536870912, deployment.VramLimitBytes);
+        Assert.Equal("spread", deployment.PlacementStrategy);
+        Assert.Equal("2026-12-11T00:00:00Z", deployment.CreatedAt);
+
+        var missing = GpuWorksAdapter.ParseDeployment(JsonSerializer.SerializeToElement(Deployment(7, "running", 1)));
+        Assert.Null(missing.ModelName);
+        Assert.Null(missing.NodeNames);
+        Assert.Null(missing.VramLimitBytes);
+        var malformed = GpuWorksAdapter.ParseDeployment(JsonSerializer.SerializeToElement(new
+        {
+            id = 7, name = "service", served_name = "route", state = "running", replicas = 1, ready_replicas = 1,
+            engine = 12, node_names = false, gpus_per_replica = "unknown", vram_limit_bytes = -1
+        }));
+        Assert.Null(malformed.Engine);
+        Assert.Null(malformed.NodeNames);
+        Assert.Null(malformed.GpusPerReplica);
+        Assert.Null(malformed.VramLimitBytes);
+        Assert.Throws<JsonException>(() => GpuWorksAdapter.ParseDeployment(JsonSerializer.SerializeToElement(new
+        {
+            id = -1, name = "service", served_name = "route", state = "running", replicas = 1, ready_replicas = 1
+        })));
+    }
+
+    [Fact]
+    public async Task 只读资源保留显存运行时和副本字段_裁掉凭据与未知遥测字段()
+    {
+        var adapter = Adapter(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/v1/nodes" => Api(new { items = new[] { new { uuid = "worker", name = "worker", hostname = "host", gpu_driver = "driver", labels = new { pool = "test" }, token = "sensitive" } } }),
+            "/api/v1/gpus" => Api(new
+            {
+                items = new[] { new
+                {
+                    uuid = "gpu", name = "Test GPU", memory_total_bytes = 1024, allocated_bytes = 256, available_bytes = 512,
+                    load = new { utilization_pct = 15, temperature_c = 42, power_watts = 100, token = "sensitive" },
+                    occupants = new[] { new { instance_uuid = "instance", limit_bytes = 128, env = "sensitive" } }
+                } }
+            }),
+            "/api/v1/models" => Api(new { items = new[] { new
+            {
+                id = 7, name = "model", source = "modelscope", source_id = "example/model",
+                context_length = 8192, input_modalities = DisplayModalities, presence = new { present = 1 }, credentials = "sensitive"
+            } } }),
+            "/api/v1/deployments/7" => Api(new
+            {
+                id = 7, name = "service", served_name = "route", state = "running", replicas = 1, ready_replicas = 1,
+                instances = new[] { new
+                {
+                    uuid = "instance", node_uuid = "worker", model_progress = new { node_name = "worker" },
+                    container_id = "container", limit_bytes = 512, restart_count = 2, started_at = "2026-12-11", env = "sensitive"
+                } }
+            }),
+            _ => throw new InvalidOperationException()
+        });
+        var node = Assert.Single((await adapter.NodesAsync(Ct)).GetProperty("items").EnumerateArray());
+        Assert.Equal("host", node.GetProperty("hostname").GetString());
+        Assert.Equal("driver", node.GetProperty("gpu_driver").GetString());
+        Assert.Equal(JsonValueKind.Null, node.GetProperty("framework").ValueKind);
+        Assert.False(node.TryGetProperty("token", out _));
+
+        var card = Assert.Single((await adapter.AcceleratorsAsync(Ct)).GetProperty("items").EnumerateArray());
+        Assert.Equal(1024, card.GetProperty("memoryTotalBytes").GetInt64());
+        Assert.Equal(42, card.GetProperty("load").GetProperty("temperature_c").GetInt32());
+        Assert.DoesNotContain("sensitive", card.GetRawText(), StringComparison.Ordinal);
+        var allocation = JsonSerializer.SerializeToElement(await adapter.CardAllocationAsync("gpu", Ct));
+        Assert.Equal(128, allocation.GetProperty("Occupants")[0].GetProperty("limit_bytes").GetInt32());
+        Assert.Equal(1024, allocation.GetProperty("Accelerator").GetProperty("memory_total_bytes").GetInt32());
+        Assert.DoesNotContain("sensitive", allocation.GetRawText(), StringComparison.Ordinal);
+
+        var files = JsonSerializer.SerializeToElement(await adapter.ModelFilesAsync(null, Ct));
+        Assert.Equal(8192, files.GetProperty("Items")[0].GetProperty("Model").GetProperty("context_length").GetInt32());
+        Assert.DoesNotContain("sensitive", files.GetRawText(), StringComparison.Ordinal);
+        var instances = JsonSerializer.SerializeToElement(await adapter.InstancesAsync(7, Ct));
+        var instance = instances.GetProperty("Items")[0];
+        Assert.Equal("worker", instance.GetProperty("node_name").GetString());
+        Assert.Equal(512, instance.GetProperty("vram_limit_bytes").GetInt32());
+        Assert.Equal(2, instance.GetProperty("restart_count").GetInt32());
+        Assert.DoesNotContain("sensitive", instances.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task 预检返回显存构成与容量_不返回上游私有配置()
+    {
+        var adapter = Adapter(_ => Api(new
+        {
+            ok = true, model_weight_bytes = 128, breakdown = new { weight_bytes = 128, kv_pool_bytes = 64, reserve_bytes = 32, per_gpu_bytes = 224, capacity_bytes = 512 },
+            credentials = "sensitive"
+        }));
+        var input = new GpuWorksDeployInput("test", "route", 1, 1, "user", "cuda", "callable",
+            "0906d17d2e0d42fc89481b5a7dfbb450", [0], 1, 512);
+        var report = JsonSerializer.SerializeToElement(await adapter.EvaluateAsync(input, Ct));
+        Assert.Equal(64, report.GetProperty("breakdown").GetProperty("kv_pool_bytes").GetInt32());
+        Assert.Equal(512, report.GetProperty("breakdown").GetProperty("capacity_bytes").GetInt32());
+        Assert.DoesNotContain("sensitive", report.GetRawText(), StringComparison.Ordinal);
+    }
 
     private static HttpResponseMessage Api(object content) => new(HttpStatusCode.OK) { Content = JsonContent.Create(content) };
 

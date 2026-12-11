@@ -21,7 +21,7 @@ internal sealed partial class GpuWorksAdapter
 
         static object File(JsonElement model) => new
         {
-            Model = Select(model, "id", "source", "source_id", "name", "weight_gib"),
+            Model = Select(model, "id", "source", "source_id", "name", "weight_gib", "context_length", "input_modalities", "presence"),
             Nodes = model.TryGetProperty("nodes", out var nodes) && nodes.ValueKind == JsonValueKind.Array
                 ? nodes.EnumerateArray().Select(row => Select(row, "node_uuid", "node_name", "state", "size_bytes", "progress")).ToArray() : []
         };
@@ -77,7 +77,7 @@ internal sealed partial class GpuWorksAdapter
         if (row.ValueKind != JsonValueKind.Object) throw CatalogRules.Missing();
         return new
         {
-            Accelerator = Select(row, "uuid", "index", "name", "node_name", "allocation_state", "available_bytes", "foreign_bytes", "health_status"),
+            Accelerator = Accelerator(row),
             Occupants = OptionalRows(row, "occupants", "instance_uuid", "deployment_id", "deployment_name", "state", "limit_bytes"),
             ExternalProcesses = OptionalRows(row, "foreign_processes", "pid", "name", "memory_bytes")
         };

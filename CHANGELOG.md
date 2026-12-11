@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+- `Kun.Identity.Server` 升级统一插件中心、自动发现与分类治理及部门邀请配置能力：新增 `POST /api/integrations/mcp-services/discover` 万能配置识别与在线元数据探测（支持单行服务地址、`mcpServers` JSON 含 `serverUrl`、TOML 与 CLI 命令自动归一，自动探测 RFC 9728 受保护资源元数据与 RFC 8414 授权服务器元数据），支持在未填写 `OAuthClientId` 时自动完成 RFC 7591 动态客户端注册（公开客户端 PKCE S256 与加密托管机密客户端密钥双兼容）；插件包与提交单新增分类（`category`）、多维标签（`tags`）与发布来源（`publisher`，默认精选源升级为 `DSH Market 精选源`），支持 `DELETE /api/integrations/marketplace/packages/{id}` 下架移除及复合插件包自动注册绑定连接器；企业组织控制台新增全局与部门邀请规则（`PUT .../invitations/global-settings`、`department-settings`）、8 位邀请码解析（`GET /api/identity/invitations/by-code/{code}`）、组织编码创建后锁定以及受邀人按邀请节点子树动态选择下级部门与免审批直接入组。升级前先运行身份库迁移。[集成中心](src/Kun.Identity.Server/README.md#集成中心)（S1-IDP-059）
+
 - `Kun.Identity.Server` 扩展企业组织控制台的系统权限全量后端能力：组织与岗位支持 7 类组织层级约束、默认岗位自动创建、责任岗位与岗位责任人汇报线、岗位与用户角色的三维约束（互斥双向同步、用户基数与非目录菜单权限基数、先决依赖校验）及用户组管理；用户管理支持完整档案、管理员改密即时吊销会话、解除锁定、外部身份解绑、禁用成员同岗与开发者工作交接、多维有效权限交并集透视以及组织岗位用户批量导入预览校验与字段导出；权限引擎补齐五维菜单资源与智能体扩展授权、组织岗位自顶向下权限上限收敛、取消授权向下级联裁剪、权限集合克隆与祖先链路自动补齐、全局标准动作库以及系统与应用双端菜单树和四类子级权限资源管理。[企业组织控制台](src/Kun.Identity.Server/README.md#企业组织控制台)（S1-IDP-058）
 
 - 模型调用按输入、输出、缓存及峰谷倍率结算积分，支持租户开关、日周月额度、TPM 和调用方余额查询。升级前运行模型目录迁移。[S1-MGW-002](pm/tasks/S1-MGW-002.md)。

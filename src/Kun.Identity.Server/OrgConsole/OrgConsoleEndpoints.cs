@@ -233,6 +233,10 @@ internal static class OrgConsoleEndpoints
         org.MapGet("/invitations", (HttpContext http, Guid tenantId, CancellationToken ct) => Service(http).InvitationsAsync(tenantId, ct));
         org.MapPost("/invitations", (HttpContext http, Guid tenantId, InvitationInput input, CancellationToken ct) =>
             Service(http).CreateInvitationsAsync(tenantId, Caller(http).Subject, input, ct));
+        org.MapPut("/invitations/global-settings", (HttpContext http, Guid tenantId, GlobalInvitationSettingsInput input, CancellationToken ct) =>
+            Service(http).SaveGlobalInvitationSettingsAsync(tenantId, Caller(http).Subject, input, ct));
+        org.MapPut("/invitations/department-settings", (HttpContext http, Guid tenantId, DepartmentInvitationSettingsInput input, CancellationToken ct) =>
+            Service(http).SaveDepartmentInvitationSettingsAsync(tenantId, Caller(http).Subject, input, ct));
         org.MapPost("/invitations/{invitationId:guid}/revoke", (HttpContext http, Guid tenantId, Guid invitationId, CancellationToken ct) =>
             NoContent(Service(http).RevokeInvitationAsync(tenantId, Caller(http).Subject, invitationId, ct)));
         org.MapPost("/applications/{applicationId:guid}/approve", (HttpContext http, Guid tenantId, Guid applicationId, ApplicationReview? input, CancellationToken ct) =>
@@ -402,6 +406,8 @@ internal static class OrgConsoleEndpoints
             Service(http).McpServicesAsync(Caller(http).Tenant, AuditTenant(http, tenantId), ct));
         group.MapPost("", (HttpContext http, McpServiceInput input, CancellationToken ct) =>
             Service(http).SaveMcpServiceAsync(Caller(http).Tenant, Caller(http).Subject, null, input, ct));
+        group.MapPost("/discover", (HttpContext http, McpDiscoverInput input, CancellationToken ct) =>
+            Service(http).DiscoverMcpServiceAsync(Caller(http).Tenant, input, ct));
         group.MapPost("/api-preview/parse", (ApiMcpParseInput input) =>
             OrgConsoleService.ParseApiMcpDefinition(input));
         group.MapPost("/api-preview/test-call", (HttpContext http, string? connectorId, ApiMcpTestCallInput input, CancellationToken ct) =>
@@ -434,6 +440,8 @@ internal static class OrgConsoleEndpoints
             Service(http).ImportMarketplacePackageAsync(Caller(http).Tenant, Caller(http).Subject, input, ct));
         group.MapPut("/packages/{id}", (HttpContext http, string id, MarketplacePackageUpdateInput input, CancellationToken ct) =>
             Service(http).UpdateMarketplacePackageAsync(Caller(http).Tenant, Caller(http).Subject, id, input, ct));
+        group.MapDelete("/packages/{id}", (HttpContext http, string id, CancellationToken ct) =>
+            NoContent(Service(http).DeleteMarketplacePackageAsync(Caller(http).Tenant, Caller(http).Subject, id, ct)));
         group.MapPut("/policy/{tenantId:guid}/{packageId}", (HttpContext http, Guid tenantId, string packageId, TenantPluginPolicyInput input, CancellationToken ct) =>
             Service(http).SetTenantPluginPolicyAsync(tenantId, Caller(http).Subject, packageId, input, ct));
         group.MapPost("/submissions", (HttpContext http, MarketplaceSubmissionInput input, CancellationToken ct) =>

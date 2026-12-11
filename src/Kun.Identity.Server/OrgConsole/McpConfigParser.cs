@@ -157,7 +157,7 @@ internal static partial class McpConfigParser
             var kind = requestedInstallKind?.Trim().ToLowerInvariant() ?? "";
             if (kind is not ("npx" or "uvx" or "http"))
             {
-                kind = serverObj.TryGetProperty("url", out _)
+                kind = serverObj.TryGetProperty("url", out _) || serverObj.TryGetProperty("serverUrl", out _)
                     ? "http"
                     : (serverObj.TryGetProperty("command", out var cmdGuess) && cmdGuess.GetString() == "uvx" ? "uvx" : "npx");
             }
@@ -283,7 +283,8 @@ internal static partial class McpConfigParser
         JsonElement serverObj,
         IReadOnlyDictionary<string, string>? existingSecrets)
     {
-        if (!serverObj.TryGetProperty("url", out var urlEl) || urlEl.ValueKind != JsonValueKind.String)
+        if ((!serverObj.TryGetProperty("url", out var urlEl) && !serverObj.TryGetProperty("serverUrl", out urlEl)) ||
+            urlEl.ValueKind != JsonValueKind.String)
             throw InputError("#/url");
         var rawUrl = urlEl.GetString()?.Trim() ?? "";
         if (rawUrl.Length is 0 or > 2048 || !Uri.TryCreate(rawUrl, UriKind.Absolute, out var parsedUri))
@@ -503,6 +504,224 @@ internal static partial class McpConfigParser
             || lower.Contains("token", StringComparison.Ordinal)
             || lower.Contains("secret", StringComparison.Ordinal)
             || lower.Contains("auth", StringComparison.Ordinal);
+    }
+
+    internal static string NormalizeAnyMcpInputToJson(string? rawInput, string? preferredKey = null)
+    {
+        var trimmed = rawInput?.Trim() ?? "";
+        if (trimmed.Length is 0 or > 65536)
+            throw InputError("#/rawInput");
+
+        // 1. JSON 输入（支持标准 mcpServers 或单个服务对象，自动将 serverUrl 规范为 url）
+        if (trimmed.StartsWith('{'))
+        {
+            JsonDocument doc;
+            try
+            {
+                doc = JsonDocument.Parse(trimmed, new JsonDocumentOptions
+                {
+                    AllowTrailingCommas = true,
+                    CommentHandling = JsonCommentHandling.Skip,
+                    MaxDepth = 16
+                });
+            }
+            catch (JsonException)
+            {
+                throw InputError("#/mcpServersJson");
+            }
+
+            using (doc)
+            {
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object)
+                    throw InputError("#/mcpServersJson");
+
+                if (root.TryGetProperty("mcpServers", out _))
+                    return trimmed;
+
+                if (root.TryGetProperty("url", out var uEl) && uEl.ValueKind == JsonValueKind.String)
+                {
+                    var key = !string.IsNullOrWhiteSpace(preferredKey) ? preferredKey.Trim() : DeriveKeyFromUrl(uEl.GetString() ?? "");
+                    return BuildSingleHttpServerJson(key, uEl.GetString() ?? "");
+                }
+                if (root.TryGetProperty("serverUrl", out var suEl) && suEl.ValueKind == JsonValueKind.String)
+                {
+                    var key = !string.IsNullOrWhiteSpace(preferredKey) ? preferredKey.Trim() : DeriveKeyFromUrl(suEl.GetString() ?? "");
+                    return BuildSingleHttpServerJson(key, suEl.GetString() ?? "");
+                }
+                if (root.TryGetProperty("command", out var cEl) && cEl.ValueKind == JsonValueKind.String)
+                {
+                    var key = !string.IsNullOrWhiteSpace(preferredKey) ? preferredKey.Trim() : "custom-mcp";
+                    var wrapped = new Dictionary<string, object?>
+                    {
+                        ["mcpServers"] = new Dictionary<string, JsonElement> { [key] = root }
+                    };
+                    return JsonSerializer.Serialize(wrapped, PrettyMaskJson);
+                }
+            }
+            throw InputError("#/mcpServersJson");
+        }
+
+        // 2. 单行 HTTP/HTTPS 地址（例如 https://mcp.notion.com/mcp）
+        if ((trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+             trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) &&
+            !trimmed.Any(char.IsWhiteSpace) &&
+            Uri.TryCreate(trimmed, UriKind.Absolute, out _))
+        {
+            var key = !string.IsNullOrWhiteSpace(preferredKey) ? preferredKey.Trim() : DeriveKeyFromUrl(trimmed);
+            return BuildSingleHttpServerJson(key, trimmed);
+        }
+
+        // 3. TOML 配置片段（例如 [mcp_servers.notion]\nurl = "https://mcp.notion.com/mcp"）
+        var tomlHeader = Regex.Match(trimmed, @"\[mcp_servers\.([A-Za-z0-9_-]+)\]", RegexOptions.CultureInvariant);
+        var tomlUrl = Regex.Match(trimmed, @"url\s*=\s*[""']([^""']+)[""']", RegexOptions.CultureInvariant);
+        if (tomlUrl.Success && Uri.TryCreate(tomlUrl.Groups[1].Value.Trim(), UriKind.Absolute, out _))
+        {
+            var urlVal = tomlUrl.Groups[1].Value.Trim();
+            var key = !string.IsNullOrWhiteSpace(preferredKey)
+                ? preferredKey.Trim()
+                : (tomlHeader.Success ? NormalizeConnectorId(tomlHeader.Groups[1].Value) : DeriveKeyFromUrl(urlVal));
+            return BuildSingleHttpServerJson(string.IsNullOrEmpty(key) ? DeriveKeyFromUrl(urlVal) : key, urlVal);
+        }
+
+        // 4. 命令行片段（例如 mcp add --transport http notion https://mcp.notion.com/mcp 或 npx -y @scope/pkg）
+        var tokens = SplitCliTokens(trimmed);
+        if (tokens.Count > 0)
+        {
+            var urlToken = tokens.LastOrDefault(t =>
+                (t.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                 t.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) &&
+                Uri.TryCreate(t, UriKind.Absolute, out _));
+            if (urlToken is not null)
+            {
+                var urlIdx = tokens.LastIndexOf(urlToken);
+                string? candidateName = null;
+                for (var i = urlIdx - 1; i >= 0; i--)
+                {
+                    var prev = tokens[i];
+                    if (prev.StartsWith('-') || prev is "http" or "sse" or "add" or "mcp") continue;
+                    if (i > 0 && tokens[i - 1] is "--transport" or "-t" or "--scope" or "-s") continue;
+                    candidateName = NormalizeConnectorId(prev);
+                    if (!string.IsNullOrEmpty(candidateName)) break;
+                }
+                var key = !string.IsNullOrWhiteSpace(preferredKey)
+                    ? preferredKey.Trim()
+                    : (!string.IsNullOrEmpty(candidateName) ? candidateName : DeriveKeyFromUrl(urlToken));
+                return BuildSingleHttpServerJson(key, urlToken);
+            }
+
+            var cmdIdx = tokens.FindIndex(t => t is "npx" or "uvx");
+            if (cmdIdx >= 0 && cmdIdx + 1 < tokens.Count)
+            {
+                var cmd = tokens[cmdIdx];
+                var args = tokens.Skip(cmdIdx + 1).ToArray();
+                var pkgToken = args.FirstOrDefault(a => !a.StartsWith('-')) ?? "custom-pkg";
+                var cleanPkg = pkgToken.Split('/').Last().Split('@')[0];
+                var key = !string.IsNullOrWhiteSpace(preferredKey)
+                    ? preferredKey.Trim()
+                    : (NormalizeConnectorId(cleanPkg) is { Length: > 0 } k ? k : "stdio-mcp");
+                var stdioPayload = new Dictionary<string, object?>
+                {
+                    ["mcpServers"] = new Dictionary<string, object?>
+                    {
+                        [key] = new Dictionary<string, object?>
+                        {
+                            ["command"] = cmd,
+                            ["args"] = args
+                        }
+                    }
+                };
+                return JsonSerializer.Serialize(stdioPayload, PrettyMaskJson);
+            }
+        }
+
+        throw InputError("#/rawInput");
+    }
+
+    internal static string DeriveKeyFromUrl(string rawUrl)
+    {
+        if (!Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var uri))
+            return "remote-mcp";
+
+        var host = uri.IdnHost.ToLowerInvariant();
+        if (host.Contains("notion.", StringComparison.Ordinal)) return "notion";
+        if (host.Contains("github", StringComparison.Ordinal)) return "github";
+        if (host.Contains("linear.", StringComparison.Ordinal)) return "linear";
+        if (host.Contains("figma.", StringComparison.Ordinal)) return "figma";
+        if (host.Contains("sentry.", StringComparison.Ordinal)) return "sentry";
+        if (host.Contains("atlassian.", StringComparison.Ordinal)) return "atlassian";
+
+        if (IPAddressCheck(host))
+        {
+            var pathSeg = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries)
+                .FirstOrDefault(s => !s.Equals("mcp", StringComparison.OrdinalIgnoreCase) && !s.Equals("sse", StringComparison.OrdinalIgnoreCase));
+            var fromPath = NormalizeConnectorId(pathSeg);
+            return string.IsNullOrEmpty(fromPath) ? "internal-mcp" : fromPath;
+        }
+
+        var labels = host.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var label in labels)
+        {
+            if (label is "mcp" or "api" or "www" or "app" or "cloud" or "com" or "cn" or "net" or "org" or "io" or "dev" or "internal")
+                continue;
+            var candidate = NormalizeConnectorId(label);
+            if (!string.IsNullOrEmpty(candidate) && candidate.Length >= 2)
+                return candidate;
+        }
+        return "remote-mcp";
+
+        static bool IPAddressCheck(string h) => System.Net.IPAddress.TryParse(h.Trim('[', ']'), out _);
+    }
+
+    private static string BuildSingleHttpServerJson(string key, string url)
+    {
+        var safeKey = NormalizeConnectorId(key);
+        if (string.IsNullOrEmpty(safeKey)) safeKey = "remote-mcp";
+        var payload = new Dictionary<string, object?>
+        {
+            ["mcpServers"] = new Dictionary<string, object?>
+            {
+                [safeKey] = new Dictionary<string, object?>
+                {
+                    ["url"] = url,
+                    ["type"] = url.EndsWith("/sse", StringComparison.OrdinalIgnoreCase) ? "sse" : "streamableHttp"
+                }
+            }
+        };
+        return JsonSerializer.Serialize(payload, PrettyMaskJson);
+    }
+
+    private static List<string> SplitCliTokens(string input)
+    {
+        var list = new List<string>();
+        var current = new StringBuilder();
+        char quote = '\0';
+        foreach (var ch in input)
+        {
+            if (quote != '\0')
+            {
+                if (ch == quote) quote = '\0';
+                else current.Append(ch);
+            }
+            else if (ch is '\'' or '"')
+            {
+                quote = ch;
+            }
+            else if (char.IsWhiteSpace(ch))
+            {
+                if (current.Length > 0)
+                {
+                    list.Add(current.ToString());
+                    current.Clear();
+                }
+            }
+            else
+            {
+                current.Append(ch);
+            }
+        }
+        if (current.Length > 0) list.Add(current.ToString());
+        return list;
     }
 
     private static ErrorException InputError(string pointer) =>

@@ -407,9 +407,17 @@ internal sealed partial class OrgConsoleService
                 new OrganizationRow { Id = Guid.CreateVersion7(), TenantId = tenantId };
 
             var existingMeta = id is null ? null : await db.Set<OrgNodeMetaRow>().SingleOrDefaultAsync(x => x.OrganizationId == row.Id && x.TenantId == tenantId, ct).ConfigureAwait(false);
-            var code = string.IsNullOrWhiteSpace(input.Code)
-                ? (existingMeta?.Code ?? AutoCode("zz"))
-                : Code(input.Code);
+            string code;
+            if (existingMeta is not null && !string.IsNullOrWhiteSpace(existingMeta.Code))
+            {
+                if (!string.IsNullOrWhiteSpace(input.Code) && !string.Equals(Code(input.Code), existingMeta.Code, StringComparison.OrdinalIgnoreCase))
+                    throw Invalid();
+                code = existingMeta.Code;
+            }
+            else
+            {
+                code = string.IsNullOrWhiteSpace(input.Code) ? AutoCode("zz") : Code(input.Code);
+            }
             if (await db.Set<OrgNodeMetaRow>().AnyAsync(x => x.TenantId == tenantId && x.Code == code && x.OrganizationId != row.Id, ct).ConfigureAwait(false))
                 throw Conflict();
 

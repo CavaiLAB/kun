@@ -1108,4 +1108,235 @@ public sealed class McpAndMarketplaceTests(PostgresFixture postgres) : IClassFix
             await _app.DisposeAsync();
         }
     }
+
+    [Fact]
+    public async Task Notion零配置OAuth自动发现与动态客户端注册_以及含连接器与技能复合包一键上架闭环()
+    {
+        await using var notionServer = await LoopbackNotionOAuthMcpServer.StartAsync();
+        var secrets = new FakeSecretBackend();
+        await using var host = await StartFullHostAsync(postgres, secrets);
+        var (tenant, _, _, admin) = await CreateAuthenticatedMemberAsync(host, "notion-plant", "插件管理员", admin: true);
+        var (_, _, _, member) = await CreateAuthenticatedMemberAsync(host, tenant, "项目工程师", admin: false);
+
+        // 1. 测试仅输入裸服务地址（无主机域名提示）自动识别 RFC 9728 / RFC 8414 元数据、品牌分类与动态注册能力
+        var discovered = await RequestAsync(admin, HttpMethod.Post, "api/integrations/mcp-services/discover", new
+        {
+            rawInput = notionServer.McpUrl,
+            allowedInternalIps = LoopbackIps
+        });
+        Assert.Equal(HttpStatusCode.OK, discovered.Status);
+        Assert.Equal("notion", discovered.Body.GetProperty("suggestedId").GetString());
+        Assert.Equal("Notion", discovered.Body.GetProperty("suggestedName").GetString());
+        Assert.Equal("notes-memory", discovered.Body.GetProperty("suggestedCategory").GetString());
+        Assert.Equal("DSH Market", discovered.Body.GetProperty("suggestedPublisher").GetString());
+        Assert.True(discovered.Body.GetProperty("oauthSupported").GetBoolean());
+        Assert.True(discovered.Body.GetProperty("dynamicRegistrationSupported").GetBoolean());
+        Assert.False(discovered.Body.GetProperty("manualClientIdRequired").GetBoolean());
+        Assert.Equal("oauth_delegated", discovered.Body.GetProperty("recommendedAuthMode").GetString());
+
+        // 2. 零 ClientId / 零 Issuer 提交上架：后端自动完成 RFC 7591 动态注册、生成带分类标签的市场卡片并在当前空间开通
+        var savedNotion = await RequestAsync(admin, HttpMethod.Post, "api/integrations/mcp-services", new
+        {
+            id = discovered.Body.GetProperty("suggestedId").GetString(),
+            displayName = discovered.Body.GetProperty("suggestedName").GetString(),
+            rawInput = notionServer.McpUrl,
+            origin = "official",
+            authMode = "oauth_delegated",
+            category = "notes-memory",
+            tags = LoopbackNotionOAuthMcpServer.NotionTags,
+            publisher = "DSH Market",
+            allowedInternalIps = LoopbackIps,
+            syncToMarketplace = true,
+            autoEnableForTenant = true
+        });
+        Assert.Equal(HttpStatusCode.OK, savedNotion.Status);
+        Assert.Equal("notion", savedNotion.Body.GetProperty("id").GetString());
+        Assert.Equal("oauth_delegated", savedNotion.Body.GetProperty("authMode").GetString());
+        Assert.Equal("dcr-notion-client-01", savedNotion.Body.GetProperty("oauth").GetProperty("clientId").GetString());
+        Assert.True(savedNotion.Body.GetProperty("tenantEnabled").GetBoolean());
+        Assert.Equal(1, notionServer.RegistrationCallCount);
+        Assert.Contains("/connect/grant/callback/notion", notionServer.LastRegisteredRedirectUri ?? "", StringComparison.Ordinal);
+
+        // 3. 移除独立连接器后，测试整包导入「Notion 连接器 (mcp_config.json + serverUrl) + 办公技能」复合插件包自动建连与动态注册
+        var deletedStandalone = await RequestAsync(admin, HttpMethod.Delete, "api/integrations/mcp-services/notion");
+        Assert.Equal(HttpStatusCode.NoContent, deletedStandalone.Status);
+
+        var importedComposite = await RequestAsync(admin, HttpMethod.Post, "api/integrations/marketplace/packages/import", new
+        {
+            originBadge = "enterprise",
+            autoEnableForTenant = true,
+            allowedInternalIps = LoopbackIps,
+            files = new object[]
+            {
+                new
+                {
+                    path = "plugin.json",
+                    content = """
+                        {
+                          "name": "notion-workspace-suite",
+                          "displayName": "Notion 协同套件",
+                          "version": "1.0.0",
+                          "description": "连接 Notion 工作空间并内置会议准备与项目周报技能",
+                          "author": { "name": "DSH Market" },
+                          "keywords": ["notion", "documentation", "knowledge", "productivity"]
+                        }
+                        """
+                },
+                new
+                {
+                    path = "mcp_config.json",
+                    content = $$"""
+                        {
+                          "mcpServers": {
+                            "notion": {
+                              "serverUrl": "{{notionServer.McpUrl}}"
+                            }
+                          }
+                        }
+                        """
+                },
+                new
+                {
+                    path = "skills/notion-meeting-prep/SKILL.md",
+                    content = """
+                        ---
+                        name: notion-meeting-prep
+                        description: 基于 Notion 项目上下文自动整理会议议程与决策纪要
+                        ---
+                        请先检索关联项目文档，按议题、待决事项与责任人输出会议准备简报。
+                        """
+                }
+            }
+        });
+        Assert.Equal(HttpStatusCode.OK, importedComposite.Status);
+        Assert.Equal("notion-workspace-suite", importedComposite.Body.GetProperty("id").GetString());
+        Assert.Equal("notes-memory", importedComposite.Body.GetProperty("category").GetString());
+        Assert.Contains("笔记与记忆", importedComposite.Body.GetProperty("tags").EnumerateArray().Select(t => t.GetString()));
+        var boundConnectorId = importedComposite.Body.GetProperty("connectorId").GetString();
+        Assert.Equal("notion-workspace-suite", boundConnectorId);
+        Assert.Equal(2, notionServer.RegistrationCallCount);
+
+        // 4. 验证工作区员工在客户端拉取清单时同时获得该插件包（含技能）与已启用的底层 OAuth 连接器运行时
+        var manifest = await RequestAsync(member, HttpMethod.Get, "api/marketplace/workspace-manifest");
+        Assert.Equal(HttpStatusCode.OK, manifest.Status);
+        Assert.Contains(manifest.Body.GetProperty("catalog").EnumerateArray(),
+            item => item.GetProperty("packageId").GetString() == "notion-workspace-suite" &&
+                    item.GetProperty("category").GetString() == "notes-memory");
+        Assert.Contains(manifest.Body.GetProperty("mcpRuntime").EnumerateArray(),
+            rt => rt.GetProperty("connectorId").GetString() == "notion-workspace-suite" &&
+                  rt.GetProperty("authMode").GetString() == "oauth_delegated");
+
+        // 5. 验证在插件中心停用插件策略时，底层连接器的空间开关同步关闭；删除插件包时关联连接器一并清理
+        var policyRevision = importedComposite.Body.GetProperty("tenantPolicy").GetProperty("revision").GetInt64();
+        var disabledPolicy = await RequestAsync(admin, HttpMethod.Put, $"api/integrations/marketplace/policy/{tenant.Id:D}/notion-workspace-suite", new
+        {
+            enabled = false,
+            deliveryMode = "catalog_optional",
+            scopeMode = "all_members",
+            expectedRevision = policyRevision
+        });
+        Assert.Equal(HttpStatusCode.OK, disabledPolicy.Status);
+
+        var mcpDirAfterDisable = await RequestAsync(admin, HttpMethod.Get, $"api/integrations/mcp-services?tenantId={tenant.Id:D}");
+        var suiteConn = mcpDirAfterDisable.Body.GetProperty("items").EnumerateArray()
+            .Single(x => x.GetProperty("id").GetString() == "notion-workspace-suite");
+        Assert.False(suiteConn.GetProperty("tenantEnabled").GetBoolean());
+
+        var deletedPkg = await RequestAsync(admin, HttpMethod.Delete, "api/integrations/marketplace/packages/notion-workspace-suite");
+        Assert.Equal(HttpStatusCode.NoContent, deletedPkg.Status);
+    }
+
+    private sealed class LoopbackNotionOAuthMcpServer : IAsyncDisposable
+    {
+        internal static readonly string[] NotionTags = ["笔记与记忆", "文件和文档", "知识协同"];
+        private static readonly string[] DefaultScopes = ["default"];
+        private static readonly string[] HeaderBearerMethods = ["header"];
+        private static readonly string[] CodeResponseTypes = ["code"];
+        private static readonly string[] DcrGrantTypes = ["authorization_code", "refresh_token"];
+        private static readonly string[] TokenAuthMethods = ["client_secret_basic", "client_secret_post", "none"];
+        private static readonly string[] PkceMethods = ["S256"];
+
+        private readonly WebApplication _app;
+        public string Origin { get; }
+        public string McpUrl => Origin + "/mcp";
+        public int RegistrationCallCount { get; private set; }
+        public string? LastRegisteredRedirectUri { get; private set; }
+
+        private LoopbackNotionOAuthMcpServer(WebApplication app, string origin)
+        {
+            _app = app;
+            Origin = origin;
+        }
+
+        public static async Task<LoopbackNotionOAuthMcpServer> StartAsync()
+        {
+            var builder = WebApplication.CreateSlimBuilder();
+            builder.WebHost.UseKestrel(k => k.Listen(IPAddress.Loopback, 0));
+            var app = builder.Build();
+            LoopbackNotionOAuthMcpServer? holder = null;
+
+            app.MapPost("/mcp", (HttpContext http) =>
+            {
+                if (!http.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.Ordinal))
+                {
+                    http.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    http.Response.Headers.WWWAuthenticate =
+                        $"Bearer realm=\"OAuth\", resource_metadata=\"{holder!.Origin}/.well-known/oauth-protected-resource/mcp\", scope=\"default\"";
+                    return Task.CompletedTask;
+                }
+                return http.Response.WriteAsJsonAsync(new { jsonrpc = "2.0", id = 1, result = new { tools = Array.Empty<object>() } });
+            });
+
+            app.MapGet("/.well-known/oauth-protected-resource/mcp", () => Results.Json(new
+            {
+                resource = holder!.McpUrl,
+                authorization_servers = new[] { holder.Origin },
+                scopes_supported = DefaultScopes,
+                bearer_methods_supported = HeaderBearerMethods,
+                resource_name = "Notion MCP (Beta)"
+            }));
+
+            app.MapGet("/.well-known/oauth-authorization-server", () => Results.Json(new
+            {
+                issuer = holder!.Origin,
+                authorization_endpoint = holder.Origin + "/authorize",
+                token_endpoint = holder.Origin + "/token",
+                registration_endpoint = holder.Origin + "/register",
+                revocation_endpoint = holder.Origin + "/token",
+                scopes_supported = DefaultScopes,
+                response_types_supported = CodeResponseTypes,
+                grant_types_supported = DcrGrantTypes,
+                token_endpoint_auth_methods_supported = TokenAuthMethods,
+                code_challenge_methods_supported = PkceMethods,
+                authorization_response_iss_parameter_supported = true
+            }));
+
+            app.MapPost("/register", async (HttpContext http) =>
+            {
+                using var doc = await JsonDocument.ParseAsync(http.Request.Body, cancellationToken: http.RequestAborted);
+                holder!.RegistrationCallCount += 1;
+                if (doc.RootElement.TryGetProperty("redirect_uris", out var uris) && uris.ValueKind == JsonValueKind.Array)
+                {
+                    holder.LastRegisteredRedirectUri = uris.EnumerateArray().FirstOrDefault().GetString();
+                }
+                http.Response.StatusCode = StatusCodes.Status201Created;
+                await http.Response.WriteAsJsonAsync(new
+                {
+                    client_id = "dcr-notion-client-01",
+                    token_endpoint_auth_method = "none"
+                });
+            });
+
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            holder = new LoopbackNotionOAuthMcpServer(app, address.TrimEnd('/'));
+            return holder;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _app.StopAsync();
+            await _app.DisposeAsync();
+        }
+    }
 }

@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+- `Kun.ModelGateway` 升级数据报表与 AI 用量深度分析接口（`/api/model-gateway/analytics/ai-usage`、`/api/model-gateway/reports/overview`、`/api/model-gateway/analytics/calls`）：支持 `auto / 1d / 1h / 1m` 多时间粒度时序分桶及按模型、运行载体与 HTTP 状态码分组切片；新增提示缓存读写复用倍数（`Reads/Write`）与缓存失效根因自动诊断、TPM 速率限制峰值水位与触顶分钟数及 `429` 限流原因归因（网关 TPM 限流 vs 成员周期额度耗尽 vs 上游 429）、DSH 上下文压缩（Compaction）与跨轮推理裁剪统计、API 错误状态码分布与多上游服务健康度，以及 `Jx-Sandbox` 托管容器活跃时长和成员/插件行内趋势火花线。见 [S1-MGW-034](pm/tasks/S1-MGW-034.md)。
+
 - 网关保存会话时若丢失回执，会向 Redis 核实本次写入。首次改密已生效但会话无法建立时，返回明确的重新登录提示。见 [S1-IDP-061](pm/tasks/S1-IDP-061.md)。
 
 - 身份服务按应用清单注册原生应用的入口、菜单和操作权限，沿用各空间既有的授权与打开方式。见 [S1-IDP-060](pm/tasks/S1-IDP-060.md)。

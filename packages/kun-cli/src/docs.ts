@@ -25,10 +25,13 @@ export function generateDocumentation(options:DocumentationOptions):Documentatio
  const root=path.resolve(options.workingDirectory);
  try{
   const toolRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..','tools/Kun.Docs.Tool');
-  const build=spawnSync('dotnet',['build',toolRoot,'-c','Release','--nologo','--verbosity','quiet'],{encoding:'utf8',timeout:120000,maxBuffer:8*1024*1024});
+  // 隔离来宾需要完整读取语义树和生成事件图。只给自托管作业延长构建和生成时限。
+  const timeout=process.env.RUNNER_ENVIRONMENT==='self-hosted'?600_000:120_000;
+  const build=spawnSync('dotnet',['build',toolRoot,'-c','Release','--nologo','--verbosity','quiet'],{encoding:'utf8',timeout,maxBuffer:8*1024*1024});
   if(build.error||build.status!==0)return failure('随 CLI 的文档工具构建失败；请检查 .NET SDK 与仓库包还原。');
   const input={workingDirectory:root,profile:options.profile??'platform',patches:options.patches??[],homeDirectory:options.homeDirectory??null,includeHomePatch:options.includeHomePatch??false,sourceDirectories:options.sourceDirectories??['packages','plugins','src'],sourceRoot:options.sourceRoot??null};
-  const run=spawnSync('dotnet',[path.join(toolRoot,'bin/Release/net10.0/Kun.Docs.Tool.dll')],{input:JSON.stringify(input),encoding:'utf8',timeout:120000,maxBuffer:16*1024*1024});
+  const run=spawnSync('dotnet',[path.join(toolRoot,'bin/Release/net10.0/Kun.Docs.Tool.dll')],{input:JSON.stringify(input),encoding:'utf8',timeout,maxBuffer:16*1024*1024});
+  if(run.error && 'code' in run.error && run.error.code==='ETIMEDOUT')return failure('文档工具生成超时。');
   if(run.error||!run.stdout)return failure('文档工具未返回完整结果。');
   const result=JSON.parse(run.stdout) as {documents:Record<string,string>;events:unknown[];diagnostics:SurfaceDiagnostic[];isValid:boolean};
   if(run.status!==0||!result.isValid)return{files:[],events:result.events,diagnostics:result.diagnostics,isValid:false};

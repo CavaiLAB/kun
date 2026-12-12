@@ -164,6 +164,42 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(len(images.control_failures({"rootMountReadOnly": True, "writeProbe": {"writable": True}})), 1)
 
 
+class ImageMetadataTests(unittest.TestCase):
+    image = "mcr.microsoft.com/dotnet/sdk:10.0.405-noble@sha256:" + "a" * 64
+    failure = f"failed to resolve source metadata for {image}: {image}: not found"
+
+    def build(self, role="selfcheck"):
+        evidence = dict.fromkeys(("sourceSha", "kunVersion", "profileRevision", "pluginsRevision"), "test")
+        images.docker_build("jit", "test.csproj", "test", "test:1", evidence, role)
+
+    def test_selfcheck_retries_same_build_before_push(self):
+        with patch.dict(images.os.environ, RUNNER_ENVIRONMENT="self-hosted"), patch.object(images.time, "sleep") as wait, \
+                patch.object(images, "run", side_effect=[images.StepFailed(self.failure), None]) as run:
+            self.build()
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_args_list[0], run.call_args_list[1])
+            wait.assert_called_once()
+
+    def test_missing_digest_still_fails_after_two_retries(self):
+        with patch.dict(images.os.environ, RUNNER_ENVIRONMENT="self-hosted"), patch.object(images.time, "sleep"), \
+                patch.object(images, "run", side_effect=images.StepFailed(self.failure)) as run:
+            with self.assertRaises(images.StepFailed):
+                self.build()
+            self.assertEqual(run.call_count, 3)
+
+    def test_no_retry_for_unpinned_or_other_errors_or_product_builds(self):
+        for reason, role, runner in ((self.failure.split("@")[0] + ": not found", "selfcheck", "self-hosted"),
+                                     (self.failure.replace(": not found", ": denied"), "selfcheck", "self-hosted"),
+                                     ("COPY: file not found", "selfcheck", "self-hosted"),
+                                     (self.failure, "gateway", "self-hosted"),
+                                     (self.failure, "selfcheck", "github-hosted")):
+            with self.subTest(reason=reason, role=role, runner=runner), patch.dict(images.os.environ, RUNNER_ENVIRONMENT=runner), \
+                    patch.object(images, "run", side_effect=images.StepFailed(reason)) as run, patch.object(images.time, "sleep"):
+                with self.assertRaises(images.StepFailed):
+                    self.build(role)
+                run.assert_called_once()
+
+
 class LockTests(unittest.TestCase):
     def test_lock_pins_every_platform_with_sha256(self):
         lock = json.loads((ROOT / "scripts" / "image-tools.lock.json").read_text(encoding="utf-8"))

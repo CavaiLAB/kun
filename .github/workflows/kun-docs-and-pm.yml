@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-latest"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,9 +26,9 @@ jobs:
         run: python3 scripts/pm.py build --out "$RUNNER_TEMP/pm-board"
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: pm-board
           path: ${{ runner.temp }}/pm-board
-          retention-days: 14
       # 看板 Pod 的构建容器（deploy/pm-board/builder.py）的自测，只用标准库（S1-PM-005）
       - name: 看板 builder 自测
         run: python3 -m unittest discover -s deploy/pm-board -p 'test_*.py' -v

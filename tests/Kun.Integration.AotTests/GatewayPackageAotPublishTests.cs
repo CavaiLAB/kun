@@ -57,7 +57,7 @@ public sealed class GatewayPackageAotPublishTests
             configuration.Save(config);
 
             var publish = Path.Combine(directory, "publish");
-            var published = await RunAsync(consumer, "dotnet", TimeSpan.FromMinutes(10),
+            var published = await RunAsync(consumer, "dotnet", TimeSpan.FromMinutes(Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "self-hosted" ? 20 : 10),
                 "publish", "GatewayPackageConsumer.csproj", "-c", "Release", "-r", RuntimeInformation.RuntimeIdentifier,
                 "--configfile", config, "-p:KunPackageVersion=" + version,
                 "-p:TreatWarningsAsErrors=true", "-p:UseSharedCompilation=false", "-m:1", "-o", publish);

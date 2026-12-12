@@ -95,14 +95,23 @@ public sealed class DeadLetterTopologyTests(RabbitMqFixture rabbit) : IClassFixt
         await channel.BasicPublishAsync("", queue, mandatory: true, new BasicProperties { MessageId = "orphan" }, Encoding.UTF8.GetBytes("{}"), Ct);
         var message = await channel.BasicGetAsync(queue, autoAck: false, Ct);
         await channel.BasicRejectAsync(message!.DeliveryTag, requeue: false, Ct);
-        await Task.Delay(TimeSpan.FromSeconds(1), Ct);
 
-        // 已死信、等待目标确认的消息不计入 messages，只在 quorum 队列的 messages_dlx 里；rabbitmqctl list_queues 没有这一列，经 eval 读队列信息。
-        var info = await rabbit.Container.ExecAsync(["rabbitmqctl", "eval",
-            "{ok, Q} = rabbit_amqqueue:lookup(rabbit_misc:r(<<\"/\">>, queue, <<\"" + queue + "\">>)), rabbit_amqqueue:info(Q, [messages, messages_dlx])."], Ct);
-        Assert.Equal(0, info.ExitCode);
-        Assert.Contains("{messages,0}", info.Stdout, StringComparison.Ordinal);
-        Assert.Contains("{messages_dlx,1}", info.Stdout, StringComparison.Ordinal);
+        // quorum 队列的两个统计值异步更新。拒绝后可能短暂同时读到 messages=1、messages_dlx=1。
+        // rabbitmqctl list_queues 没有 messages_dlx 一列，必须在同一次 eval 中核对两个最终值。
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        string snapshot;
+        do
+        {
+            var info = await rabbit.Container.ExecAsync(["rabbitmqctl", "eval",
+                "{ok, Q} = rabbit_amqqueue:lookup(rabbit_misc:r(<<\"/\">>, queue, <<\"" + queue + "\">>)), rabbit_amqqueue:info(Q, [messages, messages_dlx])."], Ct);
+            Assert.Equal(0, info.ExitCode);
+            snapshot = info.Stdout;
+            if (snapshot.Contains("{messages,0}", StringComparison.Ordinal) && snapshot.Contains("{messages_dlx,1}", StringComparison.Ordinal))
+                break;
+            await Task.Delay(250, Ct);
+        } while (DateTimeOffset.UtcNow < deadline);
+        Assert.Contains("{messages,0}", snapshot, StringComparison.Ordinal);
+        Assert.Contains("{messages_dlx,1}", snapshot, StringComparison.Ordinal);
     }
 
     private static async Task<long> CountAsync(IChannel channel, string queue) => (await channel.QueueDeclarePassiveAsync(queue, Ct)).MessageCount;

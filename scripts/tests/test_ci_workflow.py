@@ -192,6 +192,30 @@ class CiWorkflowTests(unittest.TestCase):
         upload = next(step["with"] for step in steps if step.get("with", {}).get("name") == "image-selfcheck")
         self.assertEqual("$GITHUB_WORKSPACE/" + upload["path"].rstrip("/"), output)
 
+    def test_isolated_k3s_and_module_limits(self) -> None:
+        job = self.jobs["dotnet-test"]
+        steps = job["steps"]
+        setup, = [step for step in steps if "CONTAINERD_HTTPS_PROXY" in step.get("run", "")]
+        self.assertEqual("runner.environment == 'self-hosted' && matrix.shard == 'a'", setup["if"])
+        self.assertIn('Fixtures().image("KUN_TEST_IMAGE_K3S")', setup["run"])
+        self.assertIn('KUN_TEST_IMAGE_K3S=$image', setup["run"])
+        self.assertNotIn("docker push", setup["run"])
+        run, = [step for step in steps if 'dotnet test --solution "$RUNNER_TEMP/tests.slnf"' in step.get("run", "")]
+        self.assertLess(steps.index(setup), steps.index(run))
+        self.assertIn("--max-parallel-test-modules 1", run["run"])
+        self.assertEqual("${{ matrix.shard }}", run["env"]["TEST_SHARD"])
+        self.assertIn('if [[ "$TEST_SHARD" == b || "$TEST_SHARD" == c ]]', run["run"])
+        self.assertIn("limits+=(--parallel none)", run["run"])
+        self.assertIn('"${limits[@]}"', run["run"])
+        self.assertNotIn("continue-on-error", run)
+
+    def test_sample_aot_isolates_concurrent_compilers(self) -> None:
+        run, = [step for step in self.jobs["sample-aot"]["steps"] if "dotnet test" in step.get("run", "")]
+        self.assertIn('if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]', run["run"])
+        self.assertIn("limits+=(--parallel none)", run["run"])
+        self.assertIn('"${limits[@]}"', run["run"])
+        self.assertNotIn("continue-on-error", run)
+
     def test_shards_list_their_images_in_the_foreground_before_the_background_prefetch(self) -> None:
         # 夹具搬走、镜像变量改名、扫描器漏看了引用夹具的项目时，dotnet_ci.py images 退出码 2。它要在前台跑、退出码不被吞掉，
         # 分片作业才会失败；后台的 prefetch 只记录拉取结果，网络失败不拦，由 Testcontainers 补拉。
@@ -231,11 +255,24 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("-p:KunTrxPerModule=true", commands[test])
         self.assertEqual({"a", "b", "c", "k"}, {entry["shard"] for entry in self.jobs["dotnet-test"]["strategy"]["matrix"]["include"]})
 
-    def test_dotnet_jobs_use_the_shared_sdk_action_and_ubuntu_24_04(self) -> None:
+    def test_all_workflows_keep_external_prs_off_the_isolated_pool(self) -> None:
+        for path in WORKFLOWS.glob("*.yml"):
+            hosted = "ubuntu-24.04" if path.name in {"ci.yml", "release.yml"} else "ubuntu-latest"
+            expected = (
+                "${{ fromJSON(github.event_name == 'pull_request' && "
+                "github.event.pull_request.head.repo.full_name != github.repository && "
+                """'["%s"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}""" % hosted
+            )
+            for name, job in load(path)["jobs"].items():
+                if "uses" in job:
+                    self.assertNotIn("runs-on", job)
+                else:
+                    self.assertEqual(expected, job.get("runs-on"), f"{path.name} / {name}")
+
+    def test_dotnet_jobs_use_the_shared_sdk_action(self) -> None:
         for name, job in self.jobs.items():
             if name in self.called:
                 continue
-            self.assertEqual("ubuntu-24.04", job["runs-on"], f"作业 {name} 要钉 ubuntu-24.04")
             steps = job.get("steps") or []
             for step in steps:
                 uses = str(step.get("uses", ""))

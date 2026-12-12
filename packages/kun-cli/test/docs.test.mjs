@@ -8,7 +8,7 @@ import {spawnSync} from 'node:child_process';
 import {validateComponent} from '@kun/surfaces';
 import {renderDocumentationTemplates} from '../dist/documentation-templates.js';
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..');
-function run(root,...args){return spawnSync(process.execPath,[path.join(repo,'packages/kun-cli/dist/main.js'),'--cwd',root,'--json',...args],{encoding:'utf8',timeout:120000});}
+function run(root,...args){return spawnSync(process.execPath,[path.join(repo,'packages/kun-cli/dist/main.js'),'--cwd',root,'--json',...args],{encoding:'utf8',timeout:process.env.RUNNER_ENVIRONMENT==='self-hosted'?300000:120000});}
 function write(root,file,content){mkdirSync(path.dirname(path.join(root,file)),{recursive:true});writeFileSync(path.join(root,file),content);}
 const source=`using Kun.Runtime; namespace Demo; public static class Events { [KunEvent(Mode=DispatchMode.Emit)] public static readonly KunEvent<string,string?> Changed=KunEvent.Define<string,string?>("demo/changed",DispatchMode.Emit); public static void Bind(IPluginContext ctx) { ctx.On(Changed,DispatchMode.Emit,(Action<string>)(_=>{})); } }`;
 test('文档模板有两份必需节，真实 init 消费模板且不覆盖已有文件',()=>{

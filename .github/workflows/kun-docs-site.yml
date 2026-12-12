@@ -22,8 +22,9 @@ env:
 jobs:
   build:
     name: 构建与检查
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-latest"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
+    # 一次性来宾需下载 Python 工具和固定摘要的 Chromium 容器镜像。
+    timeout-minutes: 35
     env:
       DOCS_BASE: ${{ github.event_name == 'pull_request' && format('/pr-preview/pr-{0}/', github.event.pull_request.number) || '/' }}
     steps:
@@ -115,15 +116,16 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: docs-browser-report
           path: website/.browser-results
           if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: docs-site
           path: website/doc_build
-          retention-days: 7
 
   publish:
     name: 发布
@@ -133,7 +135,7 @@ jobs:
       cancel-in-progress: false
     # 正式站点跟踪 main，PR 产物只用于验收。
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-latest"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
     timeout-minutes: 10
     permissions:
       contents: write

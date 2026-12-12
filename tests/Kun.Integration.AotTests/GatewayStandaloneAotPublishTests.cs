@@ -42,7 +42,7 @@ public sealed class GatewayStandaloneAotPublishTests
         {
             // 隔离的 obj/bin，不吃仓库里普通构建的产物，也不与并行的用例互相覆盖。
             var publish = Path.Combine(directory, "publish");
-            var published = await RunAsync(repository, TimeSpan.FromMinutes(10),
+            var published = await RunAsync(repository, TimeSpan.FromMinutes(Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "self-hosted" ? 20 : 10),
                 "publish", Path.Combine(repository, "hosts", "Kun.Gateway.Standalone", "Kun.Gateway.Standalone.csproj"),
                 "-c", "Release", "-r", RuntimeInformation.RuntimeIdentifier, "--artifacts-path", Path.Combine(directory, "artifacts"),
                 "-o", publish, "-p:IlcTreatWarningsAsErrors=true", "-p:TrimmerSingleWarn=false",

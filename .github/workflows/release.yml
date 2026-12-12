@@ -26,7 +26,7 @@ env:
 jobs:
   prepare:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
     timeout-minutes: 90
     permissions:
       contents: read
@@ -132,7 +132,7 @@ jobs:
     needs: prepare
     if: github.ref == 'refs/heads/main' && !inputs.dry_run
     environment: release
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
     timeout-minutes: 120
     permissions:
       contents: write
@@ -214,7 +214,7 @@ jobs:
     name: 发布后照使用文档跑示例
     needs: [prepare, publish]
     if: github.ref == 'refs/heads/main' && !inputs.dry_run && needs.prepare.outputs.kind != 'beta'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -237,7 +237,7 @@ jobs:
     name: 刷新公开使用指南
     needs: [prepare, publish, docs-examples]
     if: github.ref == 'refs/heads/main' && !inputs.dry_run && needs.prepare.outputs.kind != 'beta'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
     timeout-minutes: 5
     permissions:
       actions: write

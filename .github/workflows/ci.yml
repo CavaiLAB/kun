@@ -16,7 +16,7 @@ name: ci
 # 调用文档站的作业另给 contents: write，被调用方只有推 main 时的发布作业用它。
 # 被调用工作流里的作业权限只能比调用方给的低。
 #
-# .NET 作业统一在 ubuntu-24.04 上跑，SDK 由复合动作 .github/actions/setup-dotnet 按仓库根的 global.json 装到独立目录。
+# 内部任务用组织的一次性 Ubuntu 24.04 来宾，外部拉取请求留在托管运行器。SDK 由复合动作 .github/actions/setup-dotnet 按仓库根的 global.json 装到独立目录。
 #
 # 核心和平台项目使用仓库根的解决方案。分片 k 核对每个单元模块各自生成的 TRX 和覆盖率，
 # 平台分片与原生探针分别登记。tests/Kun.AotSmoke 核对 IsAotCompatible 项目的清单。
@@ -44,7 +44,7 @@ env:
 jobs:
   changes:
     name: 变更检测
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
     timeout-minutes: 10
     outputs:
       dotnet: ${{ steps.detect.outputs.dotnet }}
@@ -79,8 +79,8 @@ jobs:
     name: 构建与门禁
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
+    timeout-minutes: 50
     env:
       KUN_PACK_CHECK_VERSION: "9999.12.31"
     steps:
@@ -144,6 +144,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: test-results-gates-attempt-${{ github.run_attempt }}
           path: TestResults/
           if-no-files-found: ignore
@@ -152,8 +153,8 @@ jobs:
     name: 格式
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -169,11 +170,13 @@ jobs:
     name: 测试（分片 ${{ matrix.shard }}）
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
     permissions:
       contents: read
       packages: read
-    timeout-minutes: 20
+    # 每个分片在新来宾上预拉容器、编译、跑真实依赖及收集证据。
+    # c 含 1000 多项数据库与身份协议用例，隔离来宾按测试组串行执行。
+    timeout-minutes: ${{ matrix.shard == 'c' && 135 || 90 }}
     strategy:
       fail-fast: false
       matrix:
@@ -237,16 +240,44 @@ jobs:
         if: matrix.shard != 'k'
         run: python3 scripts/dotnet_ci.py wait-prefetch --state "$RUNNER_TEMP/prefetch" --timeout 120
 
+      # 只在一次性来宾本地派生测试镜像。K3s 内的 containerd 不会继承外层 Docker 守护进程的代理。
+      - name: 为生命周期测试的内嵌 K3s 配置受限镜像出口
+        if: runner.environment == 'self-hosted' && matrix.shard == 'a'
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$HTTPS_PROXY" =~ ^http://[a-zA-Z0-9.-]+:[0-9]+$ ]]
+          base=$(PYTHONPATH=scripts python3 -c 'from kun_ci.images import Fixtures; print(Fixtures().image("KUN_TEST_IMAGE_K3S"))')
+          image="rancher/k3s:kun-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker build --build-arg K3S_BASE="$base" --build-arg HTTPS_PROXY -t "$image" - <<'DOCKERFILE'
+          ARG K3S_BASE
+          FROM ${K3S_BASE}
+          ARG HTTPS_PROXY
+          ENV CONTAINERD_HTTPS_PROXY=${HTTPS_PROXY} CONTAINERD_NO_PROXY=localhost,127.0.0.1,::1,.svc,.cluster.local
+          DOCKERFILE
+          echo "KUN_TEST_IMAGE_K3S=$image" >> "$GITHUB_ENV"
+
       - name: 单元与集成测试（本分片的模块，共享容器与真实 Apollo）
         if: matrix.shard != 'k'
         env:
+          TEST_SHARD: ${{ matrix.shard }}
           KUN_BUF_PATH: ${{ runner.temp }}/kun-contract-tools/buf
           KUN_OASDIFF_PATH: ${{ runner.temp }}/kun-contract-tools/oasdiff
           KUN_TEST_EVIDENCE_DIR: ${{ github.workspace }}/TestResults/evidence
           KUN_PRODUCT_FILTER_REPORT: ${{ github.workspace }}/TestResults/evidence/product-capability-filter.json
           KUN_PROFILE_EQUIVALENCE_REPORT: ${{ github.workspace }}/TestResults/evidence/profile-equivalence.json
         run: |
-          dotnet test --solution "$RUNNER_TEMP/tests.slnf" -c Release --no-build --results-directory TestResults --report-xunit-trx -p:KunTrxPerModule=true
+          # 每个模块自身还会启动数据库、子进程等。来宾上避免多个重型模块同时争抢资源。
+          limits=()
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            limits=(--max-parallel-test-modules 1)
+            # 分片 b 的平台验收默认并发 8 组数据库，c 还要冷启动 Authentik。串行测试组，保留用例内部并发与时限。
+            if [[ "$TEST_SHARD" == b || "$TEST_SHARD" == c ]]; then
+              limits+=(--parallel none)
+            fi
+            export DOTNET_PROCESSOR_COUNT=2
+          fi
+          dotnet test --solution "$RUNNER_TEMP/tests.slnf" "${limits[@]}" -c Release --no-build --results-directory TestResults --report-xunit-trx -p:KunTrxPerModule=true
 
       - name: 还原与构建分片 k 的测试项目
         if: matrix.shard == 'k'
@@ -260,6 +291,7 @@ jobs:
         run: >
           dotnet test
           --solution tests/kun-unit.slnf
+          --max-parallel-test-modules 2
           -c Release
           --no-build
           --results-directory TestResults/unit
@@ -289,6 +321,7 @@ jobs:
         if: matrix.shard == 'k'
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: coverage
           path: TestResults/unit/*.coverage.cobertura.xml
           if-no-files-found: error
@@ -301,6 +334,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: test-results-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
           path: TestResults/
           if-no-files-found: ignore
@@ -309,7 +343,7 @@ jobs:
     name: 测试分片汇总核对
     needs: [changes, dotnet-build, dotnet-test]
     if: ${{ !cancelled() && needs.changes.outputs.dotnet == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -335,6 +369,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: test-results
           path: ${{ runner.temp }}/test-results/
           if-no-files-found: ignore
@@ -349,7 +384,7 @@ jobs:
     name: AOT 冒烟宿主
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -392,8 +427,8 @@ jobs:
     name: 样例 NativeAOT 集成
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -415,18 +450,21 @@ jobs:
           --no-restore
 
       - name: 运行 AOT 集成测试
-        run: >
-          dotnet test
-          --project tests/Kun.Integration.AotTests/Kun.Integration.AotTests.csproj
-          --configuration Release
-          --no-build
+        run: |
+          # 三个用例会各自启动编译器和原生链接器，隔离来宾逐组发布并执行。
+          limits=()
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            limits+=(--parallel none)
+          fi
+          dotnet test --project tests/Kun.Integration.AotTests/Kun.Integration.AotTests.csproj \
+            --configuration Release --no-build "${limits[@]}"
 
   identity-aot:
     name: 身份依赖方组件 NativeAOT 冒烟
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -456,8 +494,8 @@ jobs:
     name: 原生数据严格发布与真实 PostgreSQL 验收
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-dotnet
@@ -479,6 +517,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          retention-days: 1
           name: native-data-aot-results
           path: TestResults/native-data-aot/
 
@@ -486,8 +525,8 @@ jobs:
     name: 生产网关完整 NativeAOT 与真实依赖验收
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-dotnet
@@ -517,6 +556,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          retention-days: 1
           name: gateway-host-aot-results
           path: TestResults/gateway-host-aot/
 
@@ -524,8 +564,8 @@ jobs:
     name: 原生审计严格发布与真实 PostgreSQL 验收
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-dotnet
@@ -547,6 +587,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          retention-days: 1
           name: native-audit-aot-results
           path: TestResults/native-audit-aot/
 
@@ -559,7 +600,7 @@ jobs:
     name: 使用文档示例
     needs: changes
     if: needs.changes.outputs.docs-examples == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
     timeout-minutes: 30
     env:
       KUN_DOCS_EXAMPLES_VERSION: "9999.12.31"
@@ -584,6 +625,7 @@ jobs:
         if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: docs-examples-logs-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/docs-examples/logs/
           if-no-files-found: ignore
@@ -595,8 +637,8 @@ jobs:
     name: 镜像自检
     needs: changes
     if: needs.changes.outputs.images == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-dotnet
@@ -610,6 +652,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: image-selfcheck
           path: TestResults/images/
           if-no-files-found: ignore
@@ -682,7 +725,7 @@ jobs:
       - documentation
       - dev-tenant-ops
       - surfaces
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4

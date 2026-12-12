@@ -257,6 +257,9 @@ def docker_build(kind, project, assembly, tag, evidence, role, log=None, web=Non
             raise StepFailed(f"前端产物目录不存在：{context}")
         command = ["docker", "build", "-f", ROOT / "deploy" / "images" / f"{kind}.Dockerfile", "-t", tag,
                    "--build-context", f"web={context}",
+                   # Docker 只按名称继承内置代理参数，命令记录和镜像层都不保存代理值。
+                   *(arg for key in ("http_proxy", "https_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY")
+                     if key in os.environ for arg in ("--build-arg", key)),
                    "--build-arg", f"PROJECT={project}", "--build-arg", f"ASSEMBLY={assembly}",
                    "--build-arg", f"SOURCE_SHA={evidence['sourceSha']}", "--build-arg", f"KUN_VERSION={evidence['kunVersion']}",
                    "--build-arg", f"PROFILE_REVISION={evidence['profileRevision']}",

@@ -11,8 +11,8 @@ permissions:
 jobs:
   parity:
     name: 声明式表面双侧一致性
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-latest"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -59,8 +59,8 @@ jobs:
 
   private-feed:
     name: 候选组件的 kun add E2E
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-latest"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
+    timeout-minutes: 40
     # 用本次提交打包后再跑完整的签名安装、真实 Provider 启动与撤销。
     permissions:
       contents: read

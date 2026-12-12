@@ -11,7 +11,7 @@ permissions:
 jobs:
   event-contracts:
     name: 派生文档与事件模式校验
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-latest"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
     timeout-minutes: 15
     env:
       # 源码根与源码目录（见文件开头）；在仓库根目录运行。
@@ -55,6 +55,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          retention-days: 1
           name: derived-docs-and-events
           path: |
             docs/generated/

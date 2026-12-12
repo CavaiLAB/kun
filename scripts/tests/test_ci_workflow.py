@@ -231,11 +231,24 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertIn("-p:KunTrxPerModule=true", commands[test])
         self.assertEqual({"a", "b", "c", "k"}, {entry["shard"] for entry in self.jobs["dotnet-test"]["strategy"]["matrix"]["include"]})
 
-    def test_dotnet_jobs_use_the_shared_sdk_action_and_ubuntu_24_04(self) -> None:
+    def test_all_workflows_keep_external_prs_off_the_isolated_pool(self) -> None:
+        for path in WORKFLOWS.glob("*.yml"):
+            hosted = "ubuntu-24.04" if path.name in {"ci.yml", "release.yml"} else "ubuntu-latest"
+            expected = (
+                "${{ fromJSON(github.event_name == 'pull_request' && "
+                "github.event.pull_request.head.repo.full_name != github.repository && "
+                """'["%s"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}""" % hosted
+            )
+            for name, job in load(path)["jobs"].items():
+                if "uses" in job:
+                    self.assertNotIn("runs-on", job)
+                else:
+                    self.assertEqual(expected, job.get("runs-on"), f"{path.name} / {name}")
+
+    def test_dotnet_jobs_use_the_shared_sdk_action(self) -> None:
         for name, job in self.jobs.items():
             if name in self.called:
                 continue
-            self.assertEqual("ubuntu-24.04", job["runs-on"], f"作业 {name} 要钉 ubuntu-24.04")
             steps = job.get("steps") or []
             for step in steps:
                 uses = str(step.get("uses", ""))

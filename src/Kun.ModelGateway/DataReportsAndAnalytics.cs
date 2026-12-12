@@ -134,7 +134,10 @@ internal sealed record AiUsageQuery(
     string? ToDay,
     string? LogicalModel,
     string? DshVersion,
-    string? RuntimeHost);
+    string? RuntimeHost,
+    string? Granularity = null,
+    string? UpstreamId = null,
+    int? HttpStatus = null);
 
 internal sealed record CallLogQuery(
     Guid? TenantId,
@@ -150,11 +153,16 @@ internal sealed record CallLogQuery(
     int Days,
     string? Search,
     int Offset,
-    int Limit);
+    int Limit,
+    string? FromDay = null,
+    string? ToDay = null,
+    int? HttpStatus = null);
 
 internal static partial class DataReportsAndAnalytics
 {
+    private static readonly TimeSpan BusinessOffset = TimeSpan.FromHours(8);
     private static readonly string[] AllowedHosts = ["desktop", "jx-sandbox", "web", "api"];
+    private static readonly string[] AllowedGranularities = ["auto", "1d", "1h", "1m"];
     private static readonly string[] AllowedRunModes = ["default", "plan", "goal"];
     private static readonly string[] AllowedSourceKinds = ["plugin", "mcp", "skill", "builtin"];
     private static readonly string[] AllowedRecordKinds = ["system", "user", "context", "compacted", "message", "tool", "subtool"];
@@ -682,6 +690,7 @@ internal static partial class DataReportsAndAnalytics
         int totalPersonActiveDays = 0;
         var memberEnabledPlugins = new Dictionary<(Guid TenantId, string Subject), HashSet<string>>();
         var defaultEnabledIds = preseededPlugins.Where(p => p.Mandatory || p.DefaultEnabled).Select(p => p.Id).ToArray();
+        var sparkDays = SampleSparkDays(EnumerateDays(fromDay, toDay).ToArray(), 30);
 
         foreach (var key in allSubjects)
         {
@@ -696,6 +705,14 @@ internal static partial class DataReportsAndAnalytics
             var mWinActs = mAllActs.Where(x => InWindow(x.Day)).ToList();
             var mWinSess = sessByMember.GetValueOrDefault(key) ?? [];
             var mWinTools = toolsByMember.GetValueOrDefault(key) ?? [];
+
+            var (mCycleStartDay, _) = ModelUsageAndQuotas.CycleWindow(tier.Period, now, uq?.CycleResetAt);
+            var mUsedCycleCredits = decimal.Round(mAllUsage.Where(u => string.CompareOrdinal(u.Day, mCycleStartDay) >= 0).Sum(u => u.Credits), 4);
+            var mBaseCreditLimit = uq?.CustomCreditLimit ?? tier.CreditLimit;
+            var mCycleCreditLimit = mBaseCreditLimit.HasValue ? (decimal?)Math.Max(0m, decimal.Round(mBaseCreditLimit.Value + (uq?.BonusCredits ?? 0m), 4)) : null;
+            var mUsageByDay = mWinUsage.ToDictionary(u => u.Day, u => u.TotalTokens, StringComparer.Ordinal);
+            var mActByDay = mWinActs.ToDictionary(a => a.Day, a => (long)Math.Max(a.TurnsCount, a.SessionsCount), StringComparer.Ordinal);
+            var mSparkline = sparkDays.Select(d => mUsageByDay.TryGetValue(d, out var tok) && tok > 0 ? tok : mActByDay.GetValueOrDefault(d)).ToArray();
 
             var allDays = mAllUsage.Where(x => x.Requests > 0).Select(x => x.Day)
                 .Concat(mAllActs.Select(x => x.Day))
@@ -767,6 +784,9 @@ internal static partial class DataReportsAndAnalytics
                 TotalTokens = mWinUsage.Sum(u => u.TotalTokens),
                 CachedTokens = mWinUsage.Sum(u => u.CachedTokens),
                 TotalCredits = decimal.Round(mWinUsage.Sum(u => u.Credits), 4),
+                UsedCycleCredits = mUsedCycleCredits,
+                CycleCreditLimit = mCycleCreditLimit,
+                DailySparkline = mSparkline,
                 DshVersion = string.IsNullOrEmpty(meta.DshVersion) ? DshRuntimeGovernance.CurrentPinnedVersion : meta.DshVersion,
                 RuntimeHost = string.IsNullOrEmpty(meta.RuntimeHost) ? "desktop" : meta.RuntimeHost,
                 EnabledPluginsCount = everActivatedKeys.Contains(key) ? enabledSet.Count : 0,
@@ -860,6 +880,8 @@ internal static partial class DataReportsAndAnalytics
             }
             var durations = calls.Select(c => c.DurationMs).Order().ToArray();
             var errCount = calls.Count(c => c.IsError);
+            var callsByDay = calls.GroupBy(c => c.Day, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+            var pluginSparkline = sparkDays.Select(d => callsByDay.GetValueOrDefault(d)).ToArray();
             return new
             {
                 Id = pid,
@@ -877,7 +899,8 @@ internal static partial class DataReportsAndAnalytics
                 P95DurationMs = Percentile(durations, 0.95),
                 ErrorCount = errCount,
                 ErrorRatePercent = calls.Count > 0 ? Math.Round(errCount * 100.0 / calls.Count, 1) : 0.0,
-                AvgSchemaTokens = calls.Count > 0 ? (int)Math.Round(calls.Average(c => c.SchemaTokens)) : 0
+                AvgSchemaTokens = calls.Count > 0 ? (int)Math.Round(calls.Average(c => c.SchemaTokens)) : 0,
+                DailySparkline = pluginSparkline
             };
         })
         .OrderByDescending(p => p.CallCount)
@@ -954,6 +977,12 @@ internal static partial class DataReportsAndAnalytics
             .Count();
         var sandboxSessions = Math.Max(winSessions.Count(s => s.RuntimeHost == "jx-sandbox"), winActs.Sum(a => a.SandboxSessions));
         var desktopSessions = Math.Max(0, totalSessions - sandboxSessions);
+        var sandboxSecFromAct = winActs.Where(a => a.RuntimeHost == "jx-sandbox").Sum(a => (long)a.ActiveSeconds);
+        var sandboxSecFromSess = winSessions.Where(s => s.RuntimeHost == "jx-sandbox").Sum(s => (s.LlmMs + s.ToolMs) / 1000L);
+        var sandboxContainerMinutes = Math.Round(Math.Max(sandboxSecFromAct, sandboxSecFromSess) / 60.0, 1);
+        var desktopSecFromAct = winActs.Where(a => a.RuntimeHost != "jx-sandbox").Sum(a => (long)a.ActiveSeconds);
+        var desktopSecFromSess = winSessions.Where(s => s.RuntimeHost != "jx-sandbox").Sum(s => (s.LlmMs + s.ToolMs) / 1000L);
+        var desktopActiveMinutes = Math.Round(Math.Max(desktopSecFromAct, desktopSecFromSess) / 60.0, 1);
         var filesRead = Math.Max(winSessions.Sum(s => s.FilesRead), winActs.Sum(a => a.FilesRead));
         var filesWritten = Math.Max(winSessions.Sum(s => s.FilesWritten), winActs.Sum(a => a.FilesWritten));
         var linesAdded = Math.Max(winSessions.Sum(s => s.LinesAdded), winActs.Sum(a => a.LinesAdded));
@@ -1073,6 +1102,8 @@ internal static partial class DataReportsAndAnalytics
                 SandboxActiveUsers = sandboxUsers,
                 SandboxSessionsCount = sandboxSessions,
                 DesktopSessionsCount = desktopSessions,
+                SandboxContainerMinutes = sandboxContainerMinutes,
+                DesktopActiveMinutes = desktopActiveMinutes,
                 FilesRead = filesRead,
                 FilesWritten = filesWritten,
                 LinesAdded = linesAdded,
@@ -1106,30 +1137,53 @@ internal static partial class DataReportsAndAnalytics
             ?? "standard";
 
 #pragma warning disable CA1309
-        var evQuery = db.UsageEvents.AsNoTracking()
+        var baseWindowQuery = db.UsageEvents.AsNoTracking()
             .Where(x => string.Compare(x.Day, fromDay) >= 0 && string.Compare(x.Day, toDay) <= 0);
+        var dailyWindowQuery = db.UsageDaily.AsNoTracking();
 #pragma warning restore CA1309
         var sessionQuery = db.DshSessionSummaries.AsNoTracking();
         var quotaQuery = db.UserQuotas.AsNoTracking();
+        var actWindowQuery = db.DshMemberDailyActivities.AsNoTracking();
 
         if (query.TenantId.HasValue)
         {
             var tid = query.TenantId.Value;
-            evQuery = evQuery.Where(x => x.TenantId == tid);
+            baseWindowQuery = baseWindowQuery.Where(x => x.TenantId == tid);
+            dailyWindowQuery = dailyWindowQuery.Where(x => x.TenantId == tid);
             sessionQuery = sessionQuery.Where(x => x.TenantId == tid);
             quotaQuery = quotaQuery.Where(x => x.TenantId == tid);
+            actWindowQuery = actWindowQuery.Where(x => x.TenantId == tid);
         }
         if (!string.IsNullOrWhiteSpace(query.Subject))
         {
             var subj = query.Subject.Trim();
-            evQuery = evQuery.Where(x => x.Subject == subj);
+            baseWindowQuery = baseWindowQuery.Where(x => x.Subject == subj);
+            dailyWindowQuery = dailyWindowQuery.Where(x => x.Subject == subj);
             sessionQuery = sessionQuery.Where(x => x.Subject == subj);
             quotaQuery = quotaQuery.Where(x => x.Subject == subj);
+            actWindowQuery = actWindowQuery.Where(x => x.Subject == subj);
         }
+
+        var facetModels = await baseWindowQuery.Select(x => x.LogicalModel).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        var facetUpstreams = await baseWindowQuery.Select(x => x.UpstreamId).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        var facetVersions = await baseWindowQuery.Select(x => x.DshVersion).Distinct().ToListAsync(ct).ConfigureAwait(false);
+        var facetStatuses = await baseWindowQuery.Select(x => x.HttpStatus).Distinct().ToListAsync(ct).ConfigureAwait(false);
+
+        var evQuery = baseWindowQuery;
         if (!string.IsNullOrWhiteSpace(query.LogicalModel))
         {
             var m = query.LogicalModel.Trim();
             evQuery = evQuery.Where(x => x.LogicalModel == m);
+        }
+        if (!string.IsNullOrWhiteSpace(query.UpstreamId))
+        {
+            var up = query.UpstreamId.Trim();
+            evQuery = evQuery.Where(x => x.UpstreamId == up);
+        }
+        if (query.HttpStatus is > 0)
+        {
+            var st = query.HttpStatus.Value;
+            evQuery = evQuery.Where(x => x.HttpStatus == st);
         }
         if (!string.IsNullOrWhiteSpace(query.DshVersion))
         {
@@ -1142,11 +1196,21 @@ internal static partial class DataReportsAndAnalytics
             var h = query.RuntimeHost.Trim();
             evQuery = evQuery.Where(x => x.RuntimeHost == h);
             sessionQuery = sessionQuery.Where(x => x.RuntimeHost == h);
+            actWindowQuery = actWindowQuery.Where(x => x.RuntimeHost == h);
         }
 
         var events = await evQuery.OrderBy(x => x.OccurredAt).ToListAsync(ct).ConfigureAwait(false);
         var allSessions = await sessionQuery.ToListAsync(ct).ConfigureAwait(false);
         var quotas = await quotaQuery.ToListAsync(ct).ConfigureAwait(false);
+        var allDailyUsage = await dailyWindowQuery.ToListAsync(ct).ConfigureAwait(false);
+        var catalogModels = await db.Models.AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
+        var catalogUpstreams = await db.Upstreams.AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
+        var modelLimits = await db.ModelLimits.AsNoTracking().ToListAsync(ct).ConfigureAwait(false);
+#pragma warning disable CA1309
+        var winMemberActs = await actWindowQuery
+            .Where(x => string.Compare(x.Day, fromDay) >= 0 && string.Compare(x.Day, toDay) <= 0)
+            .ToListAsync(ct).ConfigureAwait(false);
+#pragma warning restore CA1309
         var quotaMap = quotas.ToDictionary(x => (x.TenantId, x.Subject));
 
         var winSessions = allSessions.Where(s =>
@@ -1322,8 +1386,10 @@ internal static partial class DataReportsAndAnalytics
             .OrderByDescending(x => x.Requests)
             .ToArray();
 
-        // 按个人效率排行榜
+        // 按个人效率排行榜（融合本周期已用/限额水位条 + 行内趋势火花线）
         var sessByUser = winSessions.GroupBy(s => (s.TenantId, s.Subject)).ToDictionary(g => g.Key, g => g.ToList());
+        var dailyUsageByUser = allDailyUsage.GroupBy(d => (d.TenantId, d.Subject)).ToDictionary(g => g.Key, g => g.ToList());
+        var sparkDaysForUsers = SampleSparkDays(EnumerateDays(fromDay, toDay).ToArray(), 30);
         var usersMatrix = events
             .GroupBy(e => (e.TenantId, e.Subject))
             .Select(g =>
@@ -1335,9 +1401,26 @@ internal static partial class DataReportsAndAnalytics
                 var ok = g.Where(e => e.HttpStatus < 400).ToList();
                 var uIn = ok.Sum(e => e.PromptTokens);
                 var uCache = ok.Sum(e => e.CachedTokens);
+                var uCacheWrite = ok.Sum(e => e.CacheWriteTokens);
+                var uEffWrite = uCacheWrite > 0 ? uCacheWrite : Math.Max(0L, uIn - uCache);
+                var uReadsPerWrite = uEffWrite > 0 ? Math.Round((double)uCache / uEffWrite, 2) : 0.0;
                 var uTtfts = ok.Where(e => e.TtftMs > 0).Select(e => e.TtftMs).ToArray();
                 var uSess = sessByUser.GetValueOrDefault(g.Key) ?? [];
                 var lastEv = g.MaxBy(e => e.OccurredAt);
+                var (cycleStartDay, _) = ModelUsageAndQuotas.CycleWindow(tier.Period, now, uq?.CycleResetAt);
+                var userAllDaily = dailyUsageByUser.GetValueOrDefault(g.Key) ?? [];
+                var usedCycleCredits = userAllDaily.Count > 0
+                    ? decimal.Round(userAllDaily.Where(r => string.CompareOrdinal(r.Day, cycleStartDay) >= 0).Sum(r => r.Credits), 4)
+                    : decimal.Round(ok.Where(e => string.CompareOrdinal(e.Day, cycleStartDay) >= 0).Sum(e => e.Credits), 4);
+                var baseLimit = uq?.CustomCreditLimit ?? tier.CreditLimit;
+                var cycleCreditLimit = baseLimit.HasValue ? (decimal?)Math.Max(0m, decimal.Round(baseLimit.Value + (uq?.BonusCredits ?? 0m), 4)) : null;
+                var cycleUtilPct = cycleCreditLimit is > 0m
+                    ? Math.Round((double)(usedCycleCredits * 100m / cycleCreditLimit.Value), 1)
+                    : 0.0;
+                var evTokensByDay = ok.GroupBy(e => e.Day, StringComparer.Ordinal)
+                    .ToDictionary(dg => dg.Key, dg => dg.Sum(x => x.TotalTokens), StringComparer.Ordinal);
+                var dailySparkline = sparkDaysForUsers.Select(d => evTokensByDay.GetValueOrDefault(d)).ToArray();
+
                 return new
                 {
                     g.Key.TenantId,
@@ -1347,6 +1430,8 @@ internal static partial class DataReportsAndAnalytics
                     TierId = tier.Id,
                     TierName = tier.Name,
                     Requests = g.Count(),
+                    RateLimitedRequests = g.Count(e => e.HttpStatus == 429 || e.FinishReason == "rate_limited"),
+                    FailedRequests = g.Count(e => e.HttpStatus >= 400 && e.HttpStatus != 429),
                     Sessions = Math.Max(uSess.Count, g.Where(e => !string.IsNullOrEmpty(e.SessionId)).Select(e => e.SessionId!).Distinct(StringComparer.Ordinal).Count()),
                     Turns = Math.Max(uSess.Sum(s => s.Turns), ok.Count(e => e.StepNumber <= 1)),
                     ToolCalls = uSess.Sum(s => s.ToolCalls),
@@ -1355,8 +1440,13 @@ internal static partial class DataReportsAndAnalytics
                     OutputTokens = ok.Sum(e => e.CompletionTokens),
                     CachedTokens = uCache,
                     CacheHitPercent = uIn > 0 ? Math.Round(uCache * 100.0 / uIn, 1) : 0.0,
+                    CacheReadsPerWrite = uReadsPerWrite,
                     ReasoningTokens = ok.Sum(e => e.ReasoningTokens),
                     TotalCredits = decimal.Round(ok.Sum(e => e.Credits), 4),
+                    UsedCycleCredits = usedCycleCredits,
+                    CycleCreditLimit = cycleCreditLimit,
+                    CycleUtilizationPercent = cycleUtilPct,
+                    DailySparkline = dailySparkline,
                     AvgTtftMs = uTtfts.Length > 0 ? (int)Math.Round(uTtfts.Average()) : 0,
                     DshVersion = lastEv is not null && !string.IsNullOrEmpty(lastEv.DshVersion) ? lastEv.DshVersion : DshRuntimeGovernance.CurrentPinnedVersion,
                     RuntimeHost = lastEv?.RuntimeHost ?? "desktop",
@@ -1367,12 +1457,390 @@ internal static partial class DataReportsAndAnalytics
             .ThenByDescending(u => u.TotalTokens)
             .ToArray();
 
+        // P0: 速率限制（TPM 水位、触顶时长与 429 双源归因）
+        var explicitModelTpm = modelLimits
+            .Where(l => l.TokensPerMinute is > 0 && (!query.TenantId.HasValue || l.TenantId == query.TenantId.Value))
+            .GroupBy(l => l.ModelGroup, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Max(x => x.TokensPerMinute!.Value), StringComparer.Ordinal);
+        var modelCapMap = catalogModels.ToDictionary(m => m.Name, m => m.Capacity, StringComparer.Ordinal);
+
+        var distinctObservedModels = events.Select(e => e.LogicalModel)
+            .Concat(catalogModels.Where(m => m.Enabled).Select(m => m.Name))
+            .Where(m => !string.IsNullOrWhiteSpace(m))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (!string.IsNullOrWhiteSpace(query.LogicalModel))
+            distinctObservedModels = [query.LogicalModel.Trim()];
+
+        (long Tpm, bool Explicit) ResolveModelTpm(string modelName)
+        {
+            if (explicitModelTpm.TryGetValue(modelName, out var expTpm) && expTpm > 0)
+                return (expTpm, true);
+            if (explicitModelTpm.TryGetValue("*", out var starTpm) && starTpm > 0)
+                return (starTpm, true);
+            var cap = modelCapMap.GetValueOrDefault(modelName);
+            var derived = cap > 0 ? Math.Max(60_000L, (long)cap * 4L) : 200_000L;
+            return (derived, false);
+        }
+
+        var configuredGlobalTpm = distinctObservedModels.Length > 0
+            ? distinctObservedModels.Sum(m => ResolveModelTpm(m).Tpm)
+            : 200_000L;
+
+        var eventsByMinute = events
+            .GroupBy(e => FormatMinuteBucket(e.OccurredAt), StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+        var peakGlobalTpm = eventsByMinute.Values.Select(list => list.Where(e => e.HttpStatus < 400).Sum(e => e.TotalTokens)).DefaultIfEmpty(0L).Max();
+        var latestMinuteKey = events.Count > 0 ? FormatMinuteBucket(events[^1].OccurredAt) : "";
+        var recentGlobalTpm = latestMinuteKey.Length > 0 && eventsByMinute.TryGetValue(latestMinuteKey, out var latestMinList)
+            ? latestMinList.Where(e => e.HttpStatus < 400).Sum(e => e.TotalTokens)
+            : 0L;
+        var peakUtilPct = configuredGlobalTpm > 0 ? Math.Round(peakGlobalTpm * 100.0 / configuredGlobalTpm, 1) : 0.0;
+        var recentUtilPct = configuredGlobalTpm > 0 ? Math.Round(recentGlobalTpm * 100.0 / configuredGlobalTpm, 1) : 0.0;
+        var minutesAtLimit = eventsByMinute.Values.Count(list =>
+            list.Any(e => e.HttpStatus == 429 || e.FinishReason == "rate_limited") ||
+            (configuredGlobalTpm > 0 && list.Where(e => e.HttpStatus < 400).Sum(e => e.TotalTokens) >= configuredGlobalTpm * 0.90));
+
+        var throttledEvents = events.Where(e => e.HttpStatus == 429 || e.FinishReason == "rate_limited").ToList();
+        var tpmLimitCount = throttledEvents.Count(e => string.Equals(e.ErrorCode, "rate_limit_exceeded", StringComparison.OrdinalIgnoreCase));
+        var quotaExhaustedCount = throttledEvents.Count(e =>
+            e.ErrorCode is "#/quota/credits" or "#/quota/tokens" or "insufficient_quota" or "quota_exceeded" ||
+            (e.ErrorCode?.Contains("quota", StringComparison.OrdinalIgnoreCase) ?? false));
+        var upstreamRateLimitCount = Math.Max(0, throttledEvents.Count - tpmLimitCount - quotaExhaustedCount);
+
+        var rateLimitByModel = distinctObservedModels
+            .Select(m =>
+            {
+                var (cfgTpm, hasExp) = ResolveModelTpm(m);
+                var mEvs = events.Where(e => string.Equals(e.LogicalModel, m, StringComparison.Ordinal)).ToList();
+                var mPeakTpm = mEvs
+                    .GroupBy(e => FormatMinuteBucket(e.OccurredAt), StringComparer.Ordinal)
+                    .Select(g => g.Where(x => x.HttpStatus < 400).Sum(x => x.TotalTokens))
+                    .DefaultIfEmpty(0L)
+                    .Max();
+                var mThrottled = mEvs.Count(e => e.HttpStatus == 429 || e.FinishReason == "rate_limited");
+                return new
+                {
+                    Model = m,
+                    ConfiguredTpm = cfgTpm,
+                    HasExplicitLimit = hasExp,
+                    PeakTpm = mPeakTpm,
+                    PeakPercent = cfgTpm > 0 ? Math.Round(mPeakTpm * 100.0 / cfgTpm, 1) : 0.0,
+                    ThrottledRequests = mThrottled,
+                    TotalRequests = mEvs.Count
+                };
+            })
+            .Where(x => x.TotalRequests > 0 || x.HasExplicitLimit)
+            .OrderByDescending(x => x.PeakPercent)
+            .ThenByDescending(x => x.ThrottledRequests)
+            .ToArray();
+
+        var topThrottledEntities = throttledEvents
+            .GroupBy(e => (Kind: "user", Id: e.Subject, Label: quotaMap.GetValueOrDefault((e.TenantId, e.Subject))?.DisplayName ?? e.Subject))
+            .Select(g => new
+            {
+                g.Key.Kind,
+                g.Key.Id,
+                g.Key.Label,
+                Count = g.Count(),
+                Percent = throttledEvents.Count > 0 ? Math.Round(g.Count() * 100.0 / throttledEvents.Count, 1) : 0.0
+            })
+            .Concat(throttledEvents
+                .GroupBy(e => e.LogicalModel, StringComparer.Ordinal)
+                .Select(g => new
+                {
+                    Kind = "model",
+                    Id = g.Key,
+                    Label = g.Key,
+                    Count = g.Count(),
+                    Percent = throttledEvents.Count > 0 ? Math.Round(g.Count() * 100.0 / throttledEvents.Count, 1) : 0.0
+                }))
+            .OrderByDescending(x => x.Count)
+            .Take(8)
+            .ToArray();
+
+        // P0: 多时间粒度时序（auto / 1d / 1h / 1m + 按模型/载体/状态码分组）
+        var requestedGranularity = PickAllowed(query.Granularity, "auto", AllowedGranularities);
+        var (effectiveGranularity, timeSeries) = BuildMultiGranularitySeries(
+            events,
+            now,
+            fromDay,
+            toDay,
+            windowDays,
+            requestedGranularity,
+            configuredGlobalTpm);
+
+        // P0: 提示缓存复用倍数（Reads/Write ×）与失效根因诊断
+        var uncachedInputTokens = Math.Max(0L, inputTokens - cacheReadTokens - cacheWriteTokens);
+        var effectiveCacheWriteTokens = cacheWriteTokens > 0 ? cacheWriteTokens : Math.Max(0L, inputTokens - cacheReadTokens);
+        var cacheReadsPerWrite = effectiveCacheWriteTokens > 0
+            ? Math.Round((double)cacheReadTokens / effectiveCacheWriteTokens, 2)
+            : 0.0;
+        var cacheByModel = events
+            .GroupBy(e => (e.LogicalModel, e.UpstreamId))
+            .Select(g =>
+            {
+                var ok = g.Where(x => x.HttpStatus < 400).ToList();
+                var mIn = ok.Sum(x => x.PromptTokens);
+                var mRead = ok.Sum(x => x.CachedTokens);
+                var mWrite = ok.Sum(x => x.CacheWriteTokens);
+                var mUncached = Math.Max(0L, mIn - mRead - mWrite);
+                var mEffWrite = mWrite > 0 ? mWrite : Math.Max(0L, mIn - mRead);
+                var mTot = ok.Sum(x => x.TotalTokens);
+                var mCr = ok.Sum(x => x.Credits);
+                var mRate = mTot > 0 ? mCr / mTot : 0m;
+                return new
+                {
+                    Model = g.Key.LogicalModel,
+                    g.Key.UpstreamId,
+                    InputTokens = mIn,
+                    CacheReadTokens = mRead,
+                    CacheWriteTokens = mWrite,
+                    UncachedTokens = mUncached,
+                    HitPercent = mIn > 0 ? Math.Round(mRead * 100.0 / mIn, 1) : 0.0,
+                    ReadsPerWrite = mEffWrite > 0 ? Math.Round((double)mRead / mEffWrite, 2) : 0.0,
+                    SavedCredits = decimal.Round(mRead * mRate * 0.75m, 4)
+                };
+            })
+            .OrderByDescending(x => x.InputTokens)
+            .ToArray();
+
+        var cacheDiagnostics = BuildPromptCachingDiagnostics(
+            okEvents,
+            winSessions,
+            cacheHitPercent,
+            cacheReadsPerWrite,
+            compTools,
+            compTotal);
+
+        // P1: DSH 上下文压缩（Compaction）与推理/工具裁剪分析（对标 OpenAI Reasoning Removals）
+        var totalActiveSessions = Math.Max(winSessions.Count, events.Where(e => !string.IsNullOrEmpty(e.SessionId)).Select(e => e.SessionId!).Distinct(StringComparer.Ordinal).Count());
+        var compactedSessionsList = new List<(DshSessionSummaryRow Row, int Count, int FirstTurn, long PrunedTokens)>();
+        foreach (var s in winSessions)
+        {
+            var steps = ParseTrajectorySteps(s.TrajectoryStepsJson);
+            var compSteps = steps.Where(st => string.Equals(st.Kind, "compacted", StringComparison.OrdinalIgnoreCase)).ToArray();
+            var cCount = Math.Max(s.Compactions, compSteps.Length);
+            if (cCount <= 0) continue;
+            var firstTurn = compSteps.Length > 0
+                ? Math.Max(1, compSteps.Min(st => Math.Max(1, st.Turn)))
+                : Math.Max(1, (int)Math.Round((double)Math.Max(1, s.Turns) / (cCount + 1)));
+            var stepPruned = compSteps.Sum(st => Math.Max(0L, st.InputTokens ?? 0L));
+            var estPruned = stepPruned > 0 ? stepPruned : Math.Max(1200L, (long)Math.Round(s.TotalTokens * 0.22 * cCount / Math.Max(1, cCount)));
+            compactedSessionsList.Add((s, cCount, firstTurn, estPruned));
+        }
+
+        var totalCompactions = compactedSessionsList.Sum(x => x.Count);
+        var affectedCompactionSessions = compactedSessionsList.Count;
+        var affectedSessionPct = totalActiveSessions > 0 ? Math.Round(affectedCompactionSessions * 100.0 / totalActiveSessions, 1) : 0.0;
+        var avgFirstCompactionTurn = affectedCompactionSessions > 0
+            ? Math.Round(compactedSessionsList.Average(x => x.FirstTurn), 1)
+            : 0.0;
+        var prunedReasoningTokens = okEvents.Where(e => e.TurnNumber > 1 || e.StepNumber > 1).Sum(e => e.ReasoningTokens);
+        var estimatedPrunedTokens = compactedSessionsList.Sum(x => x.PrunedTokens) + prunedReasoningTokens;
+
+        var windowWatermarkCount = totalCompactions;
+        var reasoningStripRequests = okEvents.Count(e => e.ReasoningTokens > 0 && (e.TurnNumber > 1 || e.StepNumber > 1));
+        var toolFoldSessions = winSessions.Count(s => s.ToolCalls >= 5);
+        var totalRemovalSignals = Math.Max(1, windowWatermarkCount + reasoningStripRequests + toolFoldSessions);
+
+        var compactionAnalytics = new
+        {
+            TotalCompactions = totalCompactions,
+            AffectedSessions = affectedCompactionSessions,
+            TotalSessions = totalActiveSessions,
+            AffectedSessionPercent = affectedSessionPct,
+            AvgFirstCompactionTurn = avgFirstCompactionTurn,
+            EstimatedPrunedTokens = estimatedPrunedTokens,
+            PrunedReasoningTokens = prunedReasoningTokens,
+            Reasons = new[]
+            {
+                new
+                {
+                    Reason = "window_watermark",
+                    Label = "上下文窗口高水位自动压缩（DSH Compaction）",
+                    Count = windowWatermarkCount,
+                    Percent = (windowWatermarkCount + reasoningStripRequests + toolFoldSessions) > 0 ? Math.Round(windowWatermarkCount * 100.0 / totalRemovalSignals, 1) : 0.0
+                },
+                new
+                {
+                    Reason = "reasoning_turn_strip",
+                    Label = "跨轮次历史深度思考块移除（保护输出上下文预算）",
+                    Count = reasoningStripRequests,
+                    Percent = (windowWatermarkCount + reasoningStripRequests + toolFoldSessions) > 0 ? Math.Round(reasoningStripRequests * 100.0 / totalRemovalSignals, 1) : 0.0
+                },
+                new
+                {
+                    Reason = "tool_output_fold",
+                    Label = "多步长链路大体积工具输出折叠裁剪",
+                    Count = toolFoldSessions,
+                    Percent = (windowWatermarkCount + reasoningStripRequests + toolFoldSessions) > 0 ? Math.Round(toolFoldSessions * 100.0 / totalRemovalSignals, 1) : 0.0
+                }
+            },
+            Sessions = compactedSessionsList
+                .OrderByDescending(x => x.Count)
+                .ThenByDescending(x => x.Row.TotalTokens)
+                .Take(12)
+                .Select(x =>
+                {
+                    quotaMap.TryGetValue((x.Row.TenantId, x.Row.Subject), out var uq);
+                    return new
+                    {
+                        x.Row.SessionId,
+                        x.Row.TenantId,
+                        x.Row.Subject,
+                        DisplayName = uq?.DisplayName,
+                        x.Row.Title,
+                        x.Row.RuntimeHost,
+                        x.Row.Turns,
+                        Compactions = x.Count,
+                        FirstCompactionTurn = x.FirstTurn,
+                        EstimatedPrunedTokens = x.PrunedTokens,
+                        x.Row.TotalTokens,
+                        TotalCredits = decimal.Round(x.Row.TotalCredits, 4),
+                        x.Row.LastActiveAt
+                    };
+                })
+                .ToArray()
+        };
+
+        // P1: API 错误拆解（按 HTTP 状态码、Top 错误源、最近错误流）与多上游服务健康度
+        var errorEvents = events.Where(e => e.HttpStatus >= 400).ToList();
+        var errorsByStatus = errorEvents
+            .GroupBy(e => e.HttpStatus)
+            .OrderByDescending(g => g.Count())
+            .ThenBy(g => g.Key)
+            .Select(g => new
+            {
+                HttpStatus = g.Key,
+                Category = ClassifyHttpStatusCategory(g.Key),
+                Count = g.Count(),
+                Percent = errorEvents.Count > 0 ? Math.Round(g.Count() * 100.0 / errorEvents.Count, 1) : 0.0
+            })
+            .ToArray();
+
+        var topErrorContributors = errorEvents
+            .GroupBy(e => (e.LogicalModel, e.UpstreamId))
+            .Select(g => new
+            {
+                Kind = "model",
+                Id = g.Key.LogicalModel,
+                Label = string.IsNullOrEmpty(g.Key.UpstreamId) ? g.Key.LogicalModel : $"{g.Key.LogicalModel}（{g.Key.UpstreamId}）",
+                Count = g.Count(),
+                Percent = errorEvents.Count > 0 ? Math.Round(g.Count() * 100.0 / errorEvents.Count, 1) : 0.0,
+                PrimaryStatus = g.GroupBy(x => x.HttpStatus).OrderByDescending(sg => sg.Count()).First().Key
+            })
+            .Concat(errorEvents
+                .GroupBy(e => (e.TenantId, e.Subject))
+                .Select(g => new
+                {
+                    Kind = "user",
+                    Id = g.Key.Subject,
+                    Label = quotaMap.GetValueOrDefault(g.Key)?.DisplayName ?? g.Key.Subject,
+                    Count = g.Count(),
+                    Percent = errorEvents.Count > 0 ? Math.Round(g.Count() * 100.0 / errorEvents.Count, 1) : 0.0,
+                    PrimaryStatus = g.GroupBy(x => x.HttpStatus).OrderByDescending(sg => sg.Count()).First().Key
+                }))
+            .OrderByDescending(x => x.Count)
+            .Take(8)
+            .ToArray();
+
+        var recentErrors = errorEvents
+            .OrderByDescending(e => e.OccurredAt)
+            .Take(12)
+            .Select(e => new
+            {
+                e.Id,
+                e.RequestId,
+                e.OccurredAt,
+                e.HttpStatus,
+                Category = ClassifyHttpStatusCategory(e.HttpStatus),
+                e.ErrorCode,
+                e.FinishReason,
+                e.LogicalModel,
+                e.UpstreamId,
+                e.Subject,
+                DisplayName = quotaMap.GetValueOrDefault((e.TenantId, e.Subject))?.DisplayName,
+                e.SessionId
+            })
+            .ToArray();
+
+        var server5xxCount = events.Count(e => e.HttpStatus >= 500);
+        var client4xxCount = events.Count(e => e.HttpStatus is >= 400 and < 500 && e.HttpStatus != 429);
+        var availabilityPercent = totalRequests > 0
+            ? Math.Round((totalRequests - server5xxCount) * 100.0 / totalRequests, 2)
+            : 100.0;
+
+        var upstreamMap = catalogUpstreams.ToDictionary(u => u.Id, StringComparer.Ordinal);
+        var observedUpstreamIds = events.Select(e => e.UpstreamId)
+            .Concat(catalogUpstreams.Select(u => u.Id))
+            .Where(u => !string.IsNullOrWhiteSpace(u))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (!string.IsNullOrWhiteSpace(query.UpstreamId))
+            observedUpstreamIds = [query.UpstreamId.Trim()];
+
+        var upstreamHealthRows = observedUpstreamIds
+            .Select(uid =>
+            {
+                upstreamMap.TryGetValue(uid, out var meta);
+                var uEvs = events.Where(e => string.Equals(e.UpstreamId, uid, StringComparison.Ordinal)).ToList();
+                var uOk = uEvs.Where(e => e.HttpStatus < 400).ToList();
+                var u5xx = uEvs.Count(e => e.HttpStatus >= 500);
+                var u429 = uEvs.Count(e => e.HttpStatus == 429 || e.FinishReason == "rate_limited");
+                var uTtfts = uOk.Where(e => e.TtftMs > 0).Select(e => e.TtftMs).Order().ToArray();
+                var uDecMs = uOk.Sum(e => (long)e.DecodeMs);
+                var uOut = uOk.Where(e => e.DecodeMs > 0).Sum(e => e.CompletionTokens);
+                var uIn = uOk.Sum(e => e.PromptTokens);
+                var uCache = uOk.Sum(e => e.CachedTokens);
+                return new
+                {
+                    UpstreamId = uid,
+                    Label = meta is not null && !string.IsNullOrWhiteSpace(meta.Label) ? meta.Label : uid,
+                    Provider = meta?.Provider ?? "openai-compatible",
+                    ProbeHealth = meta?.Health ?? "healthy",
+                    Requests = uEvs.Count,
+                    AvailabilityPercent = uEvs.Count > 0 ? Math.Round((uEvs.Count - u5xx) * 100.0 / uEvs.Count, 2) : 100.0,
+                    Error5xxCount = u5xx,
+                    RateLimitedCount = u429,
+                    AvgTtftMs = uTtfts.Length > 0 ? (int)Math.Round(uTtfts.Average()) : 0,
+                    P95TtftMs = Percentile(uTtfts, 0.95),
+                    TokensPerSec = uDecMs > 0 ? Math.Round(uOut * 1000.0 / uDecMs, 1) : 0.0,
+                    CacheHitPercent = uIn > 0 ? Math.Round(uCache * 100.0 / uIn, 1) : 0.0
+                };
+            })
+            .Where(x => x.Requests > 0 || upstreamMap.ContainsKey(x.UpstreamId))
+            .OrderByDescending(x => x.Requests)
+            .ToArray();
+
+        // P2: 智能体循环 vs 直连 API & Jx-Sandbox 托管容器时长拆解
+        var agentRequests = events.Count(e => !string.IsNullOrEmpty(e.SessionId) || e.ToolsCount > 0);
+        var directApiRequests = Math.Max(0, totalRequests - agentRequests);
+        var sandboxRequests = events.Count(e => e.RuntimeHost == "jx-sandbox");
+        var desktopRequests = Math.Max(0, totalRequests - sandboxRequests);
+        var subagentRequests = events.Count(e => !string.IsNullOrEmpty(e.ParentSessionId) || !string.Equals(e.AgentRole, "main", StringComparison.OrdinalIgnoreCase));
+        var sbxActSec = winMemberActs.Where(a => a.RuntimeHost == "jx-sandbox").Sum(a => (long)a.ActiveSeconds);
+        var sbxSessSec = winSessions.Where(s => s.RuntimeHost == "jx-sandbox").Sum(s => (s.LlmMs + s.ToolMs) / 1000L);
+        var sbxEvSec = events.Where(e => e.RuntimeHost == "jx-sandbox").Sum(e => e.DurationMs / 1000L);
+        var sandboxContainerMinutes = Math.Round(Math.Max(sbxActSec, Math.Max(sbxSessSec, sbxEvSec)) / 60.0, 1);
+
+        var filterOptions = new
+        {
+            Models = facetModels.Concat(catalogModels.Select(m => m.Name)).Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
+            Upstreams = facetUpstreams.Concat(catalogUpstreams.Select(u => u.Id)).Where(u => !string.IsNullOrWhiteSpace(u)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
+            DshVersions = facetVersions.Where(v => !string.IsNullOrWhiteSpace(v)).Append(DshRuntimeGovernance.CurrentPinnedVersion).Distinct(StringComparer.Ordinal).OrderDescending(StringComparer.Ordinal).ToArray(),
+            RuntimeHosts = DefaultRuntimeHosts,
+            HttpStatuses = facetStatuses.Concat([200, 400, 401, 429, 500, 502]).Distinct().Order().ToArray()
+        };
+
         return new
         {
             AsOf = now,
             FromDay = fromDay,
             ToDay = toDay,
             WindowDays = windowDays,
+            EffectiveGranularity = effectiveGranularity,
+            FilterOptions = filterOptions,
             Summary = new
             {
                 TotalTokens = totalTokens,
@@ -1381,7 +1849,9 @@ internal static partial class DataReportsAndAnalytics
                 ReasoningTokens = reasoningTokens,
                 CacheReadTokens = cacheReadTokens,
                 CacheWriteTokens = cacheWriteTokens,
+                UncachedInputTokens = uncachedInputTokens,
                 CacheHitPercent = cacheHitPercent,
+                CacheReadsPerWrite = cacheReadsPerWrite,
                 EstimatedSavedCredits = estimatedSavedCredits,
                 TotalCredits = totalCredits,
                 GrantedPoolCredits = decimal.Round(grantedPoolCredits, 4),
@@ -1391,13 +1861,18 @@ internal static partial class DataReportsAndAnalytics
                 FailedRequests = failedRequests,
                 CancelledRequests = cancelledRequests,
                 SuccessRatePercent = successRate,
+                AvailabilityPercent = availabilityPercent,
+                PeakTpmUtilizationPercent = peakUtilPct,
+                MinutesAtRateLimit = minutesAtLimit,
                 AvgTtftMs = avgTtft,
                 P50TtftMs = p50Ttft,
                 P95TtftMs = p95Ttft,
                 AvgDecodeTokensPerSec = avgTokPerSec,
                 TotalLlmMs = totalLlmMs,
                 TotalToolMs = totalToolMs,
-                ActiveSessions = Math.Max(winSessions.Count, events.Where(e => !string.IsNullOrEmpty(e.SessionId)).Select(e => e.SessionId!).Distinct(StringComparer.Ordinal).Count()),
+                ActiveSessions = totalActiveSessions,
+                CompactedSessions = affectedCompactionSessions,
+                SandboxContainerMinutes = sandboxContainerMinutes,
                 ActiveUsers = events.Select(e => (e.TenantId, e.Subject)).Distinct().Count()
             },
             ContextComposition = new
@@ -1430,6 +1905,83 @@ internal static partial class DataReportsAndAnalytics
                 ToolMs = totalToolMs,
                 TotalMs = totalTtftMs + totalDecodeWallMs + totalToolMs
             },
+            PromptCaching = new
+            {
+                CacheHitPercent = cacheHitPercent,
+                ReadsPerWrite = cacheReadsPerWrite,
+                InputTokens = inputTokens,
+                CacheReadTokens = cacheReadTokens,
+                CacheWriteTokens = cacheWriteTokens,
+                UncachedInputTokens = uncachedInputTokens,
+                EstimatedSavedCredits = estimatedSavedCredits,
+                ByModel = cacheByModel,
+                Diagnostics = cacheDiagnostics
+            },
+            RateLimits = new
+            {
+                ConfiguredTpm = configuredGlobalTpm,
+                RecentTpm = recentGlobalTpm,
+                RecentUtilizationPercent = recentUtilPct,
+                PeakTpm = peakGlobalTpm,
+                PeakUtilizationPercent = peakUtilPct,
+                MinutesAtLimit = minutesAtLimit,
+                TotalThrottledRequests = throttledEvents.Count,
+                Reasons = new[]
+                {
+                    new
+                    {
+                        Reason = "tpm_rate_limit",
+                        Label = "模型/网关 TPM 速率限流",
+                        Count = tpmLimitCount,
+                        Percent = throttledEvents.Count > 0 ? Math.Round(tpmLimitCount * 100.0 / throttledEvents.Count, 1) : 0.0
+                    },
+                    new
+                    {
+                        Reason = "member_quota_exhausted",
+                        Label = "员工周期积分/Token 额度耗尽",
+                        Count = quotaExhaustedCount,
+                        Percent = throttledEvents.Count > 0 ? Math.Round(quotaExhaustedCount * 100.0 / throttledEvents.Count, 1) : 0.0
+                    },
+                    new
+                    {
+                        Reason = "upstream_rate_limit",
+                        Label = "上游供应商 429 限流",
+                        Count = upstreamRateLimitCount,
+                        Percent = throttledEvents.Count > 0 ? Math.Round(upstreamRateLimitCount * 100.0 / throttledEvents.Count, 1) : 0.0
+                    }
+                },
+                ByModel = rateLimitByModel,
+                TopThrottledEntities = topThrottledEntities
+            },
+            CompactionAnalytics = compactionAnalytics,
+            ApiErrors = new
+            {
+                TotalErrors = errorEvents.Count,
+                ErrorRatePercent = totalRequests > 0 ? Math.Round(errorEvents.Count * 100.0 / totalRequests, 1) : 0.0,
+                ByStatusCode = errorsByStatus,
+                TopContributors = topErrorContributors,
+                RecentErrors = recentErrors
+            },
+            ServiceHealth = new
+            {
+                AvailabilityPercent = availabilityPercent,
+                Server5xxCount = server5xxCount,
+                Client4xxCount = client4xxCount,
+                RateLimited429Count = throttledEvents.Count,
+                AvgRequestsPerMinute = Math.Round(totalRequests / Math.Max(1.0, windowDays * 1440.0), 4),
+                Upstreams = upstreamHealthRows
+            },
+            AgentAndSandboxSplit = new
+            {
+                AgentRequests = agentRequests,
+                DirectApiRequests = directApiRequests,
+                SubagentRequests = subagentRequests,
+                ToolBearingRequests = events.Count(e => e.ToolsCount > 0),
+                SandboxRequests = sandboxRequests,
+                DesktopRequests = desktopRequests,
+                SandboxContainerMinutes = sandboxContainerMinutes
+            },
+            TimeSeries = timeSeries,
             DailySeries = dailySeries,
             Models = modelsMatrix,
             Efforts = effortsMatrix,
@@ -1683,17 +2235,16 @@ internal static partial class DataReportsAndAnalytics
         CallLogQuery query,
         CancellationToken ct)
     {
-        var windowDays = Math.Clamp(query.Days <= 0 ? 30 : query.Days, 1, 366);
         var limit = Math.Clamp(query.Limit <= 0 ? 50 : query.Limit, 1, 200);
         var offset = Math.Max(0, query.Offset);
         var now = DateTimeOffset.UtcNow;
-        var cutoffDay = ModelUsageAndQuotas.BusinessDay(now.AddDays(-(windowDays - 1)));
+        var (fromDay, toDay, _) = ResolveDateWindow(now, query.Days, query.FromDay, query.ToDay);
 
         await using var dbSession = await data.OpenAsync<ModelCatalogDbContext>(ct).ConfigureAwait(false);
         var db = dbSession.Context;
 
 #pragma warning disable CA1309
-        var q = db.UsageEvents.AsNoTracking().Where(x => string.Compare(x.Day, cutoffDay) >= 0);
+        var q = db.UsageEvents.AsNoTracking().Where(x => string.Compare(x.Day, fromDay) >= 0 && string.Compare(x.Day, toDay) <= 0);
 #pragma warning restore CA1309
         if (query.TenantId.HasValue) q = q.Where(x => x.TenantId == query.TenantId.Value);
         if (!string.IsNullOrWhiteSpace(query.Subject)) q = q.Where(x => x.Subject == query.Subject.Trim());
@@ -1704,6 +2255,7 @@ internal static partial class DataReportsAndAnalytics
         if (!string.IsNullOrWhiteSpace(query.AgentRole)) q = q.Where(x => x.AgentRole == query.AgentRole.Trim());
         if (!string.IsNullOrWhiteSpace(query.RuntimeHost)) q = q.Where(x => x.RuntimeHost == query.RuntimeHost.Trim());
         if (query.MinTtftMs is > 0) q = q.Where(x => x.TtftMs >= query.MinTtftMs.Value);
+        if (query.HttpStatus is > 0) q = q.Where(x => x.HttpStatus == query.HttpStatus.Value);
 
         if (!string.IsNullOrWhiteSpace(query.Status))
         {
@@ -2227,5 +2779,280 @@ internal static partial class DataReportsAndAnalytics
         var end = DateOnly.ParseExact(toDay, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         for (var cur = start; cur <= end; cur = cur.AddDays(1))
             yield return cur.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    }
+
+    private static string[] SampleSparkDays(string[] allDays, int maxPoints)
+    {
+        if (allDays.Length <= maxPoints || maxPoints <= 1) return allDays;
+        return allDays[^maxPoints..];
+    }
+
+    private static string FormatMinuteBucket(DateTimeOffset at) =>
+        at.ToOffset(BusinessOffset).ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture);
+
+    private static string FormatHourBucket(DateTimeOffset at) =>
+        at.ToOffset(BusinessOffset).ToString("yyyy-MM-dd'T'HH:00", CultureInfo.InvariantCulture);
+
+    private static string ClassifyHttpStatusCategory(int status) => status switch
+    {
+        400 or 422 => "请求参数或协议校验失败 (400/422)",
+        401 or 403 => "凭据鉴权或权限拒绝 (401/403)",
+        404 => "模型或上游端点不存在 (404)",
+        408 or 499 => "客户端超时或主动取消 (408/499)",
+        429 => "速率限制或周期配额拦截 (429)",
+        500 => "网关或上游内部错误 (500)",
+        502 or 503 => "上游推理服务不可用 (502/503)",
+        504 => "上游推理响应超时 (504)",
+        >= 500 => $"服务端异常 ({status})",
+        _ => $"客户端请求错误 ({status})"
+    };
+
+    private static (string EffectiveGranularity, object[] Buckets) BuildMultiGranularitySeries(
+        List<ModelUsageEventRow> events,
+        DateTimeOffset now,
+        string fromDay,
+        string toDay,
+        int windowDays,
+        string requestedGranularity,
+        long configuredGlobalTpm)
+    {
+        var eff = requestedGranularity == "auto"
+            ? (windowDays <= 2 ? "1h" : "1d")
+            : requestedGranularity;
+
+        var buckets = new List<(string Key, string Label)>();
+        var today = ModelUsageAndQuotas.BusinessDay(now);
+        var nowLocal = now.ToOffset(BusinessOffset);
+
+        if (eff == "1m")
+        {
+            DateTimeOffset anchorEnd;
+            if (events.Count > 0)
+            {
+                anchorEnd = events[^1].OccurredAt.ToOffset(BusinessOffset);
+                if (string.Equals(toDay, today, StringComparison.Ordinal) && nowLocal > anchorEnd && (nowLocal - anchorEnd).TotalMinutes <= 60)
+                    anchorEnd = nowLocal;
+            }
+            else if (string.Equals(toDay, today, StringComparison.Ordinal))
+            {
+                anchorEnd = nowLocal;
+            }
+            else
+            {
+                var d = DateOnly.ParseExact(toDay, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                anchorEnd = new DateTimeOffset(d.Year, d.Month, d.Day, 23, 59, 0, BusinessOffset);
+            }
+            anchorEnd = new DateTimeOffset(anchorEnd.Year, anchorEnd.Month, anchorEnd.Day, anchorEnd.Hour, anchorEnd.Minute, 0, BusinessOffset);
+            var spanMinutes = 60;
+            for (var i = spanMinutes - 1; i >= 0; i--)
+            {
+                var pt = anchorEnd.AddMinutes(-i);
+                buckets.Add((
+                    pt.ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture),
+                    pt.ToString("HH:mm", CultureInfo.InvariantCulture)));
+            }
+        }
+        else if (eff == "1h")
+        {
+            var effectiveDays = Math.Min(windowDays, 7);
+            var endDayParsed = DateOnly.ParseExact(toDay, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var endHour = string.Equals(toDay, today, StringComparison.Ordinal) ? nowLocal.Hour : 23;
+            var anchorEnd = new DateTimeOffset(endDayParsed.Year, endDayParsed.Month, endDayParsed.Day, endHour, 0, 0, BusinessOffset);
+            var totalHours = Math.Max(24, effectiveDays * 24);
+            if (string.Equals(toDay, today, StringComparison.Ordinal) && effectiveDays == 1)
+                totalHours = 24;
+            for (var i = totalHours - 1; i >= 0; i--)
+            {
+                var pt = anchorEnd.AddHours(-i);
+                var lbl = effectiveDays <= 1
+                    ? pt.ToString("HH:00", CultureInfo.InvariantCulture)
+                    : pt.ToString("MM-dd HH:00", CultureInfo.InvariantCulture);
+                buckets.Add((pt.ToString("yyyy-MM-dd'T'HH:00", CultureInfo.InvariantCulture), lbl));
+            }
+        }
+        else
+        {
+            foreach (var d in EnumerateDays(fromDay, toDay))
+            {
+                buckets.Add((d, d.Length >= 10 ? d[5..] : d));
+            }
+        }
+
+        string BucketKeyOf(ModelUsageEventRow e) => eff switch
+        {
+            "1m" => FormatMinuteBucket(e.OccurredAt),
+            "1h" => FormatHourBucket(e.OccurredAt),
+            _ => e.Day
+        };
+
+        var grouped = events
+            .GroupBy(BucketKeyOf, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+
+        var projected = buckets.Select(b =>
+        {
+            var list = grouped.GetValueOrDefault(b.Key) ?? [];
+            var ok = list.Where(e => e.HttpStatus < 400).ToList();
+            var inTok = ok.Sum(e => e.PromptTokens);
+            var cacheRead = ok.Sum(e => e.CachedTokens);
+            var cacheWrite = ok.Sum(e => e.CacheWriteTokens);
+            var uncached = Math.Max(0L, inTok - cacheRead - cacheWrite);
+            var ttfts = ok.Where(e => e.TtftMs > 0).Select(e => e.TtftMs).Order().ToArray();
+            var decMs = ok.Sum(e => (long)e.DecodeMs);
+            var streamOut = ok.Where(e => e.DecodeMs > 0).Sum(e => e.CompletionTokens);
+            var peakTpm = eff == "1m"
+                ? ok.Sum(e => e.TotalTokens)
+                : ok.GroupBy(e => FormatMinuteBucket(e.OccurredAt), StringComparer.Ordinal)
+                    .Select(mg => mg.Sum(x => x.TotalTokens))
+                    .DefaultIfEmpty(0L)
+                    .Max();
+
+            var byModel = list
+                .GroupBy(e => e.LogicalModel, StringComparer.Ordinal)
+                .OrderByDescending(g => g.Sum(x => x.TotalTokens))
+                .Take(6)
+                .Select(g => new
+                {
+                    Key = g.Key,
+                    Requests = g.Count(),
+                    Tokens = g.Where(x => x.HttpStatus < 400).Sum(x => x.TotalTokens),
+                    Credits = decimal.Round(g.Where(x => x.HttpStatus < 400).Sum(x => x.Credits), 4)
+                })
+                .ToArray();
+
+            var byHost = list
+                .GroupBy(e => string.IsNullOrEmpty(e.RuntimeHost) ? "desktop" : e.RuntimeHost, StringComparer.Ordinal)
+                .Select(g => new
+                {
+                    Key = g.Key,
+                    Requests = g.Count(),
+                    Tokens = g.Where(x => x.HttpStatus < 400).Sum(x => x.TotalTokens),
+                    Credits = decimal.Round(g.Where(x => x.HttpStatus < 400).Sum(x => x.Credits), 4)
+                })
+                .ToArray();
+
+            var byStatus = list
+                .GroupBy(e => e.HttpStatus.ToString(CultureInfo.InvariantCulture), StringComparer.Ordinal)
+                .Select(g => new
+                {
+                    Key = g.Key,
+                    Count = g.Count()
+                })
+                .ToArray();
+
+            return (object)new
+            {
+                Bucket = b.Key,
+                b.Label,
+                Requests = list.Count,
+                SucceededRequests = list.Count(e => e.HttpStatus < 400 && e.FinishReason != "cancelled"),
+                FailedRequests = list.Count(e => e.HttpStatus >= 400 && e.HttpStatus != 429),
+                RateLimitedRequests = list.Count(e => e.HttpStatus == 429 || e.FinishReason == "rate_limited"),
+                Tokens = ok.Sum(e => e.TotalTokens),
+                InputTokens = inTok,
+                OutputTokens = ok.Sum(e => e.CompletionTokens),
+                CacheReadTokens = cacheRead,
+                CacheWriteTokens = cacheWrite,
+                UncachedInputTokens = uncached,
+                ReasoningTokens = ok.Sum(e => e.ReasoningTokens),
+                Credits = decimal.Round(ok.Sum(e => e.Credits), 4),
+                AvgTtftMs = ttfts.Length > 0 ? (int)Math.Round(ttfts.Average()) : 0,
+                P95TtftMs = Percentile(ttfts, 0.95),
+                TokensPerSec = decMs > 0 ? Math.Round(streamOut * 1000.0 / decMs, 1) : 0.0,
+                PeakTpm = peakTpm,
+                TpmUtilizationPercent = configuredGlobalTpm > 0 ? Math.Round(peakTpm * 100.0 / configuredGlobalTpm, 1) : 0.0,
+                ActiveUsers = list.Select(e => (e.TenantId, e.Subject)).Distinct().Count(),
+                ByModel = byModel,
+                ByHost = byHost,
+                ByStatus = byStatus
+            };
+        }).ToArray();
+
+        return (eff, projected);
+    }
+
+    private static object[] BuildPromptCachingDiagnostics(
+        List<ModelUsageEventRow> okEvents,
+        List<DshSessionSummaryRow> winSessions,
+        double cacheHitPercent,
+        double readsPerWrite,
+        long compTools,
+        long compTotal)
+    {
+        var items = new List<object>();
+
+        var sessionsWithEvents = okEvents
+            .Where(e => !string.IsNullOrEmpty(e.SessionId))
+            .GroupBy(e => e.SessionId!, StringComparer.Ordinal)
+            .ToList();
+
+        var toolDriftSessions = sessionsWithEvents.Count(g =>
+            g.Select(x => x.ToolsCount).Distinct().Count() > 1);
+        var toolSharePct = compTotal > 0 ? Math.Round(compTools * 100.0 / compTotal, 1) : 0.0;
+        if (toolDriftSessions > 0 || toolSharePct >= 18.0)
+        {
+            items.Add(new
+            {
+                Code = "tool_schema_drift",
+                Severity = toolDriftSessions > 0 ? "warn" : "info",
+                AffectedCount = Math.Max(toolDriftSessions, 1),
+                Title = "工具 Schema 变动或前缀占比偏高",
+                Detail = toolDriftSessions > 0
+                    ? $"检测到 {toolDriftSessions} 个多轮会话在运行中途发生了工具定义数量变化（工具 Schema 占总上下文 {toolSharePct}%），导致工具定义之后的全部历史前缀缓存失效。"
+                    : $"当前工具定义 Schema 占总输入上下文 {toolSharePct}%，高占比固定前缀非常依赖稳定的工具排序以维持 KV 命中。",
+                Recommendation = "固定 MCP 与插件工具注册顺序，避免按轮动态增删 tools 数组；按需工具改用延迟加载（Lazy Schema）。"
+            });
+        }
+
+        int ttlExpiredTurns = 0;
+        foreach (var g in sessionsWithEvents)
+        {
+            var ordered = g.OrderBy(x => x.OccurredAt).ToList();
+            for (var i = 1; i < ordered.Count; i++)
+            {
+                var gapMin = (ordered[i].OccurredAt - ordered[i - 1].OccurredAt).TotalMinutes;
+                if (gapMin >= 5.0 && ordered[i].CachedTokens == 0 && ordered[i].PromptTokens > 0)
+                    ttlExpiredTurns++;
+            }
+        }
+        if (ttlExpiredTurns > 0)
+        {
+            items.Add(new
+            {
+                Code = "ttl_idle_expiry",
+                Severity = "warn",
+                AffectedCount = ttlExpiredTurns,
+                Title = "会话轮次间隔超过上游 KV 缓存驻留 TTL",
+                Detail = $"共有 {ttlExpiredTurns} 次续轮请求距上一轮超过 5 分钟且出现 0 缓存命中，需要重新全量写入前缀。",
+                Recommendation = "对长耗时本地编译或人工审批等待场景，启用支持延长前缀保留（Extended Prompt Cache TTL）的上游模型档位。"
+            });
+        }
+
+        var compactedCount = winSessions.Count(s => s.Compactions > 0);
+        if (compactedCount > 0)
+        {
+            items.Add(new
+            {
+                Code = "compaction_prefix_reset",
+                Severity = "info",
+                AffectedCount = compactedCount,
+                Title = "上下文自动压缩（Compaction）触发前缀重建",
+                Detail = $"周期内有 {compactedCount} 个长链路会话触发了自动压缩，压缩当轮会重写历史摘要并建立新前缀。",
+                Recommendation = "将压缩高水位阈值设置在窗口容量的 75%～85%，避免过早频繁压缩打断缓存复用链。"
+            });
+        }
+
+        var healthy = cacheHitPercent >= 60.0 && readsPerWrite >= 2.0;
+        items.Add(new
+        {
+            Code = "prefix_reuse_health",
+            Severity = healthy ? "good" : (okEvents.Count == 0 ? "info" : "warn"),
+            AffectedCount = okEvents.Count,
+            Title = healthy ? "提示缓存读写复用健康（高 ROI）" : "提示缓存读写复用倍数仍有提升空间",
+            Detail = $"当前整体缓存命中率 {cacheHitPercent}%，每次缓存写入平均被读取复用 {readsPerWrite}×。",
+            Recommendation = "保持「系统提示词 → 固定工具 Schema → 持久项目记忆 → 动态对话轮次」严格前缀顺序，切勿在系统提示词头部注入秒级时间戳。"
+        });
+
+        return items.ToArray();
     }
 }

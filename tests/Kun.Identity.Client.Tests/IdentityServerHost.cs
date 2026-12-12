@@ -68,10 +68,10 @@ internal sealed class IdentityServerHost : IAsyncDisposable
     // 发行方带端口，构建宿主前就要确定：端口在建表、挂载期间被占时换端口从头启动（S1-QA-016，同 S1-QA-014）。
     // singleResource：客户端只登记一个资源，不带 resource 的授权请求按它缺省（任意发行方模式的 RP 不带 resource）。
     // uninitialized：挂载首次初始化协调器且不预置账号，用来验证同源首次超管创建流程。
-    internal static Task<IdentityServerHost> Start(PostgresFixture postgres, Uri callback, X509Certificate2? backchannel = null, bool platform = false, bool singleResource = false, bool uninitialized = false) =>
-        LoopbackPort.StartAsync(port => StartOn(port, postgres, callback, backchannel, platform, singleResource, uninitialized));
+    internal static Task<IdentityServerHost> Start(PostgresFixture postgres, Uri callback, X509Certificate2? backchannel = null, bool platform = false, bool singleResource = false, bool uninitialized = false, bool requirePasswordChange = false) =>
+        LoopbackPort.StartAsync(port => StartOn(port, postgres, callback, backchannel, platform, singleResource, uninitialized, requirePasswordChange));
 
-    private static async Task<IdentityServerHost> StartOn(int port, PostgresFixture postgres, Uri callback, X509Certificate2? backchannel, bool platform, bool singleResource, bool uninitialized)
+    private static async Task<IdentityServerHost> StartOn(int port, PostgresFixture postgres, Uri callback, X509Certificate2? backchannel, bool platform, bool singleResource, bool uninitialized, bool requirePasswordChange)
     {
         var issuer = $"http://127.0.0.1:{port}/";
         using var rsa = RSA.Create(2048);
@@ -136,7 +136,7 @@ internal sealed class IdentityServerHost : IAsyncDisposable
         {
             // 一个租户、一个带已验证手机号与初始密码的 Person、它在该租户的成员身份：登录走生产的账号接口与统一登录流水线。
             using (var proof = new AuthenticationProof(Encoding.UTF8.GetBytes(Password)))
-                host.Person = (await accounts.CreatePersonAsync(new CreatePerson("张三", [new(IdentifierKind.Phone, Phone, true)]) { InitialPassword = proof, RequirePasswordChange = false, PlatformAccess = platform }, Ct)).Id;
+                host.Person = (await accounts.CreatePersonAsync(new CreatePerson("张三", [new(IdentifierKind.Phone, Phone, true)]) { InitialPassword = proof, RequirePasswordChange = requirePasswordChange, PlatformAccess = platform }, Ct)).Id;
             if (!platform)
                 using (app.Services.GetRequiredService<ITenantContext>().BeginScope(host.Tenant))
                     host.Membership = (await accounts.CreateMembershipAsync(new CreateMembership(host.Person, "张三"), Ct)).Id;

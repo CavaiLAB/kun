@@ -12,7 +12,8 @@ jobs:
   event-contracts:
     name: 派生文档与事件模式校验
     runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-latest"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
-    timeout-minutes: 15
+    # 与声明式表面作业相同，完整运行 CLI 套件，含现场打包、还原与安装。
+    timeout-minutes: 40
     env:
       # 源码根与源码目录（见文件开头）；在仓库根目录运行。
       DOCS_SOURCES: --source-root . --source packages --source plugins --source src --out docs/generated

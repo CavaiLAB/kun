@@ -96,7 +96,10 @@ test('前端框架升级重新核验同宿主已安装的相关组件，不兼�
 });
 
 test('真实 NuGet 图中候选传递的 Kun.Core 2026.10.1 不覆盖宿主直引 2026.10.12，借用后卸载仍保留宿主版本',async()=>{
- const f=fixture();try{
+ const f=fixture(),previousPackages=process.env.NUGET_PACKAGES;
+ try{
+  // 来宾预热缓存会覆盖 NuGet.Config 的 globalPackagesFolder。夹具包与真包同名同版，必须留在临时目录。
+  delete process.env.NUGET_PACKAGES;
   // 两版 Kun.Core 在样例源里现打，只用这个源（不连 nuget.org），版本证据只可能来自这里。
   const feed=path.join(f.root,'feed');mkdirSync(feed);const xml=value=>value.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
   const config='<configuration><packageSources><clear/><add key="fixture" value="'+xml(feed)+'"/></packageSources><config><add key="globalPackagesFolder" value="'+xml(path.join(f.root,'nuget-cache'))+'"/></config></configuration>';
@@ -110,14 +113,21 @@ test('真实 NuGet 图中候选传递的 Kun.Core 2026.10.1 不覆盖宿主直�
   await dotnet(folder,['pack','Provider.csproj','-c','Release','-o',feed,'--disable-build-servers','-m:1']);
   assert.ok(JSON.parse(readFileSync(path.join(folder,'obj/project.assets.json'),'utf8')).libraries['Kun.Core/2026.10.1']);
   write(f.host,'Host.csproj','<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><NuGetAudit>false</NuGetAudit></PropertyGroup><ItemGroup><PackageReference Include="Kun.Core" Version="[2026.10.12]"/></ItemGroup></Project>');
-  await dotnet(f.host,['restore','Host.csproj']);assert.equal(readHostEngineVersions(f.host).find(item=>item.package==='kun.core').version,'2026.10.12');
+  await dotnet(f.host,['restore','Host.csproj']);
+  const assets=JSON.parse(readFileSync(path.join(f.host,'obj/project.assets.json'),'utf8'));
+  assert.equal(realpathSync(assets.project.restore.packagesPath),realpathSync(path.join(f.root,'nuget-cache')));
+  assert.equal(readHostEngineVersions(f.host).find(item=>item.package==='kun.core').version,'2026.10.12');
   f.component('1.0.0',{nuget:[{id:provider,version:'1.0.0'}]},{kun:'>=2026.10.12'});
   const planned=await f.install(true);assert.equal(planned.enginePlan.evidence.find(item=>item.package==='kun.core').version,'2026.10.12');assert.match(planned.enginePlan.evidence.find(item=>item.package==='kun.core').source,/project.assets.json/);
   const installed=await f.install();assert.equal(installed.status,'installed');assert.equal(installed.verification[0].engines.find(item=>item.package==='kun.core').version,'2026.10.12');
   const lock=readFileSync(path.join(f.host,'.kun/lock.json'),'utf8');f.component('2.0.0',{nuget:[{id:provider,version:'1.0.0'}]},{kun:'>=2026.11.1'});await assert.rejects(f.install(),incompatible);assert.equal(readFileSync(path.join(f.host,'.kun/lock.json'),'utf8'),lock);
   assert.equal((await removeMarketplacePlugins(['engine'],{workingDirectory:f.host,profile:'minimal',purge:true})).status,'removed');
   const workspace=await inspectPackageWorkspace(f.host,['nuget']);assert.equal(workspace.nuget.dependencies.find(item=>item.name==='Kun.Core').version,'2026.10.12');assert.equal(readHostEngineVersions(f.host,workspace).find(item=>item.package==='kun.core').version,'2026.10.12');
- }finally{f.dispose();}
+ }finally{
+  if(previousPackages===undefined)delete process.env.NUGET_PACKAGES;
+  else process.env.NUGET_PACKAGES=previousPackages;
+  f.dispose();
+ }
 });
 
 test('只读或没有相关还原的 engines 保持严格，pending 不能豁免范围语法或已钉定版本',()=>{

@@ -161,7 +161,10 @@ public static partial class ModelCatalogEndpoints
                     ToDay: OptionalStringQuery(h, "to"),
                     LogicalModel: OptionalStringQuery(h, "model"),
                     DshVersion: OptionalStringQuery(h, "dshVersion"),
-                    RuntimeHost: OptionalStringQuery(h, "runtimeHost")),
+                    RuntimeHost: OptionalStringQuery(h, "runtimeHost"),
+                    Granularity: OptionalStringQuery(h, "granularity"),
+                    UpstreamId: OptionalStringQuery(h, "upstreamId"),
+                    HttpStatus: OptionalNullableIntQuery(h, "httpStatus")),
                 ct)).WithMetadata(new Operation("model:read"));
 
         group.MapGet("/analytics/users/{subject}/credits-ledger", (HttpContext h, string subject, CancellationToken ct) =>
@@ -191,7 +194,10 @@ public static partial class ModelCatalogEndpoints
                     Days: OptionalIntQuery(h, "days", 30),
                     Search: OptionalStringQuery(h, "q"),
                     Offset: OptionalIntQuery(h, "offset", 0),
-                    Limit: OptionalIntQuery(h, "limit", 50)),
+                    Limit: OptionalIntQuery(h, "limit", 50),
+                    FromDay: OptionalStringQuery(h, "from"),
+                    ToDay: OptionalStringQuery(h, "to"),
+                    HttpStatus: OptionalNullableIntQuery(h, "httpStatus")),
                 ct)).WithMetadata(new Operation("model:read"));
 
         group.MapGet("/analytics/sessions/{sessionId}/trajectory", (HttpContext h, string sessionId, CancellationToken ct) =>

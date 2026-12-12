@@ -374,7 +374,7 @@ public sealed class DataReportsAndAiAnalyticsHostTests(PostgresFixture postgres)
                 Assert.Equal("L1", (string?)tBody["privacyLevel"]);
             }
 
-            // 6. 验证管理端「数据报表」五大模块指标
+            // 6. 验证管理端「数据报表」五大模块指标（含沙箱托管容器时长与行内趋势火花线）
             var reports = await GetJson($"/api/model-gateway/reports/overview?tenantId={TenantA}&days=30", adminToken);
             Assert.Equal(1, reports["employeeMetrics"]!["activatedUsers"]!.GetValue<int>());
             Assert.Equal(1, reports["employeeMetrics"]!["activeUsers"]!.GetValue<int>());
@@ -385,10 +385,14 @@ public sealed class DataReportsAndAiAnalyticsHostTests(PostgresFixture postgres)
             Assert.Equal(1, reports["mcpAndSkillMetrics"]!["mcpCallCount"]!.GetValue<int>());
             Assert.Equal(1, reports["mcpAndSkillMetrics"]!["totalSkillLoads"]!.GetValue<int>());
             Assert.Equal(1, reports["workspaceAndSandboxMetrics"]!["sandboxActiveUsers"]!.GetValue<int>());
+            Assert.True(reports["workspaceAndSandboxMetrics"]!["sandboxContainerMinutes"]!.GetValue<double>() >= 30.0);
             Assert.Equal(4, reports["workspaceAndSandboxMetrics"]!["filesWritten"]!.GetValue<int>());
             Assert.Equal(260, reports["workspaceAndSandboxMetrics"]!["linesAdded"]!.GetValue<int>());
+            Assert.True(reports["members"]![0]!["dailySparkline"]!.AsArray().Count > 0);
+            Assert.Equal(38_000m, reports["members"]![0]!["cycleCreditLimit"]!.GetValue<decimal>());
+            Assert.True(reports["pluginMetrics"]!["plugins"]![0]!["dailySparkline"]!.AsArray().Count > 0);
 
-            // 7. 验证管理端「AI 用量分析」（整体 + 8 类上下文构成 + 时间拆解 + 模型矩阵）
+            // 7. 验证管理端「AI 用量分析」（整体 + 多时间粒度 + 提示缓存复用倍数与诊断 + 速率水位 + 上下文压缩 + 多上游健康度 + 8 类上下文构成）
             var aiAnalytics = await GetJson($"/api/model-gateway/analytics/ai-usage?tenantId={TenantA}&days=30", adminToken);
             // 2 次流式 (280k * 2 = 560k) + 1 次子智能体 (140k) = 700k Token
             Assert.Equal(700_000L, aiAnalytics["summary"]!["totalTokens"]!.GetValue<long>());
@@ -396,9 +400,38 @@ public sealed class DataReportsAndAiAnalyticsHostTests(PostgresFixture postgres)
             Assert.Equal(120_000L, aiAnalytics["summary"]!["reasoningTokens"]!.GetValue<long>());
             Assert.Equal(3, aiAnalytics["summary"]!["totalRequests"]!.GetValue<int>());
             Assert.True(aiAnalytics["summary"]!["avgTtftMs"]!.GetValue<int>() >= 1);
+            Assert.True(aiAnalytics["summary"]!["cacheReadsPerWrite"]!.GetValue<double>() > 1.0);
+            Assert.Equal(1, aiAnalytics["summary"]!["compactedSessions"]!.GetValue<int>());
+            Assert.Equal("1d", (string?)aiAnalytics["effectiveGranularity"]);
             Assert.Equal(8, aiAnalytics["contextComposition"]!["categories"]!.AsArray().Count);
             Assert.Equal(70_000L, aiAnalytics["contextComposition"]!["tools"]!.GetValue<long>());
             Assert.Equal(190_000L, aiAnalytics["contextComposition"]!["toolCallResult"]!.GetValue<long>());
+
+            // 提示缓存深度分析与诊断
+            Assert.True(aiAnalytics["promptCaching"]!["readsPerWrite"]!.GetValue<double>() > 1.0);
+            Assert.True(aiAnalytics["promptCaching"]!["diagnostics"]!.AsArray().Count >= 1);
+            Assert.True(aiAnalytics["promptCaching"]!["byModel"]!.AsArray().Count >= 1);
+
+            // 速率限制、上下文压缩、服务健康度、智能体与沙箱拆分及员工周期额度水位
+            Assert.True(aiAnalytics["rateLimits"]!["configuredTpm"]!.GetValue<long>() > 0);
+            Assert.Equal(3, aiAnalytics["rateLimits"]!["reasons"]!.AsArray().Count);
+            Assert.Equal(1, aiAnalytics["compactionAnalytics"]!["totalCompactions"]!.GetValue<int>());
+            Assert.Equal(1, aiAnalytics["compactionAnalytics"]!["affectedSessions"]!.GetValue<int>());
+            Assert.Equal("sess-main-001", (string?)aiAnalytics["compactionAnalytics"]!["sessions"]![0]!["sessionId"]);
+            Assert.Equal(100.0, aiAnalytics["serviceHealth"]!["availabilityPercent"]!.GetValue<double>());
+            Assert.True(aiAnalytics["serviceHealth"]!["upstreams"]!.AsArray().Count >= 1);
+            Assert.True(aiAnalytics["agentAndSandboxSplit"]!["sandboxContainerMinutes"]!.GetValue<double>() >= 30.0);
+            Assert.Equal(3, aiAnalytics["agentAndSandboxSplit"]!["agentRequests"]!.GetValue<int>());
+            Assert.Equal(38_000m, aiAnalytics["users"]![0]!["cycleCreditLimit"]!.GetValue<decimal>());
+            Assert.True(aiAnalytics["users"]![0]!["dailySparkline"]!.AsArray().Count > 0);
+
+            // 验证 1h 与 1m 多粒度时序聚合
+            var hourlyAnalytics = await GetJson($"/api/model-gateway/analytics/ai-usage?tenantId={TenantA}&days=1&granularity=1h", adminToken);
+            Assert.Equal("1h", (string?)hourlyAnalytics["effectiveGranularity"]);
+            Assert.Equal(24, hourlyAnalytics["timeSeries"]!.AsArray().Count);
+            var minuteAnalytics = await GetJson($"/api/model-gateway/analytics/ai-usage?tenantId={TenantA}&days=1&granularity=1m", adminToken);
+            Assert.Equal("1m", (string?)minuteAnalytics["effectiveGranularity"]);
+            Assert.Equal(60, minuteAnalytics["timeSeries"]!.AsArray().Count);
 
             // 8. 验证「积分历史」（管理端 + 个人自查双接口）：单次流式消耗 = (80k*100 + 120k*20 + 80k*200)/1M = 26.4 Credits，两次聚合为 -52.80！
             var aliceLedger = await GetJson("/api/models/me/credits-ledger?days=30", aliceToken);

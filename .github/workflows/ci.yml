@@ -175,7 +175,8 @@ jobs:
       contents: read
       packages: read
     # 每个分片在新来宾上预拉容器、编译、跑真实依赖及收集证据。
-    timeout-minutes: 90
+    # c 含 1000 多项数据库与身份协议用例，隔离来宾按测试组串行执行。
+    timeout-minutes: ${{ matrix.shard == 'c' && 135 || 90 }}
     strategy:
       fail-fast: false
       matrix:
@@ -270,8 +271,8 @@ jobs:
           limits=()
           if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
             limits=(--max-parallel-test-modules 1)
-            # 分片 b 的平台验收程序集显式并发 8 组独立数据库。串行测试组，保留用例内部并发和 3 秒时限。
-            if [[ "$TEST_SHARD" == b ]]; then
+            # 分片 b 的平台验收默认并发 8 组数据库，c 还要冷启动 Authentik。串行测试组，保留用例内部并发与时限。
+            if [[ "$TEST_SHARD" == b || "$TEST_SHARD" == c ]]; then
               limits+=(--parallel none)
             fi
             export DOTNET_PROCESSOR_COUNT=2
@@ -427,7 +428,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.dotnet == 'true'
     runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-24.04"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -449,11 +450,14 @@ jobs:
           --no-restore
 
       - name: 运行 AOT 集成测试
-        run: >
-          dotnet test
-          --project tests/Kun.Integration.AotTests/Kun.Integration.AotTests.csproj
-          --configuration Release
-          --no-build
+        run: |
+          # 三个用例会各自启动编译器和原生链接器，隔离来宾逐组发布并执行。
+          limits=()
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            limits+=(--parallel none)
+          fi
+          dotnet test --project tests/Kun.Integration.AotTests/Kun.Integration.AotTests.csproj \
+            --configuration Release --no-build "${limits[@]}"
 
   identity-aot:
     name: 身份依赖方组件 NativeAOT 冒烟

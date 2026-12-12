@@ -204,7 +204,14 @@ class CiWorkflowTests(unittest.TestCase):
         self.assertLess(steps.index(setup), steps.index(run))
         self.assertIn("--max-parallel-test-modules 1", run["run"])
         self.assertEqual("${{ matrix.shard }}", run["env"]["TEST_SHARD"])
-        self.assertIn('if [[ "$TEST_SHARD" == b ]]', run["run"])
+        self.assertIn('if [[ "$TEST_SHARD" == b || "$TEST_SHARD" == c ]]', run["run"])
+        self.assertIn("limits+=(--parallel none)", run["run"])
+        self.assertIn('"${limits[@]}"', run["run"])
+        self.assertNotIn("continue-on-error", run)
+
+    def test_sample_aot_isolates_concurrent_compilers(self) -> None:
+        run, = [step for step in self.jobs["sample-aot"]["steps"] if "dotnet test" in step.get("run", "")]
+        self.assertIn('if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]', run["run"])
         self.assertIn("limits+=(--parallel none)", run["run"])
         self.assertIn('"${limits[@]}"', run["run"])
         self.assertNotIn("continue-on-error", run)

@@ -64,7 +64,8 @@ public sealed class AuthentikFixture : ContainerFixture<IContainer>
     protected override IContainer CreateContainer() =>
         Authentik("server").WithPortBinding(Port, assignRandomHostPort: true)
             .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(request => request.ForPort(Port).ForPath("/-/health/ready/"),
-                wait => wait.WithTimeout(TimeSpan.FromMinutes(5))))
+                // 隔离来宾首次建库和迁移较慢。只调整容器就绪上限，仍要求同一健康检查通过。
+                wait => wait.WithTimeout(TimeSpan.FromMinutes(Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "self-hosted" ? 12 : 5))))
             .Build();
 
     private ContainerBuilder Authentik(string command) => new ContainerBuilder(ContainerImages.Authentik)

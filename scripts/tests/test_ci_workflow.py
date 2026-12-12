@@ -203,6 +203,9 @@ class CiWorkflowTests(unittest.TestCase):
         run, = [step for step in steps if 'dotnet test --solution "$RUNNER_TEMP/tests.slnf"' in step.get("run", "")]
         self.assertLess(steps.index(setup), steps.index(run))
         self.assertIn("--max-parallel-test-modules 1", run["run"])
+        self.assertEqual("${{ matrix.shard }}", run["env"]["TEST_SHARD"])
+        self.assertIn('if [[ "$TEST_SHARD" == b ]]', run["run"])
+        self.assertIn("limits+=(--parallel none)", run["run"])
         self.assertIn('"${limits[@]}"', run["run"])
         self.assertNotIn("continue-on-error", run)
 

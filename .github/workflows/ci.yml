@@ -259,6 +259,7 @@ jobs:
       - name: 单元与集成测试（本分片的模块，共享容器与真实 Apollo）
         if: matrix.shard != 'k'
         env:
+          TEST_SHARD: ${{ matrix.shard }}
           KUN_BUF_PATH: ${{ runner.temp }}/kun-contract-tools/buf
           KUN_OASDIFF_PATH: ${{ runner.temp }}/kun-contract-tools/oasdiff
           KUN_TEST_EVIDENCE_DIR: ${{ github.workspace }}/TestResults/evidence
@@ -269,6 +270,10 @@ jobs:
           limits=()
           if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
             limits=(--max-parallel-test-modules 1)
+            # 分片 b 的平台验收程序集显式并发 8 组独立数据库。串行测试组，保留用例内部并发和 3 秒时限。
+            if [[ "$TEST_SHARD" == b ]]; then
+              limits+=(--parallel none)
+            fi
             export DOTNET_PROCESSOR_COUNT=2
           fi
           dotnet test --solution "$RUNNER_TEMP/tests.slnf" "${limits[@]}" -c Release --no-build --results-directory TestResults --report-xunit-trx -p:KunTrxPerModule=true

@@ -54,7 +54,11 @@ internal static class IdentityConnectorEndpoints
 
     // ---- 端点 ----
 
-    private static IdentityAccountService? Accounts(HttpContext http) => http.RequestServices.GetRequiredService<IdentityAccountGate>().Service;
+    private static IdentityAccountService? Accounts(HttpContext http) =>
+        http.RequestServices.GetRequiredService<IdentityAccountGate>().Service is { } service &&
+        service.LoginMethods.IsChannelInstalled(LoginMethodIds.Sso)
+            ? service
+            : null;
 
     private static KunErrorResult NotFound() => KunResults.Error(new Error(PlatformErrors.NotFound));
 

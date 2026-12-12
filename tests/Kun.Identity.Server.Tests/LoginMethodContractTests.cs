@@ -102,7 +102,7 @@ public sealed class LoginMethodContractTests
         }
         var schemas = contract.Document["components"]!["schemas"]!;
         Assert.Equal(LoginMethodIds.All, Strings(schemas["LoginMethodId"]!["enum"]));
-        Assert.Equal([LoginMethodService.WechatNotConfigured, LoginMethodService.DeliveryNotBound, LoginMethodService.CacheUnavailable, LoginMethodService.NoConnector, "null"],
+        Assert.Equal([LoginMethodService.WechatNotConfigured, LoginMethodService.DeliveryNotBound, LoginMethodService.CacheUnavailable, LoginMethodService.NoConnector, LoginMethodService.PluginNotInstalled, "null"],
             Strings(schemas["MethodState"]!["properties"]!["reason"]!["enum"]));
         Assert.Equal([LoginMethodService.DomainNone, LoginMethodService.DomainReady, LoginMethodService.DomainUnavailable, LoginMethodService.DomainNoConnector],
             Strings(schemas["SsoState"]!["properties"]!["defaultDomainStatus"]!["enum"]));

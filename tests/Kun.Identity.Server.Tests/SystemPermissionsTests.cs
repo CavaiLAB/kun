@@ -10,11 +10,13 @@ public sealed class SystemPermissionsTests(PostgresFixture postgres) : IClassFix
     private static readonly string[] OtaRoleApps = ["dsh_client", "ota_market"];
     private static readonly string[] MutexAndCardinality = ["mutex", "cardinality"];
     private static readonly string[] PrerequisiteOnly = ["prerequisite"];
-    private static readonly string[] DeptFullMenus = ["home", "models", "app-daily-report"];
-    private static readonly string[] SubEscalatedMenus = ["home", "models", "plugins", "app-daily-report"];
+    private static readonly string[] DeptFullMenus = ["home", "users", "app-daily-report"];
+    private static readonly string[] SubEscalatedMenus = ["home", "users", "roles", "app-daily-report"];
     private static readonly string[] DeptPrunedMenus = ["home", "app-daily-report"];
     private static readonly string[] YieldBoardMenus = ["app-yield-board"];
     private static readonly string[] DailyReportMenus = ["app-daily-report"];
+    private static readonly string[] ComputeGrantMenus = ["inference.models", "inference.playground"];
+    private static readonly string[] ComputeGrantButtons = ["model.test", "playground.chat"];
 
     [Fact]
     public async Task 组织岗位扩展_双向互斥与先决基数约束_用户组与批量导入导出完整闭环()
@@ -335,24 +337,24 @@ public sealed class SystemPermissionsTests(PostgresFixture postgres) : IClassFix
         await OrgConsoleTests.RequestAsync(admin, HttpMethod.Put, $"api/integrations/org-console/{tenant}/rbac/authorize/org/{deptId}",
             new { menuIds = DeptFullMenus, dataSchemeIds = new[] { posSchemeId } });
 
-        // 子组织试图越权勾选父组织未拥有的 plugins，自动按父级天花板收敛剔除
+        // 子组织试图越权勾选父组织未拥有的 roles，自动按父级天花板收敛剔除
         var subSaved = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Put, $"api/integrations/org-console/{tenant}/rbac/authorize/org/{subDeptId}",
             new { menuIds = SubEscalatedMenus, dataSchemeIds = new[] { posSchemeId } });
         Assert.Equal(HttpStatusCode.OK, subSaved.Status);
         var subMenus = subSaved.Body.GetProperty("grant").GetProperty("menuIds").EnumerateArray().Select(x => x.GetString()).ToArray();
-        Assert.DoesNotContain("plugins", subMenus);
-        Assert.Contains("models", subMenus);
+        Assert.DoesNotContain("roles", subMenus);
+        Assert.Contains("users", subMenus);
 
         await OrgConsoleTests.RequestAsync(admin, HttpMethod.Put, $"api/integrations/org-console/{tenant}/rbac/authorize/position/{posId}",
             new { menuIds = DeptFullMenus, dataSchemeIds = new[] { posSchemeId } });
 
-        // 父组织取消 models 权限 -> 自动向下递归裁剪子组织 subDept 与下属岗位 pos 的 models 权限！
+        // 父组织取消 users 权限 -> 自动向下递归裁剪子组织 subDept 与下属岗位 pos 的 users 权限！
         await OrgConsoleTests.RequestAsync(admin, HttpMethod.Put, $"api/integrations/org-console/{tenant}/rbac/authorize/org/{deptId}",
             new { menuIds = DeptPrunedMenus, dataSchemeIds = new[] { posSchemeId } });
 
         var posAuthAfterPrune = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Get, $"api/integrations/org-console/{tenant}/rbac/authorize/position/{posId}");
         var posMenusAfterPrune = posAuthAfterPrune.Body.GetProperty("grant").GetProperty("menuIds").EnumerateArray().Select(x => x.GetString()).ToArray();
-        Assert.DoesNotContain("models", posMenusAfterPrune);
+        Assert.DoesNotContain("users", posMenusAfterPrune);
         Assert.Contains("app-daily-report", posMenusAfterPrune);
 
         // 3. 权限集合：配置权限、复制副本、授权给深层岗位并自动向上补齐祖先组织链路！
@@ -534,5 +536,59 @@ public sealed class SystemPermissionsTests(PostgresFixture postgres) : IClassFix
         var unauthSnap = await OrgConsoleTests.RequestAsync(host.NewBrowser().Http, HttpMethod.Get, "api/identity/apps/ota_market/me/permissions");
         Assert.Equal(HttpStatusCode.Unauthorized, unauthSnap.Status);
         Assert.Equal("UNAUTHENTICATED", unauthSnap.Body.GetProperty("code").GetString());
+
+        // 7. 最低配置底座菜单隔离、单机运行日志接口与应用内独立自授权（compute_inference / intelligence_center）不干扰其他应用权限
+        var sysMenus = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Get, $"api/integrations/org-console/{tenant}/rbac/menus?appCode=mainSystem");
+        Assert.Equal(HttpStatusCode.OK, sysMenus.Status);
+        var sysMenuIds = sysMenus.Body.GetProperty("items").EnumerateArray().Select(m => m.GetProperty("id").GetString()).ToArray();
+        Assert.Contains("home", sysMenuIds);
+        Assert.Contains("app-center", sysMenuIds);
+        Assert.Contains("audit-notify", sysMenuIds);
+        Assert.DoesNotContain("dir-intelligence", sysMenuIds);
+        Assert.DoesNotContain("models", sysMenuIds);
+        Assert.DoesNotContain("agent-services", sysMenuIds);
+
+        var runtimeLogs = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Get, "api/integrations/audit/runtime-logs?limit=20");
+        Assert.Equal(HttpStatusCode.OK, runtimeLogs.Status);
+        Assert.False(string.IsNullOrWhiteSpace(runtimeLogs.Body.GetProperty("host").GetString()));
+        Assert.True(runtimeLogs.Body.TryGetProperty("items", out _));
+
+        using (var opScope2 = host.Services.CreateScope())
+        {
+            var svc = opScope2.ServiceProvider.GetRequiredService<IdentityAccountGate>().Service!.OrgConsole!;
+            await svc.SaveAppAsync(tenant, "ops-superadmin", true, "compute_inference",
+                new OrgApplicationInput("compute_inference", "算力与推理", null, null, null, null, null, true, null, null, null, null, null, "embed_menu", null),
+                TestContext.Current.CancellationToken);
+        }
+
+        var computeGrantsInitial = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Get, $"api/integrations/org-console/{tenant}/apps/compute_inference/grants");
+        Assert.Equal(HttpStatusCode.OK, computeGrantsInitial.Status);
+        Assert.Equal(11, computeGrantsInitial.Body.GetProperty("menus").GetArrayLength());
+
+        var saveComputeGrant = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Put,
+            $"api/integrations/org-console/{tenant}/apps/compute_inference/grants",
+            new
+            {
+                roleId = Guid.Parse(memberRoleId),
+                appAuthorized = true,
+                menuCodes = ComputeGrantMenus,
+                buttonCodes = ComputeGrantButtons
+            });
+        Assert.Equal(HttpStatusCode.OK, saveComputeGrant.Status);
+        var updatedMemberEntry = saveComputeGrant.Body.GetProperty("roles").EnumerateArray()
+            .Single(r => r.GetProperty("roleCode").GetString() == "role.space_member");
+        Assert.True(updatedMemberEntry.GetProperty("appAuthorized").GetBoolean());
+        Assert.Contains("inference.models", updatedMemberEntry.GetProperty("menuCodes").EnumerateArray().Select(x => x.GetString()));
+        Assert.Contains("model.test", updatedMemberEntry.GetProperty("buttonCodes").EnumerateArray().Select(x => x.GetString()));
+
+        // 验证算力与推理应用内自授权生效的同时，原先授予给该角色的 ota_market 与 dsh_client 权限毫发无损
+        var empComputePerms = await OrgConsoleTests.RequestAsync(empBrowser.Http, HttpMethod.Get, "api/integrations/apps/compute_inference/me/permissions");
+        Assert.Equal(HttpStatusCode.OK, empComputePerms.Status);
+        Assert.Contains("inference.models", empComputePerms.Body.GetProperty("menus").EnumerateArray().Select(x => x.GetString()));
+        Assert.Contains("model.test", empComputePerms.Body.GetProperty("buttons").EnumerateArray().Select(x => x.GetString()));
+
+        var empOtaStillIntact = await OrgConsoleTests.RequestAsync(empBrowser.Http, HttpMethod.Get, "api/integrations/apps/ota_market/me/permissions");
+        Assert.Equal(HttpStatusCode.OK, empOtaStillIntact.Status);
+        Assert.Contains("release.publish", empOtaStillIntact.Body.GetProperty("buttons").EnumerateArray().Select(x => x.GetString()));
     }
 }

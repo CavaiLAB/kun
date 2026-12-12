@@ -27,7 +27,7 @@ internal sealed class IdentityAccountService : IIdentityService, IDisposable
             Context.ConnectionRevocationSignal);
     }
 
-    private IdentityAccountContext Context { get; }
+    internal IdentityAccountContext Context { get; }
     internal OrgConsoleService OrgConsole { get; }
     internal SessionCenterService Sessions { get; }
     internal MembershipProvisioner Memberships { get; }

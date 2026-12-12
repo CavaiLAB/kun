@@ -140,6 +140,9 @@ public static class IdentityAccountEndpoints
 
     private static async Task<IResult> Login(HttpContext http)
     {
+        var service = Service(http);
+        if (!service.LoginMethods.IsChannelInstalled(LoginMethodIds.Password))
+            return KunResults.Error(new Error(PlatformErrors.NotFound));
         if (await Guard(http).ConfigureAwait(false) is { } rejected) return rejected;
         var body = await Read<LoginBody>(http).ConfigureAwait(false);
         if (body is null) return BadInput();
@@ -149,7 +152,7 @@ public static class IdentityAccountEndpoints
             Identifier = body.Identifier,
             Captcha = body.Captcha is null ? null : new CaptchaAnswer(body.Captcha.Id, body.Captcha.Answer)
         };
-        return await Complete(http, await Service(http).SignIn.SignInAsync(input, ContextOf(http), http.RequestAborted).ConfigureAwait(false)).ConfigureAwait(false);
+        return await Complete(http, await service.SignIn.SignInAsync(input, ContextOf(http), http.RequestAborted).ConfigureAwait(false)).ConfigureAwait(false);
     }
 
     private static async Task<IResult> Select(HttpContext http)

@@ -34,6 +34,16 @@ public static class PlatformHost
         ArgumentNullException.ThrowIfNull(args);
         try
         {
+            var probeBuilder = CreateBuilder(args);
+            configure?.Invoke(probeBuilder);
+            PlatformBootstrapMode.ApplyPersistedConfiguration(probeBuilder.Configuration);
+            if (PlatformBootstrapMode.ShouldEnterColdStart(probeBuilder.Configuration, args))
+            {
+                var transitioned = await PlatformBootstrapMode.RunColdStartSetupAsync(args, extend, configure).ConfigureAwait(false);
+                if (!transitioned)
+                    return 0;
+            }
+
             await using var app = Build(args, extend, configure);
             if (KunDataMigrationExtensions.IsMigrateOnly(args))
             {
@@ -69,6 +79,7 @@ public static class PlatformHost
     {
         var builder = CreateBuilder(args);
         configure?.Invoke(builder);
+        PlatformBootstrapMode.ApplyPersistedConfiguration(builder.Configuration);
         var composition = builder.AddKunPlatform(args, extend);
         var app = builder.Build();
         try
@@ -101,6 +112,7 @@ public static class PlatformHost
         builder.Configuration.SetBasePath(AppContext.BaseDirectory).AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
             .AddJsonFile("appsettings." + builder.Environment.EnvironmentName + ".json", optional: true, reloadOnChange: false)
             .AddEnvironmentVariables("KUN_").AddCommandLine(settings);
+        PlatformBootstrapMode.ApplyPersistedConfiguration(builder.Configuration);
         return builder;
     }
 

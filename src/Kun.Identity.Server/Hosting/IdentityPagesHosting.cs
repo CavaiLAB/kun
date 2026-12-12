@@ -22,10 +22,10 @@ public static class IdentityPagesHosting
     {
         ArgumentNullException.ThrowIfNull(app);
         if (string.IsNullOrWhiteSpace(root) || !File.Exists(Path.Combine(root, "index.html"))) throw new ArgumentException("认证页族目录必须存在且含 index.html。", nameof(root));
-        var options = app.ApplicationServices.GetRequiredService<IdentityServerOptions>();
-        if (!new PathString(options.Accounts.SelectionPath).StartsWithSegments(PagesPath))
+        var options = app.ApplicationServices.GetService<IdentityServerOptions>();
+        if (options is not null && !new PathString(options.Accounts.SelectionPath).StartsWithSegments(PagesPath))
             throw new InvalidOperationException($"Accounts.SelectionPath（{options.Accounts.SelectionPath}）不在认证页族托管路径 {PagesPath} 下。");
-        if (!new PathString(options.ConsentPath).StartsWithSegments(PagesPath))
+        if (options is not null && !new PathString(options.ConsentPath).StartsWithSegments(PagesPath))
             throw new InvalidOperationException($"ConsentPath（{options.ConsentPath}）不在认证页族托管路径 {PagesPath} 下。");
         var files = new PhysicalFileProvider(Path.GetFullPath(root));
         app.UseStaticFiles(new StaticFileOptions

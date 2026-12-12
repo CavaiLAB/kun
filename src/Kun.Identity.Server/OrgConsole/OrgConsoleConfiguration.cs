@@ -295,13 +295,13 @@ internal sealed partial class OrgConsoleService
             Roles =
             [
                 new(Guid.CreateVersion7(), "role.space_admin", "管理员", "user", true, "all",
-                    ["home", "app-center", "agent-services", "models", "mcp-services", "plugins", "org-directory", "users", "roles", "identities", "permissions", "permission-groups", "actions", "menus", "system-params", "system-strategy", "auth-apps", "integrations", "audit-notify", .. DshClientDefaultMenus],
+                    ["home", "app-center", "org-directory", "users", "roles", "identities", "permissions", "permission-groups", "actions", "menus", "system-params", "system-strategy", "auth-apps", "integrations", "audit-notify", .. DshClientDefaultMenus],
                     ["org.create", "org.edit", "member.invite", "member.approve", "role.assign", "audit.export", .. DshClientDefaultActions], [],
                     "管理当前企业空间的组织架构、成员邀请审批、应用中心与权限策略", 1),
                 new(Guid.CreateVersion7(), "role.developer", "开发者", "user", true, "dept_and_sub",
-                    ["home", "app-center", "agent-services", "models", "mcp-services", "plugins", "menus", .. DshClientDefaultMenus],
+                    ["home", "app-center", "menus", .. DshClientDefaultMenus],
                     [.. DshClientDefaultActions], [],
-                    "负责企业智能体服务、连接器、插件应用及多应用菜单资源开发配置", 2),
+                    "负责企业应用中心、业务菜单资源与客户端工作区开发配置", 2),
                 new(Guid.CreateVersion7(), "role.space_member", "使用者", "user", true, "self",
                     [.. DshClientDefaultMenus], [.. DshClientDefaultActions], [],
                     "默认仅授予 DSH 客户端工作区与智能体服务使用权限，无平台管理后台访问权限", 3),
@@ -338,13 +338,13 @@ internal sealed partial class OrgConsoleService
         var starterRoles = new (string Code, string Name, string Category, string Scope, string[] Menus, string[] Actions, string Desc, int Order)[]
         {
             ("role.space_admin", "管理员", "user", "all",
-                ["home", "app-center", "agent-services", "models", "mcp-services", "plugins", "org-directory", "users", "roles", "identities", "permissions", "permission-groups", "actions", "menus", "system-params", "system-strategy", "auth-apps", "integrations", "audit-notify", .. DshClientDefaultMenus],
+                ["home", "app-center", "org-directory", "users", "roles", "identities", "permissions", "permission-groups", "actions", "menus", "system-params", "system-strategy", "auth-apps", "integrations", "audit-notify", .. DshClientDefaultMenus],
                 ["org.create", "org.edit", "member.invite", "member.approve", "role.assign", "audit.export", .. DshClientDefaultActions],
                 "管理当前企业空间的组织架构、成员邀请审批、应用中心与权限策略", 1),
             ("role.developer", "开发者", "user", "dept_and_sub",
-                ["home", "app-center", "agent-services", "models", "mcp-services", "plugins", "menus", .. DshClientDefaultMenus],
+                ["home", "app-center", "menus", .. DshClientDefaultMenus],
                 [.. DshClientDefaultActions],
-                "负责企业智能体服务、连接器、插件应用及多应用菜单资源开发配置", 2),
+                "负责企业应用中心、业务菜单资源与客户端工作区开发配置", 2),
             ("role.space_member", "使用者", "user", "self",
                 [.. DshClientDefaultMenus], [.. DshClientDefaultActions],
                 "默认仅授予 DSH 客户端工作区与智能体服务使用权限，无平台管理后台访问权限", 3),
@@ -418,6 +418,7 @@ internal sealed partial class OrgConsoleService
 
         if (doc.Actions.Count == 0) SeedStandardActions(doc);
         if (doc.Menus.Count == 0) SeedStandardMenus(doc);
+        PruneLegacyMainSystemIntelligenceMenus(doc);
         EnsureBuiltinConsoleMenus(doc);
         EnsureDshClientMenus(doc);
         EnsureNativeMenus(doc);

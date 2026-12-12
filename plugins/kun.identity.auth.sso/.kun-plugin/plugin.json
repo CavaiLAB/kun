@@ -1,0 +1,56 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.identity.auth.sso",
+  "version": "1.0.0",
+  "description": "企业单点登录（SSO 连接器）渠道组件（配对前端 @jx/auth-sso）。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "identity.auth.sso",
+    "category": "platform"
+  },
+  "inject": [
+    "Identity"
+  ],
+  "provides": [
+    "Identity.AuthChannels:sso"
+  ],
+  "policy": {
+    "tier": "official",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false
+  },
+  "scopes": [
+    "global"
+  ],
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.Identity.Server.SsoAuthChannelComponent, Kun.Identity.Server",
+    "configSchema": "./schemas/config.schema.json"
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [],
+    "metadata": {
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "kun.identity.auth.sso",
+        "source": "Kun.Identity.Server.SsoAuthChannelComponent, Kun.Identity.Server",
+        "sha256": "24dc3e25230eda824a1af2819b7fc263a39cc3d19c735bab027064acb585ccec",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
+}

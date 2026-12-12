@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Kun.Observability.Abstractions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Kun.Identity.Server;
 
@@ -128,6 +130,45 @@ internal sealed partial class OrgConsoleService
             }
             return new { total, items = entries };
         }, ct);
+
+    internal object RuntimeLogs(string? level, string? service, string? traceId, string? q, int limit)
+    {
+        var buffer = context.Plugin.Services.GetService<IKunTelemetryBuffer>();
+        var status = buffer?.GetStatus();
+        var host = Environment.MachineName;
+        var clamped = Math.Clamp(limit <= 0 ? 100 : limit, 1, 500);
+        var logs = buffer?.GetRecentLogs(
+            clamped,
+            string.IsNullOrWhiteSpace(level) ? null : level.Trim(),
+            string.IsNullOrWhiteSpace(service) ? null : service.Trim(),
+            string.IsNullOrWhiteSpace(traceId) ? null : traceId.Trim(),
+            string.IsNullOrWhiteSpace(q) ? null : q.Trim()) ?? [];
+
+        var items = logs.Select(l => new
+        {
+            timestamp = l.TimestampUtc,
+            level = l.Level,
+            service = l.ServiceName,
+            category = l.Category,
+            message = l.Message,
+            traceId = l.TraceId,
+            spanId = l.SpanId,
+            exceptionType = l.ExceptionType,
+            exceptionMessage = l.ExceptionMessage,
+            host,
+            attributes = l.Attributes
+        }).ToArray();
+
+        return new
+        {
+            source = buffer is not null ? "in_memory_otel" : "otel_disabled",
+            edition = status?.Edition ?? "standalone",
+            host,
+            capturedLogCount = status?.CapturedLogCount ?? 0,
+            total = items.Length,
+            items
+        };
+    }
 
     private static string SearchPattern(string value) => "%" + Required(value, 200).Replace("\\", "\\\\", StringComparison.Ordinal)
         .Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";

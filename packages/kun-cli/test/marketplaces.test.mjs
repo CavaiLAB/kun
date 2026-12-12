@@ -13,7 +13,8 @@ import {zipSync,strToU8} from 'fflate';
 import {pack} from 'tar-stream';
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../..');
 function write(root,name,value){const target=path.join(root,name);mkdirSync(path.dirname(target),{recursive:true});writeFileSync(target,value);}
-function run(root,...args){return spawnSync(process.execPath,[path.join(repo,'packages/kun-cli/dist/main.js'),'--cwd',root,'--json',...args],{encoding:'utf8',timeout:60000});}
+const isolated=process.env.RUNNER_ENVIRONMENT==='self-hosted';
+function run(root,...args){return spawnSync(process.execPath,[path.join(repo,'packages/kun-cli/dist/main.js'),'--cwd',root,'--json',...args],{encoding:'utf8',timeout:isolated?180000:60000});}
 function component(root,id,tier='private',extra={}){
  const manifest={id,version:'1.0.0',description:'可独立校验的市场验收组件与只读使用说明。',author:{name:'测试发布者'},license:'Apache-2.0',interface:{displayName:'验收指引',category:'operations'},inject:[],provides:[],policy:{tier,sandbox:'none',authentication:'ON_INSTALL'},scopes:['global'],...extra};
  write(root,'.kun-plugin/plugin.json',JSON.stringify(manifest,null,2)+'\n');write(root,'skills/guide/SKILL.md','---\nname: guide\ndescription: 当用户需要只读检查配置并获取核对说明时使用，不用于任何写入操作。\n---\n核对配置说明。\n');write(root,'README.md','只读组件说明。\n');return manifest;
@@ -185,10 +186,15 @@ test('真实 Config Provider 制成临时 NuGet 包后经签名市场安装，�
    order.push(project);return order;
   };
   for(const project of closure(path.join(repo,'src','Kun.Configuration.Platform','Kun.Configuration.Platform.csproj'))){
-   const packed=spawnSync('dotnet',['pack',project,'-c','Release','-p:Version='+version,'-p:CustomAfterMicrosoftCommonTargets='+packTargets,'-o',feed,'--artifacts-path',path.join(f.root,'build'),'--disable-build-servers','-m:1'],{cwd:repo,encoding:'utf8',timeout:120000});
-   assert.equal(packed.status,0,packed.stdout+packed.stderr);
+   const packed=spawnSync('dotnet',['pack',project,'-c','Release','-p:Version='+version,'-p:CustomAfterMicrosoftCommonTargets='+packTargets,'-o',feed,'--artifacts-path',path.join(f.root,'build'),'--disable-build-servers','-m:1'],{cwd:repo,encoding:'utf8',timeout:isolated?300000:120000});
+   assert.ifError(packed.error);assert.equal(packed.status,0,packed.stdout+packed.stderr);
   }
-  write(f.project,'NuGet.Config','<configuration><packageSources><clear/><add key="fixture" value="'+xml(feed)+'"/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources><config><add key="globalPackagesFolder" value="'+xml(path.join(f.root,'consumer-cache'))+'"/></config><fallbackPackageFolders><add key="shared" value="'+xml(process.env.NUGET_PACKAGES??path.join(os.homedir(),'.nuget/packages'))+'"/></fallbackPackageFolders></configuration>');
+  // 使用打包时的实际 NuGet 缓存，用户配置可以把它放在默认目录之外。消费方仍有独立的写入目录。
+  const cache=spawnSync('dotnet',['nuget','locals','global-packages','--list','--force-english-output'],{cwd:repo,encoding:'utf8',timeout:30000});
+  assert.ifError(cache.error);assert.equal(cache.status,0);
+  const shared=cache.stdout.match(/^global-packages:\s*(.+)$/m)?.[1].trim();
+  assert.ok(shared&&path.isAbsolute(shared)&&existsSync(shared),'找不到打包所用的 NuGet 全局缓存');
+  write(f.project,'NuGet.Config','<configuration><packageSources><clear/><add key="fixture" value="'+xml(feed)+'"/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources><config><add key="globalPackagesFolder" value="'+xml(path.join(f.root,'consumer-cache'))+'"/></config><fallbackPackageFolders><add key="shared" value="'+xml(shared)+'"/></fallbackPackageFolders></configuration>');
   write(f.project,'Host.csproj','<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup></Project>');
   const location=path.join(f.root,'catalog'),created=market(location,'catalog','kun.config',{tier:'official',extra});
   component(path.join(location,'plugins/test.consumer'),'test.consumer','private',{inject:['Config']});
@@ -214,8 +220,8 @@ await runtime.MountAsync([new PluginDefinition(new PluginEntry("config","kun.con
 if(runtime.GetContext("config",ScopeKey.Global).Config().GetRequiredValue("Marker")!="installed")throw new Exception();
 Console.WriteLine("real-provider-ready");
 `);
-  const started=spawnSync('dotnet',['run','--project','Host.csproj','--no-restore','-p:UseSharedCompilation=false'],{cwd:f.project,encoding:'utf8',timeout:120000});
-  assert.equal(started.status,0,started.stdout+started.stderr);assert.ok(started.stdout.includes('real-provider-ready'));
+  const started=spawnSync('dotnet',['run','--project','Host.csproj','--no-restore','-p:UseSharedCompilation=false'],{cwd:f.project,encoding:'utf8',timeout:isolated?300000:120000});
+  assert.ifError(started.error);assert.equal(started.status,0,started.stdout+started.stderr);assert.ok(started.stdout.includes('real-provider-ready'));
   component(path.join(location,'plugins/kun.failed'),'kun.failed','official',{...extra,provides:[],inject:['Missing']});
   created.data.plugins.push({...created.data.plugins[0],name:'failed',source:{type:'local',path:'./plugins/kun.failed'}});created.persist();
   const failed=run(f.project,'--no-home','add','failed','--yes');assert.equal(failed.status,1);

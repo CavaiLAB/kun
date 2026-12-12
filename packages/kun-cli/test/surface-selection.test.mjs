@@ -58,8 +58,8 @@ if (context.List(SurfaceKeys.Skills).Count != 2 || context.List(SurfaceKeys.Comm
 await runtime.UnmountAsync("slice", ScopeKey.Global);
 Console.WriteLine("actual-dotnet-slice-ready");
 `);
-  const verified=spawnSync('dotnet',['run','--project',path.join(probe,'Probe.csproj'),'-c','Release','--artifacts-path',path.join(probe,'artifacts'),'--disable-build-servers','-p:UseSharedCompilation=false','--',installed],{cwd:probe,encoding:'utf8',timeout:120000});
-  assert.equal(verified.status,0,verified.stdout+verified.stderr);assert.match(verified.stdout,/actual-dotnet-slice-ready/);
+  const verified=spawnSync('dotnet',['run','--project',path.join(probe,'Probe.csproj'),'-c','Release','--artifacts-path',path.join(probe,'artifacts'),'--disable-build-servers','-p:UseSharedCompilation=false','--',installed],{cwd:probe,encoding:'utf8',timeout:process.env.RUNNER_ENVIRONMENT==='self-hosted'?300000:120000});
+  assert.ifError(verified.error);assert.equal(verified.status,0,verified.stdout+verified.stderr);assert.match(verified.stdout,/actual-dotnet-slice-ready/);
   assert.equal(run(f.host,'remove','mixed','--purge').status,0);assert.equal(existsSync(installed),false);assert.equal(existsSync(path.join(f.host,'package.json')),false);
  }finally{f.dispose();}
 });

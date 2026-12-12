@@ -276,6 +276,7 @@ public sealed class IdentityServerPlugin : IKunPlugin
             if (accountGate.Service is not null) throw new InvalidOperationException("同一宿主只允许一个 Identity Server。");
             var ports = _connections is null ? null : await _connections(ctx, ct).ConfigureAwait(false);
             var built = new IdentityAccountService(ctx, options, ports);
+            await built.Weaver.LoadAllAsync(ct).ConfigureAwait(false);
             service = built;
             var errorCatalog = ctx.Services.GetRequiredService<ErrorCatalog>();
             ctx.Effect(IdentityErrors.Register(errorCatalog));

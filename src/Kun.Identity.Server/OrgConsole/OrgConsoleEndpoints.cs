@@ -243,7 +243,24 @@ internal static class OrgConsoleEndpoints
             Service(http).ReviewAsync(tenantId, Caller(http).Subject, applicationId, true, input ?? new(), ct));
         org.MapPost("/applications/{applicationId:guid}/reject", (HttpContext http, Guid tenantId, Guid applicationId, ApplicationReview? input, CancellationToken ct) =>
             Service(http).ReviewAsync(tenantId, Caller(http).Subject, applicationId, false, input ?? new(), ct));
+
+        var weaver = org.MapGroup("/weaver");
+        weaver.MapGet("", (HttpContext http, Guid tenantId, CancellationToken ct) =>
+            Service(http).GetWeaverConnectorAsync(tenantId, RequestOrigin(http), ct));
+        weaver.MapPut("", (HttpContext http, Guid tenantId, WeaverConnectorInput input, CancellationToken ct) =>
+            Service(http).SaveWeaverConnectorAsync(tenantId, Caller(http).Subject, input, RequestOrigin(http), ct));
+        weaver.MapPost("/register", (HttpContext http, Guid tenantId, CancellationToken ct) =>
+            Service(http).RegisterWeaverConnectorAsync(tenantId, Caller(http).Subject, RequestOrigin(http), ct));
+        weaver.MapPost("/probe", (HttpContext http, Guid tenantId, CancellationToken ct) =>
+            Service(http).ProbeWeaverConnectorAsync(tenantId, ct));
+        weaver.MapPost("/sync", (HttpContext http, Guid tenantId, CancellationToken ct) =>
+            Service(http).SyncWeaverDirectoryAsync(tenantId, Caller(http).Subject, RequestOrigin(http), ct));
     }
+
+    private static string? RequestOrigin(HttpContext http) =>
+        http.Request.Host.HasValue && http.Request.Scheme is "http" or "https"
+            ? $"{http.Request.Scheme}://{http.Request.Host.Value}"
+            : null;
 
     private static void MapRbac(RouteGroupBuilder routes)
     {

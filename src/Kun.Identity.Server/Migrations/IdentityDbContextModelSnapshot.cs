@@ -2208,6 +2208,65 @@ namespace Kun.Identity.Server.Migrations
                     b.ToTable("operation_audit_entries", "plugin_kun_identity");
                 });
 
+            modelBuilder.Entity("Kun.Identity.Server.OrgExternalMappingRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ConnectorId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("connector_id");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("entity_type");
+
+                    b.Property<string>("ExternalCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("external_code");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("external_id");
+
+                    b.Property<DateTimeOffset>("LastSyncedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_synced_at");
+
+                    b.Property<Guid>("LocalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("local_id");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_org_external_mappings");
+
+                    b.HasIndex("TenantId", "ConnectorId", "EntityType", "ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_org_external_mappings_tenant_id_connector_id_entity_type_ex~");
+
+                    b.HasIndex("TenantId", "ConnectorId", "EntityType", "LocalId")
+                        .HasDatabaseName("ix_org_external_mappings_tenant_id_connector_id_entity_type_lo~");
+
+                    b.ToTable("org_external_mappings", "plugin_kun_identity");
+
+                    b.HasAnnotation("Kun:CrossTenantManagement", true);
+                });
+
             modelBuilder.Entity("Kun.Identity.Server.OrgInvitationRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3202,6 +3261,172 @@ namespace Kun.Identity.Server.Migrations
                     b.ToTable("user_profiles", "plugin_kun_identity");
 
                     b.HasAnnotation("Kun:MultiTenant", true);
+                });
+
+            modelBuilder.Entity("Kun.Identity.Server.WeaverConnectorConfigRow", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("AccountMatchRule")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("account_match_rule");
+
+                    b.Property<bool>("AllowHttp")
+                        .HasColumnType("boolean")
+                        .HasColumnName("allow_http");
+
+                    b.Property<string>("AllowedInternalIpsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("[]")
+                        .HasColumnName("allowed_internal_ips_json");
+
+                    b.Property<string>("AuthorizePath")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("authorize_path");
+
+                    b.Property<int>("AutoSyncIntervalMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("auto_sync_interval_minutes");
+
+                    b.Property<string>("BaseUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("base_url");
+
+                    b.Property<string>("DepartmentPath")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("department_path");
+
+                    b.Property<bool>("DirectorySyncEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("directory_sync_enabled");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("display_name");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<bool>("HasSsoSecret")
+                        .HasColumnType("boolean")
+                        .HasColumnName("has_sso_secret");
+
+                    b.Property<bool>("HasSyncRegistration")
+                        .HasColumnType("boolean")
+                        .HasColumnName("has_sync_registration");
+
+                    b.Property<string>("JobTitlePath")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("job_title_path");
+
+                    b.Property<string>("LastSyncStatus")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("last_sync_status");
+
+                    b.Property<string>("LastSyncSummaryJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("{}")
+                        .HasColumnName("last_sync_summary_json");
+
+                    b.Property<DateTimeOffset?>("LastSyncedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_synced_at");
+
+                    b.Property<string>("ProfilePath")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("profile_path");
+
+                    b.Property<string>("ProtectedSsoSecret")
+                        .HasColumnType("text")
+                        .HasColumnName("protected_sso_secret");
+
+                    b.Property<string>("ProtectedSyncBundle")
+                        .HasColumnType("text")
+                        .HasColumnName("protected_sync_bundle");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<string>("SsoClientId")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("sso_client_id");
+
+                    b.Property<bool>("SsoEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("sso_enabled");
+
+                    b.Property<string>("SsoMode")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("sso_mode");
+
+                    b.Property<string>("SubcompanyPath")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("subcompany_path");
+
+                    b.Property<string>("SubjectField")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("subject_field");
+
+                    b.Property<string>("SyncAppId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("sync_app_id");
+
+                    b.Property<string>("TokenPath")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("token_path");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UserPath")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("user_path");
+
+                    b.HasKey("TenantId")
+                        .HasName("pk_weaver_connector_configs");
+
+                    b.ToTable("weaver_connector_configs", "plugin_kun_identity");
+
+                    b.HasAnnotation("Kun:CrossTenantManagement", true);
                 });
 
             modelBuilder.Entity("Kun.Identity.Server.WechatBindingRow", b =>

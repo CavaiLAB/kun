@@ -226,6 +226,7 @@ internal sealed partial class OrgConsoleService
             var standardPlatforms = new (string Id, string Name, string Description)[]
             {
                 ("wechat", "微信扫码", "绑定企业微信小程序或开放平台扫码快捷登录"),
+                ("weaver", "泛微 OA (Ecology 9)", "同步泛微 E9 组织人员或通过泛微账号单点登录"),
                 ("sso-oidc", "企业单点登录 (OIDC)", "绑定企业统一身份源 OIDC 账号登录")
             };
 
@@ -234,7 +235,8 @@ internal sealed partial class OrgConsoleService
             foreach (var p in standardPlatforms)
             {
                 var found = rows.FirstOrDefault(r => string.Equals(r.ConnectorId, p.Id, StringComparison.OrdinalIgnoreCase) ||
-                    (p.Id == "sso-oidc" && !string.Equals(r.ConnectorId, "wechat", StringComparison.OrdinalIgnoreCase)));
+                    (p.Id == "sso-oidc" && !string.Equals(r.ConnectorId, "wechat", StringComparison.OrdinalIgnoreCase) &&
+                     !string.Equals(r.ConnectorId, "weaver", StringComparison.OrdinalIgnoreCase)));
                 if (found is not null) matchedIds.Add(found.Id);
                 items.Add(new
                 {

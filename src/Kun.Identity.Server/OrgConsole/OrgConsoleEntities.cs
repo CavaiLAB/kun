@@ -272,6 +272,52 @@ internal sealed class MemberPluginInstallationRow
     public DateTimeOffset InstalledAt { get; set; }
 }
 
+internal sealed class WeaverConnectorConfigRow
+{
+    public string TenantId { get; set; } = "";
+    public bool Enabled { get; set; }
+    public string DisplayName { get; set; } = "泛微 OA";
+    public string BaseUrl { get; set; } = "";
+    public bool AllowHttp { get; set; }
+    public string AllowedInternalIpsJson { get; set; } = "[]";
+    public bool DirectorySyncEnabled { get; set; } = true;
+    public string? SyncAppId { get; set; }
+    public string? ProtectedSyncBundle { get; set; }
+    public bool HasSyncRegistration { get; set; }
+    public string SubcompanyPath { get; set; } = "/api/hrm/resful/getHrmsubcompanyWithPage";
+    public string DepartmentPath { get; set; } = "/api/hrm/resful/getHrmdepartmentWithPage";
+    public string JobTitlePath { get; set; } = "/api/hrm/resful/getHrmJobtitleInfoWithPage";
+    public string UserPath { get; set; } = "/api/hrm/resful/getHrmUserInfoWithPage";
+    public string AccountMatchRule { get; set; } = "loginid";
+    public int AutoSyncIntervalMinutes { get; set; }
+    public DateTimeOffset? LastSyncedAt { get; set; }
+    public string LastSyncStatus { get; set; } = "never";
+    public string LastSyncSummaryJson { get; set; } = "{}";
+    public bool SsoEnabled { get; set; }
+    public string SsoMode { get; set; } = "oauth2";
+    public string? SsoClientId { get; set; }
+    public string? ProtectedSsoSecret { get; set; }
+    public bool HasSsoSecret { get; set; }
+    public string AuthorizePath { get; set; } = "/papi/sso/oauth2.0/authorize";
+    public string TokenPath { get; set; } = "/papi/sso/oauth2.0/accessToken";
+    public string ProfilePath { get; set; } = "/papi/sso/oauth2.0/profile";
+    public string SubjectField { get; set; } = "loginid";
+    public long Revision { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+internal sealed class OrgExternalMappingRow
+{
+    public Guid Id { get; set; }
+    public string TenantId { get; set; } = "";
+    public string ConnectorId { get; set; } = "weaver";
+    public string EntityType { get; set; } = "";
+    public string ExternalId { get; set; } = "";
+    public Guid LocalId { get; set; }
+    public string? ExternalCode { get; set; }
+    public DateTimeOffset LastSyncedAt { get; set; }
+}
+
 internal static class OrgConsoleModel
 {
     internal static void Configure(ModelBuilder model)
@@ -477,6 +523,45 @@ internal static class OrgConsoleModel
             e.Property(x => x.TenantId).HasMaxLength(36);
             e.Property(x => x.PackageId).HasMaxLength(80);
             e.Property(x => x.InstalledVersion).HasMaxLength(40).IsRequired();
+        });
+        model.Entity<WeaverConnectorConfigRow>(e =>
+        {
+            e.ToTable("weaver_connector_configs");
+            e.HasAnnotation("Kun:CrossTenantManagement", true);
+            e.HasKey(x => x.TenantId);
+            e.Property(x => x.TenantId).HasMaxLength(36);
+            e.Property(x => x.DisplayName).HasMaxLength(64).IsRequired();
+            e.Property(x => x.BaseUrl).HasMaxLength(2048).IsRequired();
+            e.Property(x => x.AllowedInternalIpsJson).HasColumnType("jsonb").IsRequired().HasDefaultValue("[]");
+            e.Property(x => x.SyncAppId).HasMaxLength(128);
+            e.Property(x => x.SubcompanyPath).HasMaxLength(256).IsRequired();
+            e.Property(x => x.DepartmentPath).HasMaxLength(256).IsRequired();
+            e.Property(x => x.JobTitlePath).HasMaxLength(256).IsRequired();
+            e.Property(x => x.UserPath).HasMaxLength(256).IsRequired();
+            e.Property(x => x.AccountMatchRule).HasMaxLength(24).IsRequired();
+            e.Property(x => x.LastSyncStatus).HasMaxLength(24).IsRequired();
+            e.Property(x => x.LastSyncSummaryJson).HasColumnType("jsonb").IsRequired().HasDefaultValue("{}");
+            e.Property(x => x.SsoMode).HasMaxLength(24).IsRequired();
+            e.Property(x => x.SsoClientId).HasMaxLength(256);
+            e.Property(x => x.AuthorizePath).HasMaxLength(512).IsRequired();
+            e.Property(x => x.TokenPath).HasMaxLength(512).IsRequired();
+            e.Property(x => x.ProfilePath).HasMaxLength(512).IsRequired();
+            e.Property(x => x.SubjectField).HasMaxLength(64).IsRequired();
+            e.Property(x => x.Revision).IsConcurrencyToken();
+        });
+        model.Entity<OrgExternalMappingRow>(e =>
+        {
+            e.ToTable("org_external_mappings");
+            e.HasAnnotation("Kun:CrossTenantManagement", true);
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.TenantId).HasMaxLength(36).IsRequired();
+            e.Property(x => x.ConnectorId).HasMaxLength(64).IsRequired();
+            e.Property(x => x.EntityType).HasMaxLength(24).IsRequired();
+            e.Property(x => x.ExternalId).HasMaxLength(128).IsRequired();
+            e.Property(x => x.ExternalCode).HasMaxLength(128);
+            e.HasIndex(x => new { x.TenantId, x.ConnectorId, x.EntityType, x.ExternalId }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.ConnectorId, x.EntityType, x.LocalId });
         });
     }
 }

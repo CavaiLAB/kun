@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+- `Kun.Identity.Server` 新增泛微 Ecology 9 企业目录与单点登录连接器（`/api/integrations/org-console/{tenantId}/weaver*`）：支持按租户配置泛微 E9 连接档案、内网 IP 白名单与 `/api/ec/dev/auth/regist` RSA 公钥注册握手及 `/api/ec/dev/auth/applytoken` 换票缓存（凭据经 DataProtection 加密存库），支持分页拉取分部、部门、岗位及主/次兼职账号至外部目录映射表幂等增量同步（离职人员自动禁用并吊销活跃会话，在职人员预绑定 `weaver` 外部身份），并按租户 scope 动态挂载 `IIdentityConnector`（`weaver`），同时兼容 OAuth2 授权码与 E9 统一认证 Token 两种单点登录协议经 `/connect/callback/weaver` 签发平台会话。升级前先运行身份库迁移。见 [S1-IDP-062](pm/tasks/S1-IDP-062.md)。
+
 - 网关保存会话时若丢失回执，会向 Redis 核实本次写入。首次改密已生效但会话无法建立时，返回明确的重新登录提示。见 [S1-IDP-061](pm/tasks/S1-IDP-061.md)。
 
 - 身份服务按应用清单注册原生应用的入口、菜单和操作权限，沿用各空间既有的授权与打开方式。见 [S1-IDP-060](pm/tasks/S1-IDP-060.md)。

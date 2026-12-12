@@ -15,6 +15,8 @@ internal sealed class IdentityAccountService : IIdentityService, IDisposable
         Memberships = new MembershipProvisioner(Context);
         var credentials = new AccountCredentials(Context);
         OrgConsole = new OrgConsoleService(Context, credentials);
+        Weaver = new WeaverConnectorRuntime(Context, OrgConsole);
+        OrgConsole.WeaverRuntime = Weaver;
         Accounts = new AccountService(Context, Sessions, Memberships, credentials);
         Registry = new ScopedConnectorRegistry(Context);
         SignIn = new SignInPipelineService(Context, Sessions, credentials, Accounts, Registry);
@@ -29,6 +31,7 @@ internal sealed class IdentityAccountService : IIdentityService, IDisposable
 
     private IdentityAccountContext Context { get; }
     internal OrgConsoleService OrgConsole { get; }
+    internal WeaverConnectorRuntime Weaver { get; }
     internal SessionCenterService Sessions { get; }
     internal MembershipProvisioner Memberships { get; }
     internal AccountService Accounts { get; }
@@ -61,6 +64,7 @@ internal sealed class IdentityAccountService : IIdentityService, IDisposable
         => Sessions.RevokeSessionsAsync(request, cancellationToken);
     public void Dispose()
     {
+        Weaver.Dispose();
         Connections.Dispose();
         Sessions.Dispose();
         LoginMethods.Dispose();

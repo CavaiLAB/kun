@@ -15,7 +15,7 @@ public sealed class IdentityMigrationTests
         foreach (var table in new[] { "org_spaces", "org_node_meta", "org_position_meta", "org_rbac_config", "org_invitations",
             "org_join_applications", "operation_audit_entries", "notification_messages", "notification_rules_config", "agent_services_config",
             "mcp_managed_connectors", "mcp_tool_snapshots", "marketplace_sources", "marketplace_packages", "marketplace_releases",
-            "tenant_plugin_policies", "marketplace_submissions", "member_plugin_installations" })
+            "tenant_plugin_policies", "marketplace_submissions", "member_plugin_installations", "weaver_connector_configs", "org_external_mappings" })
         {
             Assert.Contains($"CREATE TABLE plugin_kun_identity.{table} (", sql, StringComparison.Ordinal);
             Assert.DoesNotContain($"ALTER TABLE plugin_kun_identity.{table} FORCE ROW LEVEL SECURITY", sql, StringComparison.Ordinal);
@@ -28,7 +28,7 @@ public sealed class IdentityMigrationTests
     public void 协议持久表和后通道队列有完整迁移且模型无漂移()
     {
         using var context = new IdentityDesignTimeFactory().CreateDbContext([]);
-        Assert.False(context.Database.HasPendingModelChanges()); Assert.Equal(19, context.Database.GetMigrations().Count());
+        Assert.False(context.Database.HasPendingModelChanges()); Assert.Equal(20, context.Database.GetMigrations().Count());
         var script = context.GetService<IMigrator>().GenerateScript();
         Assert.Contains("plugin_kun_identity", script, StringComparison.Ordinal);
         Assert.Contains("logout_deliveries", script, StringComparison.Ordinal);

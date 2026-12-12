@@ -24,6 +24,10 @@ public static class IdentityErrors
     public static readonly ErrorCode LoginTicketInvalid = Protocol("LOGIN_TICKET_INVALID", 401,
         "登录票据无效", "登录票据无效、已过期或已被使用，请重新登录。",
         "Invalid login ticket", "The login ticket is invalid, expired or already used; sign in again.");
+    /// <summary>首次改密已完成，但依赖方未能建立登录会话。必须使用新密码重新登录。</summary>
+    public static readonly ErrorCode PasswordChangedLoginRequired = Business("PASSWORD_CHANGED_LOGIN_REQUIRED", 409,
+        "新密码已保存", "新密码已保存。请使用新密码重新登录。",
+        "Password saved", "Your new password has been saved. Sign in again with your new password.");
     /// <summary>目标租户处于待激活、宽限或冻结状态，拒绝新登录。</summary>
     public static readonly ErrorCode TenantNotActive = Protocol("TENANT_NOT_ACTIVE", 403,
         "租户不可登录", "该租户当前状态不允许登录，请联系租户管理员或平台运营。",
@@ -159,7 +163,7 @@ public static class IdentityErrors
     /// <summary>可登记和导出的完整错误词汇。</summary>
     public static IReadOnlyList<ErrorCode> All { get; } = Array.AsReadOnly(new[]
     {
-        InvalidCredentials, AccountLocked, AccountDisabled, LoginTicketInvalid, TenantNotActive, NoAvailableTenant, CaptchaRequired, CaptchaInvalid, MfaUnavailable,
+        InvalidCredentials, AccountLocked, AccountDisabled, LoginTicketInvalid, PasswordChangedLoginRequired, TenantNotActive, NoAvailableTenant, CaptchaRequired, CaptchaInvalid, MfaUnavailable,
         OidcIssuerMismatch, OidcTokenInvalid, OperationUnsupported,
         PasswordPolicyViolation, PasswordReused, CurrentPasswordInvalid, IdentifierInUse, LastVerifiedIdentifier, LastLoginMethod, AccountInUse,
         ConnectorStateInvalid, ConnectorDenied, BindingConflict, BindingExpired,

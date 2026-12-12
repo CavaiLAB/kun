@@ -48,15 +48,30 @@ public sealed class RedisSessionStore : ISessionRefreshRegistry
         if (_legacy is not null) { await _legacy.SetBytesAsync("kun:session:" + sessionId, payload, ttl, cancellationToken).ConfigureAwait(false); return; }
         var subject = data.Issuer is null ? "" : SubjectKey(data.Issuer, data.UserId);
         var sid = data.Issuer is null || data.ProviderSessionId is null ? "" : ProviderSessionKey(data.Issuer, data.ProviderSessionId);
-        await Database.ScriptEvaluateAsync(RemoveFunction + IndexFunction + """
-            remove(KEYS[1])
-            redis.call('HSET', KEYS[1], 'payload', ARGV[1], 'user', KEYS[2], 'subject', ARGV[3], 'sid', ARGV[4])
-            redis.call('PEXPIRE', KEYS[1], ARGV[2])
-            index(KEYS[2], KEYS[1], tonumber(ARGV[2]))
-            if ARGV[3] ~= '' then index(ARGV[3], KEYS[1], tonumber(ARGV[2])) end
-            if ARGV[4] ~= '' then index(ARGV[4], KEYS[1], tonumber(ARGV[2])) end
-            return 1
-            """, [SessionKey(sessionId), UserKey(data.UserId)], [payload, Milliseconds(ttl), subject, sid]).WaitAsync(cancellationToken).ConfigureAwait(false);
+        var key = SessionKey(sessionId);
+        // Record this write only after the session, expiry and all revocation indexes are complete.
+        RedisValue writeId = RandomNumberGenerator.GetBytes(16);
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            await Database.ScriptEvaluateAsync(RemoveFunction + IndexFunction + """
+                remove(KEYS[1])
+                redis.call('HSET', KEYS[1], 'payload', ARGV[1], 'user', KEYS[2], 'subject', ARGV[3], 'sid', ARGV[4])
+                redis.call('PEXPIRE', KEYS[1], ARGV[2])
+                index(KEYS[2], KEYS[1], tonumber(ARGV[2]))
+                if ARGV[3] ~= '' then index(ARGV[3], KEYS[1], tonumber(ARGV[2])) end
+                if ARGV[4] ~= '' then index(ARGV[4], KEYS[1], tonumber(ARGV[2])) end
+                return redis.call('HSET', KEYS[1], 'write_id', ARGV[5])
+                """, [key, UserKey(data.UserId)], [payload, Milliseconds(ttl), subject, sid, writeId]).WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is RedisConnectionException or RedisTimeoutException or InvalidOperationException && !cancellationToken.IsCancellationRequested)
+        {
+            // A broken response pipe can lose the reply after EVAL committed. Never replay the write:
+            // a logout, expiry or concurrent replacement must win. Only the primary can confirm it.
+            var committed = await Database.HashGetAsync(key, "write_id", CommandFlags.DemandMaster)
+                .WaitAsync(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
+            if (committed != writeId) throw;
+        }
     }
 
     /// <inheritdoc />

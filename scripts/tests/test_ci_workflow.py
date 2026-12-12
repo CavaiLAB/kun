@@ -192,6 +192,20 @@ class CiWorkflowTests(unittest.TestCase):
         upload = next(step["with"] for step in steps if step.get("with", {}).get("name") == "image-selfcheck")
         self.assertEqual("$GITHUB_WORKSPACE/" + upload["path"].rstrip("/"), output)
 
+    def test_isolated_k3s_and_module_limits(self) -> None:
+        job = self.jobs["dotnet-test"]
+        steps = job["steps"]
+        setup, = [step for step in steps if "CONTAINERD_HTTPS_PROXY" in step.get("run", "")]
+        self.assertEqual("runner.environment == 'self-hosted' && matrix.shard == 'a'", setup["if"])
+        self.assertIn('Fixtures().image("KUN_TEST_IMAGE_K3S")', setup["run"])
+        self.assertIn('KUN_TEST_IMAGE_K3S=$image', setup["run"])
+        self.assertNotIn("docker push", setup["run"])
+        run, = [step for step in steps if 'dotnet test --solution "$RUNNER_TEMP/tests.slnf"' in step.get("run", "")]
+        self.assertLess(steps.index(setup), steps.index(run))
+        self.assertIn("--max-parallel-test-modules 1", run["run"])
+        self.assertIn('"${limits[@]}"', run["run"])
+        self.assertNotIn("continue-on-error", run)
+
     def test_shards_list_their_images_in_the_foreground_before_the_background_prefetch(self) -> None:
         # 夹具搬走、镜像变量改名、扫描器漏看了引用夹具的项目时，dotnet_ci.py images 退出码 2。它要在前台跑、退出码不被吞掉，
         # 分片作业才会失败；后台的 prefetch 只记录拉取结果，网络失败不拦，由 Testcontainers 补拉。

@@ -175,7 +175,7 @@ jobs:
       contents: read
       packages: read
     # 每个分片在新来宾上预拉容器、编译、跑真实依赖及收集证据。
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -239,6 +239,23 @@ jobs:
         if: matrix.shard != 'k'
         run: python3 scripts/dotnet_ci.py wait-prefetch --state "$RUNNER_TEMP/prefetch" --timeout 120
 
+      # 只在一次性来宾本地派生测试镜像。K3s 内的 containerd 不会继承外层 Docker 守护进程的代理。
+      - name: 为生命周期测试的内嵌 K3s 配置受限镜像出口
+        if: runner.environment == 'self-hosted' && matrix.shard == 'a'
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$HTTPS_PROXY" =~ ^http://[a-zA-Z0-9.-]+:[0-9]+$ ]]
+          base=$(PYTHONPATH=scripts python3 -c 'from kun_ci.images import Fixtures; print(Fixtures().image("KUN_TEST_IMAGE_K3S"))')
+          image="rancher/k3s:kun-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker build --build-arg K3S_BASE="$base" --build-arg HTTPS_PROXY -t "$image" - <<'DOCKERFILE'
+          ARG K3S_BASE
+          FROM ${K3S_BASE}
+          ARG HTTPS_PROXY
+          ENV CONTAINERD_HTTPS_PROXY=${HTTPS_PROXY} CONTAINERD_NO_PROXY=localhost,127.0.0.1,::1,.svc,.cluster.local
+          DOCKERFILE
+          echo "KUN_TEST_IMAGE_K3S=$image" >> "$GITHUB_ENV"
+
       - name: 单元与集成测试（本分片的模块，共享容器与真实 Apollo）
         if: matrix.shard != 'k'
         env:
@@ -248,7 +265,13 @@ jobs:
           KUN_PRODUCT_FILTER_REPORT: ${{ github.workspace }}/TestResults/evidence/product-capability-filter.json
           KUN_PROFILE_EQUIVALENCE_REPORT: ${{ github.workspace }}/TestResults/evidence/profile-equivalence.json
         run: |
-          dotnet test --solution "$RUNNER_TEMP/tests.slnf" -c Release --no-build --results-directory TestResults --report-xunit-trx -p:KunTrxPerModule=true
+          # 每个模块自身还会启动数据库、子进程等。来宾上避免多个重型模块同时争抢资源。
+          limits=()
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            limits=(--max-parallel-test-modules 1)
+            export DOTNET_PROCESSOR_COUNT=2
+          fi
+          dotnet test --solution "$RUNNER_TEMP/tests.slnf" "${limits[@]}" -c Release --no-build --results-directory TestResults --report-xunit-trx -p:KunTrxPerModule=true
 
       - name: 还原与构建分片 k 的测试项目
         if: matrix.shard == 'k'
@@ -262,6 +285,7 @@ jobs:
         run: >
           dotnet test
           --solution tests/kun-unit.slnf
+          --max-parallel-test-modules 2
           -c Release
           --no-build
           --results-directory TestResults/unit

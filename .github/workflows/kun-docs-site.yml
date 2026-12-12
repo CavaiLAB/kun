@@ -23,7 +23,8 @@ jobs:
   build:
     name: 构建与检查
     runs-on: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["ubuntu-latest"]' || '["self-hosted", "linux", "x64", "dell-001", "ci"]') }}
-    timeout-minutes: 15
+    # 一次性来宾需下载 Python 工具和固定摘要的 Chromium 容器镜像。
+    timeout-minutes: 35
     env:
       DOCS_BASE: ${{ github.event_name == 'pull_request' && format('/pr-preview/pr-{0}/', github.event.pull_request.number) || '/' }}
     steps:

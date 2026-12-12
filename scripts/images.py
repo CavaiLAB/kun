@@ -264,7 +264,20 @@ def docker_build(kind, project, assembly, tag, evidence, role, log=None, web=Non
                    "--build-arg", f"SOURCE_SHA={evidence['sourceSha']}", "--build-arg", f"KUN_VERSION={evidence['kunVersion']}",
                    "--build-arg", f"PROFILE_REVISION={evidence['profileRevision']}",
                    "--build-arg", f"PLUGINS_REVISION={evidence['pluginsRevision']}", "--build-arg", f"IMAGE_ROLE={role}", ROOT]
-        run(command, env={"DOCKER_BUILDKIT": "1"}, log=log)
+        # 来宾曾在解析固定摘要时收到暂时的 not found。只重试自检的构建，不重试推送、签名或门禁。
+        isolated_check = role == "selfcheck" and os.environ.get("RUNNER_ENVIRONMENT") == "self-hosted"
+        for attempt in range(3):
+            try:
+                run(command, env={"DOCKER_BUILDKIT": "1"}, log=log)
+                return
+            except StepFailed as error:
+                if not isolated_check or attempt == 2 or not re.search(
+                    r"failed to resolve source metadata for (mcr\.microsoft\.com/dotnet/\S+@sha256:[0-9a-f]{64}): (?:\1: )?not found",
+                    str(error),
+                ):
+                    raise
+                print(f"固定摘要的基础镜像暂时无法解析，重试构建 {attempt + 1}/2。", file=sys.stderr)
+                time.sleep(5 * (attempt + 1))
 
 
 def build_image(kind, project, assembly, tag, evidence, role, log=None, web=None):

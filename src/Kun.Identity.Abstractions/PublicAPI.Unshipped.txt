@@ -18,3 +18,4 @@ Kun.Identity.Abstractions.TenantChoice.ApplicationId.get -> System.Guid?
 Kun.Identity.Abstractions.TenantChoice.ApplicationId.init -> void
 Kun.Identity.Abstractions.TenantChoice.SubmittedAt.get -> System.DateTimeOffset?
 Kun.Identity.Abstractions.TenantChoice.SubmittedAt.init -> void
+static readonly Kun.Identity.Abstractions.IdentityErrors.PasswordChangedLoginRequired -> Kun.Errors.ErrorCode!

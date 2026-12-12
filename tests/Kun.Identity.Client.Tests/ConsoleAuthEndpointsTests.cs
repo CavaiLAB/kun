@@ -1,8 +1,11 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using Kun.Identity.Abstractions;
 using Kun.Testing.Containers;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Kun.Identity.Client.Tests;
 
@@ -13,6 +16,61 @@ public sealed class ConsoleAuthEndpointsTests(PostgresFixture postgres, RedisFix
     private readonly X509Certificate2 _tls = RelyingParty.CreateTlsCertificate();
 
     public void Dispose() => _tls.Dispose();
+
+    [Fact]
+    public async Task 仅上游确认改密后会话失败才引导重新登录且不下发会话()
+    {
+        var address = RelyingParty.ReserveAddress();
+        await using var identity = await IdentityServerHost.Start(postgres, new Uri(address, "auth/callback"), platform: true, requirePasswordChange: true);
+        var store = new UnavailableSessions();
+        await using var rp = await RelyingParty.Start(identity, redis.ConnectionString, address, _tls,
+            configure: services => services.AddSingleton<ISessionStore>(store));
+        var (browser, cookies) = RelyingParty.Browser(_tls);
+        using var client = browser;
+
+        async Task<JsonElement> Post(string path, object body, HttpStatusCode expected)
+        {
+            using var csrf = await client.GetAsync(new Uri(address, "auth/identity/csrf"), Ct);
+            var credentials = await csrf.Content.ReadFromJsonAsync<JsonElement>(Ct);
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(address, "auth/identity/" + path)) { Content = JsonContent.Create(body) };
+            request.Headers.TryAddWithoutValidation(credentials.GetProperty("header").GetString()!, credentials.GetProperty("token").GetString());
+            using var response = await client.SendAsync(request, Ct);
+            Assert.Equal(expected, response.StatusCode);
+            Assert.Null(cookies.GetCookies(address)[IdentityClientDefaults.SessionCookieName]);
+            return await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        }
+
+        var pending = await Post("login", new { identifier = IdentityServerHost.Phone, password = IdentityServerHost.Password }, HttpStatusCode.OK);
+        var ticket = pending.GetProperty("ticket").GetString();
+        var weak = await Post("login/password", new { ticket, new_password = "x" }, HttpStatusCode.UnprocessableEntity);
+        Assert.Equal("PASSWORD_POLICY_VIOLATION", weak.GetProperty("code").GetString());
+        Assert.Equal(0, store.Writes);
+
+        const string next = "Changed-Password-27";
+        var changed = await Post("login/password", new { ticket, new_password = next }, HttpStatusCode.Conflict);
+        Assert.Equal("PASSWORD_CHANGED_LOGIN_REQUIRED", changed.GetProperty("code").GetString());
+        Assert.Contains(IdentityErrors.PasswordChangedLoginRequired, IdentityErrors.All);
+        Assert.False(IdentityErrors.PasswordChangedLoginRequired.Retryable);
+        Assert.DoesNotContain("test-store", changed.GetRawText(), StringComparison.Ordinal);
+        Assert.Equal(1, store.Writes);
+
+        // 再用新密码走正常登录，只有会话故障，不应误报改密。
+        var login = await Post("login", new { identifier = IdentityServerHost.Phone, password = next }, HttpStatusCode.BadGateway);
+        Assert.Equal("BAD_GATEWAY", login.GetProperty("code").GetString());
+        Assert.Equal(2, store.Writes);
+    }
+
+    private sealed class UnavailableSessions : ISessionStore
+    {
+        public int Writes { get; private set; }
+        public Task<SessionData?> GetAsync(string sessionId, CancellationToken cancellationToken = default) => Task.FromResult<SessionData?>(null);
+        public Task DeleteAsync(string sessionId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SetAsync(string sessionId, SessionData data, TimeSpan ttl, CancellationToken cancellationToken = default)
+        {
+            Writes++;
+            throw new InvalidOperationException("test-store");
+        }
+    }
 
     [Fact]
     public async Task 同源登录无需跨源跳转即可建立网关会话并支持正常登出()

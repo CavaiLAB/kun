@@ -31,6 +31,7 @@ internal static partial class IdentityClientConsoleEndpoints
 {
     private const int MaxBodyBytes = 16 * 1024;
     private const string UpstreamPrefix = "/api/identity";
+    private const string ChangePasswordPath = UpstreamPrefix + "/login/password";
 
     internal sealed class ConsoleAuthEndpoint;
 
@@ -53,7 +54,7 @@ internal static partial class IdentityClientConsoleEndpoints
         endpoints.MapPost(prefix + "/wechat/status", (RequestDelegate)(http => ForwardPostAsync(http, UpstreamPrefix + "/wechat/status", injectClientId: true, completeSignIn: true))).AllowAnonymous().WithMetadata(mark);
         endpoints.MapPost(prefix + "/login", (RequestDelegate)(http => ForwardPostAsync(http, UpstreamPrefix + "/login", injectClientId: true, completeSignIn: true))).AllowAnonymous().WithMetadata(mark);
         endpoints.MapPost(prefix + "/login/select", (RequestDelegate)(http => ForwardPostAsync(http, UpstreamPrefix + "/login/select", injectClientId: false, completeSignIn: true))).AllowAnonymous().WithMetadata(mark);
-        endpoints.MapPost(prefix + "/login/password", (RequestDelegate)(http => ForwardPostAsync(http, UpstreamPrefix + "/login/password", injectClientId: false, completeSignIn: true))).AllowAnonymous().WithMetadata(mark);
+        endpoints.MapPost(prefix + "/login/password", (RequestDelegate)(http => ForwardPostAsync(http, ChangePasswordPath, injectClientId: false, completeSignIn: true))).AllowAnonymous().WithMetadata(mark);
         endpoints.MapPost(prefix + "/session/switch", (RequestDelegate)SessionSwitchAsync).AllowAnonymous().WithMetadata(mark);
         endpoints.MapGet(options.PathPrefix + "/sso/launch", (RequestDelegate)SsoLaunchAsync).AllowAnonymous().WithMetadata(mark);
     }
@@ -454,10 +455,24 @@ internal static partial class IdentityClientConsoleEndpoints
         }
 
         // 3. 身份服务已签发账号会话（置于瞬时 jar 中）：当场走完标准 OIDC 授权码 + PKCE 换取，建立网关 kun.sid 会话。
-        var exchangeError = await EstablishGatewaySessionAsync(http, options, httpClient, jar, ct).ConfigureAwait(false);
+        var originalCookies = http.Response.Headers.SetCookie;
+        ErrorCode? exchangeError;
+        try
+        {
+            exchangeError = await EstablishGatewaySessionAsync(http, options, httpClient, jar, ct).ConfigureAwait(false);
+        }
+        catch (Exception error) when (!ct.IsCancellationRequested && !http.Response.HasStarted)
+        {
+            var logger = http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Kun.Identity.Client");
+            Log.ConsoleSessionFailed(logger, error.GetType().Name);
+            exchangeError = PlatformErrors.BadGateway;
+        }
         if (exchangeError is not null)
         {
-            await WriteErrorAsync(http, exchangeError).ConfigureAwait(false);
+            // 上游已明确返回 authenticated，改密票据已消费。不能退回改密表单或重放上游请求。
+            http.Response.Headers.SetCookie = originalCookies;
+            var failure = relativePath == ChangePasswordPath ? IdentityErrors.PasswordChangedLoginRequired : exchangeError;
+            await WriteErrorAsync(http, failure).ConfigureAwait(false);
             return;
         }
 
@@ -749,6 +764,9 @@ internal static partial class IdentityClientConsoleEndpoints
     {
         [LoggerMessage(EventId = 44, Level = LogLevel.Warning, Message = "Identity Client 同源认证转发无法访问发行方；error_type={ErrorType}。")]
         internal static partial void ConsoleUpstreamUnavailable(ILogger logger, string errorType);
+
+        [LoggerMessage(EventId = 45, Level = LogLevel.Warning, Message = "Identity Client 同源登录建立网关会话失败，error_type={ErrorType}。")]
+        internal static partial void ConsoleSessionFailed(ILogger logger, string errorType);
     }
 }
 

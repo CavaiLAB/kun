@@ -14,9 +14,9 @@ public sealed class LifecycleUnitTests
     {
         using var context = new LifecycleDesignTimeFactory().CreateDbContext([]);
         Assert.False(context.Database.HasPendingModelChanges());
-        Assert.Equal(["20261015081937_LifecycleStateMachines", "20261021194607_PermissionApprovals"], context.Database.GetMigrations());
+        Assert.Equal(["20261015081937_LifecycleStateMachines", "20261021194607_PermissionApprovals", "20261213190238_FeatureApprovals"], context.Database.GetMigrations());
         var script = context.GetService<IMigrator>().GenerateScript();
-        foreach (var table in new[] { "tenant_plugin_installs", "lifecycle_runs", "mount_failures", "permission_approvals" })
+        foreach (var table in new[] { "tenant_plugin_installs", "lifecycle_runs", "mount_failures", "permission_approvals", "feature_approvals" })
         {
             var name = LifecycleDbContext.Schema + "." + table;
             Assert.Contains("ALTER TABLE " + name + " FORCE ROW LEVEL SECURITY;", script, StringComparison.Ordinal);

@@ -13,6 +13,8 @@ public interface IExecutableCapability
 {
     /// <summary>已编译的不可变输入/输出及 Agent 契约。</summary>
     CapabilityContract Contract { get; }
+    /// <summary>实际代码登记时绑定的功能项；既有无关联能力保持原有行为。</summary>
+    FeatureBinding? Feature => null;
     /// <summary>调用者必须提供当前租户的实际可见视图；缓存的旧绑定不能绕过卸载或 restrict。</summary>
     ValueTask<JsonElement> InvokeAsync(IPluginContext caller, JsonElement input, CancellationToken cancellationToken = default);
 }
@@ -25,6 +27,17 @@ public static class CapabilityBindingRegistration
 
     /// <summary>在所属组件 Apply 中登记已经实际注册的 Mediator 请求；注册自动纳入 Effect。</summary>
     public static IDisposable ProvideCapability<TRequest, TResponse>(this IPluginContext context)
+        where TRequest : ICapabilityRequest<TResponse> => Register<TRequest, TResponse>(context, null);
+
+    /// <summary>按组件内稳定功能项 ID 登记。组件和版本取自真实装载上下文。</summary>
+    public static IDisposable ProvideCapability<TRequest, TResponse>(this IPluginContext context, string? featureId)
+        where TRequest : ICapabilityRequest<TResponse>
+    {
+        if (featureId is not null) ArgumentException.ThrowIfNullOrWhiteSpace(featureId);
+        return Register<TRequest, TResponse>(context, featureId);
+    }
+
+    private static IDisposable Register<TRequest, TResponse>(IPluginContext context, string? featureId)
         where TRequest : ICapabilityRequest<TResponse>
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -34,17 +47,19 @@ public static class CapabilityBindingRegistration
         // 平台宿主登记了契约检查时，登记前生成目录条目并预编译输入校验器：不合格的契约在登记阶段拒绝，不留到首次调用。
         context.Services.GetService<ICapabilityContractCheck>()?.Check(contract);
         var binding = new Binding<TRequest, TResponse>(context, contract, request, response,
-            context.Services.GetRequiredService<ISender>(), context.Services.GetRequiredService<ITenantContext>());
+            context.Services.GetRequiredService<ISender>(), context.Services.GetRequiredService<ITenantContext>(),
+            featureId is null ? null : new FeatureBinding(context.Entry.Plugin, context.Entry.Version, featureId));
         context.Effect(binding.Dispose);
         return context.Provide<IExecutableCapability>(Key, contract.Id, binding);
     }
 
     private sealed class Binding<TRequest, TResponse>(IPluginContext owner, CapabilityContract contract,
-        JsonTypeInfo<TRequest> request, JsonTypeInfo<TResponse> response, ISender sender, ITenantContext tenant) : IExecutableCapability, IDisposable
+        JsonTypeInfo<TRequest> request, JsonTypeInfo<TResponse> response, ISender sender, ITenantContext tenant, FeatureBinding? feature) : IExecutableCapability, IDisposable
         where TRequest : ICapabilityRequest<TResponse>
     {
         private readonly (CancellationTokenSource Source, CancellationToken Token) _lifetime = CreateLifetime(); private int _disposed;
         public CapabilityContract Contract => contract;
+        public FeatureBinding? Feature => feature;
         public async ValueTask<JsonElement> InvokeAsync(IPluginContext caller, JsonElement input, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(caller);
@@ -56,6 +71,11 @@ public static class CapabilityBindingRegistration
             }
             catch (ObjectDisposedException) { throw Missing(); }
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
+            // 直接通过 SDK、调度器或旧绑定调用也重检；权限和资源校验仍经 Mediator。
+            var gate = caller.Services.GetService<IFeatureGate>();
+            if (gate is null ? feature is not null :
+                !(await gate.CheckAsync(new FeatureRequest("capability:" + contract.Id, feature, null), linked.Token).ConfigureAwait(false)).Allowed)
+                throw Missing();
             TRequest command;
             try { command = input.Deserialize(request) ?? throw new JsonException(); }
             catch (JsonException) { throw new ErrorException(new Error(PlatformErrors.InputInvalid)); }

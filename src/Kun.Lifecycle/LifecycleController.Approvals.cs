@@ -113,6 +113,7 @@ internal sealed partial class LifecycleController
     // 连续升级不因中间版本没有记录而受阻。S1 只在错误里列出缺失项，不合并批准记录。
     private async Task RequireApproval(LifecycleDbContext db, PluginRevisionRow target, CancellationToken ct)
     {
+        await RequireFeatureApproval(db, target, ct).ConfigureAwait(false);
         if (target.Required || SystemPreinstalled(target)) return;
         var declared = await Declared(target, ct).ConfigureAwait(false);
         if (declared.IsEmpty) return;

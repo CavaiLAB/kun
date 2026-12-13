@@ -10,6 +10,8 @@ public sealed class RegistryDbContext(DbContextOptions<RegistryDbContext> option
 {
     /// <summary>组件规格 §7.6 的唯一数据库 schema。</summary>
     public const string Schema = "plugin_kun_registry";
+    internal DbSet<PlatformFeatureRow> PlatformFeatures => Set<PlatformFeatureRow>();
+    internal DbSet<TenantFeatureRow> TenantFeatures => Set<TenantFeatureRow>();
     internal DbSet<ScopePatchRow> ScopePatches => Set<ScopePatchRow>();
     internal DbSet<PluginArtifactRow> PluginArtifacts => Set<PluginArtifactRow>();
 
@@ -34,6 +36,29 @@ public sealed class RegistryDbContext(DbContextOptions<RegistryDbContext> option
             entity.Property(row => row.Profile).HasMaxLength(128).IsRequired();
             entity.Property(row => row.SubmittedBy).HasMaxLength(200).IsRequired();
             entity.Property(row => row.SubmittedAt).HasColumnType("timestamp with time zone");
+        });
+        modelBuilder.Entity<PlatformFeatureRow>(entity =>
+        {
+            entity.ToTable("platform_feature_policies");
+            entity.HasKey(row => new { row.PluginId, row.FeatureId });
+            entity.Property(row => row.PluginId).HasMaxLength(128);
+            entity.Property(row => row.FeatureId).HasMaxLength(128);
+            entity.Property(row => row.Meaning).HasMaxLength(128);
+            entity.Property(row => row.UpdatedBy).HasMaxLength(200);
+            entity.Property(row => row.Revision).IsConcurrencyToken();
+            entity.Property(row => row.UpdatedAt).HasColumnType("timestamp with time zone");
+        });
+        modelBuilder.Entity<TenantFeatureRow>(entity =>
+        {
+            entity.ToTable("tenant_feature_policies");
+            entity.HasKey(row => new { row.TenantId, row.PluginId, row.FeatureId });
+            entity.Property(row => row.TenantId).HasMaxLength(200);
+            entity.Property(row => row.PluginId).HasMaxLength(128);
+            entity.Property(row => row.FeatureId).HasMaxLength(128);
+            entity.Property(row => row.Meaning).HasMaxLength(128);
+            entity.Property(row => row.UpdatedBy).HasMaxLength(200);
+            entity.Property(row => row.Revision).IsConcurrencyToken();
+            entity.Property(row => row.UpdatedAt).HasColumnType("timestamp with time zone");
         });
         modelBuilder.Entity<ScopePatchRow>(entity =>
         {
@@ -94,4 +119,27 @@ internal sealed class PluginArtifactRow
     public string Profile { get; set; } = "";
     public string SubmittedBy { get; set; } = "";
     public DateTimeOffset SubmittedAt { get; set; }
+}
+
+internal sealed class PlatformFeatureRow
+{
+    public string PluginId { get; set; } = "";
+    public string FeatureId { get; set; } = "";
+    public string Meaning { get; set; } = "";
+    public bool? Enabled { get; set; }
+    public long Revision { get; set; }
+    public string UpdatedBy { get; set; } = "";
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+internal sealed class TenantFeatureRow : IMultiTenant
+{
+    public string TenantId { get; set; } = "";
+    public string PluginId { get; set; } = "";
+    public string FeatureId { get; set; } = "";
+    public string Meaning { get; set; } = "";
+    public bool? Enabled { get; set; }
+    public long Revision { get; set; }
+    public string UpdatedBy { get; set; } = "";
+    public DateTimeOffset UpdatedAt { get; set; }
 }

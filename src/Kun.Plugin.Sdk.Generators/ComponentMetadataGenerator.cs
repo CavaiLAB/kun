@@ -214,6 +214,14 @@ public sealed partial class ComponentMetadataGenerator : IIncrementalGenerator
     {
         if (identifier.Parent is not MemberAccessExpressionSyntax member || member.Expression != identifier || member.Parent is not InvocationExpressionSyntax call) return false;
         var info = model.GetSymbolInfo(call);
+        // 同轮生成的约束尚未满足时，两个 ProvideCapability 重载都会成为候选。
+        // 仅当每个候选都来自实际 SDK 绑定类型，且参数个数对应时接受，拒绝夹带第三方同名扩展。
+        if (info.Symbol is null && info.CandidateSymbols.Length > 1)
+            return info.CandidateSymbols.All(symbol => symbol is IMethodSymbol { Name: "ProvideCapability" } candidate &&
+                       candidate.ContainingAssembly.Name == "Kun.Plugin.Sdk" &&
+                       candidate.ContainingType.ToDisplayString() == "Kun.Plugin.Sdk.CapabilityBindingRegistration") &&
+                   info.CandidateSymbols.OfType<IMethodSymbol>().Any(candidate =>
+                       candidate.Parameters.Length - (candidate.ReducedFrom is null ? 1 : 0) == call.ArgumentList.Arguments.Count);
         var method = info.Symbol as IMethodSymbol ?? (info.CandidateSymbols.Length == 1 ? info.CandidateSymbols[0] as IMethodSymbol : null);
         return method?.ContainingAssembly.Name == "Kun.Plugin.Sdk" && method.ContainingType.ToDisplayString() == "Kun.Plugin.Sdk.JobBindingRegistration" && method.Name == "ProvideJob" || method?.ContainingAssembly.Name == "Kun.Plugin.Sdk" && method.ContainingType.ToDisplayString() == "Kun.Plugin.Sdk.CapabilityBindingRegistration" && method.Name == "ProvideCapability" || method?.ContainingAssembly.Name == "Kun.Plugin.Sdk.Commands" && method.ContainingType.ToDisplayString() == "Kun.Plugin.Sdk.HookCapabilityRegistration" && method.Name == "ExposeCapabilityHook";
     }

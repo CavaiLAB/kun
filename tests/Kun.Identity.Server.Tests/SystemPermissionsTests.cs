@@ -537,7 +537,7 @@ public sealed class SystemPermissionsTests(PostgresFixture postgres) : IClassFix
         Assert.Equal(HttpStatusCode.Unauthorized, unauthSnap.Status);
         Assert.Equal("UNAUTHENTICATED", unauthSnap.Body.GetProperty("code").GetString());
 
-        // 7. 最低配置底座菜单隔离、单机运行日志接口与应用内独立自授权（compute_inference / intelligence_center）不干扰其他应用权限
+        // 7. 最低配置底座菜单隔离、单机运行日志接口与应用内独立自授权（ai_gateway / intelligence_center）不干扰其他应用权限
         var sysMenus = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Get, $"api/integrations/org-console/{tenant}/rbac/menus?appCode=mainSystem");
         Assert.Equal(HttpStatusCode.OK, sysMenus.Status);
         var sysMenuIds = sysMenus.Body.GetProperty("items").EnumerateArray().Select(m => m.GetProperty("id").GetString()).ToArray();
@@ -556,17 +556,17 @@ public sealed class SystemPermissionsTests(PostgresFixture postgres) : IClassFix
         using (var opScope2 = host.Services.CreateScope())
         {
             var svc = opScope2.ServiceProvider.GetRequiredService<IdentityAccountGate>().Service!.OrgConsole!;
-            await svc.SaveAppAsync(tenant, "ops-superadmin", true, "compute_inference",
-                new OrgApplicationInput("compute_inference", "算力与推理", null, null, null, null, null, true, null, null, null, null, null, "embed_menu", null),
+            await svc.SaveAppAsync(tenant, "ops-superadmin", true, "ai_gateway",
+                new OrgApplicationInput("ai_gateway", "统一模型网关", null, null, null, null, null, true, null, null, null, null, null, "embed_menu", null),
                 TestContext.Current.CancellationToken);
         }
 
-        var computeGrantsInitial = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Get, $"api/integrations/org-console/{tenant}/apps/compute_inference/grants");
+        var computeGrantsInitial = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Get, $"api/integrations/org-console/{tenant}/apps/ai_gateway/grants");
         Assert.Equal(HttpStatusCode.OK, computeGrantsInitial.Status);
-        Assert.Equal(11, computeGrantsInitial.Body.GetProperty("menus").GetArrayLength());
+        Assert.Equal(7, computeGrantsInitial.Body.GetProperty("menus").GetArrayLength());
 
         var saveComputeGrant = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Put,
-            $"api/integrations/org-console/{tenant}/apps/compute_inference/grants",
+            $"api/integrations/org-console/{tenant}/apps/ai_gateway/grants",
             new
             {
                 roleId = Guid.Parse(memberRoleId),
@@ -581,8 +581,8 @@ public sealed class SystemPermissionsTests(PostgresFixture postgres) : IClassFix
         Assert.Contains("inference.models", updatedMemberEntry.GetProperty("menuCodes").EnumerateArray().Select(x => x.GetString()));
         Assert.Contains("model.test", updatedMemberEntry.GetProperty("buttonCodes").EnumerateArray().Select(x => x.GetString()));
 
-        // 验证算力与推理应用内自授权生效的同时，原先授予给该角色的 ota_market 与 dsh_client 权限毫发无损
-        var empComputePerms = await OrgConsoleTests.RequestAsync(empBrowser.Http, HttpMethod.Get, "api/integrations/apps/compute_inference/me/permissions");
+        // 验证统一模型网关应用内自授权生效的同时，原先授予给该角色的 ota_market 与 dsh_client 权限毫发无损
+        var empComputePerms = await OrgConsoleTests.RequestAsync(empBrowser.Http, HttpMethod.Get, "api/integrations/apps/ai_gateway/me/permissions");
         Assert.Equal(HttpStatusCode.OK, empComputePerms.Status);
         Assert.Contains("inference.models", empComputePerms.Body.GetProperty("menus").EnumerateArray().Select(x => x.GetString()));
         Assert.Contains("model.test", empComputePerms.Body.GetProperty("buttons").EnumerateArray().Select(x => x.GetString()));

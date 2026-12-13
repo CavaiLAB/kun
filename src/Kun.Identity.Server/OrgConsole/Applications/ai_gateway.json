@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "code": "ai_gateway",
+  "name": "统一模型网关",
+  "icon": "bi:boxes",
+  "color": "#2563EB",
+  "tone": "indigo",
+  "clientId": "ai-gateway",
+  "enabled": false,
+  "order": 2,
+  "description": "模型服务接入、在线试验、凭据引用、用量对账、限制策略及额度管理。",
+  "tags": [
+    "设备运维",
+    "制造业",
+    "综合协同"
+  ],
+  "entryRoute": "models",
+  "menus": [
+    {
+      "id": "models",
+      "name": "模型服务",
+      "code": "inference.models",
+      "icon": "bi:boxes",
+      "english": "Model services",
+      "description": "模型供应商接入、公开目录同步、能力与倍率配置、探测及开放管理",
+      "buttons": [
+        {
+          "code": "upstream.manage",
+          "name": "接入与配置供应商"
+        },
+        {
+          "code": "model.manage",
+          "name": "配置模型参数与倍率"
+        },
+        {
+          "code": "model.publish",
+          "name": "开放与下线模型"
+        },
+        {
+          "code": "model.test",
+          "name": "在线探测模型可用性"
+        }
+      ]
+    },
+    {
+      "id": "models-playground",
+      "name": "试验场",
+      "code": "inference.playground",
+      "icon": "bi:broadcast",
+      "english": "Playground",
+      "description": "在线多轮对话调试与所选模型组积分余额预览",
+      "buttons": [
+        {
+          "code": "playground.chat",
+          "name": "发起试验场对话调用"
+        }
+      ]
+    },
+    {
+      "id": "vault",
+      "name": "保险库",
+      "code": "inference.vault",
+      "icon": "bi:shield-lock-fill",
+      "english": "Vault",
+      "description": "多环境 API Key 与配置变量加密保管、历史版本回滚与上游引用绑定",
+      "buttons": [
+        {
+          "code": "vault.manage",
+          "name": "新增修改与回滚凭据"
+        },
+        {
+          "code": "vault.reveal",
+          "name": "受控查看凭据明文"
+        }
+      ]
+    },
+    {
+      "id": "inference-usage",
+      "name": "用量分析",
+      "code": "inference.usage",
+      "icon": "bi:bar-chart-line-fill",
+      "english": "Usage analytics",
+      "description": "多维度模型调用统计、推理上游对账、请求追踪与 CSV 导出",
+      "buttons": [
+        {
+          "code": "trace.read",
+          "name": "查看请求级推理追踪明细"
+        }
+      ]
+    },
+    {
+      "id": "inference-limits",
+      "name": "积分额度",
+      "code": "inference.limits",
+      "icon": "bi:wallet2",
+      "english": "Credit limits",
+      "description": "平台默认与企业空间级积分额度、重置周期及 TPM 速率策略",
+      "buttons": [
+        {
+          "code": "limit.write",
+          "name": "配置积分额度与限流规则"
+        }
+      ]
+    },
+    {
+      "id": "ai-usage-analytics",
+      "name": "AI 用量分析",
+      "code": "intel.analytics",
+      "icon": "bi:graph-up",
+      "english": "AI usage analytics",
+      "description": "多粒度 Token 时序、提示缓存复用诊断、速率水位、压缩与会话轨迹分析",
+      "buttons": [
+        {
+          "code": "analytics.inspect",
+          "name": "查看会话轨迹与调用明细"
+        }
+      ]
+    },
+    {
+      "id": "usage-quotas",
+      "name": "用量与额度档位",
+      "code": "intel.quotas",
+      "icon": "bi:coin",
+      "english": "Usage & quota tiers",
+      "description": "成员模型额度档位定义、空间默认档位与个人积分流水核查",
+      "buttons": [
+        {
+          "code": "quotas.manage",
+          "name": "管理额度档位与成员分配"
+        }
+      ]
+    }
+  ]
+}

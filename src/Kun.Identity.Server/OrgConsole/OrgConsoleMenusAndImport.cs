@@ -226,6 +226,22 @@ internal sealed partial class OrgConsoleService
                 var existing = doc.Menus.FirstOrDefault(m =>
                     string.Equals(m.AppCode, app.Code, StringComparison.OrdinalIgnoreCase) &&
                     (m.Id == spec.Id || string.Equals(m.Code, spec.Code, StringComparison.OrdinalIgnoreCase)));
+                // 只移动已知旧内置菜单，复用原菜单、按钮 GUID 和授权引用，不自动开通新应用。
+                if (existing is null && app.Code == "ai_gateway")
+                {
+                    var source = spec.Id switch
+                    {
+                        "models" or "models-playground" or "vault" or "inference-usage" or "inference-limits" => "compute_inference",
+                        "ai-usage-analytics" or "usage-quotas" => "intelligence_center",
+                        _ => null
+                    };
+                    var prior = doc.Menus.FindIndex(m => m.AppCode == source && m.Id == spec.Id && m.Code == spec.Code);
+                    if (source is not null && prior >= 0)
+                    {
+                        existing = doc.Menus[prior] with { AppCode = app.Code, AppName = app.Name, SortOrder = index + 1 };
+                        doc.Menus[prior] = existing;
+                    }
+                }
                 if (existing is null && doc.Menus.Any(m => m.Id == spec.Id))
                     throw new InvalidOperationException("应用页面标识与已有菜单冲突。");
 
@@ -269,6 +285,7 @@ internal sealed partial class OrgConsoleService
                 var cur = doc.Applications[idx];
                 var lockedEnabled = seed.Code is "mainSystem" or "dsh_client" ? true : cur.Enabled;
                 var upgradedEntryUrl = string.IsNullOrWhiteSpace(cur.EntryUrl) ||
+                    cur.EntryUrl == "/admin/?app=compute_inference&section=models" ||
                     (NativeApplications.Contains(seed.Code) && Uri.TryCreate(cur.EntryUrl, UriKind.Absolute, out var old) &&
                      old.Scheme is "http" or "https")
                     ? seed.EntryUrl : cur.EntryUrl;

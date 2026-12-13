@@ -8,7 +8,7 @@
   "clientId": "intelligence-center",
   "enabled": false,
   "order": 2,
-  "description": "企业智能体服务编排、DSH 运行时策略、插件与 MCP 治理中心、数据报表、AI 用量深度分析、成员额度档位及应用内独立授权中心。",
+  "description": "智能体服务编排、运行时策略、插件与工具治理、数据报表以及权限管理。",
   "tags": [
     "综合协同",
     "制造业"
@@ -84,34 +84,6 @@
         {
           "code": "reports.export",
           "name": "导出数据报表"
-        }
-      ]
-    },
-    {
-      "id": "ai-usage-analytics",
-      "name": "AI 用量分析",
-      "code": "intel.analytics",
-      "icon": "bi:graph-up",
-      "english": "AI usage analytics",
-      "description": "多粒度 Token 时序、提示缓存复用诊断、速率水位、压缩与会话轨迹分析",
-      "buttons": [
-        {
-          "code": "analytics.inspect",
-          "name": "查看会话轨迹与调用明细"
-        }
-      ]
-    },
-    {
-      "id": "usage-quotas",
-      "name": "用量与额度档位",
-      "code": "intel.quotas",
-      "icon": "bi:coin",
-      "english": "Usage & quota tiers",
-      "description": "成员模型额度档位定义、空间默认档位与个人积分流水核查",
-      "buttons": [
-        {
-          "code": "quotas.manage",
-          "name": "管理额度档位与成员分配"
         }
       ]
     },

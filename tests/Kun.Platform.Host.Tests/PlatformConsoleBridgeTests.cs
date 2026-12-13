@@ -172,7 +172,51 @@ public sealed class PlatformConsoleBridgeTests
             var logs = await runtimeLogs.Content.ReadFromJsonAsync<JsonElement>(ct);
             Assert.False(string.IsNullOrWhiteSpace(logs.GetProperty("host").GetString()));
             Assert.True(logs.TryGetProperty("items", out _));
+            // 真宿主要求显式标注可省略的构造参数。客户端沿用原协议，只提交本次修改的值。
+            const string permissionPath = "api/integrations/apps/k3s_observability/me/permissions";
+            const string overviewPath = "api/integrations/cluster-observability/overview";
+            var appPath = $"api/integrations/org-console/{session.GetProperty("tenantId").GetGuid():D}/apps/k3s_observability";
+            using (var disabled = await browser.GetAsync(overviewPath, ct))
+                Assert.Equal(HttpStatusCode.Forbidden, disabled.StatusCode);
+            var mounted = await Write(HttpMethod.Put, appPath, new { name = "K3s 节点与可观测中心", enabled = true });
+            Assert.True(mounted.GetProperty("enabled").GetBoolean());
+            var snapshot = await browser.GetFromJsonAsync<JsonElement>(permissionPath, ct);
+            foreach (var key in new[] { "subject", "identityRevision" })
+                Assert.Equal(operatorSession.GetProperty(key).GetRawText(), snapshot.GetProperty(key).GetRawText());
+            Assert.Equal("k3s_observability", snapshot.GetProperty("appCode").GetString());
+            Assert.Equal(6, snapshot.GetProperty("menus").GetArrayLength());
+            Assert.Equal(6, snapshot.GetProperty("buttons").GetArrayLength());
+            var overview = await browser.GetFromJsonAsync<JsonElement>(overviewPath, ct);
+            Assert.Equal("host_runtime", overview.GetProperty("sourceMode").GetString());
+            var unmounted = await Write(HttpMethod.Put, appPath, new { name = "K3s 节点与可观测中心", enabled = false });
+            Assert.False(unmounted.GetProperty("enabled").GetBoolean());
+            using (var revoked = await browser.GetAsync(overviewPath, ct))
+                Assert.Equal(HttpStatusCode.Forbidden, revoked.StatusCode);
+            var notification = await Write(HttpMethod.Post, "api/integrations/notifications/simulate", new { category = "approval" });
+            Assert.Equal("approval", notification.GetProperty("category").GetString());
+            Assert.NotEqual(Guid.Empty, notification.GetProperty("id").GetGuid());
+            Assert.False(string.IsNullOrWhiteSpace(notification.GetProperty("title").GetString()));
+            // 应用试登录会单独追加回调地址。没有传名称时须沿用原有名称。
+            const string applications = "api/integrations/applications";
+            const string callback = "https://app.example.test/return";
+            const string trial = "https://app.example.test/trial";
+            var app = await Write(HttpMethod.Post, applications,
+                new { name = "授权回调测试", appKind = "spa", redirectUris = new[] { callback } });
+            var clientId = app.GetProperty("application").GetProperty("clientId").GetString();
+            var updated = await Write(HttpMethod.Put, applications + "/" + clientId, new { redirectUris = new[] { callback, trial } });
+            Assert.Equal("授权回调测试", updated.GetProperty("displayName").GetString());
+            Assert.Contains(updated.GetProperty("redirectUris").EnumerateArray(), uri => uri.GetString() == trial);
             Assert.Empty(cookies.GetCookies(issuer));
+
+            async Task<JsonElement> Write(HttpMethod method, string path, object body)
+            {
+                var csrf = await browser.GetFromJsonAsync<JsonElement>("auth/csrf", ct);
+                using var request = new HttpRequestMessage(method, path) { Content = JsonContent.Create(body) };
+                request.Headers.Add(csrf.GetProperty("headerName").GetString()!, csrf.GetProperty("token").GetString()!);
+                using var response = await browser.SendAsync(request, ct);
+                Assert.True(response.StatusCode == HttpStatusCode.OK, $"{method} {path} returned {(int)response.StatusCode}");
+                return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+            }
 
             async Task<JsonElement> Post(string path, object body)
             {

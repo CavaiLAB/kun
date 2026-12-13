@@ -21,7 +21,7 @@ internal sealed record CreateOidcApplicationInput(
     IReadOnlyList<string>? AllowedMethods = null);
 
 internal sealed record UpdateOidcApplicationInput(
-    string? Name,
+    string? Name = null,
     string? AudienceMode = null,
     IReadOnlyList<string>? RedirectUris = null,
     IReadOnlyList<string>? PostLogoutRedirectUris = null,

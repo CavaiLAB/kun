@@ -184,17 +184,18 @@ internal sealed record OrgApplication(
     string? OpenMode = null,
     string? RemoteEntry = null);
 
+// 更新时只传发生变化的字段。显式缺省值与 SaveAppAsync 的保留旧值语义一致。
 internal sealed record OrgApplicationInput(
-    string? Code,
-    string? Name,
-    string? Kind,
-    string? Icon,
-    string? OidcClientId,
-    string? EntryUrl,
-    string? AccessPolicy,
-    bool? Enabled,
-    int? SortOrder,
-    string? Description,
+    string? Code = null,
+    string? Name = null,
+    string? Kind = null,
+    string? Icon = null,
+    string? OidcClientId = null,
+    string? EntryUrl = null,
+    string? AccessPolicy = null,
+    bool? Enabled = null,
+    int? SortOrder = null,
+    string? Description = null,
     string[]? Tags = null,
     bool? Pinned = null,
     string? DeliveryMode = null,

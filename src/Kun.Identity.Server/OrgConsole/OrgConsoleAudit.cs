@@ -7,7 +7,7 @@ namespace Kun.Identity.Server;
 
 internal sealed record NotificationRule(string Category, string Label, bool SseEnabled, bool EmailEnabled);
 internal sealed record NotificationRulesInput(NotificationRule[]? Rules);
-internal sealed record NotificationSimulation(string? Title, string? Body, string? Category);
+internal sealed record NotificationSimulation(string? Title = null, string? Body = null, string? Category = null);
 
 internal sealed partial class OrgConsoleService
 {

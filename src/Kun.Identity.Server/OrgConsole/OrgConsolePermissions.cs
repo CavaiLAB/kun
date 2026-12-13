@@ -13,6 +13,13 @@ internal sealed record SubjectAuthorizeInput(
     string[]? AgentServiceIds,
     string[]? AppCodes = null);
 
+internal sealed record SaveAppRoleGrantInput(
+    Guid RoleId,
+    bool AppAuthorized,
+    string[]? MenuCodes,
+    string[]? ButtonCodes,
+    string[]? AgentServiceIds = null);
+
 internal sealed record AppPermissionsSnapshotView(
     string AppCode,
     string Subject,
@@ -1310,5 +1317,206 @@ internal sealed partial class OrgConsoleService
                 menuCodes,
                 buttonCodes), null);
         }, ct).ConfigureAwait(false);
+    }
+
+    internal Task<object> AppGrantsAsync(Guid tenant, string rawAppCode, CancellationToken ct) =>
+        ReadAsync<object>(tenant, async db =>
+        {
+            var appCode = Code(rawAppCode);
+            if (string.Equals(appCode, "mainSystem", StringComparison.OrdinalIgnoreCase)) throw Invalid();
+
+            var doc = ParseRbac(await db.Set<OrgRbacConfigRow>().FindAsync([tenant.ToString("D")], ct).ConfigureAwait(false));
+            var app = doc.Applications.FirstOrDefault(a => string.Equals(a.Code, appCode, StringComparison.OrdinalIgnoreCase))
+                ?? throw Missing();
+
+            return await BuildAppGrantsMatrixAsync(db, doc, app, ct).ConfigureAwait(false);
+        }, ct);
+
+    internal Task<object> SaveAppRoleGrantAsync(Guid tenant, string actor, string rawAppCode, SaveAppRoleGrantInput input, CancellationToken ct) =>
+        EditRbacAsync<object>(tenant, actor, "app_grant.saved", async (db, doc) =>
+        {
+            var appCode = Code(rawAppCode);
+            if (string.Equals(appCode, "mainSystem", StringComparison.OrdinalIgnoreCase)) throw Invalid();
+
+            var app = doc.Applications.FirstOrDefault(a => string.Equals(a.Code, appCode, StringComparison.OrdinalIgnoreCase))
+                ?? throw Missing();
+            var rIdx = doc.Roles.FindIndex(r => r.Id == input.RoleId);
+            if (rIdx < 0) throw Missing();
+            var role = doc.Roles[rIdx];
+            if (role.IsSystem && role.Code == "role.space_admin" && !input.AppAuthorized)
+                throw Invalid();
+
+            var allThisAppMenus = doc.Menus
+                .Where(m => string.Equals(m.AppCode, app.Code, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            var thisAppMenuIds = allThisAppMenus.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+            var thisAppButtonIds = allThisAppMenus.SelectMany(m => m.Buttons).Select(b => b.Id.ToString("D")).ToHashSet(StringComparer.Ordinal);
+
+            var existing = doc.Grants.GetValueOrDefault(GrantKey("role", role.Id)) ?? OrgGrantSet.Empty;
+            var otherMenuIds = (existing.MenuIds ?? []).Where(id => !thisAppMenuIds.Contains(id)).ToArray();
+            var otherButtonIds = (existing.ButtonIds ?? []).Where(id => !thisAppButtonIds.Contains(id)).ToArray();
+            var otherAppCodes = (existing.AppCodes ?? [])
+                .Where(c => !string.Equals(c, app.Code, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+
+            string[] nextMenuIds;
+            string[] nextButtonIds;
+            string[] nextAppCodes;
+
+            if (input.AppAuthorized)
+            {
+                var reqMenus = (input.MenuCodes ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var selectedMenus = allThisAppMenus
+                    .Where(m => m.Enabled && m.Type != 1 && (reqMenus.Contains(m.Code) || reqMenus.Contains(m.Id)))
+                    .ToArray();
+                var reqButtons = (input.ButtonCodes ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var selectedButtonIds = selectedMenus
+                    .SelectMany(m => m.Buttons)
+                    .Where(b => b.Enabled && (reqButtons.Contains(b.Code) || reqButtons.Contains(b.Id.ToString("D"))))
+                    .Select(b => b.Id.ToString("D"))
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray();
+
+                nextMenuIds = otherMenuIds.Concat(selectedMenus.Select(m => m.Id)).Distinct(StringComparer.Ordinal).ToArray();
+                nextButtonIds = otherButtonIds.Concat(selectedButtonIds).Distinct(StringComparer.Ordinal).ToArray();
+                nextAppCodes = otherAppCodes.Append(app.Code).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            }
+            else
+            {
+                nextMenuIds = otherMenuIds;
+                nextButtonIds = otherButtonIds;
+                nextAppCodes = otherAppCodes;
+            }
+
+            var nextAgentIds = input.AgentServiceIds is not null && string.Equals(app.Code, "intelligence_center", StringComparison.OrdinalIgnoreCase)
+                ? input.AgentServiceIds.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal).ToArray()
+                : (existing.AgentServiceIds ?? []);
+
+            var ceiling = await ComputeSubjectCeilingAsync(db, doc, "role", role.Id, ct).ConfigureAwait(false);
+            var rawMerged = new OrgGrantSet(
+                nextMenuIds,
+                nextButtonIds,
+                existing.ColumnIds ?? [],
+                existing.FormIds ?? [],
+                existing.DataSchemeIds ?? [],
+                nextAgentIds,
+                nextAppCodes);
+
+            var normalized = NormalizeGrantHierarchy(doc, IntersectGrants(NormalizeGrantHierarchy(doc, rawMerged), ceiling));
+            if (input.AppAuthorized && !(normalized.AppCodes ?? []).Contains(app.Code, StringComparer.OrdinalIgnoreCase))
+            {
+                normalized = normalized with
+                {
+                    AppCodes = (normalized.AppCodes ?? []).Append(app.Code).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+                };
+            }
+
+            doc.Grants[GrantKey("role", role.Id)] = normalized;
+
+            var buttonCodeSet = doc.Menus
+                .SelectMany(m => m.Buttons)
+                .Where(b => normalized.ButtonIds.Contains(b.Id.ToString("D"), StringComparer.Ordinal))
+                .Select(b => b.Code)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            doc.Roles[rIdx] = role with { MenuIds = normalized.MenuIds, ActionCodes = buttonCodeSet };
+
+            if (role.Category is "org" or "position")
+            {
+                await PruneCascadingGrantsAsync(db, doc, ct).ConfigureAwait(false);
+            }
+
+            return await BuildAppGrantsMatrixAsync(db, doc, app, ct).ConfigureAwait(false);
+        }, ct);
+
+    private async Task<object> BuildAppGrantsMatrixAsync(
+        IdentityDbContext db,
+        OrgRbacDocument doc,
+        OrgApplication app,
+        CancellationToken ct)
+    {
+        var appMenus = doc.Menus
+            .Where(m => m.Enabled && m.Type != 1 && string.Equals(m.AppCode, app.Code, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(m => m.SortOrder)
+            .ThenBy(m => m.Name)
+            .ToArray();
+
+        IReadOnlyList<AgentServiceView>? agentServices = null;
+        if (string.Equals(app.Code, "intelligence_center", StringComparison.OrdinalIgnoreCase))
+        {
+            var agentRow = await db.Set<AgentServicesConfigRow>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct).ConfigureAwait(false);
+            agentServices = agentRow is null ? BuiltinServices() : AgentServices(agentRow);
+        }
+
+        var allMenuCodes = appMenus.Select(m => m.Code).Distinct(StringComparer.Ordinal).ToArray();
+        var allButtonCodes = appMenus.SelectMany(m => m.Buttons).Where(b => b.Enabled).Select(b => b.Code).Distinct(StringComparer.Ordinal).ToArray();
+        var allAgentIds = agentServices?.Select(a => a.Id).ToArray();
+
+        var roles = doc.Roles
+            .OrderBy(r => r.SortOrder)
+            .ThenBy(r => r.Name)
+            .Select(role =>
+            {
+                if (role.IsSystem && role.Code == "role.space_admin")
+                {
+                    return new
+                    {
+                        roleId = role.Id.ToString("D"),
+                        roleCode = role.Code,
+                        roleName = role.Name,
+                        category = role.Category,
+                        isSystem = role.IsSystem,
+                        appAuthorized = true,
+                        menuCodes = allMenuCodes,
+                        buttonCodes = allButtonCodes,
+                        agentServiceIds = allAgentIds
+                    };
+                }
+
+                var grant = doc.Grants.GetValueOrDefault(GrantKey("role", role.Id)) ?? OrgGrantSet.Empty;
+                var matchedMenus = appMenus.Where(m => grant.MenuIds.Contains(m.Id, StringComparer.Ordinal)).ToArray();
+                var menuCodes = matchedMenus.Select(m => m.Code).Distinct(StringComparer.Ordinal).ToArray();
+                var buttonCodes = matchedMenus
+                    .SelectMany(m => m.Buttons)
+                    .Where(b => b.Enabled && grant.ButtonIds.Contains(b.Id.ToString("D"), StringComparer.Ordinal))
+                    .Select(b => b.Code)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray();
+                var appAuthorized = (grant.AppCodes ?? []).Contains(app.Code, StringComparer.OrdinalIgnoreCase) || menuCodes.Length > 0;
+
+                return new
+                {
+                    roleId = role.Id.ToString("D"),
+                    roleCode = role.Code,
+                    roleName = role.Name,
+                    category = role.Category,
+                    isSystem = role.IsSystem,
+                    appAuthorized,
+                    menuCodes,
+                    buttonCodes,
+                    agentServiceIds = agentServices is null ? null : (grant.AgentServiceIds ?? [])
+                };
+            })
+            .ToArray();
+
+        return new
+        {
+            appCode = app.Code,
+            appName = app.Name,
+            menus = appMenus.Select(m => new
+            {
+                id = m.Id,
+                code = m.Code,
+                name = m.Name,
+                buttons = m.Buttons.Where(b => b.Enabled).OrderBy(b => b.SortOrder).Select(b => new
+                {
+                    id = b.Id.ToString("D"),
+                    code = b.Code,
+                    name = b.Name
+                }).ToArray()
+            }).ToArray(),
+            agentServices,
+            roles
+        };
     }
 }

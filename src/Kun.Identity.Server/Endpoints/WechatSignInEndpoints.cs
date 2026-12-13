@@ -28,7 +28,7 @@ internal static class WechatSignInEndpoints
     {
         http.Response.Headers.CacheControl = "no-store";
         var service = http.RequestServices.GetRequiredService<IdentityAccountGate>().Service;
-        if (service is null) return KunResults.Error(new Error(PlatformErrors.NotFound));
+        if (service is null || !service.LoginMethods.IsChannelInstalled(LoginMethodIds.Wechat)) return KunResults.Error(new Error(PlatformErrors.NotFound));
         try
         {
             var config = await service.LoginMethods.ActiveWechatAsync(http.RequestAborted).ConfigureAwait(false);

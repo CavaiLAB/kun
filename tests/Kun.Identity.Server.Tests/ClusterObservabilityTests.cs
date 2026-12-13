@@ -72,16 +72,22 @@ public sealed class ClusterObservabilityTests(PostgresFixture postgres) : IClass
         OrgConsoleTests.Authenticate(opBrowser.Http, ConnectionHarness.MakePrincipal(
             operatorPerson.Person.Id.ToString("D"), null, PrincipalKind.User, null, Guid.NewGuid()));
 
-        // 1. 应用中心默认启用 k3s_observability（6 个菜单、6 个按钮，builtin_plugin + embed_menu）
+        // 1. 最低配置下 k3s_observability 作为 K8s 集群版应用插件默认未启用（6 个菜单、6 个按钮，builtin_plugin + embed_menu），平台运营可在应用中心一键安装启用
         var appsRes = await OrgConsoleTests.RequestAsync(tenantAdmin, HttpMethod.Get, $"api/integrations/org-console/{tenant}/apps");
         Assert.Equal(HttpStatusCode.OK, appsRes.Status);
         var obsApp = appsRes.Body.GetProperty("items").EnumerateArray()
             .Single(a => a.GetProperty("code").GetString() == "k3s_observability");
-        Assert.True(obsApp.GetProperty("enabled").GetBoolean());
+        Assert.False(obsApp.GetProperty("enabled").GetBoolean());
         Assert.Equal("builtin_plugin", obsApp.GetProperty("deliveryMode").GetString());
         Assert.Equal("embed_menu", obsApp.GetProperty("openMode").GetString());
         Assert.Equal(6, obsApp.GetProperty("menuCount").GetInt32());
         Assert.Equal(6, obsApp.GetProperty("buttonCount").GetInt32());
+
+        var installObs = await OrgConsoleTests.RequestAsync(opBrowser.Http, HttpMethod.Put,
+            $"api/integrations/org-console/{tenant}/apps/k3s_observability",
+            new { name = "K3s 节点与可观测中心", enabled = true });
+        Assert.Equal(HttpStatusCode.OK, installObs.Status);
+        Assert.True(installObs.Body.GetProperty("enabled").GetBoolean());
 
         var permRes = await OrgConsoleTests.RequestAsync(opBrowser.Http, HttpMethod.Get, "api/integrations/apps/k3s_observability/me/permissions");
         Assert.Equal(HttpStatusCode.OK, permRes.Status);

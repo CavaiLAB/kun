@@ -1,0 +1,28 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.bundle.auth-cluster",
+  "version": "1.0.0",
+  "description": "集群版认证与初始化组合包（配对前端 @jx/auth-bundle authClusterBundle）。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "bundle.auth-cluster",
+    "category": "bundle"
+  },
+  "inject": [],
+  "provides": [],
+  "policy": {
+    "tier": "official",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false
+  },
+  "scopes": [
+    "global"
+  ],
+  "surfaces": {
+    "patch": "./config/kun.patch.yml"
+  }
+}

@@ -227,6 +227,10 @@ internal static class OrgConsoleEndpoints
             Service(http).SaveAppAsync(tenantId, Caller(http).Subject, Caller(http).Tenant is null, code, input, ct));
         org.MapDelete("/apps/{code}", (HttpContext http, Guid tenantId, string code, CancellationToken ct) =>
             NoContent(Service(http).DeleteAppAsync(tenantId, Caller(http).Subject, Caller(http).Tenant is null, code, ct)));
+        org.MapGet("/apps/{code}/grants", (HttpContext http, Guid tenantId, string code, CancellationToken ct) =>
+            Service(http).AppGrantsAsync(tenantId, code, ct));
+        org.MapPut("/apps/{code}/grants", (HttpContext http, Guid tenantId, string code, SaveAppRoleGrantInput input, CancellationToken ct) =>
+            Service(http).SaveAppRoleGrantAsync(tenantId, Caller(http).Subject, code, input, ct));
 
         MapRbac(org.MapGroup("/rbac"));
 
@@ -364,6 +368,8 @@ internal static class OrgConsoleEndpoints
             Service(http).LoginAuditAsync(AuditTenant(http, tenantId), q, status, offset ?? 0, limit ?? 30, ct));
         routes.MapGet("/audit/operations", (HttpContext http, string? tenantId, string? category, string? q, int? offset, int? limit, CancellationToken ct) =>
             Service(http).OperationAuditAsync(AuditTenant(http, tenantId), category, q, offset ?? 0, limit ?? 30, ct));
+        routes.MapGet("/audit/runtime-logs", (HttpContext http, string? level, string? service, string? traceId, string? q, int? limit) =>
+            Results.Json(Service(http).RuntimeLogs(level, service, traceId, q, limit ?? 100), OrgConsoleService.Json));
         var push = routes.MapGroup("/notifications");
         push.MapGet("", (HttpContext http, string? category, bool? unreadOnly, int? limit, CancellationToken ct) =>
             Service(http).NotificationsAsync(Caller(http).Tenant, Caller(http).PersonId, category, unreadOnly ?? false, limit ?? 50, ct));

@@ -1,0 +1,56 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.identity.setup.standalone",
+  "version": "1.0.0",
+  "description": "单机部署登录初始化配置组件（配对前端 @jx/auth-setup-standalone）。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "identity.setup.standalone",
+    "category": "platform"
+  },
+  "inject": [
+    "IdentitySetup"
+  ],
+  "provides": [
+    "Identity.SetupProfiles:standalone"
+  ],
+  "policy": {
+    "tier": "official",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false
+  },
+  "scopes": [
+    "global"
+  ],
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.Identity.Server.StandaloneSetupProfileComponent, Kun.Identity.Server",
+    "configSchema": "./schemas/config.schema.json"
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [],
+    "metadata": {
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "kun.identity.setup.standalone",
+        "source": "Kun.Identity.Server.StandaloneSetupProfileComponent, Kun.Identity.Server",
+        "sha256": "24dc3e25230eda824a1af2819b7fc263a39cc3d19c735bab027064acb585ccec",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
+}

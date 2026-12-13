@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "code": "k3s_observability",
-  "name": "节点与可观测中心",
+  "name": "K3s 节点与可观测中心",
   "icon": "bi:hdd-network-fill",
   "color": "#0EA5E9",
   "tone": "emerald",
   "clientId": "k3s-observability",
-  "enabled": true,
+  "enabled": false,
   "order": 4,
-  "description": "K3s 集群节点与单机服务器运行状态监控、Cordon 调度管控及 ELK、Prometheus、Grafana、OTel 全链路与 Aspire 多版本可观测中心。",
+  "description": "面向 K8s / K3s 集群版的节点运行监控、Cordon 调度管控及 ELK、Prometheus、Grafana、OTel 全链路可观测应用插件（在应用中心按需安装启用，应用内独立授权）。",
   "tags": [
     "设备运维",
     "综合协同"

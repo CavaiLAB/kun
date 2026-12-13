@@ -43,6 +43,8 @@ internal static partial class IdentityClientConsoleEndpoints
         endpoints.MapGet(prefix + "/csrf", (RequestDelegate)CsrfAsync).AllowAnonymous().WithMetadata(mark);
         endpoints.MapGet(prefix + "/setup", (RequestDelegate)(http => ForwardGetAsync(http, UpstreamPrefix + "/setup", preserveClientOrigin: true))).AllowAnonymous().WithMetadata(mark);
         endpoints.MapPost(prefix + "/setup", (RequestDelegate)(http => ForwardPostAsync(http, UpstreamPrefix + "/setup", injectClientId: false, completeSignIn: false, preserveClientOrigin: true))).AllowAnonymous().WithMetadata(mark);
+        endpoints.MapPost(prefix + "/setup/probe", (RequestDelegate)(http => ForwardPostAsync(http, UpstreamPrefix + "/setup/probe", injectClientId: false, completeSignIn: false, preserveClientOrigin: true))).AllowAnonymous().WithMetadata(mark);
+        endpoints.MapPost(prefix + "/setup/directories", (RequestDelegate)(http => ForwardPostAsync(http, UpstreamPrefix + "/setup/directories", injectClientId: false, completeSignIn: false, preserveClientOrigin: true))).AllowAnonymous().WithMetadata(mark);
         endpoints.MapGet(prefix + "/login-methods", (RequestDelegate)LoginMethodsAsync).AllowAnonymous().WithMetadata(mark);
         endpoints.MapGet(prefix + "/captcha", (RequestDelegate)(http => ForwardGetAsync(http, UpstreamPrefix + "/captcha"))).AllowAnonymous().WithMetadata(mark);
         endpoints.MapGet(prefix + "/connectors", (RequestDelegate)(http => ForwardGetAsync(http, UpstreamPrefix + "/connectors" + OptionalSingleQuery(http.Request.Query, "tenant")))).AllowAnonymous().WithMetadata(mark);

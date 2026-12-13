@@ -562,6 +562,7 @@
               "delivery_not_bound",
               "cache_unavailable",
               "no_connector",
+              "plugin_not_installed",
               null
             ]
           }
@@ -880,6 +881,7 @@
             "enum": [
               "delivery_not_bound",
               "cache_unavailable",
+              "plugin_not_installed",
               null
             ]
           }

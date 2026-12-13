@@ -34,9 +34,15 @@ internal static class IdentityCodeEndpoints
         if (await IdentityAccountEndpoints.Guard(http).ConfigureAwait(false) is { } rejected) return rejected;
         var body = await IdentityAccountEndpoints.Read<IssueBody>(http).ConfigureAwait(false);
         if (body is null) return IdentityAccountEndpoints.BadInput();
+        var service = IdentityAccountEndpoints.Service(http);
+        if ((body.Channel is LoginMethodIds.Email or LoginMethodIds.Sms && !service.LoginMethods.IsChannelInstalled(body.Channel)) ||
+            (string.Equals(body.Purpose, "register", StringComparison.Ordinal) && !service.LoginMethods.IsRegistrationPluginInstalled()))
+        {
+            return KunResults.Error(new Error(PlatformErrors.NotFound));
+        }
         try
         {
-            var issued = await IdentityAccountEndpoints.Service(http).SignIn.IssueCodeAsync(body.ClientId, body.Purpose, body.Channel,
+            var issued = await service.SignIn.IssueCodeAsync(body.ClientId, body.Purpose, body.Channel,
                 body.Identifier, http.Connection.RemoteIpAddress?.ToString(), http.RequestAborted).ConfigureAwait(false);
             return Results.Json(new { challenge_id = issued.ChallengeId, expires_in = issued.ExpiresIn, retry_after = issued.RetryAfter });
         }
@@ -53,7 +59,10 @@ internal static class IdentityCodeEndpoints
         if (await IdentityAccountEndpoints.Guard(http).ConfigureAwait(false) is { } rejected) return rejected;
         var body = await IdentityAccountEndpoints.Read<LoginBody>(http).ConfigureAwait(false);
         if (body is not { ClientId: not null, Channel: not null, Identifier: not null, ChallengeId: not null, Code: not null }) return IdentityAccountEndpoints.BadInput();
-        var result = await IdentityAccountEndpoints.Service(http).SignIn.SignInCodeAsync(body.ClientId, body.Channel, body.Identifier, body.ChallengeId,
+        var service = IdentityAccountEndpoints.Service(http);
+        if (body.Channel is LoginMethodIds.Email or LoginMethodIds.Sms && !service.LoginMethods.IsChannelInstalled(body.Channel))
+            return KunResults.Error(new Error(PlatformErrors.NotFound));
+        var result = await service.SignIn.SignInCodeAsync(body.ClientId, body.Channel, body.Identifier, body.ChallengeId,
             body.Code, body.Captcha is { } captcha ? new CaptchaAnswer(captcha.Id, captcha.Answer) : null,
             IdentityAccountEndpoints.ContextOf(http), http.RequestAborted).ConfigureAwait(false);
         return await IdentityAccountEndpoints.Complete(http, result).ConfigureAwait(false);

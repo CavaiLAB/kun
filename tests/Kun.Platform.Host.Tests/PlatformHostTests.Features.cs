@@ -21,6 +21,15 @@ namespace Kun.Platform.Host.Tests;
 
 public sealed partial class PlatformHostTests
 {
+    private sealed class RemoteClock : TimeProvider
+    {
+        private long _now;
+        public override long GetTimestamp() => _now;
+        public override long TimestampFrequency => 1000;
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch.AddMilliseconds(_now);
+        internal void Move() => _now += 3000;
+    }
+
     private const string CustomerDelivery = """
         {
           "deployment":"release-a",
@@ -125,6 +134,23 @@ public sealed partial class PlatformHostTests
             Assert.False((await Remote(first, Tampered(machine, "sub", "forged"))).Allowed);
             Assert.False((await Remote(first, PlatformS2s(signing, A, "other", "service"))).Allowed);
             Assert.False((await Remote(first, machine, revision: "2.0.0")).Allowed);
+            // 前一次的成功不能供超时、失联或资源归属在往返期间发生变化的下一次使用。
+            var clock = new RemoteClock();
+            var checks = 0;
+            using (var live = new RemoteFeatureClient(platform.Address, _ => ValueTask.FromResult(new FeatureCredentials(first, machine)), clock))
+            {
+                Assert.True((await live.CheckAsync("customer.create", target, "customer-1", (_, _) => ValueTask.FromResult(true), Ct)).Allowed);
+                var late = await live.CheckAsync("customer.create", target, "customer-1", (_, _) =>
+                {
+                    if (++checks == 2) clock.Move();
+                    return ValueTask.FromResult(true);
+                }, Ct);
+                Assert.Equal(2, checks);
+                Assert.False(late.Allowed);
+                Assert.False((await live.CheckAsync("customer.create", target, "customer-1", (_, _) => ValueTask.FromResult(++checks == 3), Ct)).Allowed);
+            }
+            using (var offline = new RemoteFeatureClient(platform.Address, _ => throw new HttpRequestException()))
+                Assert.False((await offline.CheckAsync("customer.create", target, "customer-1", (_, _) => ValueTask.FromResult(true), Ct)).Allowed);
 
             await AssertHttp(await Put(platformPath, first, 0, false), HttpStatusCode.NotFound, "NOT_FOUND");
             await AssertHttp(await Put(tenantPath, root, 0, false), HttpStatusCode.NotFound, "NOT_FOUND");
@@ -189,7 +215,17 @@ public sealed partial class PlatformHostTests
             {
                 var scope = new ScopeKey("tenant", A);
                 Assert.Empty(await registry.GetScopePatchesAsync(scope, Ct));
-                var removed = await registry.UnmountAsync(scope, "crm", 0, "test", Ct);
+                // 新实例没有旧进程的水位或缓存，仍须从权威数据读到关闭。
+                var restarted = new RegistryFeatures(platform.Services.GetRequiredService<FeatureDelivery>(),
+                    () => platform.Runtime.Global("registry"), () => new FeatureSubject(owner, A, "user"), (_, _) => true);
+                var afterRestart = await restarted.CheckAsync(new FeatureRequest("customer.create", target, null), Ct);
+                Assert.Equal("feature_disabled_tenant", afterRestart.Reason);
+                var entry = JsonSerializer.SerializeToElement(new { id = "crm", config = new { } });
+                var mounted = await registry.MountAsync(scope, entry, 0, "test", Ct);
+                var exported = Assert.Single(await registry.GetScopePatchesAsync(scope, Ct));
+                Assert.Equal("crm", exported.EntryId);
+                Assert.False(exported.Patch.TryGetProperty("features", out _));
+                var removed = await registry.UnmountAsync(scope, "crm", mounted.Revision, "test", Ct);
                 Assert.DoesNotContain(await registry.GetConfigurationViewAsync(scope, Ct), entry => entry.EntryId == "crm");
                 await registry.RestoreScopePatchAsync(scope, "crm", null, removed, "test", Ct);
                 Assert.Empty(await registry.GetScopePatchesAsync(scope, Ct));

@@ -3,6 +3,13 @@ namespace Kun.Registry;
 /// <summary>可信上报通道提供的在服执行路径；无上报时 Revision 为空。修订不能来自客户端。</summary>
 public sealed record FeatureObservation(string Instance, long? Revision);
 
+/// <summary>可选的在服证据来源，由受信宿主注册。返回全部相关路径，缺报时保留路径并将修订置空。</summary>
+public interface IFeatureAdoptionSource
+{
+    /// <summary>读取本地已验证的在服快照，不使用请求参数和远端未认证的实例上报。</summary>
+    IReadOnlyCollection<FeatureObservation> Serving(string deployment, string? tenantId, FeatureKey key);
+}
+
 /// <summary>发布确认状态机。时钟只从已核对提交的回执开始，不使用事务内更新时间或消息送达时间。</summary>
 public sealed class FeatureAdoption(TimeProvider time)
 {

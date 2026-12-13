@@ -187,7 +187,18 @@ public sealed partial class RegistryFeatures
         var allows = tenant is null ? FeatureEvaluation.PlatformAllows(rule, setting.Enabled) : FeatureEvaluation.TenantAllows(rule, setting.Enabled);
         var state = _progress.GetOrAdd((tenant, rule.PluginId, rule.FeatureId), _ => new FeatureAdoption(_time));
         state.Committed(setting, !allows, true);
-        return state.Inspect(setting.Revision, null);
+        var evidence = _source().Services.GetService<IFeatureAdoptionSource>();
+        if (evidence is null) return state.Inspect(setting.Revision, null);
+        try
+        {
+            var serving = evidence.Serving(_delivery.Deployment, tenant, new(rule.PluginId, rule.Version, rule.FeatureId));
+            return state.Inspect(setting.Revision, serving.ToArray());
+        }
+        catch (Exception)
+        {
+            // 观测丢失不能变成“采用成功”，也不能把已完成的业务写入报成失败。
+            return state.Inspect(setting.Revision, []);
+        }
     }
 
     /// <inheritdoc />

@@ -17,6 +17,8 @@ Kun.Registry.FeatureObservation.Instance.get -> string!
 Kun.Registry.FeatureObservation.Instance.init -> void
 Kun.Registry.FeatureObservation.Revision.get -> long?
 Kun.Registry.FeatureObservation.Revision.init -> void
+Kun.Registry.IFeatureAdoptionSource
+Kun.Registry.IFeatureAdoptionSource.Serving(string! deployment, string? tenantId, Kun.Registry.FeatureKey! key) -> System.Collections.Generic.IReadOnlyCollection<Kun.Registry.FeatureObservation!>!
 Kun.Registry.RegistryFeatures
 Kun.Registry.RegistryFeatures.BindingFor(string! operation) -> Kun.Plugin.Sdk.FeatureBinding?
 Kun.Registry.RegistryFeatures.CheckAsync(Kun.Plugin.Sdk.FeatureRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Plugin.Sdk.FeatureDecision!>

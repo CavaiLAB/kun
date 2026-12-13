@@ -28,10 +28,16 @@ public sealed class IdentityMigrationTests
     public void 协议持久表和后通道队列有完整迁移且模型无漂移()
     {
         using var context = new IdentityDesignTimeFactory().CreateDbContext([]);
-        Assert.False(context.Database.HasPendingModelChanges()); Assert.Equal(19, context.Database.GetMigrations().Count());
+        Assert.False(context.Database.HasPendingModelChanges());
+        Assert.Equal(20, context.Database.GetMigrations().Count());
+        Assert.Contains("20261213184036_BindDefaultEnterprise", context.Database.GetMigrations());
         var script = context.GetService<IMigrator>().GenerateScript();
         Assert.Contains("plugin_kun_identity", script, StringComparison.Ordinal);
         Assert.Contains("logout_deliveries", script, StringComparison.Ordinal);
+        Assert.Contains("CREATE TABLE plugin_kun_identity.enterprise_binding (", script, StringComparison.Ordinal);
+        Assert.Contains("CONSTRAINT binding_singleton CHECK (id = 1)", script, StringComparison.Ordinal);
+        Assert.Contains("CONSTRAINT binding_checkpoint CHECK (step BETWEEN 1 AND 3)", script, StringComparison.Ordinal);
+        Assert.Contains("CREATE TRIGGER guard_enterprise_binding BEFORE UPDATE OR DELETE", script, StringComparison.Ordinal);
         Assert.Contains("CREATE TABLE plugin_kun_identity.delivery_config (", script, StringComparison.Ordinal);
         Assert.Contains("INSERT INTO plugin_kun_identity.delivery_config", script, StringComparison.Ordinal);
         // 登录方式的平台级设置（S1-IDP-053）：与集成中心同样是一行带修订号的文档，修订号 0 表示从没配过；全局表，不启用 RLS。

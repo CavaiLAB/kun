@@ -150,13 +150,13 @@ internal sealed partial class OrgConsoleService
             level = l.Level,
             service = l.ServiceName,
             category = l.Category,
-            message = l.Message,
+            message = ConsoleLogProjection.Message(l.Message),
             traceId = l.TraceId,
             spanId = l.SpanId,
             exceptionType = l.ExceptionType,
-            exceptionMessage = l.ExceptionMessage,
+            exceptionMessage = l.ExceptionMessage is null ? null : ConsoleLogProjection.Message(l.ExceptionMessage),
             host,
-            attributes = l.Attributes
+            attributes = ConsoleLogProjection.Attributes(l.Attributes)
         }).ToArray();
 
         return new

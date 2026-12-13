@@ -549,9 +549,11 @@ public sealed class SystemPermissionsTests(PostgresFixture postgres) : IClassFix
         Assert.DoesNotContain("agent-services", sysMenuIds);
 
         var runtimeLogs = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Get, "api/integrations/audit/runtime-logs?limit=20");
-        Assert.Equal(HttpStatusCode.OK, runtimeLogs.Status);
-        Assert.False(string.IsNullOrWhiteSpace(runtimeLogs.Body.GetProperty("host").GetString()));
-        Assert.True(runtimeLogs.Body.TryGetProperty("items", out _));
+        // 进程级日志需要独立的平台运营身份，成功路径由真实网关与引导集成测试覆盖。
+        Assert.Equal(HttpStatusCode.Forbidden, runtimeLogs.Status);
+        Assert.Equal("AUTHZ_DENIED", runtimeLogs.Body.GetProperty("code").GetString());
+        var tenantAudit = await OrgConsoleTests.RequestAsync(admin, HttpMethod.Get, "api/integrations/audit/overview");
+        Assert.Equal(HttpStatusCode.OK, tenantAudit.Status);
 
         using (var opScope2 = host.Services.CreateScope())
         {

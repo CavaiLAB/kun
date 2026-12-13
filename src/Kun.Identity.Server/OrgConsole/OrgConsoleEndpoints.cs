@@ -369,7 +369,11 @@ internal static class OrgConsoleEndpoints
         routes.MapGet("/audit/operations", (HttpContext http, string? tenantId, string? category, string? q, int? offset, int? limit, CancellationToken ct) =>
             Service(http).OperationAuditAsync(AuditTenant(http, tenantId), category, q, offset ?? 0, limit ?? 30, ct));
         routes.MapGet("/audit/runtime-logs", (HttpContext http, string? level, string? service, string? traceId, string? q, int? limit) =>
-            Results.Json(Service(http).RuntimeLogs(level, service, traceId, q, limit ?? 100), OrgConsoleService.Json));
+        {
+            // 此缓冲区属于整个进程。日志行没有受信租户归属，不能用请求指定的服务名或追踪号替代租户隔离。
+            if (Caller(http).Tenant is not null) throw Denied();
+            return Results.Json(Service(http).RuntimeLogs(level, service, traceId, q, limit ?? 100), OrgConsoleService.Json);
+        });
         var push = routes.MapGroup("/notifications");
         push.MapGet("", (HttpContext http, string? category, bool? unreadOnly, int? limit, CancellationToken ct) =>
             Service(http).NotificationsAsync(Caller(http).Tenant, Caller(http).PersonId, category, unreadOnly ?? false, limit ?? 50, ct));

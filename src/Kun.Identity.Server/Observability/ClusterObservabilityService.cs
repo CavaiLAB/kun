@@ -380,6 +380,12 @@ internal sealed class ClusterObservabilityService(IdentityAccountContext context
         var ordered = items
             .OrderByDescending(x => x.Timestamp)
             .Take(clampedLimit)
+            .Select(log => log with
+            {
+                Message = ConsoleLogProjection.Message(log.Message),
+                ExceptionMessage = log.ExceptionMessage is null ? null : ConsoleLogProjection.Message(log.ExceptionMessage),
+                Attributes = ConsoleLogProjection.Attributes(log.Attributes)
+            })
             .ToArray();
 
         var source = elkLoaded && buffered.Count > 0 ? "hybrid" : (elkLoaded ? "elk" : "in_memory_otel");

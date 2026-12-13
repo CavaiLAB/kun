@@ -20,6 +20,25 @@ public sealed class ClusterObservabilityTests(PostgresFixture postgres) : IClass
     private static readonly string[] JaegerServices = ["kun-platform", "kun-gateway"];
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public void 进程日志与外部日志使用相同的凭据遮蔽与属性白名单()
+    {
+        Assert.Equal("Request failed", ConsoleLogProjection.Message("Request failed"));
+        Assert.Equal("[redacted]", ConsoleLogProjection.Message("Host=db;Password=hidden"));
+        Assert.Equal("[redacted]", ConsoleLogProjection.Message("GET https://example.invalid/?id=hidden"));
+        Assert.Equal("[redacted]", ConsoleLogProjection.Message("Authorization: Bearer hidden"));
+        var attributes = ConsoleLogProjection.Attributes(new Dictionary<string, string>
+        {
+            ["env"] = "prod",
+            ["StatusCode"] = "401",
+            ["payload"] = "hidden",
+            ["Cookie"] = "hidden"
+        });
+        Assert.Equal(2, attributes.Count);
+        Assert.Equal("401", attributes["StatusCode"]);
+        Assert.Equal("prod", attributes["env"]);
+    }
+
     [Theory]
     [InlineData("250m", 0.25)]
     [InlineData("500000000n", 0.5)]
@@ -71,6 +90,11 @@ public sealed class ClusterObservabilityTests(PostgresFixture postgres) : IClass
         var opBrowser = host.NewBrowser();
         OrgConsoleTests.Authenticate(opBrowser.Http, ConnectionHarness.MakePrincipal(
             operatorPerson.Person.Id.ToString("D"), null, PrincipalKind.User, null, Guid.NewGuid()));
+
+        var runtimeLogs = await OrgConsoleTests.RequestAsync(opBrowser.Http, HttpMethod.Get, "api/integrations/audit/runtime-logs?limit=20");
+        Assert.Equal(HttpStatusCode.OK, runtimeLogs.Status);
+        Assert.False(string.IsNullOrWhiteSpace(runtimeLogs.Body.GetProperty("host").GetString()));
+        Assert.True(runtimeLogs.Body.TryGetProperty("items", out _));
 
         // 1. 最低配置下 k3s_observability 作为 K8s 集群版应用插件默认未启用（6 个菜单、6 个按钮，builtin_plugin + embed_menu），平台运营可在应用中心一键安装启用
         var appsRes = await OrgConsoleTests.RequestAsync(tenantAdmin, HttpMethod.Get, $"api/integrations/org-console/{tenant}/apps");

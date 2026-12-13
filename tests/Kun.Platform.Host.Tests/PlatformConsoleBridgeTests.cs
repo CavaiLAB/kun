@@ -154,6 +154,21 @@ public sealed class PlatformConsoleBridgeTests
             Assert.True(access.GetProperty("isAdministrator").GetBoolean());
             Assert.False(access.GetProperty("isPlatform").GetBoolean());
             Assert.Equal(3000, access.GetProperty("ttlMs").GetInt32());
+            const string logPath = "api/integrations/audit/runtime-logs?limit=20";
+            using (var workspace = await browser.GetAsync(logPath, ct))
+                Assert.Equal(HttpStatusCode.Forbidden, workspace.StatusCode);
+            var choice = await Post("session/switch", new { });
+            Assert.Equal("selection_required", choice.GetProperty("status").GetString());
+            var selected = await Post("login/select", new { ticket = choice.GetProperty("ticket").GetString(), membership_id = (string?)null });
+            Assert.Equal("authenticated", selected.GetProperty("status").GetString());
+            var platformAccess = await browser.GetFromJsonAsync<JsonElement>("api/integrations/console-access", ct);
+            Assert.True(platformAccess.GetProperty("isPlatform").GetBoolean());
+            Assert.True(platformAccess.GetProperty("isAdministrator").GetBoolean());
+            using var runtimeLogs = await browser.GetAsync(logPath, ct);
+            Assert.Equal(HttpStatusCode.OK, runtimeLogs.StatusCode);
+            var logs = await runtimeLogs.Content.ReadFromJsonAsync<JsonElement>(ct);
+            Assert.False(string.IsNullOrWhiteSpace(logs.GetProperty("host").GetString()));
+            Assert.True(logs.TryGetProperty("items", out _));
             Assert.Empty(cookies.GetCookies(issuer));
 
             async Task<JsonElement> Post(string path, object body)

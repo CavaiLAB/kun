@@ -77,10 +77,14 @@ internal sealed partial class OrgConsoleService
 
     private string InvitationStatus(OrgInvitationRow row) => row.Status == "active" && row.ExpiresAt <= Now ? "expired" : row.Status;
 
-    private async Task<OrgInvitationRow?> FindInvitationAsync(string token, CancellationToken ct) =>
-        InvitationHash(token) is { } hash
+    private async Task<OrgInvitationRow?> FindInvitationAsync(string token, CancellationToken ct)
+    {
+        var invitation = InvitationHash(token) is { } hash
             ? await ReadAsync(null, db => db.Set<OrgInvitationRow>().AsNoTracking().SingleOrDefaultAsync(x => x.TokenHash == hash, ct), ct).ConfigureAwait(false)
             : null;
+        return invitation is not null && Guid.TryParse(invitation.TenantId, out var tenant) &&
+            await context.AllowsWorkspaceAsync(tenant, ct).ConfigureAwait(false) ? invitation : null;
+    }
 
     private static Task<OrgSpaceRow?> FindSpaceAsync(IdentityDbContext db, string tenant, CancellationToken ct) =>
         db.Set<OrgSpaceRow>().AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenant, ct);
@@ -373,7 +377,8 @@ internal sealed partial class OrgConsoleService
                 .OrderByDescending(x => x.CreatedAt)
                 .ToArrayAsync(ct).ConfigureAwait(false);
             var matched = candidates.FirstOrDefault(x => string.Equals(DeriveInviteCode(x.TokenHash), normalized, StringComparison.Ordinal));
-            if (matched is null) return null;
+            if (matched is null || !Guid.TryParse(matched.TenantId, out var matchedTenant) ||
+                !await context.AllowsWorkspaceAsync(matchedTenant, ct).ConfigureAwait(false)) return null;
 
             var rbac = ParseRbac(await db.Set<OrgRbacConfigRow>().AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == matched.TenantId, ct).ConfigureAwait(false));
             if (rbac.GlobalInvitation is { Enabled: false }) return null;
@@ -398,6 +403,7 @@ internal sealed partial class OrgConsoleService
 
     internal async Task<object> CreateInvitationsAsync(Guid tenant, string actor, InvitationInput input, CancellationToken ct)
     {
+        if (!await context.AllowsWorkspaceAsync(tenant, ct).ConfigureAwait(false)) throw Missing();
         if (input.Kind is not ("email" or "link") || input.OrganizationId == Guid.Empty) throw Invalid();
         var hours = input.ExpiresInHours ?? 168;
         if (hours is < 1 or > 8760 || input.Kind == "email" && input.Emails is not { Length: > 0 and <= 50 }) throw Invalid();
@@ -710,6 +716,7 @@ internal sealed partial class OrgConsoleService
 
     internal async Task<object> ReviewAsync(Guid tenant, string actor, Guid id, bool approve, ApplicationReview input, CancellationToken ct)
     {
+        if (!await context.AllowsWorkspaceAsync(tenant, ct).ConfigureAwait(false)) throw Missing();
         var key = tenant.ToString("D");
         var next = approve ? "approved" : "rejected";
         if (approve && !await WorkspaceIsActiveAsync(tenant, ct).ConfigureAwait(false)) throw Conflict();

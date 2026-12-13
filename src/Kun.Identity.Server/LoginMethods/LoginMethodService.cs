@@ -308,7 +308,7 @@ internal sealed class LoginMethodService : IDisposable
         if (sso.DefaultDomain is { } code)
         {
             var tenant = await _context.Directory.GetAsync(code, ct).ConfigureAwait(false);
-            status = tenant is null || !CanSignIn(tenant) ? DomainUnavailable : HasConnectors(tenant.Id) ? DomainReady : DomainNoConnector;
+            status = tenant is null || !CanSignIn(tenant) || !await _context.AllowsWorkspaceAsync(tenant.Id, ct).ConfigureAwait(false) ? DomainUnavailable : HasConnectors(tenant.Id) ? DomainReady : DomainNoConnector;
         }
         var available = HasConnectors(null) || status == DomainReady || (await TenantsWithOwnConnectorsAsync(ct).ConfigureAwait(false)).Count > 0;
         return new(new(available, available ? null : NoConnector), status);
@@ -322,6 +322,12 @@ internal sealed class LoginMethodService : IDisposable
     // 能登录、自己 scope 里注册了连接器的企业（平台级的不算）；一分钟内的结果直接用，同一时间只有一个请求去扫。
     private async Task<IReadOnlyList<TenantDescriptor>> TenantsWithOwnConnectorsAsync(CancellationToken ct)
     {
+        if (_context.Options.SingleEnterprise)
+        {
+            var id = await _context.BoundEnterpriseAsync(ct).ConfigureAwait(false);
+            var bound = await _context.Directory.GetByIdAsync(id, ct).ConfigureAwait(false);
+            return bound is not null && CanSignIn(bound) && _registry.HasOwnConnectors(id) ? [bound] : [];
+        }
         if (Volatile.Read(ref _scanned) is { } cached && _context.Now - cached.At < ScanLifetime) return cached.Tenants;
         await _scan.WaitAsync(ct).ConfigureAwait(false);
         try

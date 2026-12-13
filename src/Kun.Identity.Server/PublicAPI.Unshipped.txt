@@ -94,3 +94,9 @@ static Kun.Identity.Server.IdentitySetupProber.BuildPostgresConnectionString(Kun
 static Kun.Identity.Server.IdentitySetupProber.BuildRedisConnectionString(Kun.Identity.Abstractions.IdentityBootstrapRedis! redis) -> string!
 static Kun.Identity.Server.IdentitySetupProber.ProbeAsync(Kun.Identity.Server.IdentitySetupProbeInput! input, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kun.Identity.Server.IdentitySetupProbeResult?>!
 static Kun.Identity.Server.MarketplaceGatewayEndpoints.MapKunMarketplace(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
+Kun.Identity.Server.IdentityServerOptions.SingleEnterprise.get -> bool
+Kun.Identity.Server.IdentityServerOptions.SingleEnterprise.init -> void
+Kun.Identity.Server.IdentityServerOptions.DefaultEnterpriseId.get -> System.Guid?
+Kun.Identity.Server.IdentityServerOptions.DefaultEnterpriseId.init -> void
+static Kun.Identity.Server.IdentityBootstrapEndpoints.BindEnterpriseAsync(System.IServiceProvider! services, System.Guid? firstOperator, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Guid?>!
+static Kun.Identity.Server.IdentityBootstrapEndpoints.ConfirmFirstOperatorAsync(System.IServiceProvider! services, string! username, Kun.Identity.Abstractions.AuthenticationProof! password, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!

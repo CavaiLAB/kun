@@ -340,8 +340,15 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
 
     // 列出此刻可登录的身份：租户必须 trial / active，成员必须 active；具备平台资格的人另有平台身份。
     // Membership 是租户 RLS 表，所以逐个租户进入作用域读取，从不绕过；租户集合取自 Person 上的登录索引。
-    private async Task<Resolution> ResolveChoicesAsync(Guid personId, Guid? tenantFilter, CancellationToken ct)
+    private async Task<Resolution> ResolveChoicesAsync(Guid personId, Guid? tenantFilter, bool switching, CancellationToken ct)
     {
+        var allowPlatform = tenantFilter is null && (!_context.Options.SingleEnterprise || switching);
+        if (_context.Options.SingleEnterprise)
+        {
+            var bound = await _context.BoundEnterpriseAsync(ct).ConfigureAwait(false);
+            if (tenantFilter.HasValue && tenantFilter != bound) return new Resolution([], false);
+            tenantFilter = bound;
+        }
         PersonRow person;
         {
             using var neutral = _context.TenantScope(null);
@@ -368,7 +375,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
                 });
             }
         }
-        if (person.PlatformAccess && tenantFilter is null) choices.Add(new TenantChoice(null, null, null, null, person.DisplayName, true, false));
+        if (person.PlatformAccess && allowPlatform) choices.Add(new TenantChoice(null, null, null, null, person.DisplayName, true, false));
         if (!person.PlatformAccess)
         {
             var pending = await OrgConsoleService.PendingChoicesAsync(_context, personId, tenantFilter, ct).ConfigureAwait(false);
@@ -380,7 +387,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
     // 第一因子（以及强制改密）通过之后的统一出口：一个身份就直接建立会话，多个身份发 5 分钟选择令牌。
     private async ValueTask<SignInResult> ContinueAsync(AuditSubject subject, AuthState state, Guid? tenantFilter, Guid? switchFrom, string? reason, bool alwaysSelect, CancellationToken ct)
     {
-        var resolution = await ResolveChoicesAsync(state.PersonId, tenantFilter, ct).ConfigureAwait(false);
+        var resolution = await ResolveChoicesAsync(state.PersonId, tenantFilter, switchFrom.HasValue, ct).ConfigureAwait(false);
         if (resolution.Choices.Count == 0)
             return await RejectAsync(subject, new Error(resolution.Blocked ? IdentityErrors.TenantNotActive : IdentityErrors.NoAvailableTenant),
                 resolution.Blocked ? "tenant_not_active" : "no_membership", state.PersonId, ct).ConfigureAwait(false);
@@ -463,7 +470,8 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
                 var tenant = await _context.WorkspaceAsync(pick.Tenant!.Value, ct).ConfigureAwait(false);
                 if (tenant is null || tenant.Status is not (TenantStatus.Active or TenantStatus.Trial)) throw IdentityAccountContext.Error(IdentityErrors.TenantNotActive);
             }
-            else if (!person.PlatformAccess) throw IdentityAccountContext.Error(IdentityErrors.NoAvailableTenant);
+            else if (!person.PlatformAccess || _context.Options.SingleEnterprise && !replaceSession.HasValue)
+                throw IdentityAccountContext.Error(IdentityErrors.NoAvailableTenant);
             // 令牌里的 identity_revision 是 Person 修订与成员修订之和：任何一侧变化都使旧令牌失效。
             var revision = person.IdentityRevision + (member?.IdentityRevision ?? 0);
             var sid = Guid.NewGuid();

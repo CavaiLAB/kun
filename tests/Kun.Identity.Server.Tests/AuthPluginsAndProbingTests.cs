@@ -189,7 +189,15 @@ public sealed class AuthPluginsAndProbingTests(PostgresFixture postgres, RedisFi
         var tempRoot = Directory.CreateTempSubdirectory("kun-setup-dir-");
         try
         {
+            host.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()["Bootstrap:DataRoots:0"] = tempRoot.FullName;
             Directory.CreateDirectory(Path.Combine(tempRoot.FullName, "existing-data"));
+            Directory.CreateSymbolicLink(Path.Combine(tempRoot.FullName, "escape"), tempRoot.Parent!.FullName);
+            foreach (var denied in new[] { tempRoot.Parent.FullName, Path.Combine(tempRoot.FullName, "escape"), Path.Combine(tempRoot.FullName, "..") })
+            {
+                var outside = await browser.Json(HttpMethod.Post, "api/identity/setup/directories", new { path = denied }, csrf: true);
+                outside.Raw.Dispose();
+                Assert.Equal(HttpStatusCode.BadRequest, outside.Status);
+            }
             var browse = await browser.Json(HttpMethod.Post, "api/identity/setup/directories", new
             {
                 path = tempRoot.FullName

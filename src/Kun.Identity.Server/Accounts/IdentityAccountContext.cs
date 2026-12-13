@@ -53,9 +53,24 @@ internal sealed class IdentityAccountContext
 
     internal ITenantDirectory Directory => Plugin.Tenancy();
 
+    internal async ValueTask<Guid> BoundEnterpriseAsync(CancellationToken ct)
+    {
+        using var neutral = TenantScope(null);
+        await using var session = await OpenAsync(ct).ConfigureAwait(false);
+        var id = await session.Context.Set<EnterpriseBindingRow>().AsNoTracking().Where(x => x.Step == 3)
+            .Select(x => x.EnterpriseId).SingleOrDefaultAsync(ct).ConfigureAwait(false);
+        if (id == Guid.Empty || Options.DefaultEnterpriseId is { } expected && id != expected) throw Error(PlatformErrors.Unavailable);
+        return id;
+    }
+
+    internal async ValueTask<bool> AllowsWorkspaceAsync(Guid id, CancellationToken ct) =>
+        !Options.SingleEnterprise || id == await BoundEnterpriseAsync(ct).ConfigureAwait(false);
+
     internal async ValueTask<TenantDescriptor?> WorkspaceAsync(Guid id, CancellationToken ct, bool preferSpaceName = false)
     {
+        if (!await AllowsWorkspaceAsync(id, ct).ConfigureAwait(false)) return null;
         var tenant = await Directory.GetByIdAsync(id, ct).ConfigureAwait(false);
+        if (Options.SingleEnterprise && tenant is null) return null;
         if (tenant is not null && !preferSpaceName) return tenant;
         using var neutral = TenantScope(null);
         await using var session = await OpenAsync(ct).ConfigureAwait(false);

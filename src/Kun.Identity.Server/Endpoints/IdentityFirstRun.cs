@@ -7,6 +7,7 @@ using Kun.Errors.AspNetCore;
 using Kun.Identity.Abstractions;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -63,6 +64,25 @@ public static class IdentityBootstrapEndpoints
         var accountService = services.GetRequiredService<IdentityAccountGate>().Service
             ?? throw new InvalidOperationException("Identity Server 尚未挂载，无法创建首位超级管理员。");
         return accountService.Accounts.PrepareFirstOperatorAsync(username, password, cancellationToken);
+    }
+
+    /// <summary>SQL 引导已完成而私有卷封口丢失时，只校验已有安装账号。决不再创建账号。</summary>
+    public static async Task ConfirmFirstOperatorAsync(IServiceProvider services, string username, AuthenticationProof password, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        var identity = services.GetRequiredService<IdentityAccountGate>().Service ?? throw new InvalidOperationException("身份服务尚未就绪。");
+        var owner = await identity.Accounts.PrepareFirstOperatorAsync(username, password, cancellationToken, existingOnly: true).ConfigureAwait(false);
+        if (await identity.OrgConsole.BindEnterpriseAsync(owner, cancellationToken).ConfigureAwait(false) is null)
+            throw IdentityAccountContext.Error(PlatformErrors.Conflict);
+    }
+
+    /// <summary>在宿主首管锁内认领默认企业。存量系统只允许按已记录的首管身份续做。</summary>
+    public static Task<Guid?> BindEnterpriseAsync(IServiceProvider services, Guid? firstOperator, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        var identity = services.GetRequiredService<IdentityAccountGate>().Service
+            ?? throw new InvalidOperationException("身份服务尚未就绪。");
+        return identity.OrgConsole.BindEnterpriseAsync(firstOperator, cancellationToken);
     }
 
     private static IResult Csrf(HttpContext http)
@@ -224,7 +244,7 @@ internal static class IdentityFirstRun
             return KunResults.Error(new Error(PlatformErrors.InputInvalid) { Pointer = "#/path" });
 
         var current = Path.GetFullPath(requested);
-        if (IsPseudoFileSystem(current))
+        if (!AllowedDirectory(current, presets))
             return KunResults.Error(new Error(PlatformErrors.InputInvalid) { Pointer = "#/path" });
 
         while (!Directory.Exists(current))
@@ -232,12 +252,12 @@ internal static class IdentityFirstRun
             var fallbackParent = Directory.GetParent(current)?.FullName;
             if (string.IsNullOrEmpty(fallbackParent) || fallbackParent == current)
             {
-                current = AppContext.BaseDirectory;
-                break;
+                return KunResults.Error(new Error(PlatformErrors.InputInvalid) { Pointer = "#/path" });
             }
             current = fallbackParent;
         }
 
+        if (!AllowedDirectory(current, presets)) return KunResults.Error(new Error(PlatformErrors.InputInvalid) { Pointer = "#/path" });
         if (!string.IsNullOrWhiteSpace(body.CreateName))
         {
             var folderName = body.CreateName.Trim();
@@ -250,7 +270,7 @@ internal static class IdentityFirstRun
             try
             {
                 var target = Path.GetFullPath(Path.Combine(current, folderName));
-                if (IsPseudoFileSystem(target))
+                if (!AllowedDirectory(target, presets))
                     return KunResults.Error(new Error(PlatformErrors.InputInvalid) { Pointer = "#/createName" });
                 Directory.CreateDirectory(target);
                 current = target;
@@ -269,7 +289,8 @@ internal static class IdentityFirstRun
                 var name = Path.GetFileName(dir);
                 if (string.IsNullOrEmpty(name) || name.StartsWith('.')) continue;
                 var full = Path.GetFullPath(dir);
-                if (IsPseudoFileSystem(full)) continue;
+                if (!AllowedDirectory(full, presets)) continue;
+                if (items.Count == 200) break;
                 items.Add(new DirectoryItemView(name, full));
             }
         }
@@ -279,9 +300,10 @@ internal static class IdentityFirstRun
         }
 
         items.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
-        if (items.Count > 200) items.RemoveRange(200, items.Count - 200);
+
 
         var parent = Directory.GetParent(current)?.FullName;
+        if (parent is not null && !AllowedDirectory(parent, presets)) parent = null;
         return Results.Json(new
         {
             current,
@@ -303,18 +325,33 @@ internal static class IdentityFirstRun
             list.Add(new DirectoryPresetView(label, full));
         }
 
-        if (configuration["Bootstrap:Directory"] is { Length: > 0 } bootstrap && Path.IsPathFullyQualified(bootstrap))
-        {
+        foreach (var root in configuration.GetSection("Bootstrap:DataRoots").GetChildren())
+            AddIfExisting("数据目录", root.Value);
+        if (list.Count == 0 && configuration["Bootstrap:Directory"] is { Length: > 0 } bootstrap && Path.IsPathFullyQualified(bootstrap))
             AddIfExisting("引导数据目录", bootstrap);
-        }
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        AddIfExisting("用户主目录", home);
-        AddIfExisting("服务运行目录", AppContext.BaseDirectory);
-        foreach (var (label, dir) in new[] { ("/data 数据盘", "/data"), ("/var/lib 系统数据", "/var/lib"), ("/opt 应用目录", "/opt"), ("/srv 服务目录", "/srv") })
-        {
-            AddIfExisting(label, dir);
-        }
         return list;
+    }
+
+    // 只允许部署配置的绝对根之内的真实目录。目录链接、隐藏目录和上跳都不跟随。
+    private static bool AllowedDirectory(string path, List<DirectoryPresetView> roots)
+    {
+        if (IsPseudoFileSystem(path)) return false;
+        foreach (var root in roots)
+        {
+            var relative = Path.GetRelativePath(root.Path, path);
+            if (Path.IsPathFullyQualified(relative)) continue;
+            var cursor = new DirectoryInfo(root.Path);
+            if (cursor.LinkTarget is not null || cursor.Parent is null) continue;
+            if (relative == ".") return true;
+            var allowed = true;
+            foreach (var segment in relative.Split(Path.DirectorySeparatorChar))
+            {
+                cursor = new DirectoryInfo(Path.Combine(cursor.FullName, segment));
+                if (segment.StartsWith('.') || cursor.LinkTarget is not null) { allowed = false; break; }
+            }
+            if (allowed) return true;
+        }
+        return false;
     }
 
     private static bool IsPseudoFileSystem(string fullPath) =>
@@ -334,7 +371,36 @@ internal static class IdentityFirstRun
             return KunResults.Error(new Error(PlatformErrors.AuthzDenied));
 
         var result = await IdentitySetupProber.ProbeAsync(body, http.RequestAborted).ConfigureAwait(false);
+        if (http.RequestServices.GetService<IIdentityBootstrapCoordinator>() is { IsDatabaseConfigured: false } &&
+            body.Target is "postgres" or "redis")
+        {
+            var key = "kun.probe." + body.Target;
+            var options = new CookieOptions { HttpOnly = true, Secure = http.Request.IsHttps, SameSite = SameSiteMode.Strict,
+                Path = Api, MaxAge = TimeSpan.FromMinutes(5) };
+            if (result?.Ok == true)
+                http.Response.Cookies.Append(key, Protector(http, key).Protect(ProbeDigest(body.Target, body.Postgres, body.Redis), TimeSpan.FromMinutes(5)), options);
+            else http.Response.Cookies.Delete(key, options);
+        }
         return result is null ? IdentityAccountEndpoints.BadInput() : Results.Json(result, IdentityAccountEndpoints.JsonOptions);
+    }
+
+    private static ITimeLimitedDataProtector Protector(HttpContext http, string key) =>
+        http.RequestServices.GetRequiredService<IDataProtectionProvider>().CreateProtector("kun.identity.install.v1", key).ToTimeLimitedDataProtector();
+
+    private static string ProbeDigest(string target, IdentityBootstrapPostgres? pg, IdentityBootstrapRedis? redis)
+    {
+        var serialized = target == "postgres" ? System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(pg)
+            : System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(redis);
+        try { return Convert.ToHexString(SHA256.HashData(serialized)); }
+        finally { CryptographicOperations.ZeroMemory(serialized); }
+    }
+
+    private static bool Confirmed(HttpContext http, string target, IdentityBootstrapPayload bootstrap)
+    {
+        var key = "kun.probe." + target;
+        if (http.Request.Cookies[key] is not { Length: > 0 and <= 1024 } value) return false;
+        try { return Protector(http, key).Unprotect(value) == ProbeDigest(target, bootstrap.Postgres, bootstrap.Redis); }
+        catch (CryptographicException) { return false; }
     }
 
     private static async Task<IResult> Create(HttpContext http)
@@ -356,6 +422,10 @@ internal static class IdentityFirstRun
             try
             {
                 ValidateBootstrapProfile(http, coordinator, body.Bootstrap);
+                if (coordinator?.IsDatabaseConfigured == false &&
+                    (!Confirmed(http, "postgres", body.Bootstrap) ||
+                     body.Bootstrap.Redis is { Enabled: true } && !Confirmed(http, "redis", body.Bootstrap)))
+                    return KunResults.Error(new Error(PlatformErrors.InputInvalid) { Pointer = "#/bootstrap/probe" });
             }
             catch (ErrorException error)
             {

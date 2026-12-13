@@ -445,8 +445,14 @@ internal static class PlatformBootstrapMode
 
         public void Dispose() => _gate.Dispose();
 
-        public bool IsCompleted => _completed;
-        public bool IsDatabaseConfigured => _completed;
+        private FileStream AcquireDeployment()
+        {
+            try { return new FileStream(Path.Combine(bootstrapDir, ".install.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) { throw new ErrorException(new Error(PlatformErrors.Conflict)); }
+        }
+
+        public bool IsCompleted => _completed || File.Exists(Path.Combine(bootstrapDir, SealedFileName));
+        public bool IsDatabaseConfigured => IsCompleted;
         public string DefaultProfile => defaultProfile;
         public IReadOnlyList<string> SupportedProfiles => supportedProfiles;
 
@@ -464,6 +470,8 @@ internal static class PlatformBootstrapMode
             await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
+                // 同一部署的多个安装进程共享私有卷。串行覆盖探测、角色凭据写入、迁移和封口。
+                using var deployment = AcquireDeployment();
                 if (_completed || File.Exists(Path.Combine(bootstrapDir, SealedFileName)))
                 {
                     _completed = true;
@@ -573,8 +581,9 @@ internal static class PlatformBootstrapMode
                         var created = await firstRun.InitializeAsync(
                             token => IdentityBootstrapEndpoints.PrepareFirstOperatorAsync(seedApp.Services, username, password, token),
                             cancellationToken).ConfigureAwait(false);
+                        // 数据库先提交、私有卷后封口。仅原安装者可用同一凭据收尾，不给任何人二次授予。
                         if (!created)
-                            return false;
+                            await IdentityBootstrapEndpoints.ConfirmFirstOperatorAsync(seedApp.Services, username, password, cancellationToken).ConfigureAwait(false);
                     }
                     finally
                     {

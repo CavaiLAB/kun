@@ -135,6 +135,10 @@ public static class PlatformIdentity
         services.Services.AddKunIdentityServer(new IdentityServerOptions
         {
             Issuer = issuer,
+            SingleEnterprise = configuration.GetValue("Identity:SingleEnterprise",
+                File.Exists(Path.Combine(configuration["Identity:PagesRoot"] ?? "", "assets", "first-run-v1.json")) ||
+                configuration[PlatformBootstrapMode.DirectoryKey] is { Length: > 0 }),
+            DefaultEnterpriseId = configuration.GetValue<Guid?>("Identity:DefaultEnterpriseId"),
             AllowLoopbackHttp = configuration.GetValue<bool>("Identity:AllowLoopbackHttp"),
             SigningCertificates = [Certificate(configuration, "Signing")],
             EncryptionCertificates = [Certificate(configuration, "Encryption")],

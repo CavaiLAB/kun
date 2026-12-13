@@ -57,76 +57,70 @@ public sealed class PlatformBootstrapModeTests(PostgresFixture postgres) : IClas
                 args));
 
             platformPort.Dispose();
-            var completedSignal = false;
-            await using (var coldHost = PlatformBootstrapMode.BuildColdStartHost(
-                args,
-                PlatformIdentity.Extend,
-                builder =>
-                {
-                    builder.Configuration.AddInMemoryCollection(settings);
-                    builder.WebHost.UseKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, platformPort.Port));
-                    PlatformIdentity.Configure(builder);
-                },
-                onCompleted: () => completedSignal = true))
+            var adminPassword = Convert.ToHexString(RandomNumberGenerator.GetBytes(20));
+            for (var attempt = 0; attempt < 2; attempt++)
             {
-                await coldHost.StartAsync(ct);
-                using var browser = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = true });
-
-                // 1. 冷启动下 /readyz 返回 503 bootstrap_pending，/login 302 跳转 /login/setup，/api/identity/setup 报告 databaseConfigured = false
-                using (var ready = await browser.GetAsync(new Uri(issuer, "readyz"), ct))
-                    Assert.Equal(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
-                using (var loginRedirect = await browser.GetAsync(new Uri(issuer, "login"), ct))
-                {
-                    Assert.Equal(HttpStatusCode.Redirect, loginRedirect.StatusCode);
-                    Assert.Equal("/login/setup", loginRedirect.Headers.Location!.OriginalString);
-                }
-
-                var status = await browser.GetFromJsonAsync<JsonElement>(new Uri(issuer, "api/identity/setup"), ct);
-                Assert.Equal("local", status.GetProperty("state").GetString());
-                Assert.False(status.GetProperty("databaseConfigured").GetBoolean());
-                Assert.Equal("standalone", status.GetProperty("defaultProfile").GetString());
-
-                // 2. 领取 CSRF 并对 PostgreSQL 发起实时探针
-                var csrf = await browser.GetFromJsonAsync<JsonElement>(new Uri(issuer, "api/identity/csrf"), ct);
-                var csrfHeader = csrf.GetProperty("header").GetString()!;
-                var csrfToken = csrf.GetProperty("token").GetString()!;
-
-                var pg = new NpgsqlConnectionStringBuilder(postgres.ConnectionString);
-                using (var probeReq = new HttpRequestMessage(HttpMethod.Post, new Uri(issuer, "api/identity/setup/probe"))
-                {
-                    Content = JsonContent.Create(new
+                // 第二轮模拟角色及成员已经落库、私有卷封口尚未写入即断电。
+                if (attempt == 1) File.Delete(Path.Combine(bootstrapDir, PlatformBootstrapMode.SealedFileName));
+                var completedSignal = false;
+                await using (var coldHost = PlatformBootstrapMode.BuildColdStartHost(
+                    args,
+                    PlatformIdentity.Extend,
+                    builder =>
                     {
-                        target = "postgres",
-                        postgres = new
-                        {
-                            host = pg.Host,
-                            port = pg.Port,
-                            database = pg.Database,
-                            username = pg.Username,
-                            password = pg.Password,
-                            sslMode = "disable"
-                        }
-                    })
-                })
+                        builder.Configuration.AddInMemoryCollection(settings);
+                        builder.WebHost.UseKestrel(kestrel => kestrel.Listen(IPAddress.Loopback, platformPort.Port));
+                        PlatformIdentity.Configure(builder);
+                    },
+                    onCompleted: () => completedSignal = true))
                 {
-                    probeReq.Headers.Add(csrfHeader, csrfToken);
-                    using var probeRes = await browser.SendAsync(probeReq, ct);
-                    Assert.Equal(HttpStatusCode.OK, probeRes.StatusCode);
-                    var probeBody = await probeRes.Content.ReadFromJsonAsync<JsonElement>(ct);
-                    Assert.True(probeBody.GetProperty("ok").GetBoolean());
-                }
+                    await coldHost.StartAsync(ct);
+                    using var browser = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = true });
 
-                // 3. 提交单机引导配置 + 初始超管账号：落盘 0600 连接文件、自动执行 EF 迁移、建超管并永久封口
-                var adminPassword = Convert.ToHexString(RandomNumberGenerator.GetBytes(20));
-                using (var setupReq = new HttpRequestMessage(HttpMethod.Post, new Uri(issuer, "api/identity/setup"))
-                {
-                    Content = JsonContent.Create(new
+                    // 1. 冷启动下 /readyz 返回 503 bootstrap_pending，/login 302 跳转 /login/setup，/api/identity/setup 报告 databaseConfigured = false
+                    using (var ready = await browser.GetAsync(new Uri(issuer, "readyz"), ct))
+                        Assert.Equal(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
+                    using (var loginRedirect = await browser.GetAsync(new Uri(issuer, "login"), ct))
                     {
-                        username = "coldbootadmin",
-                        password = adminPassword,
-                        bootstrap = new
+                        Assert.Equal(HttpStatusCode.Redirect, loginRedirect.StatusCode);
+                        Assert.Equal("/login/setup", loginRedirect.Headers.Location!.OriginalString);
+                    }
+
+                    var status = await browser.GetFromJsonAsync<JsonElement>(new Uri(issuer, "api/identity/setup"), ct);
+                    Assert.Equal("local", status.GetProperty("state").GetString());
+                    Assert.False(status.GetProperty("databaseConfigured").GetBoolean());
+                    Assert.Equal("standalone", status.GetProperty("defaultProfile").GetString());
+
+                    // 2. 领取 CSRF 并对 PostgreSQL 发起实时探针
+                    var csrf = await browser.GetFromJsonAsync<JsonElement>(new Uri(issuer, "api/identity/csrf"), ct);
+                    var csrfHeader = csrf.GetProperty("header").GetString()!;
+                    var csrfToken = csrf.GetProperty("token").GetString()!;
+
+                    var pg = new NpgsqlConnectionStringBuilder(postgres.ConnectionString);
+                    async Task RejectUnconfirmedAsync(string? database)
+                    {
+                        using var unconfirmed = new HttpRequestMessage(HttpMethod.Post, new Uri(issuer, "api/identity/setup"))
                         {
-                            profile = "standalone",
+                            Content = JsonContent.Create(new
+                            {
+                                username = "bypass", password = Convert.ToHexString(RandomNumberGenerator.GetBytes(20)),
+                                bootstrap = new { profile = "standalone", postgres = new
+                                {
+                                    host = pg.Host, port = pg.Port, database, username = pg.Username, password = pg.Password, sslMode = "disable"
+                                } }
+                            })
+                        };
+                        unconfirmed.Headers.Add(csrfHeader, csrfToken);
+                        using var rejected = await browser.SendAsync(unconfirmed, ct);
+                        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+                        if (attempt == 0) Assert.False(File.Exists(Path.Combine(bootstrapDir, PlatformBootstrapMode.PostgresSecretFileName)));
+                    }
+                    await RejectUnconfirmedAsync(pg.Database);
+                    using (var probeReq = new HttpRequestMessage(HttpMethod.Post, new Uri(issuer, "api/identity/setup/probe"))
+                    {
+                        Content = JsonContent.Create(new
+                        {
+                            target = "postgres",
                             postgres = new
                             {
                                 host = pg.Host,
@@ -135,57 +129,93 @@ public sealed class PlatformBootstrapModeTests(PostgresFixture postgres) : IClas
                                 username = pg.Username,
                                 password = pg.Password,
                                 sslMode = "disable"
-                            },
-                            redis = new { enabled = false, host = "", port = 6379 },
-                            site = new { systemName = "匠心工业智能体平台", dataDirectory = Path.Combine(bootstrapDir, "data") }
-                        }
+                            }
+                        })
                     })
-                })
-                {
-                    setupReq.Headers.Add(csrfHeader, csrfToken);
-                    using var setupRes = await browser.SendAsync(setupReq, ct);
-                    Assert.Equal(HttpStatusCode.NoContent, setupRes.StatusCode);
-                }
+                    {
+                        probeReq.Headers.Add(csrfHeader, csrfToken);
+                        using var probeRes = await browser.SendAsync(probeReq, ct);
+                        Assert.Equal(HttpStatusCode.OK, probeRes.StatusCode);
+                        var probeBody = await probeRes.Content.ReadFromJsonAsync<JsonElement>(ct);
+                        Assert.True(probeBody.GetProperty("ok").GetBoolean());
+                    }
 
-                Assert.True(completedSignal);
-                Assert.True(PlatformBootstrapMode.IsSealed(bootstrapDir));
-                var pgSecretPath = Path.Combine(bootstrapDir, PlatformBootstrapMode.PostgresSecretFileName);
-                var configJsonPath = Path.Combine(bootstrapDir, PlatformBootstrapMode.ConfigFileName);
-                Assert.True(File.Exists(pgSecretPath));
-                Assert.True(File.Exists(configJsonPath));
-                if (!OperatingSystem.IsWindows())
-                {
-                    Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(pgSecretPath));
-                }
-                // 脱敏元数据文件绝不包含数据库明文密码
-                if (!string.IsNullOrEmpty(pg.Password))
-                {
-                    Assert.DoesNotContain(pg.Password, await File.ReadAllTextAsync(configJsonPath, ct), StringComparison.Ordinal);
-                }
+                    await RejectUnconfirmedAsync("changed-after-probe");
 
-                // 再次调用 POST /api/identity/setup 永久拒绝（409 Conflict）
-                using (var repeatReq = new HttpRequestMessage(HttpMethod.Post, new Uri(issuer, "api/identity/setup"))
-                {
-                    Content = JsonContent.Create(new { username = "attacker", password = adminPassword })
-                })
-                {
-                    repeatReq.Headers.Add(csrfHeader, csrfToken);
-                    using var repeatRes = await browser.SendAsync(repeatReq, ct);
-                    Assert.Equal(HttpStatusCode.Conflict, repeatRes.StatusCode);
+                    // 3. 提交单机引导配置 + 初始超管账号：落盘 0600 连接文件、自动执行 EF 迁移、建超管并永久封口
+                    using (var setupReq = new HttpRequestMessage(HttpMethod.Post, new Uri(issuer, "api/identity/setup"))
+                    {
+                        Content = JsonContent.Create(new
+                        {
+                            username = "coldbootadmin",
+                            password = adminPassword,
+                            bootstrap = new
+                            {
+                                profile = "standalone",
+                                postgres = new
+                                {
+                                    host = pg.Host,
+                                    port = pg.Port,
+                                    database = pg.Database,
+                                    username = pg.Username,
+                                    password = pg.Password,
+                                    sslMode = "disable"
+                                },
+                                redis = new { enabled = false, host = "", port = 6379 },
+                                site = new { systemName = "单机测试平台", dataDirectory = Path.Combine(bootstrapDir, "data") }
+                            }
+                        })
+                    })
+                    {
+                        setupReq.Headers.Add(csrfHeader, csrfToken);
+                        using var setupRes = await browser.SendAsync(setupReq, ct);
+                        Assert.Equal(HttpStatusCode.NoContent, setupRes.StatusCode);
+                    }
+
+                    Assert.True(completedSignal);
+                    Assert.True(PlatformBootstrapMode.IsSealed(bootstrapDir));
+                    var pgSecretPath = Path.Combine(bootstrapDir, PlatformBootstrapMode.PostgresSecretFileName);
+                    var configJsonPath = Path.Combine(bootstrapDir, PlatformBootstrapMode.ConfigFileName);
+                    Assert.True(File.Exists(pgSecretPath));
+                    Assert.True(File.Exists(configJsonPath));
+                    if (!OperatingSystem.IsWindows())
+                    {
+                        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(pgSecretPath));
+                    }
+                    // 脱敏元数据文件绝不包含数据库明文密码
+                    if (!string.IsNullOrEmpty(pg.Password))
+                    {
+                        Assert.DoesNotContain(pg.Password, await File.ReadAllTextAsync(configJsonPath, ct), StringComparison.Ordinal);
+                    }
+
+                    // 再次调用 POST /api/identity/setup 永久拒绝（409 Conflict）
+                    using (var repeatReq = new HttpRequestMessage(HttpMethod.Post, new Uri(issuer, "api/identity/setup"))
+                    {
+                        Content = JsonContent.Create(new { username = "attacker", password = adminPassword })
+                    })
+                    {
+                        repeatReq.Headers.Add(csrfHeader, csrfToken);
+                        using var repeatRes = await browser.SendAsync(repeatReq, ct);
+                        Assert.Equal(HttpStatusCode.Conflict, repeatRes.StatusCode);
+                    }
+
+                    await coldHost.StopAsync(ct);
+
                 }
+            }
 
-                await coldHost.StopAsync(ct);
-
-                // 4. 切换到正式在线 PlatformHost（无需手工传 ConnectionFiles，自动从已封口 Bootstrap:Directory 加载），超管立即可登录！
-                Assert.False(PlatformBootstrapMode.ShouldEnterColdStart(
+            // 4. 切换到正式在线 PlatformHost（无需手工传 ConnectionFiles，自动从已封口 Bootstrap:Directory 加载），超管立即可登录！
+            Assert.False(PlatformBootstrapMode.ShouldEnterColdStart(
                     new ConfigurationBuilder().AddInMemoryCollection(settings).Build(),
                     args));
 
-                await using var onlinePlatform = PlatformIdentityHostTests.Build(args, settings, platformPort.Port);
+            await using (var onlinePlatform = PlatformIdentityHostTests.Build(args, settings, platformPort.Port))
+            {
                 await onlinePlatform.StartAsync(ct);
                 var (authBrowser, _) = GatewayTestHost.Browser(tls);
                 using var ownedBrowser = authBrowser;
                 Assert.Equal("authenticated", await PlatformIdentityHostTests.SignIn(authBrowser, issuer, "coldbootadmin", adminPassword, null, null));
+                await PlatformFirstRunTests.SwitchToPlatformAsync(authBrowser, issuer, ct);
                 await gateway.CompleteLogin(authBrowser);
                 using var tenantsRes = await authBrowser.GetAsync(new Uri(shell, "api/tenancy/tenants"), ct);
                 Assert.Equal(HttpStatusCode.OK, tenantsRes.StatusCode);

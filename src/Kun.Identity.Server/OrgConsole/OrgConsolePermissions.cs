@@ -1073,6 +1073,12 @@ internal sealed partial class OrgConsoleService
                 hasConsoleMenus,
                 isPlatform = false,
                 isAdministrator = isSpaceAdmin,
+                singleEnterprise = context.Options.SingleEnterprise,
+                subject = personId.ToString("D"),
+                tenantId = tenant.ToString("D"),
+                membershipId = pair.Member.Id.ToString("D"),
+                identityRevision = pair.Member.IdentityRevision + pair.Person.IdentityRevision,
+                ttlMs = 3000,
                 workspaceName = workspace.Name,
                 consoleMenuIds,
                 authorizedApps
@@ -1099,11 +1105,18 @@ internal sealed partial class OrgConsoleService
         return ReadAsync<object>(null, async db =>
         {
             OrgRbacConfigRow? row = null;
+            if (context.Options.SingleEnterprise)
+            {
+                var bound = await context.BoundEnterpriseAsync(ct).ConfigureAwait(false);
+                if (!string.IsNullOrEmpty(requestedTenant) && (!Guid.TryParse(requestedTenant, out var target) || bound != target))
+                    throw IdentityAccountContext.Error(Kun.Errors.PlatformErrors.AuthzDenied);
+                requestedTenant = bound.ToString("D");
+            }
             if (!string.IsNullOrWhiteSpace(requestedTenant) && Guid.TryParse(requestedTenant.Trim(), out var parsedTid))
             {
                 row = await db.Set<OrgRbacConfigRow>().FindAsync([parsedTid.ToString("D")], ct).ConfigureAwait(false);
             }
-            row ??= await db.Set<OrgRbacConfigRow>().AsNoTracking().OrderBy(r => r.TenantId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            if (!context.Options.SingleEnterprise) row ??= await db.Set<OrgRbacConfigRow>().AsNoTracking().OrderBy(r => r.TenantId).FirstOrDefaultAsync(ct).ConfigureAwait(false);
             var doc = ParseRbac(row);
 
             var authorizedApps = doc.Applications
@@ -1152,6 +1165,8 @@ internal sealed partial class OrgConsoleService
                 hasConsoleMenus = true,
                 isPlatform = true,
                 isAdministrator = true,
+                singleEnterprise = context.Options.SingleEnterprise,
+                ttlMs = 3000,
                 workspaceName = "平台管理",
                 consoleMenuIds = Array.Empty<string>(),
                 authorizedApps
@@ -1211,7 +1226,14 @@ internal sealed partial class OrgConsoleService
 
                 var templateDoc = DefaultRbac();
                 var app = templateDoc.Applications.FirstOrDefault(a => string.Equals(a.Code, appCode, StringComparison.OrdinalIgnoreCase));
-                if (app is null)
+                if (context.Options.SingleEnterprise)
+                {
+                    var bound = await context.BoundEnterpriseAsync(ct).ConfigureAwait(false);
+                    templateDoc = ParseRbac(await db.Set<OrgRbacConfigRow>().FindAsync([bound.ToString("D")], ct).ConfigureAwait(false));
+                    app = templateDoc.Applications.FirstOrDefault(a => string.Equals(a.Code, appCode, StringComparison.OrdinalIgnoreCase));
+                    if (app is { Enabled: false }) return (null, "app_not_enabled");
+                }
+                else if (app is null)
                 {
                     var anyRows = await db.Set<OrgRbacConfigRow>().AsNoTracking().Take(20).ToArrayAsync(ct).ConfigureAwait(false);
                     foreach (var row in anyRows)

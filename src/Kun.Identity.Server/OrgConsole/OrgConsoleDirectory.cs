@@ -108,6 +108,12 @@ internal sealed partial class OrgConsoleService
 
     internal async Task<object> SpacesAsync(Guid? callerTenant, CancellationToken ct)
     {
+        if (context.Options.SingleEnterprise)
+        {
+            var bound = await context.BoundEnterpriseAsync(ct).ConfigureAwait(false);
+            if (callerTenant.HasValue && callerTenant != bound) throw Missing();
+            callerTenant = bound;
+        }
         var filter = callerTenant?.ToString("D");
         var spaces = await ReadAsync(null, db => db.Set<OrgSpaceRow>().AsNoTracking().Where(x => filter == null || x.TenantId == filter)
             .OrderBy(x => x.Name).ThenBy(x => x.TenantId).ToArrayAsync(ct), ct).ConfigureAwait(false);
@@ -149,6 +155,7 @@ internal sealed partial class OrgConsoleService
 
     internal async Task RequireSpaceAsync(Guid tenant, CancellationToken ct)
     {
+        if (!await context.AllowsWorkspaceAsync(tenant, ct).ConfigureAwait(false)) throw Missing();
         var key = tenant.ToString("D");
         if (await ReadAsync(null, db => db.Set<OrgSpaceRow>().AnyAsync(x => x.TenantId == key, ct), ct).ConfigureAwait(false)) return;
         using var neutral = context.TenantScope(null);
@@ -158,25 +165,29 @@ internal sealed partial class OrgConsoleService
 
     internal async Task<SpaceView> CreateSpaceAsync(SpaceInput input, string actor, CancellationToken ct)
     {
+        if (context.Options.SingleEnterprise) throw Conflict();
         var row = await CreateSpaceCoreAsync(Code(input.Code), Required(input.Name), null, actor, false, ct).ConfigureAwait(false);
         return new SpaceView(row.TenantId, row.Code, row.Name, row.Status, 0, 0, row.CreatedAt);
     }
 
-    private async Task<OrgSpaceRow> CreateSpaceCoreAsync(string code, string name, TenantDescriptor? existing, string? actor, bool seed, CancellationToken ct)
+    private async Task<OrgSpaceRow> CreateSpaceCoreAsync(string code, string name, TenantDescriptor? existing, string? actor, bool seed, CancellationToken ct, bool ensureDefaults = false)
     {
         var stored = await ReadAsync(null, db => db.Set<OrgSpaceRow>().AsNoTracking().SingleOrDefaultAsync(x => x.Code == code, ct), ct).ConfigureAwait(false);
-        if (stored is not null) return seed ? stored : throw Conflict();
+        if (stored is not null && !ensureDefaults) return seed ? stored : throw Conflict();
+        if (stored is not null && (!stored.DirectoryBacked || existing?.Id.ToString("D") != stored.TenantId)) throw Conflict();
         var tenantKey = "org" + Hash(code)[..32];
         using var neutral = context.TenantScope(null);
         existing ??= await context.Directory.EnsureOrganizationSpaceAsync(tenantKey, name, actor ?? "kun.identity", ct).ConfigureAwait(false);
+        if (context.Options.SingleEnterprise && existing is null) throw Conflict();
         var tenant = existing?.Id ?? Guid.CreateVersion7();
         var tenantId = tenant.ToString("D");
         return await WriteAsync(tenant, async db =>
         {
             var prior = await db.Set<OrgSpaceRow>().SingleOrDefaultAsync(x => x.TenantId == tenantId || x.Code == code, ct).ConfigureAwait(false);
-            if (prior is not null) return seed ? prior : throw Conflict();
+            if (prior is not null && !ensureDefaults) return seed ? prior : throw Conflict();
+            if (prior is not null && (!prior.DirectoryBacked || prior.TenantId != tenantId)) throw Conflict();
             await DirectoryEventBatch.LockDirectoryAsync(db, tenant, ct).ConfigureAwait(false);
-            var row = new OrgSpaceRow
+            var row = prior ?? new OrgSpaceRow
             {
                 TenantId = tenantId,
                 Code = code,
@@ -185,7 +196,7 @@ internal sealed partial class OrgConsoleService
                 DirectoryBacked = existing is not null,
                 CreatedAt = context.Now
             };
-            db.Add(row);
+            if (prior is null) db.Add(row);
             var typeCodes = await db.Set<OrganizationTypeRow>().Select(x => x.Code).ToArrayAsync(ct).ConfigureAwait(false);
             foreach (var type in OrgTypes.Where(t => !typeCodes.Contains(t.Code)))
                 db.Add(new OrganizationTypeRow { TenantId = tenantId, Code = type.Code, Name = type.Name });

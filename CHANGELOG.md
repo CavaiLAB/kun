@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+- 首启引导用受保护的短时探测凭证和提交时复测确认连接，限定安装目录。单企业部署按数据库锁和不可重绑的分步记录建立默认企业、根组织、首管成员和岗位。登录、邀请与连接器统一核验企业归属，平台运营经显式身份切换进入。见 [S1-IDP-064](pm/tasks/S1-IDP-064.md)。
+
 - `Kun.Identity.Abstractions`、`Kun.Identity.Server`、`Kun.Identity.Client`、`Kun.Platform.Host` 与 `plugins/` 完成登录渠道与首次安装引导全面插件化及前后端配对组合包建设：新增 `Identity.AuthChannels` 与 `Identity.SetupProfiles` 注册表 seam，将密码、邮箱（含注册）、短信、微信小程序、企业单点登录拆为 5 个独立 `[KunPlugin]` 组件（未挂载渠道在登录目录中标记 `plugin_not_installed` 且渠道端点返回 `404`），新增初始化向导协调器 `kun.identity.setup` 与单机/集群初始化形态组件 `kun.identity.setup.standalone` / `kun.identity.setup.cluster` 及 `kun.bundle.auth-standalone` / `kun.bundle.auth-cluster` 组合包；新增 `POST /api/identity/setup/probe`（及网关 BFF 同源转发 `/auth/identity/setup/probe`）实时连接探测（含链路本地与云元数据网段 SSRF 拦截），并在 `Kun.Platform.Host` 支持未配数据库冷启动受限监听、凭据 `0600` 落盘、自动执行 EF Core 迁移、创建首位超管并写入 `bootstrap.sealed` 永久封口。见 [S1-IDP-063](pm/tasks/S1-IDP-063.md)。
 
 - `Kun.Identity.Server` 收敛最低配置管理底座菜单并补齐插拔应用独立自授权与单机运行日志接口：主系统（`mainSystem`）不再硬编码内嵌智能中心与模型服务菜单，旧版空间自动平滑裁剪历史 `dir-intelligence` 节点避免应用菜单标识冲突；随包应用清单更新为默认按需启用的 4 个官方 Cordis 插件应用（`compute_inference` 统一承载模型管理与算力推理、`intelligence_center` 独立承载智能中心、`ota_market` 承载 OTA 软件市场、`k3s_observability` 定位为 K8s 集群版可观测插件）；新增 `GET /api/integrations/audit/runtime-logs` 进程内 OpenTelemetry 单机运行日志查询接口，以及 `GET`/`PUT /api/integrations/org-console/{tenantId}/apps/{code}/grants` 单应用范围角色自授权读写接口（保存时严格隔离其他应用与底座既有授权）。见 [S1-IDP-062](pm/tasks/S1-IDP-062.md)。

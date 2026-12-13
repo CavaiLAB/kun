@@ -108,6 +108,15 @@ public sealed class VaultDirectory
                 if (saved is null || writes is not null && !prior.Steps.SequenceEqual(writes.Values.Select(x => new Step(x.Key, x.ExpectedVersion, false))) ||
                     delete && !prior.Steps[0].Delete || saved.Operation != operationId && prior.Receipts.Count != prior.Steps.Length)
                     throw Conflict();
+                if (writes is not null && prior.Receipts.Count != prior.Steps.Length)
+                {
+                    var proofs = await db.ReadAsync("SELECT proof_id, proof FROM plugin_kun_vault.entries WHERE " + Match +
+                        " AND state='Pending' AND operation_id=@id AND proof_id IS NOT NULL AND proof IS NOT NULL",
+                        r => new WrappedSecretKey(r.GetString(0), r.GetFieldValue<byte[]>(1)), ct, ("id", operationId)).ConfigureAwait(false);
+                    if (proofs.Length != 1) throw Failure(SecretErrors.IntegrityFailed);
+                    await _store.VerifyVaultIntentAsync(scope, saved.Purpose, entryId, operationId, actor!, reason!,
+                        writes.Values, proofs[0], ct).ConfigureAwait(false);
+                }
                 return prior with { Purpose = saved.Purpose };
             }
             if (!delete && writes is null) throw Failure(SecretErrors.NotFound);
@@ -131,6 +140,13 @@ public sealed class VaultDirectory
             else
                 await db.WriteAsync("UPDATE plugin_kun_vault.entries SET state=@state, operation_id=@id WHERE " + Match,
                     ct, ("state", delete ? "Deleting" : "Pending"), ("id", operationId)).ConfigureAwait(false);
+            if (writes is not null)
+            {
+                var proof = await _store.VerifyVaultIntentAsync(scope, purpose!, entryId, operationId, actor!, reason!,
+                    writes.Values, null, ct).ConfigureAwait(false);
+                await db.WriteAsync("UPDATE plugin_kun_vault.entries SET proof_id=@key, proof=@proof WHERE " + Match, ct,
+                    ("key", proof.KeyId), ("proof", proof.Value.ToArray())).ConfigureAwait(false);
+            }
             foreach (var step in steps)
             {
                 if (step.Expected == 0)
@@ -180,7 +196,7 @@ public sealed class VaultDirectory
                     VALUES (@tenant,@entry,@id,@key,@version)
                     """, ct, ("id", operationId), ("key", step.Key), ("version", actual)).ConfigureAwait(false);
             }
-            await db.WriteAsync("UPDATE plugin_kun_vault.entries SET state=@state WHERE " + Match,
+            await db.WriteAsync("UPDATE plugin_kun_vault.entries SET state=@state, proof_id=NULL, proof=NULL WHERE " + Match,
                 ct, ("state", work.Steps[0].Delete ? "Deleted" : "Active")).ConfigureAwait(false);
             return versions;
         }, ct).ConfigureAwait(false);

@@ -1,4 +1,7 @@
+using System.Buffers.Binary;
 using System.Data;
+using System.Security.Cryptography;
+using System.Text;
 using Kun.Core.MultiTenancy;
 using Kun.Data.Native;
 using Kun.Errors;
@@ -7,6 +10,45 @@ namespace Kun.Configuration.Secrets;
 
 public sealed partial class EncryptedSecretStore
 {
+    // 在写第一把密钥之前固定整批输入，防止同操作号重试时把不同批次拼在一起。
+    // 仅 Pending 期间保存经主密钥保护的校验值。独立上下文绑定域、条目和操作，不保留可离线猜测的裸摘要。
+    internal async ValueTask<WrappedSecretKey> VerifyVaultIntentAsync(string? tenantId, string purpose, string entryId, Guid operation,
+        string actor, string reason, IEnumerable<VaultChange> changes, WrappedSecretKey? saved, CancellationToken ct)
+    {
+        var context = Encoding.UTF8.GetBytes($"kun.vault/intent/v1/{tenantId ?? "platform"}/{purpose}/{entryId}/{operation:N}");
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        void Field(ReadOnlySpan<byte> bytes)
+        {
+            Span<byte> length = stackalloc byte[4];
+            BinaryPrimitives.WriteInt32BigEndian(length, bytes.Length);
+            hash.AppendData(length);
+            hash.AppendData(bytes);
+        }
+        Field(Encoding.UTF8.GetBytes(actor));
+        Field(Encoding.UTF8.GetBytes(reason));
+        var version = new byte[8];
+        foreach (var item in changes)
+        {
+            Field(Encoding.UTF8.GetBytes(item.Key));
+            BinaryPrimitives.WriteInt64BigEndian(version, item.ExpectedVersion);
+            Field(version);
+            Field(item.Value.Bytes.Span);
+        }
+        var digest = hash.GetHashAndReset();
+        try
+        {
+            if (saved is null) return await _masterKey.WrapAsync(digest, context, ct).ConfigureAwait(false);
+            var expected = await _masterKey.UnwrapAsync(saved.KeyId, saved.Value, context, ct).ConfigureAwait(false);
+            try
+            {
+                if (!CryptographicOperations.FixedTimeEquals(expected, digest)) throw Error(PlatformErrors.Conflict);
+                return saved;
+            }
+            finally { CryptographicOperations.ZeroMemory(expected); }
+        }
+        finally { CryptographicOperations.ZeroMemory(digest); }
+    }
+
     // 只有受信目录能启动带操作号的变更。禁止业务写句柄绕过目录，也不能把成员令牌路径交给目录。
     internal async ValueTask<long?> ReconcileAsync(ITenantContext tenant, string reference, Guid operationId,
         long expected, bool delete, SecretValue? value, CancellationToken ct)

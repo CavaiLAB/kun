@@ -22,6 +22,6 @@
 | `PUT bindings` | `reference, consumer, slot, bound` 登记或解除已审批引用。平台路径 `secretRef://platform/vault/<purpose>/<entryId>/<KEY>`，租户域用 `secretRef://tenant/vault/...` 相对引用。调用前先登记，业务切换完成后再解绑旧键 |
 | `POST entries/{entryId}/delete` | 带 `reason`。有引用拒绝，零引用才进入 Deleting，逐键删除后保留 Deleted 墓碑 |
 
-目录先在锁内记录 Pending 意图。每次密文变更与其操作回执同事务，按域、路径、操作号和期望版本复核。全部回执就绪后同一目录事务切到 Active。未完成时按已发布版本读，不能从密文最新版本推断结果。轮换后上一版最多可用 24 小时，下一次轮换会提前结束交接。挂载或审批缺失、回执冲突、超时、审计不可用时拒绝越权或过期读取。
+目录先在锁内记录 Pending 意图。此阶段用主密钥保护整批输入的校验值，重试须保持经办人、原因、键、版本和值一致。发布时清除校验值，已完成的操作号只返回原回执。退役旧主密钥前先完成对应的在途操作。每次密文变更与其操作回执同事务，按域、路径、操作号和期望版本复核。全部回执就绪后同一目录事务切到 Active。未完成时按已发布版本读，不能从密文最新版本推断结果。轮换后上一版最多可用 24 小时，下一次轮换会提前结束交接。挂载或审批缺失、回执冲突、超时、审计不可用时拒绝越权或过期读取。
 
 实现见 `src/Kun.Configuration.Secrets/Vault*.cs` 和 `hosts/Kun.Platform.Host/PlatformVault*.cs`。真实数据库测试见 `VaultDirectoryTests`，生产宿主、网关、登录和脱敏验证见 `PlatformVaultTests`。

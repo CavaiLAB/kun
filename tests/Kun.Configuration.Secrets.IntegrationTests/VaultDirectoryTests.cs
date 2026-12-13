@@ -78,6 +78,34 @@ public sealed class VaultDirectoryTests(PostgresFixture postgres) : IClassFixtur
     }
 
     [Fact]
+    public async Task 缺回执重试必须是同一批输入_不能拼接新旧密钥或更换经办人_发布后清除校验值()
+    {
+        await using var host = await Start();
+        var vault = host.DirectoryHandle();
+        var id = Guid.NewGuid();
+        vault.AfterCommit = InterruptAt(1);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Write(vault, id));
+        vault.AfterCommit = null;
+        using var first = Value("private-alpha");
+        using var next = Value("another-beta");
+        using var second = Value("private-beta");
+        await Expect("CONFLICT", () => Write(vault, id, 0, "another-alpha"));
+        await Expect("CONFLICT", () => vault.PublishAsync("model", "e1", "模型接入", id,
+            [new("KEY_1", 0, first), new("KEY_2", 0, next)], "operator", "rotate", Ct));
+        await Expect("CONFLICT", () => vault.PublishAsync("model", "e1", "模型接入", id,
+            [new("KEY_1", 0, first), new("KEY_2", 0, second)], "other", "rotate", Ct));
+        Assert.Single(await host.AdminRowsAsync("SELECT * FROM plugin_kun_config_secrets.operation_receipts", Ct));
+        Assert.Null(await vault.RecoverAsync("e1", id, Ct));
+        Assert.Single(await host.AdminRowsAsync("SELECT 1 FROM plugin_kun_vault.entries WHERE proof_id IS NOT NULL AND proof IS NOT NULL", Ct));
+        var values = await vault.PublishAsync("model", "e1", "模型接入", id,
+            [new("KEY_1", 0, first), new("KEY_2", 0, second)], "operator", "rotate", Ct);
+        Assert.Equal(1, values["KEY_2"]);
+        Assert.Empty(await host.AdminRowsAsync("SELECT 1 FROM plugin_kun_vault.entries WHERE proof_id IS NOT NULL OR proof IS NOT NULL", Ct));
+        await vault.SetReferenceAsync(Second, Consumer, "pool", true, Ct);
+        Assert.Equal("private-beta", await Resolve(host.VaultResolver(vault, "platform"), Second));
+    }
+
+    [Fact]
     public async Task 未发布版本不可见_交接最多一天_只保留上一版_重复轮换不增版()
     {
         await using var host = await Start();

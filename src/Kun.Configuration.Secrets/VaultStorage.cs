@@ -40,6 +40,8 @@ public static class VaultStorage
               tenant_id text, entry_id text NOT NULL, purpose text NOT NULL, display_name text NOT NULL,
               state text NOT NULL CHECK (state IN ('Pending','Active','Deleting','Deleted')), operation_id uuid NOT NULL,
               UNIQUE NULLS NOT DISTINCT (tenant_id, entry_id));
+            ALTER TABLE plugin_kun_vault.entries ADD COLUMN IF NOT EXISTS proof_id text;
+            ALTER TABLE plugin_kun_vault.entries ADD COLUMN IF NOT EXISTS proof bytea;
             CREATE TABLE IF NOT EXISTS plugin_kun_vault.keys (
               tenant_id text, entry_id text NOT NULL, name text NOT NULL, mask text NOT NULL DEFAULT '******',
               published bigint NOT NULL DEFAULT 0 CHECK (published >= 0),
@@ -79,7 +81,7 @@ public static class VaultStorage
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         command.CommandText = $$"""
-            GRANT UPDATE(state, operation_id) ON plugin_kun_vault.entries TO "{{tenantRole}}", "{{platformRole}}";
+            GRANT UPDATE(state, operation_id, proof_id, proof) ON plugin_kun_vault.entries TO "{{tenantRole}}", "{{platformRole}}";
             GRANT UPDATE(published, previous, previous_until) ON plugin_kun_vault.keys TO "{{tenantRole}}", "{{platformRole}}";
             GRANT DELETE ON plugin_kun_vault.bindings TO "{{tenantRole}}", "{{platformRole}}";
             """;

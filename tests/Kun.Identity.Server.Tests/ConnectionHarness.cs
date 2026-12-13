@@ -84,7 +84,8 @@ internal sealed class ConnectionHarness : IAsyncDisposable
         Action<FakeOAuthMcpUpstream>? configureUpstream = null,
         Action<Dictionary<string, string?>>? configureSettings = null,
         bool wireSecretAccess = true,
-        bool useSecondConnector = false, bool installTenantAuditShadow = false, ConnectionHarness? primary = null, TokenValidationParameters? gatewayValidation = null)
+        bool useSecondConnector = false, bool installTenantAuditShadow = false, ConnectionHarness? primary = null, TokenValidationParameters? gatewayValidation = null,
+        Kun.Plugin.Sdk.IFeatureGate? featureGate = null)
     {
         var scheme = gatewayValidation is null ? TestGatewayAuthHandler.SchemeName : "signed-test-gateway";
         var upstream = primary?.Upstream ?? await FakeOAuthMcpUpstream.StartAsync();
@@ -130,6 +131,7 @@ internal sealed class ConnectionHarness : IAsyncDisposable
                 builder.Configuration.AddInMemoryCollection(settings);
                 builder.Services.AddKunData<AuditDbContext>((_, options) => options.UseNpgsql(postgres.AppConnectionString).UseKunSchema(AuditDbContext.Schema));
                 builder.Services.AddSingleton<TimeProvider>(metadataClock);
+                if (featureGate is not null) builder.Services.AddSingleton(featureGate);
                 builder.Services.AddHttpContextAccessor();
                 builder.Services.AddScoped<ICurrentUser, TestGatewayCurrentUser>();
                 var authentication = builder.Services.AddAuthentication();

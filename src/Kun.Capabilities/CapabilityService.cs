@@ -15,6 +15,7 @@ using Kun.Runtime;
 using Kun.Security;
 using Kun.Tenancy;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Kun.Capabilities;
@@ -116,15 +117,28 @@ internal sealed partial class CapabilityService(IRegistryService registry, IPerm
         var principal = user.Principal!;
         var key = new ReceiptKey(principal.TenantId!, Hash(KindName(principal.Kind) + ":" + principal.Subject), item.Id, idempotencyKey);
         var fingerprint = Hash(CanonicalJson(input));
-        var (replay, claimed) = await ClaimAsync(key, fingerprint, ct).ConfigureAwait(false);
+        string? replay;
+        DateTimeOffset claimed;
+        try { (replay, claimed) = await ClaimAsync(key, fingerprint, ct).ConfigureAwait(false); }
+        catch (ErrorException) when (item.Binding.Feature is not null)
+        {
+            // 不向等待回执期间已失去许可的主体泄露幂等键的存在、冲突或分级。
+            await RequireCurrentAsync(caller, user, item, ct).ConfigureAwait(false);
+            throw;
+        }
         if (replay is not null)
         {
+            await RequireCurrentAsync(caller, user, item, ct).ConfigureAwait(false);
             using var stored = JsonDocument.Parse(replay);
             Check(user, principal);
             return new CapabilityInvocation(stored.RootElement.Clone(), true);
         }
         JsonElement output;
-        try { output = await item.Binding.InvokeAsync(caller, input, ct).ConfigureAwait(false); }
+        try
+        {
+            await RequireCurrentAsync(caller, user, item, ct).ConfigureAwait(false);
+            output = await item.Binding.InvokeAsync(caller, input, ct).ConfigureAwait(false);
+        }
         catch
         {
             await SettleAsync(key, fingerprint, claimed, null).ConfigureAwait(false);
@@ -134,6 +148,13 @@ internal sealed partial class CapabilityService(IRegistryService registry, IPerm
         var withheld = Withheld(item.Entry, text);
         await SettleAsync(key, fingerprint, claimed, new Completion(withheld is null ? text : null, withheld)).ConfigureAwait(false);
         return new CapabilityInvocation(output, false);
+    }
+
+    // 等待幂等键可能跨过关停边界。回放、首次执行均重新取目录和权限，卸载重挂不能复活旧句柄。
+    private async ValueTask RequireCurrentAsync(IPluginContext caller, ICurrentUser user, VisibleCapability item, CancellationToken ct)
+    {
+        var current = await Visible(caller, user, false, ct).ConfigureAwait(false);
+        if (!current.Any(x => x.Id == item.Id && ReferenceEquals(x.Binding, item.Binding))) throw Error(PlatformErrors.NotFound);
     }
 
     // 回执策略（组件规格 §9.5）：只有数据分级为 public / internal 且不超过 receiptMaxBytes（UTF-8 字节）的响应保存响应体；
@@ -244,6 +265,18 @@ internal sealed partial class CapabilityService(IRegistryService registry, IPerm
             if (metadata.GetProperty("requiredScopes").EnumerateArray().Any(scope => !scopes.Contains(scope.GetString()!))) continue;
             if (!metadata.TryGetProperty("requiredPermission", out var permission) || string.IsNullOrWhiteSpace(permission.GetString())) continue;
             if (!(await permissions.CheckAsync(new PermissionRequest(subject, permission.GetString()!), ct).ConfigureAwait(false)).Allow) continue;
+            var feature = binding.Feature;
+            if (feature is not null && (feature.PluginId != binding.Contract.ComponentId ||
+                !view.Any(x => x.EntryId == registration.OwnerEntryId && x.Scope == registration.Scope && x.Name == registration.Name &&
+                    x.PluginId == feature.PluginId && x.Version == feature.Version))) continue;
+            var gate = caller.Services.GetService<IFeatureGate>();
+            if (gate is null && feature is not null) continue;
+            if (gate is not null)
+            {
+                var request = new FeatureRequest("capability:" + binding.Contract.Id, feature,
+                    new FeatureSubject(subject.Id, subject.TenantId, subject.Kind, principal.MembershipId));
+                if (!(await gate.CheckAsync(request, ct).ConfigureAwait(false)).Allowed) continue;
+            }
             var item = new VisibleCapability(binding.Contract.Id, entry, binding);
             if (Current(caller, item)) result.Add(item);
         }

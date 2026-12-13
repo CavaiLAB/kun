@@ -106,7 +106,9 @@ internal sealed partial class PlatformVault
         private readonly List<SecretValue> _values = [];
         internal JsonSerializerOptions Options { get; } = new(JsonSerializerDefaults.Web)
         {
-            MaxDepth = 6, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, AllowDuplicateProperties = false
+            MaxDepth = 6,
+            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+            AllowDuplicateProperties = false
         };
 
         internal SecretInput() => Options.Converters.Add(this);

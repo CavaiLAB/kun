@@ -25,6 +25,8 @@ public interface ICrmCommands
 [KunConfigSchema("""{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false}""")]
 public sealed class CrmPlugin : IKunPlugin, IPluginLifecycleHooks
 {
+    /// <summary>部署装配时选择是否把新增客户绑定到 create，兼容没有功能项清单的独立宿主。</summary>
+    public bool GateCustomerCreation { get; init; }
     public IReadOnlyList<ServiceKey> Inject => [DataDefinition.Key, CommandPolicies.TenancyKey, CommandPolicies.AuthorizationKey, CommandPolicies.AuditKey];
     public ValueTask ApplyAsync(IPluginContext ctx, JsonElement config, CancellationToken ct)
     {
@@ -32,7 +34,7 @@ public sealed class CrmPlugin : IKunPlugin, IPluginLifecycleHooks
         if (config.ValueKind != JsonValueKind.Object || config.EnumerateObject().Any())
             throw new ErrorException(new Error(PlatformErrors.InputInvalid));
         ctx.Provide<ICrmCommands>(CrmDefinition.Key, new CrmCommands(ctx.Services.GetRequiredService<ISender>()));
-        ctx.ProvideCapability<CreateCustomerCommand, CustomerItem>();
+        ctx.ProvideCapability<CreateCustomerCommand, CustomerItem>(GateCustomerCreation ? "create" : null);
         ctx.ProvideCapability<ListCustomersQuery, CustomerPage>();
         ctx.ProvideCapability<GetCustomerQuery, CustomerItem>();
         ctx.ProvideCapability<PurgeCustomersCommand, CustomerPurgeResult>();

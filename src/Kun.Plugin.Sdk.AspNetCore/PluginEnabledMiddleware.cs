@@ -10,11 +10,28 @@ namespace Kun.Plugin.Sdk.AspNetCore;
 /// <summary>路由、认证及可信租户建立后，按 Registry 的实际 scope 视图拦截插件端点。</summary>
 public sealed class PluginEnabledMiddleware(RequestDelegate next, PluginEndpointOptions options)
 {
+    private static readonly object FeatureKey = new();
     private static readonly object EvidenceKey = new();
     /// <summary>未知、未挂载和被过滤的绑定均拒绝为相同 NOT_FOUND；不替代能力权限判定。</summary>
     public async Task InvokeAsync(HttpContext context, ITenantContext tenant)
     {
         ArgumentNullException.ThrowIfNull(context); ArgumentNullException.ThrowIfNull(tenant);
+        context.Items.Remove(FeatureKey);
+        if (context.GetEndpoint() is { } route && route.Metadata.GetMetadata<FeatureEndpoint>() is not null)
+        {
+            context.Items[FeatureKey] = route;
+            try { await WithPluginAsync(context, tenant).ConfigureAwait(false); }
+            finally { context.Items.Remove(FeatureKey); }
+            return;
+        }
+        await WithPluginAsync(context, tenant).ConfigureAwait(false);
+    }
+
+    internal static bool Routed(HttpContext context) => context.Items.TryGetValue(FeatureKey, out var value) &&
+        ReferenceEquals(value, context.GetEndpoint());
+
+    private async Task WithPluginAsync(HttpContext context, ITenantContext tenant)
+    {
         context.Items.Remove(EvidenceKey);
         var endpoint = context.GetEndpoint(); var binding = endpoint?.Metadata.GetMetadata<PluginEndpointBinding>();
         if (binding is null) { await next(context).ConfigureAwait(false); return; }

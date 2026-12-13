@@ -8,6 +8,10 @@
 
 ## [Unreleased]
 
+- 平台宿主增加按部署冻结的组件功能清单。平台限制、租户选择与安装审批各存一处，目录、调用、HTTP、授权回调和独立服务都在执行前重检。见[功能项策略](docs/prd/specs/feature-policy.md)与[宿主配置](hosts/Kun.Platform.Host/README.md)。
+
+- 增加 [kun.vault](plugins/kun.vault/README.md) 目录和跨故障恢复回执。在线读取同时核对声明、批准、用途与绑定，轮换后旧版仅有 24 小时交接窗口。见 [S1-CFG-014](pm/tasks/S1-CFG-014.md)。
+
 - 首启引导用受保护的短时探测凭证和提交时复测确认连接，限定安装目录。单企业部署按数据库锁和不可重绑的分步记录建立默认企业、根组织、首管成员和岗位。登录、邀请与连接器统一核验企业归属，平台运营经显式身份切换进入。见 [S1-IDP-064](pm/tasks/S1-IDP-064.md)。
 
 - `Kun.Identity.Abstractions`、`Kun.Identity.Server`、`Kun.Identity.Client`、`Kun.Platform.Host` 与 `plugins/` 完成登录渠道与首次安装引导全面插件化及前后端配对组合包建设：新增 `Identity.AuthChannels` 与 `Identity.SetupProfiles` 注册表 seam，将密码、邮箱（含注册）、短信、微信小程序、企业单点登录拆为 5 个独立 `[KunPlugin]` 组件（未挂载渠道在登录目录中标记 `plugin_not_installed` 且渠道端点返回 `404`），新增初始化向导协调器 `kun.identity.setup` 与单机/集群初始化形态组件 `kun.identity.setup.standalone` / `kun.identity.setup.cluster` 及 `kun.bundle.auth-standalone` / `kun.bundle.auth-cluster` 组合包；新增 `POST /api/identity/setup/probe`（及网关 BFF 同源转发 `/auth/identity/setup/probe`）实时连接探测（含链路本地与云元数据网段 SSRF 拦截），并在 `Kun.Platform.Host` 支持未配数据库冷启动受限监听、凭据 `0600` 落盘、自动执行 EF Core 迁移、创建首位超管并写入 `bootstrap.sealed` 永久封口。见 [S1-IDP-063](pm/tasks/S1-IDP-063.md)。

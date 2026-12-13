@@ -208,7 +208,8 @@ public sealed class PlatformHostComposition
                 .Select(policy => policy.Create(Builder.Configuration, bindings)).ToArray();
             services.AddKunSecrets(new SecretResolverOptions
             {
-                MountRoot = mount, Bindings = bindings,
+                MountRoot = mount,
+                Bindings = bindings,
                 Policies = Vault?.Policies(composed, policies) ?? policies,
                 Vault = () => Vault?.Current
             });
@@ -223,6 +224,7 @@ public sealed class PlatformHostComposition
         });
         foreach (var entry in composed.Snapshot.Entries)
             composed.Components[entry.Id].Register?.Invoke(new PlatformServices(services, Builder.Configuration, settings, entry));
+        PlatformFeatures.Register(services, Builder.Configuration, composed);
         services.AddSingleton(sp => new PlatformRuntime(sp, composed));
         services.AddHostedService(sp => sp.GetRequiredService<PlatformRuntime>());
     }

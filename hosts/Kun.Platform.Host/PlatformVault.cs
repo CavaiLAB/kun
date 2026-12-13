@@ -86,7 +86,10 @@ internal sealed partial class PlatformVault
         if (identity.Entry.Plugin != id || !_consumers.TryGetValue(id, out var policy)) throw Invalid();
         return new SecretResolverFactory(new SecretResolverOptions
         {
-            MountRoot = _mount, Policies = [policy], Vault = () => Current, PrivateVaultHost = true
+            MountRoot = _mount,
+            Policies = [policy],
+            Vault = () => Current,
+            PrivateVaultHost = true
         }, identity.Services.GetRequiredService<ISecretAccessObserver>()).ForHost(id, tenant);
     }
 
@@ -147,7 +150,8 @@ internal sealed partial class PlatformVault
             IPluginContext Context() => loader.GetContext("owner", ScopeKey.Global);
             var store = new EncryptedSecretStore(Context, new EncryptedSecretStoreOptions
             {
-                TenantBinding = Bindings[0], PlatformBinding = Bindings[1]
+                TenantBinding = Bindings[0],
+                PlatformBinding = Bindings[1]
             }, Master(_currentKey), ctx.Services.GetRequiredService<ISecretAccessObserver>());
             ctx.Effect(() => provider.DisposeAsync());
             ctx.Effect(() => loader.DisposeAsync());

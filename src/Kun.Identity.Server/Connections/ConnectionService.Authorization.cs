@@ -72,6 +72,10 @@ internal sealed partial class ConnectionService
             {
                 await using var publishing = await _context.OpenAsync(ct).ConfigureAwait(false);
                 await using var publishTransaction = await publishing.Context.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct).ConfigureAwait(false);
+                // 在最终发布事务内取得策略共享锁，与关闭操作建立提交顺序。业务校验的锁仍由外层事务持有。
+                if (!await FeatureAsync(CreateOperation, caller.PersonId, tenantId, membershipId, connector.Id, ct,
+                    publishTransaction.GetDbTransaction()).ConfigureAwait(false))
+                    throw IdentityAccountContext.Error(IdentityErrors.ConnectionNotEnabled);
                 var finishedAt = _context.Now;
                 var updated = await IdentitySql.ExecuteAsync(publishing.Context, $"""
                     UPDATE {IdentitySql.ConnectorFlows} SET status = '{FlowCompleted}', completed_at = @now

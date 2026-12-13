@@ -171,6 +171,8 @@ internal sealed partial class ConnectionService : IDisposable
             return new(null, null, null, new Error(PlatformErrors.InputInvalid), null);
         if (caller.TenantId is not { } tenantId || caller.MembershipId is not { } membershipId)
             return new(null, null, null, new Error(IdentityErrors.ConnectionNotEnabled), null);
+        if (!await FeatureAsync(CreateOperation, caller.PersonId, tenantId, membershipId, connector.Id, ct).ConfigureAwait(false))
+            return new(null, null, null, new Error(IdentityErrors.ConnectionNotEnabled), null);
         var settingRevision = await EnabledRevisionAsync(tenantId, connector.Id, ct).ConfigureAwait(false);
         if (settingRevision is null)
             return new(null, null, null, new Error(IdentityErrors.ConnectionNotEnabled), null);
@@ -348,6 +350,11 @@ internal sealed partial class ConnectionService : IDisposable
             return new(flow.Id, null);
         }
 
+        if (!await FeatureAsync(CreateOperation, personId, tenantId, membershipId, connector.Id, ct).ConfigureAwait(false))
+        {
+            await FailFlowAsync(flow.Id, IdentityErrors.ConnectionNotEnabled, ct).ConfigureAwait(false);
+            return new(flow.Id, null);
+        }
         ConnectionTokenExchange exchanged;
         try
         {
@@ -416,10 +423,10 @@ internal sealed partial class ConnectionService : IDisposable
             await IdentitySql.LockAsync(db, $"conn:{tenantId:D}:{membershipId:D}:{connectorId}", ct).ConfigureAwait(false);
             var candidates = await IdentitySql.QueryAsync(db, $"""
                 SELECT id FROM {IdentitySql.ConnectionGrants}
-                WHERE membership_id = @member AND connector_id = @connector
+                WHERE membership_id = @member AND person_id = @person AND connector_id = @connector
                   AND (status <> '{ConnectionGrantStatuses.Disconnecting}' OR revoke_reason = '{ConnectionRevokeReasons.Self}')
                 ORDER BY (status = '{ConnectionGrantStatuses.Disconnecting}'), connected_at DESC LIMIT 1 FOR UPDATE
-                """, reader => reader.GetGuid(0), ct, ("member", membershipId), ("connector", connectorId)).ConfigureAwait(false);
+                """, reader => reader.GetGuid(0), ct, ("member", membershipId), ("person", caller.PersonId), ("connector", connectorId)).ConfigureAwait(false);
             if (candidates.Count == 0) throw IdentityAccountContext.Error(PlatformErrors.NotFound);
             grantId = candidates.Single();
             var grant = await db.ConnectionGrants.SingleAsync(row => row.Id == grantId, ct).ConfigureAwait(false);

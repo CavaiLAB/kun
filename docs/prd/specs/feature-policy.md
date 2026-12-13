@@ -1,6 +1,6 @@
 # 组件功能项策略与执行重检
 
-本文补充[运行时需求](../07-s1-foundation.md)第 7.2.1 节，描述待实现的行为。沿用[组件模型](component-model.md)的挂载与修订边界和[远程鉴权](authz-remote-interface.md)的主体与资源约束。
+本文补充[运行时需求](../07-s1-foundation.md)第 7.2.1 节，描述功能项的执行契约。部署清单和端口见[宿主配置](../../../hosts/Kun.Platform.Host/README.md)。沿用[组件模型](component-model.md)的挂载与修订边界和[远程鉴权](authz-remote-interface.md)的主体与资源约束。
 
 ## 1 控制对象
 

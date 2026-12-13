@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Kun.Configuration;
+using Kun.Plugin.Sdk;
 using Kun.Testing.Containers;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,6 +14,83 @@ namespace Kun.Identity.Server.Tests;
 public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private static CancellationToken Ct => ConnectionSupport.Ct;
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task 功能项在兑换前或最终发布前关闭_撤回暂存凭据且不发布(bool commit, bool offline)
+    {
+        var gate = new ClosingGate(commit, offline);
+        await using var harness = await ConnectionHarness.StartAsync(postgres, featureGate: gate);
+        await harness.EnableConnectorAsync(harness.Alice);
+        var browser = await harness.SignedInBrowserAsync(harness.Alice.Phone, harness.Alpha.Id);
+        var (flow, _) = await harness.BeginAndApproveCallbackAsync(browser);
+        Assert.Equal("CONNECTION_NOT_ENABLED", await harness.Host.Text(
+            "SELECT error_code FROM plugin_kun_identity.connector_flows WHERE id = @id AND status = 'failed'", ("id", flow)));
+        Assert.Equal(commit ? 1 : 0, harness.Upstream.TokenExchanges.Count);
+        Assert.Equal(commit ? 2 : 0, harness.Upstream.Revocations.Count);
+        Assert.Equal(commit, gate.CheckedCommit);
+        Assert.Equal(0, harness.Secrets.TenantReferenceCount);
+        Assert.Equal("0", await harness.Host.Text("SELECT count(*) FROM plugin_kun_identity.connection_grants"));
+        Assert.DoesNotContain(await harness.ConnectionAuditsAsync(), record => record.CapabilityId == ConnectionAudit.ConnectCapability);
+    }
+
+    [Fact]
+    public async Task 整包停用后恢复通道只撤销本租户本人既有授权()
+    {
+        var gate = new PackageGate();
+        await using var harness = await ConnectionHarness.StartAsync(postgres, featureGate: gate);
+        await harness.EnableConnectorAsync(harness.Alice);
+        var alice = await harness.SignedInBrowserAsync(harness.Alice.Phone, harness.Alpha.Id);
+        await harness.BeginAndApproveCallbackAsync(alice);
+        gate.Open = false;
+        var bob = await harness.SignedInBrowserAsync(harness.Bob.Phone, harness.Alpha.Id);
+        var beta = await harness.SignedInBrowserAsync(harness.BetaUser.Phone, harness.Beta.Id);
+        const string path = "api/identity/recovery/connections/example-mcp:disconnect";
+        var (hidden, _, view) = await alice.Json(HttpMethod.Get, "api/identity/connections");
+        view.Dispose();
+        Assert.Equal(HttpStatusCode.NotFound, hidden);
+        foreach (var other in new[] { bob, beta })
+        {
+            var (_, _, denied) = await other.Json(HttpMethod.Post, path);
+            denied.Dispose();
+            Assert.Equal("1", await Active());
+        }
+        var (status, _, response) = await alice.Json(HttpMethod.Post, path);
+        response.Dispose();
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("0", await Active());
+        Assert.Single(harness.Upstream.TokenExchanges);
+        Task<string> Active() => harness.Host.Text("SELECT count(*) FROM plugin_kun_identity.connection_grants WHERE status='active'");
+    }
+
+    private sealed class PackageGate : IFeatureGate
+    {
+        internal bool Open { get; set; } = true;
+        public FeatureBinding? BindingFor(string operation) => new("acme.test", "1.0.0", operation);
+        public ValueTask<FeatureDecision> CheckAsync(FeatureRequest request, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(new FeatureDecision(Open, "test", "test", 1, 1, "test"));
+        public ValueTask<FeatureDecision> CheckForCommitAsync(FeatureRequest request, System.Data.Common.DbTransaction transaction,
+            CancellationToken cancellationToken = default) => CheckAsync(request, cancellationToken);
+    }
+
+    private sealed class ClosingGate(bool commit, bool offline) : IFeatureGate
+    {
+        private int _checks;
+        internal bool CheckedCommit { get; private set; }
+        public FeatureBinding? BindingFor(string operation) => operation == "connections.connect" ? new("acme.test", "1.0.0", "connect") : null;
+        public ValueTask<FeatureDecision> CheckAsync(FeatureRequest request, CancellationToken cancellationToken = default) =>
+            Result(request.Operation != "connections.connect" || ++_checks == 1 || commit);
+        public ValueTask<FeatureDecision> CheckForCommitAsync(FeatureRequest request, System.Data.Common.DbTransaction transaction,
+            CancellationToken cancellationToken = default)
+        {
+            CheckedCommit = request.Subject is { Kind: "user", TenantId: not null, MembershipId: not null } &&
+                transaction.Connection is not null && transaction.IsolationLevel == System.Data.IsolationLevel.Serializable;
+            return offline ? throw new IOException() : Result(false);
+        }
+        private static ValueTask<FeatureDecision> Result(bool allow) => ValueTask.FromResult(new FeatureDecision(allow, "test", "test", 1, 1, "test"));
+    }
 
     [Theory]
     [InlineData(false)]

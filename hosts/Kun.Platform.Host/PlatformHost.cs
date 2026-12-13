@@ -154,6 +154,7 @@ public static class PlatformHost
         app.MapGet("/healthz", () => Results.Text("ok")).AllowAnonymous().ExcludeFromDescription();
         app.MapGet("/readyz", () => runtime.IsReady ? Results.Text("ready") : Results.Text("starting", statusCode: StatusCodes.Status503ServiceUnavailable))
             .AllowAnonymous().ExcludeFromDescription();
+        PlatformFeatures.Map(app, runtime);
         foreach (var map in composition.Endpoints) map(app, runtime);
         // 运营端点组：不加路由前缀，只给组里每个端点加运营受众元数据，认证按匹配到的端点选方案（GatewayS2s.Select）。
         var operations = app.MapGroup("").WithMetadata(OperationsAudience.Instance);

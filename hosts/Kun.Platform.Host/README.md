@@ -231,3 +231,77 @@ dotnet run --project hosts/Kun.Platform.Host -c Release -- --bootstrap-operator 
 安装者从回环直连，或经 HTTPS 用仅部署人可读的安装密钥登录。可选的 `Bootstrap:DataRoots` 数组限定选择器可读写的绝对目录，缺省只允许引导目录，不跟随目录链接。冷启先向 `/api/identity/setup/probe` 实测 PostgreSQL 与开启的 Redis，五分钟内带同源 HttpOnly 凭证提交相同参数，服务端再次探测。提交遇到 409 时重取 setup 状态，只有 complete 才算完成。
 
 空目录使用租户状态机创建企业。存量仅认领唯一有效企业，多个候选需明确给出 `Identity:DefaultEnterpriseId`。引导在平台角色锁与部署绑定锁内保存企业、首管和成员 ID，依次建立空间、成员、根组织岗位，最后提交平台角色。中断时使用原账号凭据重试。已有角色时沿持久检查点续做，完成后不会复活已撤销成员。普通登录只进入该企业；运营者通过 `session/switch` 取得选择票据后显式选择平台身份，仍需独立通过运营授权检查。
+
+## 功能项部署与执行
+
+交付文件由部署方在镜像或只读卷中维护。启动前一起设置 `Features:DeliveryFile` 绝对路径和 `Features:Deployment` 修订标识。宿主在启动时校验文件、真实装载的 Provider 修订与操作映射，进程中只保存只读视图。替换文件需要重新部署。两者都缺省时，同进程身份使用 [PlatformFeatures.cs](PlatformFeatures.cs) 内置的连接操作上限。缺少身份组件又没有功能声明的旧部署仍按原权限执行。
+
+下例是该身份版本的完整外部声明。`meaning` 是跨版本稳定的语义标识。`allowed` 只能收窄声明。必选项必须交付、默认开启且不可改。普通操作绑定可以带权限点，远程操作还要指定唯一服务主体。可调用能力把完整能力 ID 放进 `capabilities`，在组件代码中使用 `ProvideCapability<TRequest,TResponse>("功能项 ID")`。预装项必须与真实 Provider 同 ID 同版本。受生命周期管理的扩展将 `preinstalled` 置为 `false` 并声明宿主提供的运行组件，必须另有有效安装、健康修订与批准。声明多版本时每个普通操作只有一个生效目标。
+
+```json
+{
+  "deployment": "identity-v1",
+  "components": [
+    {
+      "pluginId": "kun.identity.server",
+      "version": "1.3.0",
+      "provider": "kun.identity.server",
+      "providerVersion": "1.3.0",
+      "preinstalled": true,
+      "allowed": [
+        "connect",
+        "view",
+        "manage"
+      ],
+      "features": {
+        "connect": {
+          "meaning": "connections.create",
+          "required": false,
+          "default": true,
+          "configurableBy": [
+            "platform",
+            "tenant"
+          ],
+          "capabilities": []
+        },
+        "view": {
+          "meaning": "connections.self",
+          "required": true,
+          "default": true,
+          "configurableBy": [],
+          "capabilities": []
+        },
+        "manage": {
+          "meaning": "connections.configure",
+          "required": false,
+          "default": true,
+          "configurableBy": [
+            "platform"
+          ],
+          "capabilities": []
+        }
+      },
+      "operations": {
+        "connections.connect": {
+          "featureId": "connect"
+        },
+        "connections.view": {
+          "featureId": "view"
+        },
+        "connections.manage": {
+          "featureId": "manage",
+          "permission": "kun.identity.server:connection:manage"
+        }
+      }
+    }
+  ]
+}
+```
+
+平台管理员和租户管理员分别使用 `/api/registry/features/platform/{pluginId}/{version}/{featureId}` 与 `/api/registry/features/tenant/{pluginId}/{version}/{featureId}`。GET 读取 `revision` 与 `enabled`，PUT 提交同样两字段，首次修订为 0，清空覆盖值传 `null`。平台使用显式运营身份，租户管理要求当前租户的 `kun.registry:scope:read` 或 `kun.registry:scope:write`。追加 `/status/{revision}` 查询提交进度。收窄从主库读回修订后保守计时，放宽没有逐实例证据时返回 `unconfirmed`。执行每次核对主库，离线、过期、已见新修订后迟到的旧证明都拒绝。部署必须让策略库与即时截止操作使用同一个 PostgreSQL 主库锁域。主从切换前必须保证已确认提交全部保留，否则先隔离流量，核对回执和审计后再恢复。
+
+安装决策由当前租户授权用户向 `PUT /api/lifecycle/features/{pluginId}/{version}` 提交 `featureId`、`approved`、`basis` 和 `expectedSequence`。GET 在同一路径后加 `/{featureId}` 查询。首次开通的交付范围与开通审计同事务写入，开关另算。安装升级、回切、卸载和清除的行为见[策略规范](../../docs/prd/specs/feature-policy.md)。审批和策略的迁移与现有 Registry、Lifecycle 迁移一并执行，先完成迁移和受限登录的授权再滚动启动副本。
+
+普通路由在原有权限点及归属检查外追加 `RequireKunFeature`。独立服务在可信网络中直接调用宿主 `POST /api/authz/features/check`，用 `RemoteFeatureClient` 从自身凭据提供器取得网关签给平台受众的用户断言和同租户服务断言。两份凭据仅走受保护的服务通道，禁止浏览器转交服务凭据或记录请求头。正文只有 `operation`、`target`、`resourceId` 和单次 `nonce`。客户端前后核验本地资源归属，3 秒内无有效答复即拒绝。不得将内部修订和诊断透传给普通用户。连接器兑换与授权发布前各自重检，停用后成员仍可经 `POST /api/identity/recovery/connections/{connectorId}:disconnect` 撤销本人授权。
+
+真实宿主例子见[跨端验证](../../tests/Kun.Platform.Host.Tests/PlatformHostTests.Features.cs)。授权回调与恢复的中断测试见[连接器测试](../../tests/Kun.Identity.Server.Tests/ConnectionAuthorizationTests.cs)。

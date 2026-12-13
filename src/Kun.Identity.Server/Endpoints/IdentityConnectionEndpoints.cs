@@ -32,6 +32,8 @@ internal static class IdentityConnectionEndpoints
         endpoints.MapGet(CallbackPrefix + "{connectorId}", (Delegate)Callback);
         endpoints.MapGet(prefix + "/connection-flows/{flow}", (Delegate)Flow);
         endpoints.MapPost(prefix + "/connections/{connectorId}:disconnect", (Delegate)Disconnect);
+        // 身份服务保留的本人恢复入口，不依赖连接器组件的装配或新增授权策略。
+        endpoints.MapPost(prefix + "/recovery/connections/{connectorId}:disconnect", (Delegate)Disconnect);
     }
 
     // ---- 请求与响应 ----
@@ -95,6 +97,8 @@ internal static class IdentityConnectionEndpoints
     {
         if (Accounts(http) is not { } accounts) return NotFound();
         if (await CallerAsync(http, accounts).ConfigureAwait(false) is not { } caller) return Unauthenticated();
+        if (caller.TenantId is { } tenant && caller.MembershipId is { } member &&
+            !await accounts.Connections.FeatureAsync("connections.view", caller.PersonId, tenant, member, null, http.RequestAborted).ConfigureAwait(false)) return NotFound();
         var items = await accounts.Connections.ListMemberConnectionsAsync(caller.TenantId, caller.MembershipId, http.RequestAborted).ConfigureAwait(false);
         return Results.Json(RenderList(items), IdentityAccountEndpoints.JsonOptions);
     }

@@ -107,6 +107,9 @@ public sealed class ClusterObservabilityTests(PostgresFixture postgres) : IClass
         Assert.Equal(6, obsApp.GetProperty("menuCount").GetInt32());
         Assert.Equal(6, obsApp.GetProperty("buttonCount").GetInt32());
 
+        var disabled = await OrgConsoleTests.RequestAsync(tenantAdmin, HttpMethod.Get, "api/integrations/cluster-observability/nodes");
+        Assert.Equal(HttpStatusCode.Forbidden, disabled.Status);
+
         var installObs = await OrgConsoleTests.RequestAsync(opBrowser.Http, HttpMethod.Put,
             $"api/integrations/org-console/{tenant}/apps/k3s_observability",
             new { name = "K3s 节点与可观测中心", enabled = true });

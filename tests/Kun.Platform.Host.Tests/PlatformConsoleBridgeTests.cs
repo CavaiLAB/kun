@@ -162,6 +162,9 @@ public sealed class PlatformConsoleBridgeTests
             var selected = await Post("login/select", new { ticket = choice.GetProperty("ticket").GetString(), membership_id = (string?)null });
             Assert.Equal("authenticated", selected.GetProperty("status").GetString());
             var platformAccess = await browser.GetFromJsonAsync<JsonElement>("api/integrations/console-access", ct);
+            var operatorSession = await browser.GetFromJsonAsync<JsonElement>("auth/session", ct);
+            foreach (var key in new[] { "subject", "identityRevision" })
+                Assert.Equal(operatorSession.GetProperty(key).GetRawText(), platformAccess.GetProperty(key).GetRawText());
             Assert.True(platformAccess.GetProperty("isPlatform").GetBoolean());
             Assert.True(platformAccess.GetProperty("isAdministrator").GetBoolean());
             using var runtimeLogs = await browser.GetAsync(logPath, ct);

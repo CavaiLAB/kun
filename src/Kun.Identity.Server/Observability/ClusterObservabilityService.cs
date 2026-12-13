@@ -42,16 +42,10 @@ internal sealed class ClusterObservabilityService(IdentityAccountContext context
     private IDataProtector Protector() =>
         context.Plugin.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector(ProtectorPurpose);
 
-    internal async Task<bool> CanWriteAsync(bool isPlatformOperator, Guid? tenantId, Guid? personId, string requiredButton, CancellationToken ct)
+    internal async Task<bool> CanWriteAsync(bool isPlatformOperator, IReadOnlySet<string> buttons, string requiredButton, CancellationToken ct)
     {
-        if (isPlatformOperator)
-        {
-            return true;
-        }
-        if (tenantId is null || personId is null)
-        {
-            return false;
-        }
+        if (!buttons.Contains(requiredButton)) return false;
+        if (isPlatformOperator) return true;
 
         // 多租户集群版写操作（节点 Cordon/Uncordon 与全局监控栈配置）仅允许平台运营超管；
         // 单租户单机版允许拥有对应按钮权限的唯一空间超级管理员操作。
@@ -64,20 +58,7 @@ internal sealed class ClusterObservabilityService(IdentityAccountContext context
         using var neutral = context.TenantScope(null);
         await using var session = await context.OpenAsync(ct).ConfigureAwait(false);
         var spaceCount = await session.Context.Set<OrgSpaceRow>().AsNoTracking().CountAsync(ct).ConfigureAwait(false);
-        if (spaceCount > 1)
-        {
-            return false;
-        }
-
-        var orgConsole = context.Plugin.Services.GetService<IdentityAccountGate>()?.Service?.OrgConsole;
-        if (orgConsole is null)
-        {
-            return false;
-        }
-        var (snapshot, err) = await orgConsole.GetAppPermissionsSnapshotAsync(
-            "k3s_observability", personId.Value, tenantId, null, null, 0, ct).ConfigureAwait(false);
-        return err is null && snapshot is not null &&
-            (snapshot.IsAdministrator || snapshot.Buttons.Contains(requiredButton, StringComparer.OrdinalIgnoreCase));
+        return spaceCount == 1;
     }
 
     internal async Task<object> GetOverviewAsync(bool canManageNodes, bool canManageStack, CancellationToken ct)

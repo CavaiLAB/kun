@@ -1086,7 +1086,7 @@ internal sealed partial class OrgConsoleService
         }, ct).ConfigureAwait(false);
     }
 
-    internal Task<object> EvaluatePlatformConsoleAccessAsync(bool allow, string? requestedTenant, CancellationToken ct)
+    internal Task<object> EvaluatePlatformConsoleAccessAsync(bool allow, string subject, long identityRevision, string? requestedTenant, CancellationToken ct)
     {
         if (!allow)
         {
@@ -1165,6 +1165,10 @@ internal sealed partial class OrgConsoleService
                 hasConsoleMenus = true,
                 isPlatform = true,
                 isAdministrator = true,
+                subject,
+                identityRevision,
+                tenantId = (string?)null,
+                membershipId = (string?)null,
                 singleEnterprise = context.Options.SingleEnterprise,
                 ttlMs = 3000,
                 workspaceName = "平台管理",

@@ -45,7 +45,7 @@ internal static class OrgConsoleEndpoints
                 .AuthorizeAsync(new SuperadminAccess(new AuthorizationSubject(principal.Subject, null, "user"),
                     "kun.identity.server:integration:read", null, http.Request.Path, "api"), ct).ConfigureAwait(false);
             var requestedTenant = http.Request.Query["tenantId"].FirstOrDefault();
-            return Results.Json(await Service(http).EvaluatePlatformConsoleAccessAsync(decision.Allow, requestedTenant, ct).ConfigureAwait(false), OrgConsoleService.Json);
+            return Results.Json(await Service(http).EvaluatePlatformConsoleAccessAsync(decision.Allow, principal.Subject, principal.IdentityRevision ?? 0, requestedTenant, ct).ConfigureAwait(false), OrgConsoleService.Json);
         });
 
         selfRoutes.MapGet("/apps/{appCode}/me/permissions", async (HttpContext http, string appCode, CancellationToken ct) =>

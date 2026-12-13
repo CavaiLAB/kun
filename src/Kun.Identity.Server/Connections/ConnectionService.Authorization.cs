@@ -35,7 +35,7 @@ internal sealed partial class ConnectionService
             ConnectedAt = now
         };
 
-        var commitStarted = false;
+        var tokensPersisted = false;
         // 两个事务锁一直持有到发布或回滚：同一成员的重连串行，后台也不能在入库中途清理这个引用。
         try
         {
@@ -50,6 +50,7 @@ internal sealed partial class ConnectionService
             if (!string.Equals(stored.Reference, reference, StringComparison.Ordinal) || stored.Version < 1)
                 throw IdentityAccountContext.Error(PlatformErrors.Unavailable);
 
+            tokensPersisted = true;
             await CheckAuthorizationAsync(db, flow, caller, connector, tenantId, membershipId, ct).ConfigureAwait(false);
             await IdentitySql.LockAsync(db, $"conn-flow:{flow.Id:D}", ct).ConfigureAwait(false);
             var owned = await IdentitySql.QueryAsync(db, $"""
@@ -91,7 +92,6 @@ internal sealed partial class ConnectionService
                 await IdentitySql.ExecuteAsync(publishing.Context, $"DELETE FROM {IdentitySql.ConnectionRevocations} WHERE grant_id = @id AND owner_tenant_id = @tenant", ct,
                     ("id", grantId), ("tenant", tenantId)).ConfigureAwait(false);
                 await _audit.ConnectAsync(tenantId, caller.PersonId, membershipId, connector.Id, grantId, issued.Scopes, ct, publishTransaction.GetDbTransaction()).ConfigureAwait(false);
-                commitStarted = true;
                 await publishTransaction.CommitAsync(ct).ConfigureAwait(false);
                 return true;
             }, ct).ConfigureAwait(false);
@@ -105,7 +105,7 @@ internal sealed partial class ConnectionService
                 ErrorException failure when AllowedFlowErrorCodes.Contains(failure.Error.Code.Code) => failure.Error.Code,
                 _ => PlatformErrors.Unavailable
             };
-            await AbortAuthorizationAsync(tenantId, grantId, connector, bundle, commitStarted).ConfigureAwait(false);
+            await AbortAuthorizationAsync(tenantId, grantId, connector, bundle, tokensPersisted).ConfigureAwait(false);
             await FailFlowAsync(flow.Id, code, CancellationToken.None).ConfigureAwait(false);
             if (ct.IsCancellationRequested) ct.ThrowIfCancellationRequested();
         }
@@ -163,7 +163,7 @@ internal sealed partial class ConnectionService
             throw IdentityAccountContext.Error(PlatformErrors.Unauthenticated);
     }
 
-    private async Task AbortAuthorizationAsync(Guid tenantId, Guid grantId, ConnectorRegistration connector, ConnectionTokenBundle bundle, bool commitStarted)
+    private async Task AbortAuthorizationAsync(Guid tenantId, Guid grantId, ConnectorRegistration connector, ConnectionTokenBundle bundle, bool tokensPersisted)
     {
         using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         try
@@ -176,16 +176,17 @@ internal sealed partial class ConnectionService
             var grant = await db.ConnectionGrants.AsNoTracking().SingleOrDefaultAsync(row => row.Id == grantId, cleanup.Token).ConfigureAwait(false);
             if (grant?.RevokeReason == ConnectionRevokeReasons.AuthorizationAborted)
                 await FinishRevocationUnderLeaseAsync(tenantId, grantId, "job", true, cleanup.Token, bundle).ConfigureAwait(false);
-            else if (grant is null)
+            // 发布失败释放外层锁后，后台可能先完成收回并删除暂存行。已持久化的令牌由同一个队列负责。
+            else if (grant is null && !tokensPersisted)
                 await _oauth.RevokeUpstreamAsync(connector, bundle, cleanup.Token).ConfigureAwait(false);
             await lease.CommitAsync(cleanup.Token).ConfigureAwait(false);
         }
         catch (Exception)
         {
             _signal.Notify();
-            if (!commitStarted)
+            if (!tokensPersisted)
             {
-                // 入库或首次排队都失败时仍持有刚取得的令牌。若已尝试最终提交，结果可能丢在传输中，只按持久状态补偿。
+                // 只有未能持久化的令牌需要依赖此次内存副本。已入库时失败重试复用回执，避免重复请求上游。
                 using var revoke = new CancellationTokenSource(TimeSpan.FromSeconds(35));
                 try { await _oauth.RevokeUpstreamAsync(connector, bundle, revoke.Token).ConfigureAwait(false); }
                 catch (OperationCanceledException) when (revoke.IsCancellationRequested) { }

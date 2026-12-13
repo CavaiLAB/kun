@@ -29,7 +29,15 @@ public sealed class ConnectionAuthorizationTests(PostgresFixture postgres) : ICl
         Assert.Equal("CONNECTION_NOT_ENABLED", await harness.Host.Text(
             "SELECT error_code FROM plugin_kun_identity.connector_flows WHERE id = @id AND status = 'failed'", ("id", flow)));
         Assert.Equal(commit ? 1 : 0, harness.Upstream.TokenExchanges.Count);
+        // 回调补偿与后台收回竞争同一租约，任意一方先完成后，另一方重读回执都不应再次吊销。
+        await harness.Host.Service.Connections.ProcessPendingRevocationsAsync(10, Ct);
         Assert.Equal(commit ? 2 : 0, harness.Upstream.Revocations.Count);
+        if (commit)
+        {
+            Assert.Single(harness.Upstream.Revocations, c => c.Token == harness.Upstream.RefreshFor(1));
+            Assert.Single(harness.Upstream.Revocations, c => c.Token == harness.Upstream.AccessFor(1));
+            Assert.Equal("1", await harness.Host.Text("SELECT count(*) FROM plugin_kun_identity.connection_revocations WHERE completed_at IS NOT NULL"));
+        }
         Assert.Equal(commit, gate.CheckedCommit);
         Assert.Equal(0, harness.Secrets.TenantReferenceCount);
         Assert.Equal("0", await harness.Host.Text("SELECT count(*) FROM plugin_kun_identity.connection_grants"));

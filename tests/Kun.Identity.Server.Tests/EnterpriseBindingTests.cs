@@ -74,6 +74,38 @@ public sealed class EnterpriseBindingTests(PostgresFixture postgres) : IClassFix
     }
 
     [Fact]
+    public async Task 运营入口单独核实平台资格_无企业成员或成员停用仍可显式进入_不能替普通成员提权()
+    {
+        await using var host = await AccountsHost.Start(postgres, singleEnterprise: true);
+        var (owner, phone) = await CreatePerson(host, platform: true);
+        var tenant = host.Tenants.Add("existing");
+        var member = await Join(host, tenant, owner.Id);
+        await host.Service.OrgConsole.BindEnterpriseAsync(owner.Id, Ct);
+        using (host.Tenant.BeginScope(tenant.Id))
+            await host.Accounts.SetMembershipStatusAsync(member.Id, AccountStatuses.Disabled, "ops", Ct);
+        var net = new LoginContext();
+        Assert.False((await host.SignIn.SignInAsync(Input(phone, Password), net, Ct)).Succeeded);
+        var direct = await host.SignIn.SignInAsync(Input(phone, Password) with { PlatformLogin = true }, net, Ct);
+        Assert.Equal(SignInStatus.Authenticated, direct.Status);
+        Assert.Null(direct.Session!.TenantId);
+        Assert.Null(direct.Session.MembershipId);
+        Assert.False((await host.SignIn.SignInAsync(Input(phone, Password, tenant: tenant.Id) with { PlatformLogin = true }, net, Ct)).Succeeded);
+        var (ordinary, user) = await CreatePerson(host);
+        await Join(host, tenant, ordinary.Id, admin: true);
+        Assert.False((await host.SignIn.SignInAsync(Input(user, Password) with { PlatformLogin = true }, net, Ct)).Succeeded);
+        Assert.Equal(tenant.Id, (await host.SignIn.SignInAsync(Input(user, Password), net, Ct)).Session!.TenantId);
+        var (operatorOnly, login) = await CreatePerson(host, platform: true, requireChange: true);
+        var challenge = await host.SignIn.SignInAsync(Input(login, Password) with { PlatformLogin = true }, net, Ct);
+        Assert.Equal(SignInStatus.PasswordChangeRequired, challenge.Status);
+        using var proof = Proof("Replaced-Correct-Horse-17");
+        var changed = await host.SignIn.ChangeInitialPasswordAsync(new InitialPasswordChange(challenge.Ticket!.Token, proof), net, Ct);
+        Assert.Equal(SignInStatus.Authenticated, changed.Status);
+        Assert.Equal(operatorOnly.Id, changed.Session!.PersonId);
+        Assert.Null(changed.Session.TenantId);
+        Assert.Null(changed.Session.MembershipId);
+    }
+
+    [Fact]
     public async Task 多企业存量库要求显式有效选择_重启不能改绑()
     {
         await using var host = await AccountsHost.Start(postgres, singleEnterprise: true);

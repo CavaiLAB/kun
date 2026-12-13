@@ -61,6 +61,8 @@ public sealed record LoginInput(string ClientId, Guid? TenantId, string? Connect
 {
     /// <summary>账号标识：手机、邮箱或用户名；不是凭据，但审计与日志只记录掩码。</summary>
     public string? Identifier { get; init; }
+    /// <summary>显式选择独立平台密码登录。只表达意图，不授予平台资格，不能与租户选择并用。</summary>
+    public bool PlatformLogin { get; init; }
     /// <summary>图形验证码应答；登录策略要求验证码时必填。</summary>
     public CaptchaAnswer? Captcha { get; init; }
     /// <inheritdoc />

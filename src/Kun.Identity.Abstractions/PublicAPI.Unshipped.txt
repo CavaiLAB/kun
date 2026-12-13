@@ -181,3 +181,5 @@ static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionReauthRequire
 static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionRequired -> Kun.Errors.ErrorCode!
 static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionScopeInsufficient -> Kun.Errors.ErrorCode!
 static readonly Kun.Identity.Abstractions.IdentityErrors.PasswordChangedLoginRequired -> Kun.Errors.ErrorCode!
+Kun.Identity.Abstractions.LoginInput.PlatformLogin.get -> bool
+Kun.Identity.Abstractions.LoginInput.PlatformLogin.init -> void

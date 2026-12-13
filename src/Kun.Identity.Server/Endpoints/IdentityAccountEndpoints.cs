@@ -64,7 +64,8 @@ public static class IdentityAccountEndpoints
     private sealed record LoginBody(
         [property: JsonPropertyName("client_id")] string? ClientId, [property: JsonPropertyName("identifier")] string? Identifier,
         [property: JsonPropertyName("password")] string? Password, [property: JsonPropertyName("tenant_id")] Guid? TenantId = null,
-        [property: JsonPropertyName("captcha")] CaptchaBody? Captcha = null);
+        [property: JsonPropertyName("captcha")] CaptchaBody? Captcha = null,
+        [property: JsonPropertyName("platform_login")] bool PlatformLogin = false);
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     private sealed record SelectBody([property: JsonPropertyName("ticket")] string? Ticket, [property: JsonPropertyName("membership_id")] Guid? MembershipId = null);
@@ -150,6 +151,7 @@ public static class IdentityAccountEndpoints
         var input = new LoginInput(body.ClientId ?? "", body.TenantId, null, null, proof)
         {
             Identifier = body.Identifier,
+            PlatformLogin = body.PlatformLogin,
             Captcha = body.Captcha is null ? null : new CaptchaAnswer(body.Captcha.Id, body.Captcha.Answer)
         };
         return await Complete(http, await service.SignIn.SignInAsync(input, ContextOf(http), http.RequestAborted).ConfigureAwait(false)).ConfigureAwait(false);

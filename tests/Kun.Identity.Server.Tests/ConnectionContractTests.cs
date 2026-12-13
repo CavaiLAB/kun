@@ -37,6 +37,7 @@ public sealed partial class ConnectionContractTests
         ("/connect/grant/callback/{connectorId}", "get", "identity.connections.callback", "write"),
         ("/api/identity/connection-flows/{flow}", "get", "identity.connectionFlows.get", "read"),
         ("/api/identity/connections/{connectorId}:disconnect", "post", "identity.connections.disconnect", "write"),
+        ("/api/identity/recovery/connections/{connectorId}:disconnect", "post", "identity.connections.recovery.disconnect", "write"),
         ("/api/identity/connections/usage", "get", "identity.connections.usage", "read"),
     ];
 
@@ -77,7 +78,7 @@ public sealed partial class ConnectionContractTests
             Assert.Equal("3.1.0", contract.Document["openapi"]!.GetValue<string>());
             Assert.True(contract.Document["info"]!["description"]!.GetValue<string>().Length > 100);
         }
-        // 账号页用的六个、经网关的九个（代发三个方法），不多不少。
+        // 账号页用的七个、经网关的九个（代发三个方法），不多不少。
         foreach (var (contract, expected) in new[] { (account, AccountOperations), (gateway, GatewayOperations) })
         {
             Assert.Equal(Sorted(expected.Select(item => (item.Path, item.Method))), Sorted(contract.Operations().Select(item => (item.Path, item.Method))));
@@ -316,7 +317,7 @@ public sealed partial class ConnectionContractTests
         var account = DirectoryAgentContract.Load(AccountPath);
         var gateway = DirectoryAgentContract.Load(GatewayPath);
 
-        // 账号页六个端点。
+        // 账号页七个端点。
         var accountApp = WebApplication.CreateSlimBuilder().Build();
         await using (accountApp)
         {

@@ -86,6 +86,26 @@ public static class SecretStoreStorage
             REVOKE ALL (id, tenant_id, scope, path, version, state, algorithm, key_id, wrapped_key, nonce, ciphertext, created_at)
               ON plugin_kun_config_secrets.secret_versions FROM PUBLIC, "{{tenantRole}}", "{{platformRole}}";
             {{SecretVersionHistory.Migration(guard, tenantRole, platformRole)}}
+            CREATE TABLE IF NOT EXISTS plugin_kun_config_secrets.operation_receipts (
+              tenant_id text, scope text NOT NULL CHECK (scope IN ('tenant','platform')),
+              path text NOT NULL CHECK (length(path) BETWEEN 1 AND 512), operation_id uuid NOT NULL,
+              operation text NOT NULL CHECK (operation IN ('write','rotate','delete')),
+              expected_version bigint NOT NULL CHECK (expected_version >= 0),
+              actual_version bigint NOT NULL CHECK (actual_version > 0),
+              committed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+              CHECK ((scope = 'tenant') = (tenant_id IS NOT NULL)),
+              CHECK (actual_version = expected_version + CASE WHEN operation = 'delete' THEN 0 ELSE 1 END),
+              UNIQUE NULLS NOT DISTINCT (tenant_id, scope, path, operation_id));
+            ALTER TABLE plugin_kun_config_secrets.operation_receipts ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE plugin_kun_config_secrets.operation_receipts FORCE ROW LEVEL SECURITY;
+            DROP POLICY IF EXISTS secrets_guard ON plugin_kun_config_secrets.operation_receipts;
+            CREATE POLICY secrets_guard ON plugin_kun_config_secrets.operation_receipts AS RESTRICTIVE FOR ALL TO PUBLIC
+              USING ({{guard}}) WITH CHECK ({{guard}});
+            DROP POLICY IF EXISTS secrets_access ON plugin_kun_config_secrets.operation_receipts;
+            CREATE POLICY secrets_access ON plugin_kun_config_secrets.operation_receipts FOR ALL TO "{{tenantRole}}", "{{platformRole}}"
+              USING (true) WITH CHECK (true);
+            REVOKE ALL ON plugin_kun_config_secrets.operation_receipts FROM PUBLIC, "{{tenantRole}}", "{{platformRole}}";
+            GRANT SELECT, INSERT ON plugin_kun_config_secrets.operation_receipts TO "{{tenantRole}}", "{{platformRole}}";
             GRANT USAGE ON SCHEMA plugin_kun_config_secrets TO "{{tenantRole}}", "{{platformRole}}";
             GRANT SELECT, INSERT, DELETE ON plugin_kun_config_secrets.secret_versions TO "{{tenantRole}}", "{{platformRole}}";
             GRANT UPDATE (key_id, wrapped_key) ON plugin_kun_config_secrets.secret_versions TO "{{tenantRole}}", "{{platformRole}}";

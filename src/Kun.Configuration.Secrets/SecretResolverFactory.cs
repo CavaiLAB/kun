@@ -14,11 +14,15 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
     private readonly Dictionary<string, SecretAccessPolicy> _policies = new(StringComparer.Ordinal);
     private readonly ISecretAccessObserver _observer;
     private readonly bool _allowDev;
+    private readonly Func<VaultDirectory?>? _vault;
+    private readonly bool _privateVaultHost;
 
     /// <summary>构造解析器工厂，复制绑定和策略，避免调用方事后扩大授权。</summary>
     public SecretResolverFactory(SecretResolverOptions options, ISecretAccessObserver observer)
     {
         ArgumentNullException.ThrowIfNull(options); ArgumentNullException.ThrowIfNull(observer);
+        _vault = options.Vault;
+        _privateVaultHost = options.PrivateVaultHost;
         _mounted = new MountedSecretStore(options.MountRoot); _writable = options.Store; _observer = observer; _allowDev = options.AllowDevelopmentReferences;
         foreach (var item in options.Bindings)
         {
@@ -30,6 +34,7 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
                 path = path[(item.TenantId.Length + 1)..];
             }
             else if (item.TenantId is not null) throw Error(SecretErrors.InvalidReference);
+            if (VaultPath.Reserved(path)) throw Error(SecretErrors.InvalidReference);
             if (!_bindings.TryAdd(reference.ToString(), new Binding(reference, path, item.Location, item.TenantId))) throw Error(SecretErrors.InvalidReference);
         }
         _writable?.CheckMounts(_bindings.Keys);
@@ -46,7 +51,7 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
     public ISecretResolver ForPlugin(IPluginContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return new Bound(this, context.Entry.Plugin, () => context.Services.GetService<ITenantContext>()?.TenantId?.ToString("D"), () =>
+        return new Bound(this, context.Entry.Plugin, true, () => context.Services.GetService<ITenantContext>()?.TenantId?.ToString("D"), () =>
         {
             // 每次使用都核对上下文仍然活动且 Config 可见，缓存解析器不能跨卸载继续使用。
             if (!ReferenceEquals(context.Config().Secrets, this)) throw Error(SecretErrors.AccessDenied);
@@ -58,10 +63,10 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
     public ISecretResolver ForHost(string policyId, ITenantContext? tenantContext = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(policyId);
-        return new Bound(this, policyId, () => tenantContext?.TenantId?.ToString("D"), static () => { });
+        return new Bound(this, policyId, _privateVaultHost, () => tenantContext?.TenantId?.ToString("D"), static () => { });
     }
 
-    private async ValueTask<SecretValue> ResolveAsync(string input, string caller, string? tenantId, Action check, long? requestedVersion,
+    private async ValueTask<SecretValue> ResolveAsync(string input, string caller, bool vaultCaller, string? tenantId, Action check, long? requestedVersion,
         CancellationToken cancellationToken)
     {
         var auditReference = SecretLocator.InvalidReference;
@@ -93,12 +98,22 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
             {
                 // 未登记和无权访问的引用不对调用方暴露不同的存在性信息：没有可写库、定位不了或无权时都报拒绝，
                 // 有权的调用方才会看到库里有没有这把密钥。
-                if (_writable is null) throw Error(SecretErrors.AccessDenied);
                 var locator = EncryptedSecretStore.Locate(reference, tenantId, _allowDev);
                 auditReference = locator.Reference;
                 if (!Allows(policy.Declared, locator.Scope, locator.Path) || !Allows(policy.Approved, locator.Scope, locator.Path))
                     throw Error(SecretErrors.AccessDenied);
-                (result, version) = await _writable.ReadAsync(locator, requestedVersion, cancellationToken).ConfigureAwait(false);
+                if (VaultPath.Reserved(locator.Path))
+                {
+                    if (!vaultCaller || _vault?.Invoke() is not { } directory) throw Error(SecretErrors.AccessDenied);
+                    var path = VaultPath.Parse(locator, input);
+                    (result, version) = await directory.ResolveVersionAsync(caller, locator, path, requestedVersion, cancellationToken).ConfigureAwait(false);
+                    if (!ReferenceEquals(directory, _vault())) throw Error(SecretErrors.AccessDenied);
+                }
+                else
+                {
+                    if (_writable is null) throw Error(SecretErrors.AccessDenied);
+                    (result, version) = await _writable.ReadAsync(locator, requestedVersion, cancellationToken).ConfigureAwait(false);
+                }
             }
             check();
             await _observer.RecordAsync(new(auditCaller, auditReference, tenantId, true, "resolved") { Version = version }, cancellationToken).ConfigureAwait(false);
@@ -142,7 +157,7 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
     }
     private static ErrorException Error(ErrorCode code) => new(new Error(code));
     private sealed record Binding(SecretReference Reference, string Path, KubernetesSecretLocation Location, string? TenantId);
-    private sealed class Bound(SecretResolverFactory owner, string caller, Func<string?> tenant, Action check) : ISecretResolver
+    private sealed class Bound(SecretResolverFactory owner, string caller, bool vaultCaller, Func<string?> tenant, Action check) : ISecretResolver
     {
         public ValueTask<SecretValue> ResolveAsync(string reference, CancellationToken cancellationToken = default) => Read(reference, null, cancellationToken);
         public ValueTask<SecretValue> ResolveVersionAsync(string reference, long version, CancellationToken cancellationToken = default) => Read(reference, version, cancellationToken);
@@ -150,7 +165,7 @@ public sealed class SecretResolverFactory : ISecretResolverFactory
         {
             cancellationToken.ThrowIfCancellationRequested();
             var expectedTenant = tenant();
-            return owner.ResolveAsync(reference, caller, expectedTenant, () =>
+            return owner.ResolveAsync(reference, caller, vaultCaller, expectedTenant, () =>
             {
                 check();
                 if (tenant() != expectedTenant) throw Error(SecretErrors.AccessDenied);

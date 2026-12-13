@@ -52,7 +52,7 @@ public static class PlatformIdentity
         var environment = composition.Builder.Environment;
         composition
             .AddPatch(configuration["Identity:Overlay"] is { Length: > 0 } overlay ? overlay : Path.Combine(AppContext.BaseDirectory, OverlayFile))
-            .AddComponent(new PlatformComponent("kun.identity.server", "Kun.Identity.Server.IdentityServerComponent, Kun.Identity.Server", activation => PlatformConnectionVault.Component(configuration, environment, activation.Runtime),
+            .AddComponent(new PlatformComponent("kun.identity.server", "Kun.Identity.Server.IdentityServerComponent, Kun.Identity.Server", activation => PlatformConnectionVault.Component(configuration, environment, activation.Runtime, composition.Vault),
                 services => RegisterIdentity(services, environment)))
             .AddComponent(new PlatformComponent("kun.identity.setup", "Kun.Identity.Server.IdentitySetupComponent, Kun.Identity.Server", _ => new IdentitySetupComponent()))
             .AddComponent(new PlatformComponent("kun.identity.setup.standalone", "Kun.Identity.Server.StandaloneSetupProfileComponent, Kun.Identity.Server", _ => new StandaloneSetupProfileComponent()))

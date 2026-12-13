@@ -1,0 +1,4 @@
+# 宿主只在显式启动独立保险箱时加载。禁止通过组件配置注入数据库或密钥。
+- id: vault
+  plugin: kun.vault
+  config: {}

@@ -32,8 +32,12 @@ Kun.Configuration.Secrets.ISecretMasterKey.CurrentKeyId.get -> string!
 Kun.Configuration.Secrets.ISecretMasterKey.UnwrapAsync(string! keyId, System.ReadOnlyMemory<byte> wrappedKey, System.ReadOnlyMemory<byte> context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<byte[]!>
 Kun.Configuration.Secrets.ISecretMasterKey.WrapAsync(System.ReadOnlyMemory<byte> dataKey, System.ReadOnlyMemory<byte> context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Configuration.Secrets.WrappedSecretKey!>
 Kun.Configuration.Secrets.SecretCiphers
+Kun.Configuration.Secrets.SecretResolverOptions.PrivateVaultHost.get -> bool
+Kun.Configuration.Secrets.SecretResolverOptions.PrivateVaultHost.init -> void
 Kun.Configuration.Secrets.SecretResolverOptions.Store.get -> Kun.Configuration.Secrets.EncryptedSecretStore?
 Kun.Configuration.Secrets.SecretResolverOptions.Store.init -> void
+Kun.Configuration.Secrets.SecretResolverOptions.Vault.get -> System.Func<Kun.Configuration.Secrets.VaultDirectory?>?
+Kun.Configuration.Secrets.SecretResolverOptions.Vault.init -> void
 Kun.Configuration.Secrets.SecretRewrapResult
 Kun.Configuration.Secrets.SecretRewrapResult.<Clone>$() -> Kun.Configuration.Secrets.SecretRewrapResult!
 Kun.Configuration.Secrets.SecretRewrapResult.Deconstruct(out int Rewrapped, out int Failed) -> void
@@ -44,6 +48,52 @@ Kun.Configuration.Secrets.SecretRewrapResult.Rewrapped.get -> int
 Kun.Configuration.Secrets.SecretRewrapResult.Rewrapped.init -> void
 Kun.Configuration.Secrets.SecretRewrapResult.SecretRewrapResult(int Rewrapped, int Failed) -> void
 Kun.Configuration.Secrets.SecretStoreStorage
+Kun.Configuration.Secrets.VaultChange
+Kun.Configuration.Secrets.VaultChange.<Clone>$() -> Kun.Configuration.Secrets.VaultChange!
+Kun.Configuration.Secrets.VaultChange.Deconstruct(out string! Key, out long ExpectedVersion, out Kun.Configuration.SecretValue! Value) -> void
+Kun.Configuration.Secrets.VaultChange.Equals(Kun.Configuration.Secrets.VaultChange? other) -> bool
+Kun.Configuration.Secrets.VaultChange.ExpectedVersion.get -> long
+Kun.Configuration.Secrets.VaultChange.ExpectedVersion.init -> void
+Kun.Configuration.Secrets.VaultChange.Key.get -> string!
+Kun.Configuration.Secrets.VaultChange.Key.init -> void
+Kun.Configuration.Secrets.VaultChange.Value.get -> Kun.Configuration.SecretValue!
+Kun.Configuration.Secrets.VaultChange.Value.init -> void
+Kun.Configuration.Secrets.VaultChange.VaultChange(string! Key, long ExpectedVersion, Kun.Configuration.SecretValue! Value) -> void
+Kun.Configuration.Secrets.VaultComponent
+Kun.Configuration.Secrets.VaultComponent.ApplyAsync(Kun.Runtime.IPluginContext! ctx, System.Text.Json.JsonElement config, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Kun.Configuration.Secrets.VaultComponent.Inject.get -> System.Collections.Generic.IReadOnlyList<Kun.Runtime.ServiceKey>!
+Kun.Configuration.Secrets.VaultComponent.VaultComponent(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<Kun.Configuration.Secrets.VaultDirectory!>>! open, System.Func<Kun.Configuration.Secrets.VaultDirectory!, System.IDisposable!>! attach) -> void
+Kun.Configuration.Secrets.VaultDirectory
+Kun.Configuration.Secrets.VaultDirectory.DeleteAsync(string! entryId, System.Guid operationId, string! actor, string! reason, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kun.Configuration.Secrets.VaultDirectory.ListAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Kun.Configuration.Secrets.VaultKeyInfo!>!>!
+Kun.Configuration.Secrets.VaultDirectory.PublishAsync(string! purpose, string! entryId, string! displayName, System.Guid operationId, System.Collections.Generic.IReadOnlyList<Kun.Configuration.Secrets.VaultChange!>! changes, string! actor, string! reason, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyDictionary<string!, long>!>!
+Kun.Configuration.Secrets.VaultDirectory.RecoverAsync(string! entryId, System.Guid operationId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyDictionary<string!, long>?>!
+Kun.Configuration.Secrets.VaultDirectory.SetReferenceAsync(string! reference, string! consumer, string! slot, bool bound, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Kun.Configuration.Secrets.VaultDirectory.VaultDirectory(System.Func<Kun.Runtime.IPluginContext!>! owner, Kun.Core.MultiTenancy.ITenantContext! tenant, Kun.Configuration.Secrets.EncryptedSecretStore! store, string! tenantBinding, string! platformBinding) -> void
+Kun.Configuration.Secrets.VaultKeyInfo
+Kun.Configuration.Secrets.VaultKeyInfo.<Clone>$() -> Kun.Configuration.Secrets.VaultKeyInfo!
+Kun.Configuration.Secrets.VaultKeyInfo.Deconstruct(out string! EntryId, out string! Purpose, out string! DisplayName, out string! State, out System.Guid OperationId, out string! Key, out string! Mask, out long PublishedVersion, out int ReferenceCount) -> void
+Kun.Configuration.Secrets.VaultKeyInfo.DisplayName.get -> string!
+Kun.Configuration.Secrets.VaultKeyInfo.DisplayName.init -> void
+Kun.Configuration.Secrets.VaultKeyInfo.EntryId.get -> string!
+Kun.Configuration.Secrets.VaultKeyInfo.EntryId.init -> void
+Kun.Configuration.Secrets.VaultKeyInfo.Equals(Kun.Configuration.Secrets.VaultKeyInfo? other) -> bool
+Kun.Configuration.Secrets.VaultKeyInfo.Key.get -> string!
+Kun.Configuration.Secrets.VaultKeyInfo.Key.init -> void
+Kun.Configuration.Secrets.VaultKeyInfo.Mask.get -> string!
+Kun.Configuration.Secrets.VaultKeyInfo.Mask.init -> void
+Kun.Configuration.Secrets.VaultKeyInfo.OperationId.get -> System.Guid
+Kun.Configuration.Secrets.VaultKeyInfo.OperationId.init -> void
+Kun.Configuration.Secrets.VaultKeyInfo.PublishedVersion.get -> long
+Kun.Configuration.Secrets.VaultKeyInfo.PublishedVersion.init -> void
+Kun.Configuration.Secrets.VaultKeyInfo.Purpose.get -> string!
+Kun.Configuration.Secrets.VaultKeyInfo.Purpose.init -> void
+Kun.Configuration.Secrets.VaultKeyInfo.ReferenceCount.get -> int
+Kun.Configuration.Secrets.VaultKeyInfo.ReferenceCount.init -> void
+Kun.Configuration.Secrets.VaultKeyInfo.State.get -> string!
+Kun.Configuration.Secrets.VaultKeyInfo.State.init -> void
+Kun.Configuration.Secrets.VaultKeyInfo.VaultKeyInfo(string! EntryId, string! Purpose, string! DisplayName, string! State, System.Guid OperationId, string! Key, string! Mask, long PublishedVersion, int ReferenceCount) -> void
+Kun.Configuration.Secrets.VaultStorage
 Kun.Configuration.Secrets.WrappedSecretKey
 Kun.Configuration.Secrets.WrappedSecretKey.KeyId.get -> string!
 Kun.Configuration.Secrets.WrappedSecretKey.Value.get -> System.ReadOnlyMemory<byte>
@@ -52,10 +102,18 @@ const Kun.Configuration.Secrets.EncryptedSecretStore.MaximumValueBytes = 65536 -
 const Kun.Configuration.Secrets.SecretStoreStorage.GuardPolicy = "secrets_guard" -> string!
 const Kun.Configuration.Secrets.SecretStoreStorage.Schema = "plugin_kun_config_secrets" -> string!
 const Kun.Configuration.Secrets.SecretStoreStorage.Table = "secret_versions" -> string!
+const Kun.Configuration.Secrets.VaultStorage.GuardPolicy = "vault_guard" -> string!
+const Kun.Configuration.Secrets.VaultStorage.Schema = "plugin_kun_vault" -> string!
 override Kun.Configuration.Secrets.FileSecretMasterKey.ToString() -> string!
 override Kun.Configuration.Secrets.SecretRewrapResult.Equals(object? obj) -> bool
 override Kun.Configuration.Secrets.SecretRewrapResult.GetHashCode() -> int
 override Kun.Configuration.Secrets.SecretRewrapResult.ToString() -> string!
+override Kun.Configuration.Secrets.VaultChange.Equals(object? obj) -> bool
+override Kun.Configuration.Secrets.VaultChange.GetHashCode() -> int
+override Kun.Configuration.Secrets.VaultChange.ToString() -> string!
+override Kun.Configuration.Secrets.VaultKeyInfo.Equals(object? obj) -> bool
+override Kun.Configuration.Secrets.VaultKeyInfo.GetHashCode() -> int
+override Kun.Configuration.Secrets.VaultKeyInfo.ToString() -> string!
 override Kun.Configuration.Secrets.WrappedSecretKey.ToString() -> string!
 static Kun.Configuration.Secrets.FileSecretMasterKey.FromProjectedVolume(string! currentKeyId, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! keyFiles, Kun.Configuration.Secrets.ISecretCipher? cipher = null) -> Kun.Configuration.Secrets.FileSecretMasterKey!
 static Kun.Configuration.Secrets.SecretCiphers.Aes256Gcm.get -> Kun.Configuration.Secrets.ISecretCipher!
@@ -67,3 +125,10 @@ static Kun.Configuration.Secrets.SecretStoreStorage.ExpectedGuard(string! tenant
 static Kun.Configuration.Secrets.SecretStoreStorage.MigrateAsync(System.Data.Common.DbConnection! connection, string! tenantRole, string! platformRole, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 static Kun.Configuration.Secrets.SecretStoreStorage.RegisterMasterKeyAsync(System.Data.Common.DbConnection! connection, Kun.Configuration.Secrets.ISecretMasterKey! masterKey, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 static Kun.Configuration.Secrets.SecretStoreStorage.RegisterMasterKeysAsync(System.Data.Common.DbConnection! connection, System.Collections.Generic.IReadOnlyCollection<Kun.Configuration.Secrets.ISecretMasterKey!>! keys, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+static Kun.Configuration.Secrets.VaultChange.operator !=(Kun.Configuration.Secrets.VaultChange? left, Kun.Configuration.Secrets.VaultChange? right) -> bool
+static Kun.Configuration.Secrets.VaultChange.operator ==(Kun.Configuration.Secrets.VaultChange? left, Kun.Configuration.Secrets.VaultChange? right) -> bool
+static Kun.Configuration.Secrets.VaultKeyInfo.operator !=(Kun.Configuration.Secrets.VaultKeyInfo? left, Kun.Configuration.Secrets.VaultKeyInfo? right) -> bool
+static Kun.Configuration.Secrets.VaultKeyInfo.operator ==(Kun.Configuration.Secrets.VaultKeyInfo? left, Kun.Configuration.Secrets.VaultKeyInfo? right) -> bool
+static Kun.Configuration.Secrets.VaultStorage.ExpectedGuard(string! tenantRole, string! platformRole) -> string!
+static Kun.Configuration.Secrets.VaultStorage.MigrateAsync(System.Data.Common.DbConnection! connection, string! tenantRole, string! platformRole, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+static Kun.Configuration.Secrets.VaultStorage.Tables.get -> System.Collections.Generic.IReadOnlyList<string!>!

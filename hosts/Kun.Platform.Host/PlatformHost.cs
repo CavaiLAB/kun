@@ -122,6 +122,7 @@ public static class PlatformHost
         ArgumentNullException.ThrowIfNull(builder); ArgumentNullException.ThrowIfNull(args);
         var composition = new PlatformHostComposition(builder, PlatformHostSettings.Read(builder.Configuration, args));
         foreach (var module in PlatformComponents.Modules) module.Configure(composition);
+        composition.Vault = PlatformVault.Configure(composition);
         extend?.Invoke(composition);
         composition.Compose();
         return composition;

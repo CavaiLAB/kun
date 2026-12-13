@@ -51,7 +51,10 @@ internal sealed partial class OrgConsoleService
             if (existing is not null && (existing.DirectoryDeleted || existing.Status != AccountStatuses.Active)) throw Conflict();
             binding = new EnterpriseBindingRow
             {
-                EnterpriseId = tenant.Id, OperatorId = actor, MembershipId = existing?.Id ?? Guid.CreateVersion7(), Step = 1
+                EnterpriseId = tenant.Id,
+                OperatorId = actor,
+                MembershipId = existing?.Id ?? Guid.CreateVersion7(),
+                Step = 1
             };
             await WriteAsync(null, db =>
             {

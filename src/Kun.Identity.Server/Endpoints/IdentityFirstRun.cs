@@ -375,8 +375,14 @@ internal static class IdentityFirstRun
             body.Target is "postgres" or "redis")
         {
             var key = "kun.probe." + body.Target;
-            var options = new CookieOptions { HttpOnly = true, Secure = http.Request.IsHttps, SameSite = SameSiteMode.Strict,
-                Path = Api, MaxAge = TimeSpan.FromMinutes(5) };
+            var options = new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = http.Request.IsHttps,
+                SameSite = SameSiteMode.Strict,
+                Path = Api,
+                MaxAge = TimeSpan.FromMinutes(5)
+            };
             if (result?.Ok == true)
                 http.Response.Cookies.Append(key, Protector(http, key).Protect(ProbeDigest(body.Target, body.Postgres, body.Redis), TimeSpan.FromMinutes(5)), options);
             else http.Response.Cookies.Delete(key, options);

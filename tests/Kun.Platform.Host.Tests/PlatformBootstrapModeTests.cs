@@ -103,11 +103,21 @@ public sealed class PlatformBootstrapModeTests(PostgresFixture postgres) : IClas
                         {
                             Content = JsonContent.Create(new
                             {
-                                username = "bypass", password = Convert.ToHexString(RandomNumberGenerator.GetBytes(20)),
-                                bootstrap = new { profile = "standalone", postgres = new
+                                username = "bypass",
+                                password = Convert.ToHexString(RandomNumberGenerator.GetBytes(20)),
+                                bootstrap = new
                                 {
-                                    host = pg.Host, port = pg.Port, database, username = pg.Username, password = pg.Password, sslMode = "disable"
-                                } }
+                                    profile = "standalone",
+                                    postgres = new
+                                    {
+                                        host = pg.Host,
+                                        port = pg.Port,
+                                        database,
+                                        username = pg.Username,
+                                        password = pg.Password,
+                                        sslMode = "disable"
+                                    }
+                                }
                             })
                         };
                         unconfirmed.Headers.Add(csrfHeader, csrfToken);

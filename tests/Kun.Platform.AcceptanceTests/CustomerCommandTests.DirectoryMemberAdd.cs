@@ -34,7 +34,9 @@ public sealed partial class IdentityAuthzTests
         const string MemberCreate = "kun.identity.server:member:create";
         await using var host = await Start(capabilities: true, identity: true);
         // 代码派生的元数据与发布表面一致：权限目录、工具契约与默认角色（member:create 给 tenant.owner / tenant.admin）。
-        var metadata = ((IComponentCodeMetadataFactory)Activator.CreateInstance(typeof(IdentityServerComponent).Assembly.GetCustomAttribute<KunCodeMetadataAttribute>()!.FactoryType)!).Create();
+        var metadata = typeof(IdentityServerComponent).Assembly.GetCustomAttributes<KunCodeMetadataAttribute>()
+            .Select(item => ((IComponentCodeMetadataFactory)Activator.CreateInstance(item.FactoryType)!).Create())
+            .Single(item => item.ComponentId == "kun.identity.server");
         var contract = Assert.Single(metadata.Capabilities, item => item.Id == id);
         var artifact = Path.Combine(RepositoryRoot(), "plugins/kun.identity.server");
         using var actualPermissions = JsonDocument.Parse(File.ReadAllText(Path.Combine(artifact, "metadata/permissions.json")));

@@ -25,7 +25,9 @@ public sealed partial class IdentityAuthzTests
     {
         const string id = "kun.identity.server/directory.member.disable";
         await using var host = await Start(capabilities: true, identity: true);
-        var metadata = ((IComponentCodeMetadataFactory)Activator.CreateInstance(typeof(IdentityServerComponent).Assembly.GetCustomAttribute<KunCodeMetadataAttribute>()!.FactoryType)!).Create();
+        var metadata = typeof(IdentityServerComponent).Assembly.GetCustomAttributes<KunCodeMetadataAttribute>()
+            .Select(item => ((IComponentCodeMetadataFactory)Activator.CreateInstance(item.FactoryType)!).Create())
+            .Single(item => item.ComponentId == "kun.identity.server");
         var contract = Assert.Single(metadata.Capabilities, item => item.Id == id);
         var artifact = Path.Combine(RepositoryRoot(), "plugins/kun.identity.server");
         using var actualPermissions = JsonDocument.Parse(File.ReadAllText(Path.Combine(artifact, "metadata/permissions.json")));

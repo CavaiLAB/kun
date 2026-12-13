@@ -451,8 +451,11 @@ internal static partial class IdentityClientConsoleEndpoints
                         if (jar.TryGetValue(name, out var proof))
                             http.Response.Cookies.Append(name, proof, new CookieOptions
                             {
-                                Path = options.PathPrefix + "/identity/setup", HttpOnly = true, Secure = http.Request.IsHttps,
-                                SameSite = SameSiteMode.Strict, MaxAge = TimeSpan.FromMinutes(5)
+                                Path = options.PathPrefix + "/identity/setup",
+                                HttpOnly = true,
+                                Secure = http.Request.IsHttps,
+                                SameSite = SameSiteMode.Strict,
+                                MaxAge = TimeSpan.FromMinutes(5)
                             });
                 responseBytes = await upstreamResponse.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
                 if (!completeSignIn || upstreamResponse.StatusCode != HttpStatusCode.OK || !IsAuthenticatedStatus(responseBytes))

@@ -90,8 +90,9 @@ public sealed partial class DirectoryMemberContractTests
     [Fact]
     public void 新增成员能力标write与confirm且不对Agent暴露_权限点与默认角色登记进组件目录_发布表面与代码派生一致()
     {
-        var metadata = ((IComponentCodeMetadataFactory)Activator.CreateInstance(
-            typeof(IdentityServerComponent).Assembly.GetCustomAttribute<KunCodeMetadataAttribute>()!.FactoryType)!).Create();
+        var metadata = typeof(IdentityServerComponent).Assembly.GetCustomAttributes<KunCodeMetadataAttribute>()
+            .Select(item => ((IComponentCodeMetadataFactory)Activator.CreateInstance(item.FactoryType)!).Create())
+            .Single(item => item.ComponentId == "kun.identity.server");
         var contract = Assert.Single(metadata.Capabilities, item => item.Id == DirectoryAddCapability.Definition.Id).Metadata;
         Assert.Equal(("write", "confirm", true, "pii"), (contract.GetProperty("sideEffect").GetString(), contract.GetProperty("policyHint").GetString(),
             contract.GetProperty("idempotent").GetBoolean(), contract.GetProperty("dataClassification").GetString()));

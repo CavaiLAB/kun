@@ -183,7 +183,7 @@ internal sealed class LifecycleHost : IAsyncDisposable
         // Lifecycle 的在线登录（kun_app）只获执行权，平台级操作与状态变更同一事务入平台链（S1-AUD-009）。
         await Admin(postgres, "BEGIN;" + AuditTransactionAccess.CreateMigrationSql(writer, PostgresFixture.AppRoleName) + AuditPlatformAccess.CreateMigrationSql(auditRole, writer, PostgresFixture.AppRoleName) + "COMMIT;", ct);
         var reports = await host.Services.GetRequiredService<IDataMigrator>().MigrateAsync(ct);
-        Assert.Equal(["20261015081937_LifecycleStateMachines", "20261021194607_PermissionApprovals"], Assert.Single(reports, report => report.ContextType == typeof(LifecycleDbContext)).Applied);
+        Assert.Equal(["20261015081937_LifecycleStateMachines", "20261021194607_PermissionApprovals", "20261213190238_FeatureApprovals"], Assert.Single(reports, report => report.ContextType == typeof(LifecycleDbContext)).Applied);
         await Admin(postgres, "GRANT USAGE ON SCHEMA plugin_kun_lifecycle TO kun_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA plugin_kun_lifecycle TO kun_app;", ct);
     }
 

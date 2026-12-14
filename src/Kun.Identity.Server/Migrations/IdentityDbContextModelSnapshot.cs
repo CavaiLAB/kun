@@ -847,6 +847,40 @@ namespace Kun.Identity.Server.Migrations
                     b.HasAnnotation("Kun:MultiTenant", true);
                 });
 
+            modelBuilder.Entity("Kun.Identity.Server.EnterpriseBindingRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("EnterpriseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("enterprise_id");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.Property<Guid>("OperatorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operator_id");
+
+                    b.Property<int>("Step")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("step");
+
+                    b.HasKey("Id")
+                        .HasName("pk_enterprise_binding");
+
+                    b.ToTable("enterprise_binding", "plugin_kun_identity", t =>
+                        {
+                            t.HasCheckConstraint("binding_checkpoint", "step BETWEEN 1 AND 3");
+
+                            t.HasCheckConstraint("binding_singleton", "id = 1");
+                        });
+                });
+
             modelBuilder.Entity("Kun.Identity.Server.EnterpriseProfileConfigRow", b =>
                 {
                     b.Property<int>("Id")

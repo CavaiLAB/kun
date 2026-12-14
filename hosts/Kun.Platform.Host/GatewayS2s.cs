@@ -77,6 +77,30 @@ public static class GatewayS2s
         return http.Items[Snapshot] as Principal;
     }
 
+    // 第二份断言独立验签，只允许受信网关为这次服务调用签发的同租户机器主体。
+    // 复用平台方案的签发方、时钟、算法、密钥和严格主体解析，不切换请求的当前用户。
+    internal static async Task<Principal?> ServiceAsync(HttpContext http)
+    {
+        var values = http.Request.Headers["X-Kun-Service-Token"];
+        if (values.Count != 1 || values[0] is not { Length: > 0 and <= 16384 } raw) return null;
+        var options = http.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<JwtBearerOptions>>().Get(PlatformScheme);
+        var parameters = options.TokenValidationParameters.Clone();
+        if (options.ConfigurationManager is not { } keys) return null;
+        var configuration = await keys.GetConfigurationAsync(http.RequestAborted).ConfigureAwait(false);
+        parameters.IssuerSigningKeys = configuration.SigningKeys;
+        var validation = await new JsonWebTokenHandler { MapInboundClaims = false }.ValidateTokenAsync(raw, parameters).ConfigureAwait(false);
+        if (!validation.IsValid || validation.SecurityToken is not JsonWebToken jwt) return null;
+        var context = new DefaultHttpContext { RequestServices = http.RequestServices };
+        var scheme = new Microsoft.AspNetCore.Authentication.AuthenticationScheme(PlatformScheme, null, typeof(JwtBearerHandler));
+        var checkedToken = new TokenValidatedContext(context, scheme, options)
+        {
+            SecurityToken = jwt,
+            Principal = new System.Security.Claims.ClaimsPrincipal(validation.ClaimsIdentity)
+        };
+        Capture(checkedToken, PlatformHostSettings.PlatformAudience);
+        return Principal(context) is { Kind: PrincipalKind.Service, Actor: null, TenantId: not null } actor ? actor : null;
+    }
+
     private static void Configure(JwtBearerOptions options, PlatformHostSettings settings, string audience, ConfigurationManager<OpenIdConnectConfiguration> jwks)
     {
         options.MapInboundClaims = false;

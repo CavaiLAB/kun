@@ -44,6 +44,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Sql/adopt-legacy-names.sql" LogicalName="kun/adopt-legacy-names.sql" />
     <None Include="platform.overlay.yml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="vault.overlay.yml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="identity.overlay.yml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

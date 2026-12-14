@@ -22,4 +22,8 @@ public sealed class SecretResolverOptions
     /// 挂载集合与可写库和离线登记一致，挂载引用拒绝写库。不配时没有绑定的引用一律拒绝。
     /// </summary>
     public EncryptedSecretStore? Store { get; init; }
+    /// <summary>当前已挂载的受信保险箱。仅从宿主闭包取得，未装配时保险箱路径一律拒绝。</summary>
+    public Func<VaultDirectory?>? Vault { get; init; }
+    /// <summary>仅供独立宿主私有工厂启用。对插件可见的工厂不能允许 ForHost 代选调用身份。</summary>
+    public bool PrivateVaultHost { get; init; }
 }

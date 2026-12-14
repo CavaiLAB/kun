@@ -24,6 +24,12 @@ public static class IdentityDefinition
     public static readonly ServiceKey FactorsKey = new("IdentityFactors");
     /// <summary>连接器注册表子服务（R38 注册表 seam）：具名注册写作 <c>Identity.Connectors:&lt;name&gt;</c>，可出现在清单 provides / inject 中。</summary>
     public static readonly ServiceKey ConnectorsKey = new("Identity.Connectors");
+    /// <summary>可插拔登录渠道注册表子服务（R38 注册表 seam）：具名注册写作 <c>Identity.AuthChannels:&lt;id&gt;</c>。</summary>
+    public static readonly ServiceKey AuthChannelsKey = new("Identity.AuthChannels");
+    /// <summary>首次登录初始化协调器服务键。</summary>
+    public static readonly ServiceKey SetupKey = new("IdentitySetup");
+    /// <summary>可插拔首次初始化形态（单机 / 集群）注册表子服务：具名注册写作 <c>Identity.SetupProfiles:&lt;id&gt;</c>。</summary>
+    public static readonly ServiceKey SetupProfilesKey = new("Identity.SetupProfiles");
     /// <summary>在当前 scope 中解析身份 Provider。</summary>
     public static IIdentityService Identity(this IPluginContext context) => context.Inject<IIdentityService>(Key);
     /// <summary>在当前 scope 中解析账号管理端口。</summary>
@@ -38,6 +44,12 @@ public static class IdentityDefinition
     /// </summary>
     public static IIdentityConnectorRegistry IdentityConnectors(this IPluginContext context) =>
         new PluginConnectorRegistry(context ?? throw new ArgumentNullException(nameof(context)));
+    /// <summary>绑定当前上下文的可插拔登录渠道注册表（密码、邮箱、短信、微信小程序、单点登录）。</summary>
+    public static IIdentityAuthChannelRegistry IdentityAuthChannels(this IPluginContext context) =>
+        new PluginAuthChannelRegistry(context ?? throw new ArgumentNullException(nameof(context)));
+    /// <summary>绑定当前上下文的首次初始化部署形态（单机插件、集群插件）注册表。</summary>
+    public static IIdentitySetupProfileRegistry IdentitySetupProfiles(this IPluginContext context) =>
+        new PluginSetupProfileRegistry(context ?? throw new ArgumentNullException(nameof(context)));
 }
 /// <summary>基于 Kun 当前用户端口，补充平台身份快照；匿名时相关属性为空。</summary>
 public interface ICurrentUser : Kun.Core.Security.ICurrentUser

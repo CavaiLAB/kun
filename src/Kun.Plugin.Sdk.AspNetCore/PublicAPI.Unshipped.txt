@@ -1,1 +1,10 @@
 #nullable enable
+Kun.Plugin.Sdk.AspNetCore.FeatureCredentials
+Kun.Plugin.Sdk.AspNetCore.FeatureCredentials.FeatureCredentials(string! userAssertion, string! serviceAssertion) -> void
+Kun.Plugin.Sdk.AspNetCore.FeatureEndpointExtensions
+Kun.Plugin.Sdk.AspNetCore.RemoteFeatureClient
+Kun.Plugin.Sdk.AspNetCore.RemoteFeatureClient.CheckAsync(string! operation, Kun.Plugin.Sdk.FeatureBinding! target, string! resourceId, System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<bool>>! ownsResource, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Plugin.Sdk.FeatureDecision!>
+Kun.Plugin.Sdk.AspNetCore.RemoteFeatureClient.Dispose() -> void
+Kun.Plugin.Sdk.AspNetCore.RemoteFeatureClient.RemoteFeatureClient(System.Uri! authority, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<Kun.Plugin.Sdk.AspNetCore.FeatureCredentials!>>! credentials, System.TimeProvider? time = null) -> void
+override Kun.Plugin.Sdk.AspNetCore.FeatureCredentials.ToString() -> string!
+static Kun.Plugin.Sdk.AspNetCore.FeatureEndpointExtensions.RequireKunFeature(this Microsoft.AspNetCore.Builder.RouteHandlerBuilder! route, string! operation, Kun.Plugin.Sdk.FeatureBinding! binding) -> Microsoft.AspNetCore.Builder.RouteHandlerBuilder!

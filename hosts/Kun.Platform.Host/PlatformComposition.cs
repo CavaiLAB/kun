@@ -44,6 +44,7 @@ public sealed class PlatformHostComposition
     private readonly List<Action<IEndpointRouteBuilder, PlatformRuntime>> _operationEndpoints = [];
     private readonly List<Action<IEndpointRouteBuilder, PlatformRuntime>> _endpoints = [];
     private PlatformComposition? _composed;
+    internal PlatformVault? Vault { get; set; }
 
     internal PlatformHostComposition(WebApplicationBuilder builder, PlatformHostSettings settings) { Builder = builder; Settings = settings; }
 
@@ -198,12 +199,20 @@ public sealed class PlatformHostComposition
         if (settings.SecretMountRoot is { } mount)
         {
             // 平台信任根：公钥 PEM 在 K8s Secret 里，Trust:PlatformKeys 经 secretRef 引用；每次解析写平台审计链。
-            services.AddSingleton<ISecretAccessObserver>(sp => new PlatformSecretAudit(() => sp.GetRequiredService<PlatformRuntime>().Global("config")));
+            services.AddSingleton<ISecretAccessObserver>(sp => Vault is null
+                ? new PlatformSecretAudit(() => sp.GetRequiredService<PlatformRuntime>().Global("config"))
+                : new Kun.Configuration.Platform.SecretAuditChainObserver(() => sp.GetRequiredService<PlatformRuntime>().Global("config")));
             var bindings = new List<SecretBinding>();
             var policies = _secretPolicies
                 .Where(policy => policy.Plugin is null || composed.Components.Values.Any(component => component.Plugin == policy.Plugin))
                 .Select(policy => policy.Create(Builder.Configuration, bindings)).ToArray();
-            services.AddKunSecrets(new SecretResolverOptions { MountRoot = mount, Bindings = bindings, Policies = policies });
+            services.AddKunSecrets(new SecretResolverOptions
+            {
+                MountRoot = mount,
+                Bindings = bindings,
+                Policies = Vault?.Policies(composed, policies) ?? policies,
+                Vault = () => Vault?.Current
+            });
         }
         GatewayS2s.Add(services, settings, _operations);
         services.AddAuthorizationBuilder().SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
@@ -215,6 +224,7 @@ public sealed class PlatformHostComposition
         });
         foreach (var entry in composed.Snapshot.Entries)
             composed.Components[entry.Id].Register?.Invoke(new PlatformServices(services, Builder.Configuration, settings, entry));
+        PlatformFeatures.Register(services, Builder.Configuration, composed);
         services.AddSingleton(sp => new PlatformRuntime(sp, composed));
         services.AddHostedService(sp => sp.GetRequiredService<PlatformRuntime>());
     }

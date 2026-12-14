@@ -26,6 +26,7 @@ internal sealed class PlatformFirstRun(IServiceProvider services, PlatformRuntim
     {
         if (completed || PlatformRole is not { Length: > 0 } role) return true;
         if (!await PlatformSuperadminBootstrap.ExistsAsync(services, role, cancellationToken).ConfigureAwait(false)) return false;
+        await IdentityBootstrapEndpoints.BindEnterpriseAsync(services, null, cancellationToken).ConfigureAwait(false);
         completed = true;
         return true;
     }
@@ -38,7 +39,9 @@ internal sealed class PlatformFirstRun(IServiceProvider services, PlatformRuntim
         var role = PlatformRole ?? throw new InvalidOperationException("引导首个平台运营账号要求 authz 条目配置 platformRole。");
         var created = await PlatformSuperadminBootstrap.InitializeAsync(services, role, async token =>
         {
-            var subject = (await prepareAccount(token).ConfigureAwait(false)).ToString("D");
+            var firstOperator = await prepareAccount(token).ConfigureAwait(false);
+            await IdentityBootstrapEndpoints.BindEnterpriseAsync(services, firstOperator, token).ConfigureAwait(false);
+            var subject = firstOperator.ToString("D");
             var producer = runtime.Global("authz");
             using var payload = JsonDocument.Parse(JsonSerializer.Serialize(new { subject, role = "platform.superadmin", passwordChangeRequired = mustChange }));
             var trace = Activity.Current?.TraceId.ToHexString() ?? ActivityTraceId.CreateRandom().ToHexString();
@@ -47,6 +50,7 @@ internal sealed class PlatformFirstRun(IServiceProvider services, PlatformRuntim
                 payload.RootElement), token).ConfigureAwait(false);
             return subject;
         }, Actor, ct).ConfigureAwait(false);
+        if (!created) await IdentityBootstrapEndpoints.BindEnterpriseAsync(services, null, ct).ConfigureAwait(false);
         completed = true;
         return created;
     }

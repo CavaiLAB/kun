@@ -83,6 +83,7 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
                     // 模拟旧部署的属主及无历史状态，保留原生审计策略、角色授权和一条租户数据。
                     await Admin(Postgres, "INSERT INTO plugin_kun_tenancy.tenants(id, code, name, isolation, status, created_at) VALUES ('30231759-f2ab-42e8-b181-0be65be5ef63', 'baseline', '迁移前', 'row', 'active', now())");
                     await Admin(Postgres, "ALTER TABLE plugin_kun_authz.roles DROP COLUMN platform_permissions");
+                    await Admin(Postgres, "DROP TABLE plugin_kun_registry.platform_feature_policies, plugin_kun_registry.tenant_feature_policies");
                     foreach (var schema in legacySchemas)
                     {
                         await Admin(Postgres, $"DROP TABLE {schema}.\"__EFMigrationsHistory\"; ALTER SCHEMA {schema} OWNER TO CURRENT_USER");
@@ -96,6 +97,8 @@ public sealed class PlatformIdentityHostTests(PostgresFixture postgres) : Platfo
                     var applied = await Strings($"SELECT \"MigrationId\" FROM {schema}.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\"");
                     if (schema == "plugin_kun_authz")
                         Assert.Equal(["20261130151156_InitialAuthz", "20261210223500_PlatformRolePermissions"], applied);
+                    else if (schema == "plugin_kun_registry")
+                        Assert.Equal(["20261130151130_InitialRegistry", "20261213190313_FeaturePolicies"], applied);
                     else
                         Assert.Single(applied);
                     Assert.Empty(await Strings($"SELECT tablename FROM pg_tables WHERE schemaname = '{schema}' AND tableowner <> '{Migrator}'"));

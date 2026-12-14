@@ -31,7 +31,7 @@ public sealed class EncryptedSecretStoreOptions
 /// <see cref="SecretResolverOptions.Store"/> 交给 <see cref="SecretResolverFactory"/>，由它查权限、记审计。
 /// 本类不记日志，错误只带错误码，不带值、密钥、路径或数据库原文。
 /// </summary>
-public sealed class EncryptedSecretStore
+public sealed partial class EncryptedSecretStore
 {
     /// <summary>单个值的上限：64 KiB。</summary>
     public const int MaximumValueBytes = 64 * 1024;
@@ -217,7 +217,7 @@ public sealed class EncryptedSecretStore
     }
 
     private async ValueTask<Receipt> MutateAsync(string operation, string caller, ITenantContext? tenantContext, string input, SecretValue? value,
-        long? expectedVersion, TimeSpan? previousLifetime, CancellationToken cancellationToken)
+        long? expectedVersion, TimeSpan? previousLifetime, CancellationToken cancellationToken, Guid? operationId = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var auditReference = SecretLocator.InvalidReference; string? tenantId = null; var recorded = false;
@@ -229,16 +229,27 @@ public sealed class EncryptedSecretStore
             tenantId = Tenant(tenantContext);
             var locator = Locate(reference, tenantId, _allowDev);
             auditReference = locator.Reference;
-            if (_mounted.Contains(locator.Reference)) throw Error(SecretErrors.AccessDenied);
+            if (_mounted.Contains(locator.Reference) || VaultPath.Reserved(locator.Path) != operationId.HasValue)
+                throw Error(SecretErrors.AccessDenied);
             var plaintext = value?.Bytes ?? default;
-            if ((value is not null && plaintext.Length is 0 or > MaximumValueBytes) || expectedVersion is <= 0 ||
+            if ((value is not null && plaintext.Length is 0 or > MaximumValueBytes) || expectedVersion is < 0 || expectedVersion == 0 && operationId is null ||
                 previousLifetime is { } duration && (duration <= TimeSpan.Zero || duration > TimeSpan.FromDays(1))) throw Error(PlatformErrors.InputInvalid);
             await using var session = await OpenAsync(locator.TenantId, cancellationToken).ConfigureAwait(false);
             await session.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false);
             await CheckMountConfigurationAsync(session, cancellationToken).ConfigureAwait(false);
             // 同一把密钥的写入、轮换、删除与重新包裹按引用串行；不同密钥互不等待。
             await LockAsync(session, locator, cancellationToken).ConfigureAwait(false);
+            if (operationId is { } retry)
+            {
+                var previous = await FindOperationAsync(session, locator, retry, operation, expectedVersion!.Value, cancellationToken).ConfigureAwait(false);
+                if (previous.HasValue)
+                {
+                    await session.CommitAsync(cancellationToken).ConfigureAwait(false);
+                    return new(new(locator.Reference, previous.Value), false, "replayed");
+                }
+            }
             var (last, present) = await HeadAsync(session, locator, cancellationToken).ConfigureAwait(false);
+            if (operationId.HasValue && (expectedVersion != last || present != (last > 0))) throw Error(PlatformErrors.Conflict);
             Receipt receipt;
             switch (operation)
             {
@@ -258,6 +269,13 @@ public sealed class EncryptedSecretStore
                     receipt = new(new(locator.Reference, last), removed > 0, removed > 0 ? "deleted" : "absent");
                     break;
             }
+            if (operationId is { } id)
+                await ExecuteAsync(session, """
+                    INSERT INTO plugin_kun_config_secrets.operation_receipts
+                      (tenant_id, scope, path, operation_id, operation, expected_version, actual_version)
+                    VALUES (@tenant, @scope, @path, @op, @kind, @expected, @actual)
+                    """, [("tenant", locator.TenantId), ("scope", locator.Scope), ("path", locator.Path), ("op", id),
+                    ("kind", operation), ("expected", expectedVersion), ("actual", receipt.Version.Version)], cancellationToken).ConfigureAwait(false);
             // 审计先于提交：审计写不进去时整笔回滚，不留没有审计的写入。事务里的活做完以后，审计与提交不再受调用方取消影响，
             // 免得审计已经写下、调用方一取消库里却回滚了。
             await _observer.RecordAsync(new(caller, auditReference, tenantId, true, receipt.Outcome)

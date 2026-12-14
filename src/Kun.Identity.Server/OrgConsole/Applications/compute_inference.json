@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "code": "compute_inference",
+  "name": "算力与推理",
+  "icon": "bi:gpu-card",
+  "color": "#2563EB",
+  "tone": "indigo",
+  "clientId": "compute-inference",
+  "enabled": false,
+  "order": 3,
+  "description": "管理 GPU 节点、模型文件、部署与运行监控。",
+  "tags": [
+    "设备运维",
+    "制造业",
+    "综合协同"
+  ],
+  "entryRoute": "inference-overview",
+  "menus": [
+    {
+      "id": "inference-overview",
+      "name": "算力概览",
+      "code": "inference.overview",
+      "icon": "bi:speedometer2",
+      "english": "Overview",
+      "description": "计算节点、物理加速卡负载与推理服务运行态势总览",
+      "buttons": []
+    },
+    {
+      "id": "inference-monitor",
+      "name": "实时监控",
+      "code": "inference.monitor",
+      "icon": "bi:activity",
+      "english": "Monitoring",
+      "description": "集群吞吐、KV 缓存水位、GPU 利用率、显存与首字延迟时序监控",
+      "buttons": []
+    },
+    {
+      "id": "inference-compute",
+      "name": "计算资源",
+      "code": "inference.compute",
+      "icon": "bi:cpu-fill",
+      "english": "Compute resources",
+      "description": "计算节点与物理加速卡状态、占用进程及节点调度控制",
+      "buttons": [
+        {
+          "code": "compute.manage",
+          "name": "节点封锁与恢复调度"
+        }
+      ]
+    },
+    {
+      "id": "inference-files",
+      "name": "模型文件",
+      "code": "inference.files",
+      "icon": "bi:folder-symlink-fill",
+      "english": "Model files",
+      "description": "模型权重仓库拉取、节点本地路径登记与多副本分发进度",
+      "buttons": [
+        {
+          "code": "modelfile.write",
+          "name": "下载模型与登记本地目录"
+        }
+      ]
+    },
+    {
+      "id": "inference-deployments",
+      "name": "推理服务",
+      "code": "inference.deployments",
+      "icon": "bi:layers-fill",
+      "english": "Inference services",
+      "description": "显存评估、推理实例部署、副本扩缩、日志诊断与候选模型发布",
+      "buttons": [
+        {
+          "code": "deployment.write",
+          "name": "发起推理部署与扩缩副本"
+        },
+        {
+          "code": "deployment.retire",
+          "name": "停止与删除推理部署"
+        },
+        {
+          "code": "deployment.logs",
+          "name": "查看推理实例运行日志"
+        }
+      ]
+    },
+    {
+      "id": "inference-permissions",
+      "name": "权限与角色",
+      "code": "inference.permissions",
+      "icon": "bi:person-check-fill",
+      "english": "Permissions & roles",
+      "description": "算力与推理应用内独立角色管理、20 项模型与算力权限分配及空间授权",
+      "buttons": [
+        {
+          "code": "role.manage",
+          "name": "管理算力与推理角色授权"
+        }
+      ]
+    }
+  ]
+}

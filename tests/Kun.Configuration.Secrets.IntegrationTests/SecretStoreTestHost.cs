@@ -24,6 +24,16 @@ namespace Kun.Configuration.Secrets.IntegrationTests;
 internal sealed record SecretStoreDatabase(string Admin, string TenantRole, string PlatformRole, string TenantConnection, string PlatformConnection,
     NativeAuditDatabase Audit)
 {
+    internal string CatalogTenantRole => TenantRole + "_directory";
+    internal string CatalogPlatformRole => PlatformRole + "_directory";
+    internal string DirectoryConnection(bool platform)
+    {
+        var connection = new NpgsqlConnectionStringBuilder(platform ? PlatformConnection : TenantConnection)
+        {
+            Username = platform ? CatalogPlatformRole : CatalogTenantRole
+        };
+        return connection.ConnectionString;
+    }
     public override string ToString() => "SecretStoreDatabase(redacted)";
 
     internal static async Task<SecretStoreDatabase> Create(PostgresFixture postgres, CancellationToken ct)
@@ -37,10 +47,14 @@ internal sealed record SecretStoreDatabase(string Admin, string TenantRole, stri
             await admin.OpenAsync(ct);
             await using (var command = new NpgsqlCommand($"""
                 DROP SCHEMA IF EXISTS {SecretStoreStorage.Schema} CASCADE;
+                DROP SCHEMA IF EXISTS {VaultStorage.Schema} CASCADE;
+                CREATE ROLE {tenantRole}_directory LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{tenantPassword}';
+                CREATE ROLE {platformRole}_directory LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{platformPassword}';
                 CREATE ROLE {tenantRole} LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{tenantPassword}';
                 CREATE ROLE {platformRole} LOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '{platformPassword}';
                 """, admin)) await command.ExecuteNonQueryAsync(ct);
             await SecretStoreStorage.MigrateAsync(admin, tenantRole, platformRole, ct);
+            await VaultStorage.MigrateAsync(admin, tenantRole + "_directory", platformRole + "_directory", ct);
             // 模拟旧版曾授出过多的列权限，两种在线角色升级后都只能更新重新包裹的两列。
             await using (var grants = new NpgsqlCommand($"GRANT UPDATE (state, ciphertext) ON {SecretStoreStorage.Schema}.{SecretStoreStorage.Table} TO {tenantRole}, {platformRole}", admin))
                 await grants.ExecuteNonQueryAsync(ct);
@@ -62,7 +76,7 @@ internal sealed class SecretStoreTestHost : IAsyncDisposable
     internal const string TenantA = "01900000-0000-7000-8000-000000000001";
     internal const string TenantB = "01900000-0000-7000-8000-000000000002";
     internal const string Consumer = "kun.consumer";
-    private static readonly string[] Connections = ["secrets_tenant", "secrets_platform", "audit_tenant", "audit_platform"];
+    private static readonly string[] Connections = ["secrets_tenant", "secrets_platform", "audit_tenant", "audit_platform", "vault_tenant", "vault_platform"];
     private readonly ServiceProvider _services;
     private readonly ConfigurationRoot _configuration;
     private readonly string _mountRoot;
@@ -79,6 +93,18 @@ internal sealed class SecretStoreTestHost : IAsyncDisposable
     internal SecretStoreDatabase Database { get; }
     internal EncryptedSecretStore Store { get; }
     internal SecretResolverFactory Resolvers { get; }
+    internal VaultDirectory DirectoryHandle() => new(() => Owner, Tenant, Store, "vault_tenant", "vault_platform");
+    internal ISecretResolver VaultResolver(VaultDirectory vault, string scope, string policy = "vault/model/*", string approved = "vault/model/*", bool privateHost = true)
+    {
+        var factory = new SecretResolverFactory(new()
+        {
+            MountRoot = _mountRoot,
+            Vault = () => vault,
+            PrivateVaultHost = privateHost,
+            Policies = [new(Consumer, [new(policy, scope)], [new(approved, scope)])]
+        }, new SecretAuditChainObserver(() => Owner));
+        return factory.ForHost(Consumer, Tenant);
+    }
     internal ConcurrentQueue<string> Logs { get; }
     internal IPluginContext Owner => Loader.GetContext("owner", ScopeKey.Global);
     /// <summary>宿主的日志器，模拟宿主把操作失败的异常照常记进日志。</summary>
@@ -132,9 +158,14 @@ internal sealed class SecretStoreTestHost : IAsyncDisposable
         services.AddKunSecrets(resolverOptions).AddKunConfiguration(configuration);
         var secretGuard = SecretStoreStorage.ExpectedGuard(database.TenantRole, database.PlatformRole);
         NativeDataTable[] secretTables = [new(SecretStoreStorage.Schema, SecretStoreStorage.Table, SecretStoreStorage.GuardPolicy, secretGuard, secretGuard),
+            new(SecretStoreStorage.Schema, "operation_receipts", SecretStoreStorage.GuardPolicy, secretGuard, secretGuard),
             new(SecretStoreStorage.Schema, "secret_heads", SecretStoreStorage.GuardPolicy, secretGuard, secretGuard)];
         services.AddKunNativeData(new("secrets_tenant", database.TenantRole, NativeDataAccess.Tenant, _ => ValueTask.FromResult(database.TenantConnection), secretTables));
         services.AddKunNativeData(new("secrets_platform", database.PlatformRole, NativeDataAccess.Platform, _ => ValueTask.FromResult(database.PlatformConnection), secretTables));
+        var directoryGuard = VaultStorage.ExpectedGuard(database.CatalogTenantRole, database.CatalogPlatformRole);
+        var directoryTables = VaultStorage.Tables.Select(t => new NativeDataTable(VaultStorage.Schema, t, VaultStorage.GuardPolicy, directoryGuard, directoryGuard)).ToArray();
+        services.AddKunNativeData(new("vault_tenant", database.CatalogTenantRole, NativeDataAccess.Tenant, _ => ValueTask.FromResult(database.DirectoryConnection(false)), directoryTables));
+        services.AddKunNativeData(new("vault_platform", database.CatalogPlatformRole, NativeDataAccess.Platform, _ => ValueTask.FromResult(database.DirectoryConnection(true)), directoryTables));
         var roles = database.Audit.Roles;
         var auditGuard = NativeAuditStorage.ExpectedGuard(roles);
         NativeDataTable[] auditTables = [new(NativeAuditStorage.Schema, "audit_entries", NativeAuditStorage.GuardPolicy, auditGuard, auditGuard),

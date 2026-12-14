@@ -27,6 +27,14 @@ public static class LifecycleDefinition
 /// </summary>
 public interface IPluginLifecycleController
 {
+    /// <summary>对目标修订写入一项明确决定，带期望决定序号。与反向权限审批相互独立。</summary>
+    ValueTask<FeatureApproval> DecideFeatureAsync(string tenantId, string pluginId, string version, FeatureChoice choice,
+        ICurrentUser user, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    /// <summary>读取精确或最近兼容的功能项决定，审批管理入口仍须先鉴权。</summary>
+    ValueTask<FeatureApproval?> GetFeatureApprovalAsync(string tenantId, string pluginId, string version, string featureId,
+        CancellationToken cancellationToken = default) => ValueTask.FromResult<FeatureApproval?>(null);
+
     /// <summary>
     /// 安装制品修订：先以信任根（Apollo kun.common.trust 引用的 K8s Secret 公钥）验 Ed25519 分离签名，未签名或签名不符直接失败；再经 Registry 登记
     /// （核验完整字节摘要与静态校验）。module 须已随宿主镜像预装同一摘要；service 经部署执行器提交期望状态并记录健康；同一摘要重复安装返回已有修订。

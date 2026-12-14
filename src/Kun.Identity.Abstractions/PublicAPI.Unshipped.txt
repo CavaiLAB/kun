@@ -1,5 +1,178 @@
 #nullable enable
+Kun.Identity.Abstractions.IIdentityAuthChannelRegistry
+Kun.Identity.Abstractions.IIdentityAuthChannelRegistry.Find(string! id) -> Kun.Identity.Abstractions.IdentityAuthChannelDescriptor?
+Kun.Identity.Abstractions.IIdentityAuthChannelRegistry.List() -> System.Collections.Generic.IReadOnlyList<Kun.Identity.Abstractions.IdentityAuthChannelDescriptor!>!
+Kun.Identity.Abstractions.IIdentityAuthChannelRegistry.Register(Kun.Identity.Abstractions.IdentityAuthChannelDescriptor! descriptor) -> System.IDisposable!
 Kun.Identity.Abstractions.IIdentityService.IsWorkspaceAdministratorAsync(System.Guid personId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Kun.Identity.Abstractions.IIdentitySetupProfile
+Kun.Identity.Abstractions.IIdentitySetupProfile.DisplayName.get -> string!
+Kun.Identity.Abstractions.IIdentitySetupProfile.Id.get -> string!
+Kun.Identity.Abstractions.IIdentitySetupProfile.PluginId.get -> string!
+Kun.Identity.Abstractions.IIdentitySetupProfile.Validate(Kun.Identity.Abstractions.IdentityBootstrapPayload! payload) -> void
+Kun.Identity.Abstractions.IIdentitySetupProfileRegistry
+Kun.Identity.Abstractions.IIdentitySetupProfileRegistry.Find(string! id) -> Kun.Identity.Abstractions.IIdentitySetupProfile?
+Kun.Identity.Abstractions.IIdentitySetupProfileRegistry.List() -> System.Collections.Generic.IReadOnlyList<Kun.Identity.Abstractions.IIdentitySetupProfile!>!
+Kun.Identity.Abstractions.IIdentitySetupProfileRegistry.Register(Kun.Identity.Abstractions.IIdentitySetupProfile! profile) -> System.IDisposable!
+Kun.Identity.Abstractions.IdentityAuthChannelDescriptor
+Kun.Identity.Abstractions.IdentityAuthChannelDescriptor.<Clone>$() -> Kun.Identity.Abstractions.IdentityAuthChannelDescriptor!
+Kun.Identity.Abstractions.IdentityAuthChannelDescriptor.Deconstruct(out string! Id, out string! PluginId, out bool SupportsRegistration) -> void
+Kun.Identity.Abstractions.IdentityAuthChannelDescriptor.Equals(Kun.Identity.Abstractions.IdentityAuthChannelDescriptor? other) -> bool
+Kun.Identity.Abstractions.IdentityAuthChannelDescriptor.Id.get -> string!
+Kun.Identity.Abstractions.IdentityAuthChannelDescriptor.Id.init -> void
+Kun.Identity.Abstractions.IdentityAuthChannelDescriptor.IdentityAuthChannelDescriptor(string! Id, string! PluginId, bool SupportsRegistration = false) -> void
+Kun.Identity.Abstractions.IdentityAuthChannelDescriptor.PluginId.get -> string!
+Kun.Identity.Abstractions.IdentityAuthChannelDescriptor.PluginId.init -> void
+Kun.Identity.Abstractions.IdentityAuthChannelDescriptor.SupportsRegistration.get -> bool
+Kun.Identity.Abstractions.IdentityAuthChannelDescriptor.SupportsRegistration.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapCluster
+Kun.Identity.Abstractions.IdentityBootstrapCluster.<Clone>$() -> Kun.Identity.Abstractions.IdentityBootstrapCluster!
+Kun.Identity.Abstractions.IdentityBootstrapCluster.Deconstruct(out string! IssuerUrl, out System.Collections.Generic.IReadOnlyList<string!>? TrustedProxyCidrs, out bool K3sEnabled, out string? K3sApiServerUrl, out string? K3sNamespace) -> void
+Kun.Identity.Abstractions.IdentityBootstrapCluster.Equals(Kun.Identity.Abstractions.IdentityBootstrapCluster? other) -> bool
+Kun.Identity.Abstractions.IdentityBootstrapCluster.IdentityBootstrapCluster(string! IssuerUrl, System.Collections.Generic.IReadOnlyList<string!>? TrustedProxyCidrs = null, bool K3sEnabled = false, string? K3sApiServerUrl = null, string? K3sNamespace = null) -> void
+Kun.Identity.Abstractions.IdentityBootstrapCluster.IssuerUrl.get -> string!
+Kun.Identity.Abstractions.IdentityBootstrapCluster.IssuerUrl.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapCluster.K3sApiServerUrl.get -> string?
+Kun.Identity.Abstractions.IdentityBootstrapCluster.K3sApiServerUrl.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapCluster.K3sEnabled.get -> bool
+Kun.Identity.Abstractions.IdentityBootstrapCluster.K3sEnabled.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapCluster.K3sNamespace.get -> string?
+Kun.Identity.Abstractions.IdentityBootstrapCluster.K3sNamespace.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapCluster.TrustedProxyCidrs.get -> System.Collections.Generic.IReadOnlyList<string!>?
+Kun.Identity.Abstractions.IdentityBootstrapCluster.TrustedProxyCidrs.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.<Clone>$() -> Kun.Identity.Abstractions.IdentityBootstrapObjectStorage!
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.AccessKeyId.get -> string!
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.AccessKeyId.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.Bucket.get -> string!
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.Bucket.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.Deconstruct(out string! Provider, out string! EndpointUrl, out string! Region, out string! Bucket, out string! AccessKeyId, out string! SecretAccessKey, out bool ForcePathStyle) -> void
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.EndpointUrl.get -> string!
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.EndpointUrl.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.Equals(Kun.Identity.Abstractions.IdentityBootstrapObjectStorage? other) -> bool
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.ForcePathStyle.get -> bool
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.ForcePathStyle.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.IdentityBootstrapObjectStorage(string! Provider, string! EndpointUrl, string! Region, string! Bucket, string! AccessKeyId, string! SecretAccessKey, bool ForcePathStyle = true) -> void
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.Provider.get -> string!
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.Provider.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.Region.get -> string!
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.Region.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.SecretAccessKey.get -> string!
+Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.SecretAccessKey.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapPayload
+Kun.Identity.Abstractions.IdentityBootstrapPayload.<Clone>$() -> Kun.Identity.Abstractions.IdentityBootstrapPayload!
+Kun.Identity.Abstractions.IdentityBootstrapPayload.Cluster.get -> Kun.Identity.Abstractions.IdentityBootstrapCluster?
+Kun.Identity.Abstractions.IdentityBootstrapPayload.Cluster.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapPayload.Deconstruct(out string! Profile, out Kun.Identity.Abstractions.IdentityBootstrapPostgres? Postgres, out Kun.Identity.Abstractions.IdentityBootstrapRedis? Redis, out Kun.Identity.Abstractions.IdentityBootstrapObjectStorage? Storage, out Kun.Identity.Abstractions.IdentityBootstrapSite? Site, out Kun.Identity.Abstractions.IdentityBootstrapCluster? Cluster) -> void
+Kun.Identity.Abstractions.IdentityBootstrapPayload.Equals(Kun.Identity.Abstractions.IdentityBootstrapPayload? other) -> bool
+Kun.Identity.Abstractions.IdentityBootstrapPayload.IdentityBootstrapPayload(string! Profile, Kun.Identity.Abstractions.IdentityBootstrapPostgres? Postgres = null, Kun.Identity.Abstractions.IdentityBootstrapRedis? Redis = null, Kun.Identity.Abstractions.IdentityBootstrapObjectStorage? Storage = null, Kun.Identity.Abstractions.IdentityBootstrapSite? Site = null, Kun.Identity.Abstractions.IdentityBootstrapCluster? Cluster = null) -> void
+Kun.Identity.Abstractions.IdentityBootstrapPayload.Postgres.get -> Kun.Identity.Abstractions.IdentityBootstrapPostgres?
+Kun.Identity.Abstractions.IdentityBootstrapPayload.Postgres.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapPayload.Profile.get -> string!
+Kun.Identity.Abstractions.IdentityBootstrapPayload.Profile.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapPayload.Redis.get -> Kun.Identity.Abstractions.IdentityBootstrapRedis?
+Kun.Identity.Abstractions.IdentityBootstrapPayload.Redis.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapPayload.Site.get -> Kun.Identity.Abstractions.IdentityBootstrapSite?
+Kun.Identity.Abstractions.IdentityBootstrapPayload.Site.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapPayload.Storage.get -> Kun.Identity.Abstractions.IdentityBootstrapObjectStorage?
+Kun.Identity.Abstractions.IdentityBootstrapPayload.Storage.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapPostgres
+Kun.Identity.Abstractions.IdentityBootstrapPostgres.<Clone>$() -> Kun.Identity.Abstractions.IdentityBootstrapPostgres!
+Kun.Identity.Abstractions.IdentityBootstrapPostgres.Database.get -> string!
+Kun.Identity.Abstractions.IdentityBootstrapPostgres.Database.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapPostgres.Deconstruct(out string! Host, out int Port, out string! Database, out string! Username, out string? Password, out string! SslMode) -> void
+Kun.Identity.Abstractions.IdentityBootstrapPostgres.Equals(Kun.Identity.Abstractions.IdentityBootstrapPostgres? other) -> bool
+Kun.Identity.Abstractions.IdentityBootstrapPostgres.Host.get -> string!
+Kun.Identity.Abstractions.IdentityBootstrapPostgres.Host.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapPostgres.IdentityBootstrapPostgres(string! Host, int Port, string! Database, string! Username, string? Password = null, string! SslMode = "prefer") -> void
+Kun.Identity.Abstractions.IdentityBootstrapPostgres.Password.get -> string?
+Kun.Identity.Abstractions.IdentityBootstrapPostgres.Password.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapPostgres.Port.get -> int
+Kun.Identity.Abstractions.IdentityBootstrapPostgres.Port.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapPostgres.SslMode.get -> string!
+Kun.Identity.Abstractions.IdentityBootstrapPostgres.SslMode.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapPostgres.Username.get -> string!
+Kun.Identity.Abstractions.IdentityBootstrapPostgres.Username.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapRedis
+Kun.Identity.Abstractions.IdentityBootstrapRedis.<Clone>$() -> Kun.Identity.Abstractions.IdentityBootstrapRedis!
+Kun.Identity.Abstractions.IdentityBootstrapRedis.Database.get -> int?
+Kun.Identity.Abstractions.IdentityBootstrapRedis.Database.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapRedis.Deconstruct(out bool Enabled, out string! Host, out int Port, out string? Password, out int? Database, out bool? UseTls) -> void
+Kun.Identity.Abstractions.IdentityBootstrapRedis.Enabled.get -> bool
+Kun.Identity.Abstractions.IdentityBootstrapRedis.Enabled.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapRedis.Equals(Kun.Identity.Abstractions.IdentityBootstrapRedis? other) -> bool
+Kun.Identity.Abstractions.IdentityBootstrapRedis.Host.get -> string!
+Kun.Identity.Abstractions.IdentityBootstrapRedis.Host.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapRedis.IdentityBootstrapRedis(bool Enabled, string! Host, int Port, string? Password = null, int? Database = null, bool? UseTls = null) -> void
+Kun.Identity.Abstractions.IdentityBootstrapRedis.Password.get -> string?
+Kun.Identity.Abstractions.IdentityBootstrapRedis.Password.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapRedis.Port.get -> int
+Kun.Identity.Abstractions.IdentityBootstrapRedis.Port.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapRedis.UseTls.get -> bool?
+Kun.Identity.Abstractions.IdentityBootstrapRedis.UseTls.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapSite
+Kun.Identity.Abstractions.IdentityBootstrapSite.<Clone>$() -> Kun.Identity.Abstractions.IdentityBootstrapSite!
+Kun.Identity.Abstractions.IdentityBootstrapSite.DataDirectory.get -> string?
+Kun.Identity.Abstractions.IdentityBootstrapSite.DataDirectory.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapSite.Deconstruct(out string! SystemName, out string? EnterpriseName, out string? PublicOrigin, out string? DataDirectory) -> void
+Kun.Identity.Abstractions.IdentityBootstrapSite.EnterpriseName.get -> string?
+Kun.Identity.Abstractions.IdentityBootstrapSite.EnterpriseName.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapSite.Equals(Kun.Identity.Abstractions.IdentityBootstrapSite? other) -> bool
+Kun.Identity.Abstractions.IdentityBootstrapSite.IdentityBootstrapSite(string! SystemName, string? EnterpriseName = null, string? PublicOrigin = null, string? DataDirectory = null) -> void
+Kun.Identity.Abstractions.IdentityBootstrapSite.PublicOrigin.get -> string?
+Kun.Identity.Abstractions.IdentityBootstrapSite.PublicOrigin.init -> void
+Kun.Identity.Abstractions.IdentityBootstrapSite.SystemName.get -> string!
+Kun.Identity.Abstractions.IdentityBootstrapSite.SystemName.init -> void
+Kun.Identity.Abstractions.SignInStatus.PendingApproval = 4 -> Kun.Identity.Abstractions.SignInStatus
+Kun.Identity.Abstractions.TenantChoice.ApplicationId.get -> System.Guid?
+Kun.Identity.Abstractions.TenantChoice.ApplicationId.init -> void
+Kun.Identity.Abstractions.TenantChoice.OrganizationName.get -> string?
+Kun.Identity.Abstractions.TenantChoice.OrganizationName.init -> void
+Kun.Identity.Abstractions.TenantChoice.Pending.get -> bool
+Kun.Identity.Abstractions.TenantChoice.Pending.init -> void
+Kun.Identity.Abstractions.TenantChoice.PositionName.get -> string?
+Kun.Identity.Abstractions.TenantChoice.PositionName.init -> void
+Kun.Identity.Abstractions.TenantChoice.SubmittedAt.get -> System.DateTimeOffset?
+Kun.Identity.Abstractions.TenantChoice.SubmittedAt.init -> void
+override Kun.Identity.Abstractions.IdentityAuthChannelDescriptor.Equals(object? obj) -> bool
+override Kun.Identity.Abstractions.IdentityAuthChannelDescriptor.GetHashCode() -> int
+override Kun.Identity.Abstractions.IdentityAuthChannelDescriptor.ToString() -> string!
+override Kun.Identity.Abstractions.IdentityBootstrapCluster.Equals(object? obj) -> bool
+override Kun.Identity.Abstractions.IdentityBootstrapCluster.GetHashCode() -> int
+override Kun.Identity.Abstractions.IdentityBootstrapCluster.ToString() -> string!
+override Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.Equals(object? obj) -> bool
+override Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.GetHashCode() -> int
+override Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.ToString() -> string!
+override Kun.Identity.Abstractions.IdentityBootstrapPayload.Equals(object? obj) -> bool
+override Kun.Identity.Abstractions.IdentityBootstrapPayload.GetHashCode() -> int
+override Kun.Identity.Abstractions.IdentityBootstrapPayload.ToString() -> string!
+override Kun.Identity.Abstractions.IdentityBootstrapPostgres.Equals(object? obj) -> bool
+override Kun.Identity.Abstractions.IdentityBootstrapPostgres.GetHashCode() -> int
+override Kun.Identity.Abstractions.IdentityBootstrapPostgres.ToString() -> string!
+override Kun.Identity.Abstractions.IdentityBootstrapRedis.Equals(object? obj) -> bool
+override Kun.Identity.Abstractions.IdentityBootstrapRedis.GetHashCode() -> int
+override Kun.Identity.Abstractions.IdentityBootstrapRedis.ToString() -> string!
+override Kun.Identity.Abstractions.IdentityBootstrapSite.Equals(object? obj) -> bool
+override Kun.Identity.Abstractions.IdentityBootstrapSite.GetHashCode() -> int
+override Kun.Identity.Abstractions.IdentityBootstrapSite.ToString() -> string!
+static Kun.Identity.Abstractions.IdentityAuthChannelDescriptor.operator !=(Kun.Identity.Abstractions.IdentityAuthChannelDescriptor? left, Kun.Identity.Abstractions.IdentityAuthChannelDescriptor? right) -> bool
+static Kun.Identity.Abstractions.IdentityAuthChannelDescriptor.operator ==(Kun.Identity.Abstractions.IdentityAuthChannelDescriptor? left, Kun.Identity.Abstractions.IdentityAuthChannelDescriptor? right) -> bool
+static Kun.Identity.Abstractions.IdentityBootstrapCluster.operator !=(Kun.Identity.Abstractions.IdentityBootstrapCluster? left, Kun.Identity.Abstractions.IdentityBootstrapCluster? right) -> bool
+static Kun.Identity.Abstractions.IdentityBootstrapCluster.operator ==(Kun.Identity.Abstractions.IdentityBootstrapCluster? left, Kun.Identity.Abstractions.IdentityBootstrapCluster? right) -> bool
+static Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.operator !=(Kun.Identity.Abstractions.IdentityBootstrapObjectStorage? left, Kun.Identity.Abstractions.IdentityBootstrapObjectStorage? right) -> bool
+static Kun.Identity.Abstractions.IdentityBootstrapObjectStorage.operator ==(Kun.Identity.Abstractions.IdentityBootstrapObjectStorage? left, Kun.Identity.Abstractions.IdentityBootstrapObjectStorage? right) -> bool
+static Kun.Identity.Abstractions.IdentityBootstrapPayload.operator !=(Kun.Identity.Abstractions.IdentityBootstrapPayload? left, Kun.Identity.Abstractions.IdentityBootstrapPayload? right) -> bool
+static Kun.Identity.Abstractions.IdentityBootstrapPayload.operator ==(Kun.Identity.Abstractions.IdentityBootstrapPayload? left, Kun.Identity.Abstractions.IdentityBootstrapPayload? right) -> bool
+static Kun.Identity.Abstractions.IdentityBootstrapPostgres.operator !=(Kun.Identity.Abstractions.IdentityBootstrapPostgres? left, Kun.Identity.Abstractions.IdentityBootstrapPostgres? right) -> bool
+static Kun.Identity.Abstractions.IdentityBootstrapPostgres.operator ==(Kun.Identity.Abstractions.IdentityBootstrapPostgres? left, Kun.Identity.Abstractions.IdentityBootstrapPostgres? right) -> bool
+static Kun.Identity.Abstractions.IdentityBootstrapRedis.operator !=(Kun.Identity.Abstractions.IdentityBootstrapRedis? left, Kun.Identity.Abstractions.IdentityBootstrapRedis? right) -> bool
+static Kun.Identity.Abstractions.IdentityBootstrapRedis.operator ==(Kun.Identity.Abstractions.IdentityBootstrapRedis? left, Kun.Identity.Abstractions.IdentityBootstrapRedis? right) -> bool
+static Kun.Identity.Abstractions.IdentityBootstrapSite.operator !=(Kun.Identity.Abstractions.IdentityBootstrapSite? left, Kun.Identity.Abstractions.IdentityBootstrapSite? right) -> bool
+static Kun.Identity.Abstractions.IdentityBootstrapSite.operator ==(Kun.Identity.Abstractions.IdentityBootstrapSite? left, Kun.Identity.Abstractions.IdentityBootstrapSite? right) -> bool
+static Kun.Identity.Abstractions.IdentityDefinition.IdentityAuthChannels(this Kun.Runtime.IPluginContext! context) -> Kun.Identity.Abstractions.IIdentityAuthChannelRegistry!
+static Kun.Identity.Abstractions.IdentityDefinition.IdentitySetupProfiles(this Kun.Runtime.IPluginContext! context) -> Kun.Identity.Abstractions.IIdentitySetupProfileRegistry!
+static readonly Kun.Identity.Abstractions.IdentityDefinition.AuthChannelsKey -> Kun.Runtime.ServiceKey
+static readonly Kun.Identity.Abstractions.IdentityDefinition.SetupKey -> Kun.Runtime.ServiceKey
+static readonly Kun.Identity.Abstractions.IdentityDefinition.SetupProfilesKey -> Kun.Runtime.ServiceKey
 static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionAddressNotAllowed -> Kun.Errors.ErrorCode!
 static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionDenied -> Kun.Errors.ErrorCode!
 static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionFlowStateInvalid -> Kun.Errors.ErrorCode!
@@ -7,15 +180,6 @@ static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionNotEnabled ->
 static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionReauthRequired -> Kun.Errors.ErrorCode!
 static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionRequired -> Kun.Errors.ErrorCode!
 static readonly Kun.Identity.Abstractions.IdentityErrors.ConnectionScopeInsufficient -> Kun.Errors.ErrorCode!
-Kun.Identity.Abstractions.SignInStatus.PendingApproval = 4 -> Kun.Identity.Abstractions.SignInStatus
-Kun.Identity.Abstractions.TenantChoice.OrganizationName.get -> string?
-Kun.Identity.Abstractions.TenantChoice.OrganizationName.init -> void
-Kun.Identity.Abstractions.TenantChoice.PositionName.get -> string?
-Kun.Identity.Abstractions.TenantChoice.PositionName.init -> void
-Kun.Identity.Abstractions.TenantChoice.Pending.get -> bool
-Kun.Identity.Abstractions.TenantChoice.Pending.init -> void
-Kun.Identity.Abstractions.TenantChoice.ApplicationId.get -> System.Guid?
-Kun.Identity.Abstractions.TenantChoice.ApplicationId.init -> void
-Kun.Identity.Abstractions.TenantChoice.SubmittedAt.get -> System.DateTimeOffset?
-Kun.Identity.Abstractions.TenantChoice.SubmittedAt.init -> void
 static readonly Kun.Identity.Abstractions.IdentityErrors.PasswordChangedLoginRequired -> Kun.Errors.ErrorCode!
+Kun.Identity.Abstractions.LoginInput.PlatformLogin.get -> bool
+Kun.Identity.Abstractions.LoginInput.PlatformLogin.init -> void

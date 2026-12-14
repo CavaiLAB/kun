@@ -49,11 +49,11 @@ internal static class AccountsHost
     // identityEvents: false 模拟宿主漏装 AddKunIdentityEvents（没有把身份与目录事件写进 Outbox 的处理器）。
     // clients：在 web、mobile、machine 三个缺省客户端之后再登记的客户端（回调不依赖发行方端口的，比如本机回环回调的公开客户端）。
     internal static Task<Running> Start(PostgresFixture postgres, IdentityAccountOptions? accounts = null, string flavor = "default", string? redis = null, LogLevel logLevel = LogLevel.Warning,
-        bool identityEvents = true, Action<WebApplicationBuilder>? configure = null, IReadOnlyList<IdentityClientRegistration>? clients = null, Action<WebApplication>? mapEndpoints = null, IdentityServerPlugin? identity = null, Running? primary = null) =>
-        LoopbackPort.StartAsync(port => StartOn(port, postgres, accounts, redis, logLevel, identityEvents, configure, clients ?? [], mapEndpoints, identity, primary));
+        bool identityEvents = true, Action<WebApplicationBuilder>? configure = null, IReadOnlyList<IdentityClientRegistration>? clients = null, Action<WebApplication>? mapEndpoints = null, IdentityServerPlugin? identity = null, Running? primary = null, bool singleEnterprise = false, Guid? defaultEnterprise = null) =>
+        LoopbackPort.StartAsync(port => StartOn(port, postgres, accounts, redis, logLevel, identityEvents, configure, clients ?? [], mapEndpoints, identity, primary, singleEnterprise, defaultEnterprise));
 
     private static async Task<Running> StartOn(int port, PostgresFixture postgres, IdentityAccountOptions? accounts, string? redis, LogLevel logLevel, bool identityEvents,
-        Action<WebApplicationBuilder>? configure, IReadOnlyList<IdentityClientRegistration> clients, Action<WebApplication>? mapEndpoints, IdentityServerPlugin? identity, Running? primary)
+        Action<WebApplicationBuilder>? configure, IReadOnlyList<IdentityClientRegistration> clients, Action<WebApplication>? mapEndpoints, IdentityServerPlugin? identity, Running? primary, bool singleEnterprise, Guid? defaultEnterprise)
     {
         var issuer = $"http://127.0.0.1:{port}/";
         using var rsa = RSA.Create(2048);
@@ -87,6 +87,8 @@ internal static class AccountsHost
         builder.Services.AddKunIdentityServer(new IdentityServerOptions
         {
             Issuer = new Uri(issuer),
+            SingleEnterprise = singleEnterprise,
+            DefaultEnterpriseId = defaultEnterprise,
             AllowLoopbackHttp = true,
             SigningCertificates = [cert],
             EncryptionCertificates = [cert],
@@ -368,6 +370,10 @@ internal static class AccountsHost
         // 与真实实现一样按当前租户上下文读取。
         public ValueTask<T?> Get<T>(string pluginId, string key, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(tenant.TenantId is { } id && _settings.TryGetValue((id, pluginId, key), out var value) ? (T?)value : default);
+
+        internal bool ProvisionSpaces { get; set; }
+        public ValueTask<TenantDescriptor?> EnsureOrganizationSpaceAsync(string code, string name, string actor, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(ProvisionSpaces ? _tenants.Values.Select(x => x.Descriptor).SingleOrDefault(x => x.Code == code) ?? Add(code, name: name) : null);
 
         internal TenantDescriptor Add(string code, TenantStatus status = TenantStatus.Active, int? limit = null, string? name = null)
         {

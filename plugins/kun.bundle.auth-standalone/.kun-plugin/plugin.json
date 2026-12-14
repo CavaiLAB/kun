@@ -1,0 +1,28 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.bundle.auth-standalone",
+  "version": "1.0.0",
+  "description": "单机版认证与初始化组合包（配对前端 @jx/auth-bundle authStandaloneBundle）。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "bundle.auth-standalone",
+    "category": "bundle"
+  },
+  "inject": [],
+  "provides": [],
+  "policy": {
+    "tier": "official",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false
+  },
+  "scopes": [
+    "global"
+  ],
+  "surfaces": {
+    "patch": "./config/kun.patch.yml"
+  }
+}

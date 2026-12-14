@@ -25,9 +25,12 @@ internal sealed class PlatformConnectionVault
     private readonly string _currentKey;
     private readonly SecretBinding[] _bindings;
     private readonly SecretGrant[] _grants;
+    private readonly PlatformVault? _general;
+    private readonly HashSet<string> _clientSecrets;
 
-    private PlatformConnectionVault(IConfiguration configuration, IHostEnvironment environment)
+    private PlatformConnectionVault(IConfiguration configuration, IHostEnvironment environment, PlatformVault? general)
     {
+        _general = general;
         _vault = configuration.GetSection("Identity:Connections:Vault");
         _development = environment.IsDevelopment();
         _tenantRole = Required("TenantRole");
@@ -38,6 +41,10 @@ internal sealed class PlatformConnectionVault
         var clients = configuration.GetSection("Identity:Connections:Connectors").GetChildren()
             .Select(item => item["ClientSecretRef"]).OfType<string>().Select(SecretReference.Parse).ToArray();
         if (clients.Any(reference => reference.Scope != "platform")) throw Misconfigured();
+        _clientSecrets = clients.Where(reference => reference.Path.StartsWith("vault/", StringComparison.Ordinal))
+            .Select(reference => reference.ToString()).ToHashSet(StringComparer.Ordinal);
+        if (_clientSecrets.Count != 0 && general is null && !configuration.GetValue<bool>("Vault:Enabled")) throw Misconfigured();
+        clients = clients.Where(reference => !_clientSecrets.Contains(reference.ToString())).ToArray();
         var allowed = clients.Select(reference => reference.ToString()).ToHashSet(StringComparer.Ordinal);
         _bindings = _vault.GetSection("Bindings").GetChildren().Select(item =>
         {
@@ -48,9 +55,9 @@ internal sealed class PlatformConnectionVault
         _grants = [new("connections/*", "tenant"), .. clients.Select(reference => new SecretGrant(reference.Path, "platform")).Distinct()];
     }
 
-    internal static IKunPlugin Component(IConfiguration configuration, IHostEnvironment environment, PluginLoader runtime) =>
+    internal static IKunPlugin Component(IConfiguration configuration, IHostEnvironment environment, PluginLoader runtime, PlatformVault? general = null) =>
         configuration.GetSection("Identity:Connections:Connectors").GetChildren().Any()
-            ? new TrustedIdentity(runtime, new IdentityServerComponent(new PlatformConnectionVault(configuration, environment).OpenAsync))
+            ? new TrustedIdentity(runtime, new IdentityServerComponent(new PlatformConnectionVault(configuration, environment, general).OpenAsync))
             : new IdentityServerComponent();
 
     // 所有可能涉及引导凭据的异常都在这里截断，宿主可以安全输出启动失败。
@@ -62,6 +69,7 @@ internal sealed class PlatformConnectionVault
         services.AddSingleton(ErrorCatalog.CreateDefault());
         var guard = SecretStoreStorage.ExpectedGuard(_tenantRole, _platformRole);
         NativeDataTable[] tables = [new(SecretStoreStorage.Schema, SecretStoreStorage.Table, SecretStoreStorage.GuardPolicy, guard, guard),
+            new(SecretStoreStorage.Schema, "operation_receipts", SecretStoreStorage.GuardPolicy, guard, guard),
             new(SecretStoreStorage.Schema, "secret_heads", SecretStoreStorage.GuardPolicy, guard, guard)];
         ServiceProvider? provider = null;
         PluginLoader? loader = null;
@@ -104,7 +112,10 @@ internal sealed class PlatformConnectionVault
             }, observer);
             identity.Effect(() => provider.DisposeAsync());
             identity.Effect(() => loader.DisposeAsync());
-            return new ConnectionSecretAccess(_ => store.ForHost(Owner, tenant), _ => resolvers.ForHost(Owner, tenant));
+            var legacy = resolvers.ForHost(Owner, tenant);
+            ISecretResolver resolver = _clientSecrets.Count == 0 ? legacy :
+                new ClientResolver(_clientSecrets, _general!.ForIdentity(identity, tenant), legacy);
+            return new ConnectionSecretAccess(_ => store.ForHost(Owner, tenant), _ => resolver);
         }
         catch (Exception error)
         {
@@ -120,7 +131,7 @@ internal sealed class PlatformConnectionVault
         if (!PlatformIdentity.Enabled(config) || !config.GetSection("Identity:Connections:Connectors").GetChildren().Any()) return;
         try
         {
-            var vault = new PlatformConnectionVault(config, environment);
+            var vault = new PlatformConnectionVault(config, environment, null);
             var migration = vault.ReadConnection("MigrationConnectionFile");
             await using var connection = new NpgsqlConnection(migration.ConnectionString);
             await connection.OpenAsync(ct).ConfigureAwait(false);
@@ -144,6 +155,15 @@ internal sealed class PlatformConnectionVault
     {
         var connection = new NpgsqlConnectionStringBuilder(PlatformHostSettings.ReadSecret(Absolute(_vault[field])));
         return !string.IsNullOrWhiteSpace(connection.Database) && !string.IsNullOrWhiteSpace(connection.Host) ? connection : throw Misconfigured();
+    }
+
+    // 只有逐一登记的平台客户端密钥可转交通用保险箱，成员路径永远留在成员专库。
+    private sealed class ClientResolver(HashSet<string> clients, ISecretResolver general, ISecretResolver legacy) : ISecretResolver
+    {
+        public ValueTask<SecretValue> ResolveAsync(string reference, CancellationToken cancellationToken = default) =>
+            (clients.Contains(reference) ? general : legacy).ResolveAsync(reference, cancellationToken);
+        public ValueTask<SecretValue> ResolveVersionAsync(string reference, long version, CancellationToken cancellationToken = default) =>
+            (clients.Contains(reference) ? general : legacy).ResolveVersionAsync(reference, version, cancellationToken);
     }
 
     // 预装 Registry 可列举组件实例。只有宿主装载器当前的 identity 上下文能启动持有私库的实例。

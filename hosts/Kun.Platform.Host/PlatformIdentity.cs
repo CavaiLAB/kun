@@ -52,8 +52,16 @@ public static class PlatformIdentity
         var environment = composition.Builder.Environment;
         composition
             .AddPatch(configuration["Identity:Overlay"] is { Length: > 0 } overlay ? overlay : Path.Combine(AppContext.BaseDirectory, OverlayFile))
-            .AddComponent(new PlatformComponent("kun.identity.server", "Kun.Identity.Server.IdentityServerComponent, Kun.Identity.Server", activation => PlatformConnectionVault.Component(configuration, environment, activation.Runtime),
+            .AddComponent(new PlatformComponent("kun.identity.server", "Kun.Identity.Server.IdentityServerComponent, Kun.Identity.Server", activation => PlatformConnectionVault.Component(configuration, environment, activation.Runtime, composition.Vault),
                 services => RegisterIdentity(services, environment)))
+            .AddComponent(new PlatformComponent("kun.identity.setup", "Kun.Identity.Server.IdentitySetupComponent, Kun.Identity.Server", _ => new IdentitySetupComponent()))
+            .AddComponent(new PlatformComponent("kun.identity.setup.standalone", "Kun.Identity.Server.StandaloneSetupProfileComponent, Kun.Identity.Server", _ => new StandaloneSetupProfileComponent()))
+            .AddComponent(new PlatformComponent("kun.identity.setup.cluster", "Kun.Identity.Server.ClusterSetupProfileComponent, Kun.Identity.Server", _ => new ClusterSetupProfileComponent()))
+            .AddComponent(new PlatformComponent("kun.identity.auth.password", "Kun.Identity.Server.PasswordAuthChannelComponent, Kun.Identity.Server", _ => new PasswordAuthChannelComponent()))
+            .AddComponent(new PlatformComponent("kun.identity.auth.email", "Kun.Identity.Server.EmailAuthChannelComponent, Kun.Identity.Server", _ => new EmailAuthChannelComponent()))
+            .AddComponent(new PlatformComponent("kun.identity.auth.sms", "Kun.Identity.Server.SmsAuthChannelComponent, Kun.Identity.Server", _ => new SmsAuthChannelComponent()))
+            .AddComponent(new PlatformComponent("kun.identity.auth.wechat", "Kun.Identity.Server.WechatAuthChannelComponent, Kun.Identity.Server", _ => new WechatAuthChannelComponent()))
+            .AddComponent(new PlatformComponent("kun.identity.auth.sso", "Kun.Identity.Server.SsoAuthChannelComponent, Kun.Identity.Server", _ => new SsoAuthChannelComponent()))
             .AddComponent(new PlatformComponent("kun.tenancy.signup", "Kun.Tenancy.Signup.TenancySignupComponent, Kun.Tenancy.Signup", _ => new TenancySignupComponent(),
                 services => services.AddAppData<TenancySignupDbContext>(TenancySignupDbContext.Schema)))
             .AddEvents(registrar => registrar.RegisterIdentityEvents())
@@ -127,6 +135,10 @@ public static class PlatformIdentity
         services.Services.AddKunIdentityServer(new IdentityServerOptions
         {
             Issuer = issuer,
+            SingleEnterprise = configuration.GetValue("Identity:SingleEnterprise",
+                File.Exists(Path.Combine(configuration["Identity:PagesRoot"] ?? "", "assets", "first-run-v1.json")) ||
+                configuration[PlatformBootstrapMode.DirectoryKey] is { Length: > 0 }),
+            DefaultEnterpriseId = configuration.GetValue<Guid?>("Identity:DefaultEnterpriseId"),
             AllowLoopbackHttp = configuration.GetValue<bool>("Identity:AllowLoopbackHttp"),
             SigningCertificates = [Certificate(configuration, "Signing")],
             EncryptionCertificates = [Certificate(configuration, "Encryption")],

@@ -90,6 +90,49 @@ namespace Kun.Registry.Migrations
                     b.ToTable("outbox_messages", "plugin_kun_registry");
                 });
 
+            modelBuilder.Entity("Kun.Registry.PlatformFeatureRow", b =>
+                {
+                    b.Property<string>("PluginId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("plugin_id");
+
+                    b.Property<string>("FeatureId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("feature_id");
+
+                    b.Property<bool?>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Meaning")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("meaning");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("PluginId", "FeatureId")
+                        .HasName("pk_platform_feature_policies");
+
+                    b.ToTable("platform_feature_policies", "plugin_kun_registry");
+                });
+
             modelBuilder.Entity("Kun.Registry.PluginArtifactRow", b =>
                 {
                     b.Property<string>("Digest")
@@ -238,6 +281,59 @@ namespace Kun.Registry.Migrations
                         .HasDatabaseName("ix_scope_patches_tenant_id");
 
                     b.ToTable("scope_patches", "plugin_kun_registry");
+
+                    b.HasAnnotation("Kun:MultiTenant", true);
+                });
+
+            modelBuilder.Entity("Kun.Registry.TenantFeatureRow", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("PluginId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("plugin_id");
+
+                    b.Property<string>("FeatureId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("feature_id");
+
+                    b.Property<bool?>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Meaning")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("meaning");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("TenantId", "PluginId", "FeatureId")
+                        .HasName("pk_tenant_feature_policies");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_tenant_feature_policies_tenant_id");
+
+                    b.ToTable("tenant_feature_policies", "plugin_kun_registry");
 
                     b.HasAnnotation("Kun:MultiTenant", true);
                 });

@@ -85,10 +85,16 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
 
     // ---- 登录 ----
 
+    private const string PlatformLogin = "platform_login";
+
     public async ValueTask<SignInResult> SignInAsync(LoginInput input, LoginContext context, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
         context ??= new LoginContext();
+        if (input.PlatformLogin && (input.TenantId.HasValue || input.ConnectorId is not null ||
+            (input.FactorId ?? AccountCredentials.PasswordFactorId) != AccountCredentials.PasswordFactorId))
+            return await RejectAsync(new AuditSubject("authenticate", input.ClientId, null, null, null, context),
+                Field(PlatformErrors.ValueNotAllowed, "#/platform_login"), "invalid_request", null, cancellationToken).ConfigureAwait(false);
         // 连接器登录：外部断言已由统一回调校验并确认了绑定，这里只兑换服务端发出的一次性连接器票据（S1-IDP-007）。
         if (input.ConnectorId is not null) return await SignInWithConnectorAsync(input, context, cancellationToken).ConfigureAwait(false);
         var (kind, masked) = IdentifierRules.MaskInput(input.Identifier, _context.AccountOptions.DefaultPhoneCountryCode);
@@ -99,13 +105,17 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
         var amr = verified.Amr.Count == 0 ? [AccountCredentials.PasswordAmr] : verified.Amr.ToArray();
         // 认证所依据的身份修订取查找账号时读到的值（早于凭据验证）：此后修订一变，建立会话或兑现票据时就要求重新认证。
         var state = new AuthState(person.Id, client.Application.ClientId!, DeviceTypeOf(client, context), amr, verified.Acr, _context.Now, person.IdentityRevision);
+        // 显式运营入口不借用企业会话，无成员或成员被停用时仍可按独立的平台资格登录。
+        if (input.PlatformLogin && !person.PlatformAccess)
+            return await RejectAsync(subject, new Error(IdentityErrors.NoAvailableTenant), "no_platform_access", person.Id, cancellationToken).ConfigureAwait(false);
         var activePwd = _context.SystemSettings.ActiveCached()?.PasswordPolicy;
         var passwordExpired = activePwd is { PeriodicUpdateEnabled: true, UpdateCycleDays: > 0 } &&
             (input.FactorId ?? AccountCredentials.PasswordFactorId) == AccountCredentials.PasswordFactorId &&
             person.PasswordChangedAt is { } changedAt &&
             (_context.Now - changedAt) >= TimeSpan.FromDays(activePwd.UpdateCycleDays);
         if (person.MustChangePassword || passwordExpired)
-            return await IssueAsync(subject, state, LoginTicketRow.PasswordChangePurpose, input.TenantId, [], null, null, cancellationToken).ConfigureAwait(false);
+            return await IssueAsync(subject, state, LoginTicketRow.PasswordChangePurpose, input.TenantId, [], null, input.PlatformLogin ? PlatformLogin : null, cancellationToken).ConfigureAwait(false);
+        if (input.PlatformLogin) return await EnterPlatformAsync(subject, state, cancellationToken).ConfigureAwait(false);
         return await ContinueAsync(subject, state, input.TenantId, null, null, false, cancellationToken).ConfigureAwait(false);
     }
 
@@ -226,6 +236,8 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
         }
         // 改密之后继续同一登录流程（选择租户或直接建立会话）；认证时刻与方式沿用第一因子，身份修订取这次改密之后的新值。
         var state = new AuthState(ticket.PersonId, ticket.ClientId, ticket.DeviceType, ticket.Amr, ticket.Acr, ticket.AuthenticatedAt, revision);
+        // 继续由服务端签发的同一改密流程，改密请求本身不能改变入口。
+        if (ticket.Reason == PlatformLogin) return await EnterPlatformAsync(subject, state, cancellationToken).ConfigureAwait(false);
         return await ContinueAsync(subject, state, ticket.TenantFilter, null, "initial_password_changed", false, cancellationToken).ConfigureAwait(false);
     }
 
@@ -340,8 +352,15 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
 
     // 列出此刻可登录的身份：租户必须 trial / active，成员必须 active；具备平台资格的人另有平台身份。
     // Membership 是租户 RLS 表，所以逐个租户进入作用域读取，从不绕过；租户集合取自 Person 上的登录索引。
-    private async Task<Resolution> ResolveChoicesAsync(Guid personId, Guid? tenantFilter, CancellationToken ct)
+    private async Task<Resolution> ResolveChoicesAsync(Guid personId, Guid? tenantFilter, bool switching, CancellationToken ct)
     {
+        var allowPlatform = tenantFilter is null && (!_context.Options.SingleEnterprise || switching);
+        if (_context.Options.SingleEnterprise)
+        {
+            var bound = await _context.BoundEnterpriseAsync(ct).ConfigureAwait(false);
+            if (tenantFilter.HasValue && tenantFilter != bound) return new Resolution([], false);
+            tenantFilter = bound;
+        }
         PersonRow person;
         {
             using var neutral = _context.TenantScope(null);
@@ -368,7 +387,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
                 });
             }
         }
-        if (person.PlatformAccess && tenantFilter is null) choices.Add(new TenantChoice(null, null, null, null, person.DisplayName, true, false));
+        if (person.PlatformAccess && allowPlatform) choices.Add(new TenantChoice(null, null, null, null, person.DisplayName, true, false));
         if (!person.PlatformAccess)
         {
             var pending = await OrgConsoleService.PendingChoicesAsync(_context, personId, tenantFilter, ct).ConfigureAwait(false);
@@ -380,7 +399,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
     // 第一因子（以及强制改密）通过之后的统一出口：一个身份就直接建立会话，多个身份发 5 分钟选择令牌。
     private async ValueTask<SignInResult> ContinueAsync(AuditSubject subject, AuthState state, Guid? tenantFilter, Guid? switchFrom, string? reason, bool alwaysSelect, CancellationToken ct)
     {
-        var resolution = await ResolveChoicesAsync(state.PersonId, tenantFilter, ct).ConfigureAwait(false);
+        var resolution = await ResolveChoicesAsync(state.PersonId, tenantFilter, switchFrom.HasValue, ct).ConfigureAwait(false);
         if (resolution.Choices.Count == 0)
             return await RejectAsync(subject, new Error(resolution.Blocked ? IdentityErrors.TenantNotActive : IdentityErrors.NoAvailableTenant),
                 resolution.Blocked ? "tenant_not_active" : "no_membership", state.PersonId, ct).ConfigureAwait(false);
@@ -419,6 +438,7 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
             TenantId = tenantFilter?.ToString("D"),
             Choices = [.. choices.Where(choice => !choice.Pending).Select(ChoiceKey)],
             FromSessionId = fromSession,
+            Reason = reason,
             Amr = [.. state.Amr],
             Acr = state.Acr,
             AuthenticatedAt = state.AuthenticatedAt,
@@ -434,10 +454,13 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
         return purpose == LoginTicketRow.SelectionPurpose ? SignInResult.SelectionRequired(ticket, choices) : SignInResult.PasswordChangeRequired(ticket);
     }
 
+    private ValueTask<SignInResult> EnterPlatformAsync(AuditSubject subject, AuthState state, CancellationToken ct) =>
+        EstablishAsync(subject, state, (null, null), null, null, null, PlatformLogin, ct, explicitPlatform: true);
+
     // 建立账号会话。所有写入（票据消费、会话、审计、登录事件、切换时的旧会话吊销）在同一事务、
     // 目标租户的作用域内完成：事件按所属租户入 Outbox，任何一步失败都整体回滚，票据不会被烧掉。
     private async ValueTask<SignInResult> EstablishAsync(AuditSubject subject, AuthState state, (Guid? Membership, Guid? Tenant) pick, byte[]? ticketHash, string? ticketPurpose,
-        Guid? replaceSession, string? reason, CancellationToken ct)
+        Guid? replaceSession, string? reason, CancellationToken ct, bool explicitPlatform = false)
     {
         var now = _context.Now;
         subject = subject with { ClientId = state.ClientId };
@@ -463,7 +486,8 @@ internal sealed partial class SignInPipelineService : ISignInPipeline
                 var tenant = await _context.WorkspaceAsync(pick.Tenant!.Value, ct).ConfigureAwait(false);
                 if (tenant is null || tenant.Status is not (TenantStatus.Active or TenantStatus.Trial)) throw IdentityAccountContext.Error(IdentityErrors.TenantNotActive);
             }
-            else if (!person.PlatformAccess) throw IdentityAccountContext.Error(IdentityErrors.NoAvailableTenant);
+            else if (!person.PlatformAccess || _context.Options.SingleEnterprise && !replaceSession.HasValue && !explicitPlatform)
+                throw IdentityAccountContext.Error(IdentityErrors.NoAvailableTenant);
             // 令牌里的 identity_revision 是 Person 修订与成员修订之和：任何一侧变化都使旧令牌失效。
             var revision = person.IdentityRevision + (member?.IdentityRevision ?? 0);
             var sid = Guid.NewGuid();

@@ -53,12 +53,12 @@ internal static partial class NativeApplications
         var apps = applications.OrderBy(a => a.Order).ThenBy(a => a.Code, StringComparer.Ordinal).ToArray();
         var codes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "mainSystem", "dsh_client" };
         var routes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var actions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var app in apps)
         {
             if (app.SchemaVersion != 1 || !Identifier().IsMatch(app.Code) || !codes.Add(app.Code) ||
                 app.Code.Length > 48 || string.IsNullOrWhiteSpace(app.Name) || !app.Menus.Any(m => m.Id == app.EntryRoute))
                 throw new InvalidDataException("应用清单的版本、标识或默认入口无效。");
-            var actions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var menu in app.Menus)
             {
                 if (!Identifier().IsMatch(menu.Id) || !routes.Add(menu.Id) || string.IsNullOrWhiteSpace(menu.Name) ||

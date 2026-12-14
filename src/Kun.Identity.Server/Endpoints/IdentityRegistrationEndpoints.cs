@@ -25,6 +25,9 @@ internal static class IdentityRegistrationEndpoints
 
     private static async Task<IResult> Register(HttpContext http)
     {
+        var service = IdentityAccountEndpoints.Service(http);
+        if (!service.LoginMethods.IsRegistrationPluginInstalled())
+            return KunResults.Error(new Error(PlatformErrors.NotFound));
         if (await IdentityAccountEndpoints.Guard(http).ConfigureAwait(false) is { } rejected) return rejected;
         var body = await IdentityAccountEndpoints.Read<RegistrationBody>(http).ConfigureAwait(false);
         if (body is not { ClientId: not null, Email: not null, Username: not null, Password: not null, ChallengeId: not null, Code: not null })
@@ -32,7 +35,7 @@ internal static class IdentityRegistrationEndpoints
         try
         {
             using var password = new AuthenticationProof(Encoding.UTF8.GetBytes(body.Password));
-            await IdentityAccountEndpoints.Service(http).SignIn.RegisterVerifiedEmailAsync(body.ClientId, body.Email, body.Username,
+            await service.SignIn.RegisterVerifiedEmailAsync(body.ClientId, body.Email, body.Username,
                 password, body.ChallengeId, body.Code, http.RequestAborted).ConfigureAwait(false);
             return Results.Json(new { status = "registered" });
         }

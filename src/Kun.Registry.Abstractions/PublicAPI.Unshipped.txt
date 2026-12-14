@@ -1,1 +1,94 @@
 #nullable enable
+Kun.Registry.FeatureKey
+Kun.Registry.FeatureKey.<Clone>$() -> Kun.Registry.FeatureKey!
+Kun.Registry.FeatureKey.Deconstruct(out string! PluginId, out string! Version, out string! FeatureId) -> void
+Kun.Registry.FeatureKey.Equals(Kun.Registry.FeatureKey? other) -> bool
+Kun.Registry.FeatureKey.FeatureId.get -> string!
+Kun.Registry.FeatureKey.FeatureId.init -> void
+Kun.Registry.FeatureKey.FeatureKey(string! PluginId, string! Version, string! FeatureId) -> void
+Kun.Registry.FeatureKey.PluginId.get -> string!
+Kun.Registry.FeatureKey.PluginId.init -> void
+Kun.Registry.FeatureKey.Version.get -> string!
+Kun.Registry.FeatureKey.Version.init -> void
+Kun.Registry.FeaturePublication
+Kun.Registry.FeaturePublication.<Clone>$() -> Kun.Registry.FeaturePublication!
+Kun.Registry.FeaturePublication.Changed.get -> bool
+Kun.Registry.FeaturePublication.Changed.init -> void
+Kun.Registry.FeaturePublication.Deconstruct(out Kun.Registry.FeatureSetting! Setting, out bool Changed, out string! State, out string? Diagnostic) -> void
+Kun.Registry.FeaturePublication.Diagnostic.get -> string?
+Kun.Registry.FeaturePublication.Diagnostic.init -> void
+Kun.Registry.FeaturePublication.Equals(Kun.Registry.FeaturePublication? other) -> bool
+Kun.Registry.FeaturePublication.FeaturePublication(Kun.Registry.FeatureSetting! Setting, bool Changed, string! State, string? Diagnostic) -> void
+Kun.Registry.FeaturePublication.Setting.get -> Kun.Registry.FeatureSetting!
+Kun.Registry.FeaturePublication.Setting.init -> void
+Kun.Registry.FeaturePublication.State.get -> string!
+Kun.Registry.FeaturePublication.State.init -> void
+Kun.Registry.FeatureRule
+Kun.Registry.FeatureRule.<Clone>$() -> Kun.Registry.FeatureRule!
+Kun.Registry.FeatureRule.Deconstruct(out string! PluginId, out string! Version, out string! FeatureId, out string! Meaning, out bool Required, out bool Default, out bool Platform, out bool Tenant, out bool Delivered, out bool Preinstalled, out string! Provider, out string! ProviderVersion) -> void
+Kun.Registry.FeatureRule.Default.get -> bool
+Kun.Registry.FeatureRule.Default.init -> void
+Kun.Registry.FeatureRule.Delivered.get -> bool
+Kun.Registry.FeatureRule.Delivered.init -> void
+Kun.Registry.FeatureRule.Equals(Kun.Registry.FeatureRule? other) -> bool
+Kun.Registry.FeatureRule.FeatureId.get -> string!
+Kun.Registry.FeatureRule.FeatureId.init -> void
+Kun.Registry.FeatureRule.FeatureRule(string! PluginId, string! Version, string! FeatureId, string! Meaning, bool Required, bool Default, bool Platform, bool Tenant, bool Delivered, bool Preinstalled, string! Provider, string! ProviderVersion) -> void
+Kun.Registry.FeatureRule.Meaning.get -> string!
+Kun.Registry.FeatureRule.Meaning.init -> void
+Kun.Registry.FeatureRule.Platform.get -> bool
+Kun.Registry.FeatureRule.Platform.init -> void
+Kun.Registry.FeatureRule.PluginId.get -> string!
+Kun.Registry.FeatureRule.PluginId.init -> void
+Kun.Registry.FeatureRule.Preinstalled.get -> bool
+Kun.Registry.FeatureRule.Preinstalled.init -> void
+Kun.Registry.FeatureRule.Provider.get -> string!
+Kun.Registry.FeatureRule.Provider.init -> void
+Kun.Registry.FeatureRule.ProviderVersion.get -> string!
+Kun.Registry.FeatureRule.ProviderVersion.init -> void
+Kun.Registry.FeatureRule.Required.get -> bool
+Kun.Registry.FeatureRule.Required.init -> void
+Kun.Registry.FeatureRule.Tenant.get -> bool
+Kun.Registry.FeatureRule.Tenant.init -> void
+Kun.Registry.FeatureRule.Version.get -> string!
+Kun.Registry.FeatureRule.Version.init -> void
+Kun.Registry.FeatureSetting
+Kun.Registry.FeatureSetting.<Clone>$() -> Kun.Registry.FeatureSetting!
+Kun.Registry.FeatureSetting.Deconstruct(out long Revision, out bool? Enabled) -> void
+Kun.Registry.FeatureSetting.Enabled.get -> bool?
+Kun.Registry.FeatureSetting.Enabled.init -> void
+Kun.Registry.FeatureSetting.Equals(Kun.Registry.FeatureSetting? other) -> bool
+Kun.Registry.FeatureSetting.FeatureSetting(long Revision, bool? Enabled) -> void
+Kun.Registry.FeatureSetting.Revision.get -> long
+Kun.Registry.FeatureSetting.Revision.init -> void
+Kun.Registry.IFeatureDelivery
+Kun.Registry.IFeatureDelivery.Contains(string! pluginId, string? version = null) -> bool
+Kun.Registry.IFeatureDelivery.Deployment.get -> string!
+Kun.Registry.IFeatureDelivery.Rules(string! pluginId, string! version) -> System.Collections.Generic.IReadOnlyList<Kun.Registry.FeatureRule!>!
+Kun.Registry.IFeaturePolicies
+Kun.Registry.IFeaturePolicies.PublishPlatformAsync(Kun.Registry.FeatureKey! key, Kun.Registry.FeatureSetting! change, Kun.Identity.Abstractions.ICurrentUser! user, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Registry.FeaturePublication!>
+Kun.Registry.IFeaturePolicies.PublishTenantAsync(Kun.Registry.FeatureKey! key, Kun.Registry.FeatureSetting! change, Kun.Identity.Abstractions.ICurrentUser! user, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Registry.FeaturePublication!>
+Kun.Registry.IFeaturePolicies.ReadPlatformAsync(Kun.Registry.FeatureKey! key, Kun.Identity.Abstractions.ICurrentUser! user, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Registry.FeatureSetting!>
+Kun.Registry.IFeaturePolicies.ReadTenantAsync(Kun.Registry.FeatureKey! key, Kun.Identity.Abstractions.ICurrentUser! user, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Registry.FeatureSetting!>
+Kun.Registry.IFeaturePolicyPurge
+Kun.Registry.IFeaturePolicyPurge.PurgeAsync(string! tenantId, string! pluginId, System.Data.Common.DbTransaction! transaction, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+override Kun.Registry.FeatureKey.Equals(object? obj) -> bool
+override Kun.Registry.FeatureKey.GetHashCode() -> int
+override Kun.Registry.FeatureKey.ToString() -> string!
+override Kun.Registry.FeaturePublication.Equals(object? obj) -> bool
+override Kun.Registry.FeaturePublication.GetHashCode() -> int
+override Kun.Registry.FeaturePublication.ToString() -> string!
+override Kun.Registry.FeatureRule.Equals(object? obj) -> bool
+override Kun.Registry.FeatureRule.GetHashCode() -> int
+override Kun.Registry.FeatureRule.ToString() -> string!
+override Kun.Registry.FeatureSetting.Equals(object? obj) -> bool
+override Kun.Registry.FeatureSetting.GetHashCode() -> int
+override Kun.Registry.FeatureSetting.ToString() -> string!
+static Kun.Registry.FeatureKey.operator !=(Kun.Registry.FeatureKey? left, Kun.Registry.FeatureKey? right) -> bool
+static Kun.Registry.FeatureKey.operator ==(Kun.Registry.FeatureKey? left, Kun.Registry.FeatureKey? right) -> bool
+static Kun.Registry.FeaturePublication.operator !=(Kun.Registry.FeaturePublication? left, Kun.Registry.FeaturePublication? right) -> bool
+static Kun.Registry.FeaturePublication.operator ==(Kun.Registry.FeaturePublication? left, Kun.Registry.FeaturePublication? right) -> bool
+static Kun.Registry.FeatureRule.operator !=(Kun.Registry.FeatureRule? left, Kun.Registry.FeatureRule? right) -> bool
+static Kun.Registry.FeatureRule.operator ==(Kun.Registry.FeatureRule? left, Kun.Registry.FeatureRule? right) -> bool
+static Kun.Registry.FeatureSetting.operator !=(Kun.Registry.FeatureSetting? left, Kun.Registry.FeatureSetting? right) -> bool
+static Kun.Registry.FeatureSetting.operator ==(Kun.Registry.FeatureSetting? left, Kun.Registry.FeatureSetting? right) -> bool

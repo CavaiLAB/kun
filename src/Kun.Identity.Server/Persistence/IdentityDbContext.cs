@@ -38,6 +38,17 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
         modelBuilder.UseOpenIddict();
         DirectoryModel.Configure(modelBuilder);
         OrgConsoleModel.Configure(modelBuilder);
+        modelBuilder.Entity<EnterpriseBindingRow>(entity =>
+        {
+            entity.ToTable("enterprise_binding", table =>
+            {
+                table.HasCheckConstraint("binding_singleton", "id = 1");
+                table.HasCheckConstraint("binding_checkpoint", "step BETWEEN 1 AND 3");
+            });
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.Id).ValueGeneratedNever();
+            entity.Property(row => row.Step).IsConcurrencyToken();
+        });
         modelBuilder.Entity<DeliveryConfigRow>(entity =>
         {
             entity.ToTable("delivery_config");

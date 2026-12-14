@@ -2,9 +2,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading.RateLimiting;
 using Kun.Errors;
+using Kun.Identity.Abstractions;
 using Kun.Tenancy;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using StackExchange.Redis;
 
@@ -25,6 +27,8 @@ internal sealed class LoginMethodService : IDisposable
     internal const string CacheUnavailable = "cache_unavailable";
     /// <summary>不可用的原因：没有可用的企业身份源（连接器）。</summary>
     internal const string NoConnector = "no_connector";
+    /// <summary>不可用的原因：对应的登录渠道插件尚未挂载。</summary>
+    internal const string PluginNotInstalled = "plugin_not_installed";
     /// <summary>默认企业域名的状态：没填、可用、查不到或不能登录、没有可用的身份源。</summary>
     internal const string DomainNone = "none", DomainReady = "ready", DomainUnavailable = "unavailable", DomainNoConnector = "no_connector";
     internal const int SearchResults = 10, KeywordMin = 2, KeywordMax = 64, SearchPerMinute = 30;
@@ -85,6 +89,30 @@ internal sealed class LoginMethodService : IDisposable
     private WechatChannelOptions? DeploymentWechat =>
         _context.Plugin.Services.GetService<WechatChannelOptions>();
 
+    private bool RequireExplicitChannelPlugins =>
+        _context.Plugin.Services.GetService<IConfiguration>()?.GetValue<bool>("Identity:RequireChannelPlugins") == true;
+
+    internal IReadOnlyList<string>? InstalledChannels()
+    {
+        var list = _context.Plugin.IdentityAuthChannels().List();
+        if (list.Count == 0 && !RequireExplicitChannelPlugins) return null;
+        return [.. list.Select(item => item.Id)];
+    }
+
+    internal bool IsChannelInstalled(string id)
+    {
+        var list = _context.Plugin.IdentityAuthChannels().List();
+        if (list.Count == 0 && !RequireExplicitChannelPlugins) return true;
+        return list.Any(item => string.Equals(item.Id, id, StringComparison.Ordinal));
+    }
+
+    internal bool IsRegistrationPluginInstalled()
+    {
+        var list = _context.Plugin.IdentityAuthChannels().List();
+        if (list.Count == 0 && !RequireExplicitChannelPlugins) return true;
+        return list.Any(item => string.Equals(item.Id, LoginMethodIds.Email, StringComparison.Ordinal) && item.SupportsRegistration);
+    }
+
     // ---- 设置的读写 ----
 
     internal async Task<(long Revision, LoginMethodDocument Document)> ReadAsync(CancellationToken ct)
@@ -126,14 +154,25 @@ internal sealed class LoginMethodService : IDisposable
             var state = method.Id == LoginMethodIds.Sso ? sso.State : await StateAsync(method.Id, document, ct).ConfigureAwait(false);
             methods.Add(new(method.Id, method.Web, method.Desktop, state.Available, state.Reason));
         }
-        var regCodeState = await _signIn.CodeAvailabilityAsync("email", "register", ct).ConfigureAwait(false);
-        var regAvailable = regCodeState == SignInPipelineService.CodeAvailability.Available;
-        var regReason = regCodeState switch
+        var regInstalled = IsRegistrationPluginInstalled();
+        bool regAvailable;
+        string? regReason;
+        if (!regInstalled)
         {
-            SignInPipelineService.CodeAvailability.Available => null,
-            SignInPipelineService.CodeAvailability.CacheUnavailable => CacheUnavailable,
-            _ => DeliveryNotBound
-        };
+            regAvailable = false;
+            regReason = PluginNotInstalled;
+        }
+        else
+        {
+            var regCodeState = await _signIn.CodeAvailabilityAsync("email", "register", ct).ConfigureAwait(false);
+            regAvailable = regCodeState == SignInPipelineService.CodeAvailability.Available;
+            regReason = regCodeState switch
+            {
+                SignInPipelineService.CodeAvailability.Available => null,
+                SignInPipelineService.CodeAvailability.CacheUnavailable => CacheUnavailable,
+                _ => DeliveryNotBound
+            };
+        }
         return new(
             revision,
             methods,
@@ -227,7 +266,7 @@ internal sealed class LoginMethodService : IDisposable
             else state = await StateAsync(method.Id, document, ct).ConfigureAwait(false);
             if (state.Available) methods.Add(method.Id);
         }
-        if (methods.Count == 0) methods.Add(LoginMethodIds.Password);
+        if (methods.Count == 0 && IsChannelInstalled(LoginMethodIds.Password)) methods.Add(LoginMethodIds.Password);
         var ssoView = sso is { State.Available: true } && methods.Contains(LoginMethodIds.Sso)
             ? document.Sso with { DefaultDomain = sso.DefaultDomainStatus == DomainReady ? document.Sso.DefaultDomain : null } : null;
         var terms = document.Terms is { ServiceUrl: null, PrivacyUrl: null } ? null : document.Terms;
@@ -239,6 +278,8 @@ internal sealed class LoginMethodService : IDisposable
 
     private async Task<MethodState> StateAsync(string id, LoginMethodDocument document, CancellationToken ct)
     {
+        if (!IsChannelInstalled(id))
+            return new(false, PluginNotInstalled);
         switch (id)
         {
             case LoginMethodIds.Password:
@@ -262,10 +303,12 @@ internal sealed class LoginMethodService : IDisposable
     internal async Task<SsoState> SsoStateAsync(SsoSetting sso, CancellationToken ct)
     {
         var status = DomainNone;
+        if (!IsChannelInstalled(LoginMethodIds.Sso))
+            return new(new(false, PluginNotInstalled), status);
         if (sso.DefaultDomain is { } code)
         {
             var tenant = await _context.Directory.GetAsync(code, ct).ConfigureAwait(false);
-            status = tenant is null || !CanSignIn(tenant) ? DomainUnavailable : HasConnectors(tenant.Id) ? DomainReady : DomainNoConnector;
+            status = tenant is null || !CanSignIn(tenant) || !await _context.AllowsWorkspaceAsync(tenant.Id, ct).ConfigureAwait(false) ? DomainUnavailable : HasConnectors(tenant.Id) ? DomainReady : DomainNoConnector;
         }
         var available = HasConnectors(null) || status == DomainReady || (await TenantsWithOwnConnectorsAsync(ct).ConfigureAwait(false)).Count > 0;
         return new(new(available, available ? null : NoConnector), status);
@@ -279,6 +322,12 @@ internal sealed class LoginMethodService : IDisposable
     // 能登录、自己 scope 里注册了连接器的企业（平台级的不算）；一分钟内的结果直接用，同一时间只有一个请求去扫。
     private async Task<IReadOnlyList<TenantDescriptor>> TenantsWithOwnConnectorsAsync(CancellationToken ct)
     {
+        if (_context.Options.SingleEnterprise)
+        {
+            var id = await _context.BoundEnterpriseAsync(ct).ConfigureAwait(false);
+            var bound = await _context.Directory.GetByIdAsync(id, ct).ConfigureAwait(false);
+            return bound is not null && CanSignIn(bound) && _registry.HasOwnConnectors(id) ? [bound] : [];
+        }
         if (Volatile.Read(ref _scanned) is { } cached && _context.Now - cached.At < ScanLifetime) return cached.Tenants;
         await _scan.WaitAsync(ct).ConfigureAwait(false);
         try

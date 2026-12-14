@@ -69,14 +69,19 @@ internal static class LoginMethodEndpoints
         var clientId = http.Request.Query["client_id"] is { Count: 1 } values ? values[0] : null;
         var view = await accounts.LoginMethods.ResolveAsync(accounts.LoginMethods.SurfaceOf(clientId), ct).ConfigureAwait(false);
         var branding = await accounts.Enterprise.PublicBrandingAsync(ct).ConfigureAwait(false);
-        var registration = await accounts.SignIn.IsSelfRegistrationEnabledAsync(ct).ConfigureAwait(false) &&
+        var registration = accounts.LoginMethods.IsRegistrationPluginInstalled() &&
+            await accounts.SignIn.IsSelfRegistrationEnabledAsync(ct).ConfigureAwait(false) &&
             await accounts.SignIn.CodesAvailableAsync("email", "register", ct).ConfigureAwait(false);
         var appMeta = http.RequestServices.GetService<IdentityClientCatalog>()?.FindDynamicMeta(clientId);
         var effectiveMethods = view.Methods;
         if (appMeta is not null)
         {
             var filtered = view.Methods.Where(m => appMeta.AllowedMethods.Contains(m, StringComparer.Ordinal)).ToArray();
-            effectiveMethods = filtered.Length > 0 ? filtered : [LoginMethodIds.Password];
+            effectiveMethods = filtered.Length > 0
+                ? filtered
+                : accounts.LoginMethods.IsChannelInstalled(LoginMethodIds.Password)
+                    ? [LoginMethodIds.Password]
+                    : [];
         }
 
         return Results.Json(new MethodsBody(
@@ -109,6 +114,7 @@ internal static class LoginMethodEndpoints
     private static async Task<IResult> Enterprises(HttpContext http)
     {
         var service = IdentityAccountEndpoints.Service(http).LoginMethods;
+        if (!service.IsChannelInstalled(LoginMethodIds.Sso)) return KunResults.Error(new Error(PlatformErrors.NotFound));
         var ct = http.RequestAborted;
         var (_, document) = await service.ReadAsync(ct).ConfigureAwait(false);
         if (!LoginMethodService.SearchOpen(document)) return KunResults.Error(new Error(PlatformErrors.NotFound));

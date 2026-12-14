@@ -1,0 +1,55 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.vault",
+  "version": "1.0.0",
+  "description": "独立秘密目录、逐键持久回执、原子发布与有界交接。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "保险箱",
+    "category": "platform"
+  },
+  "inject": [
+    "Config"
+  ],
+  "provides": [],
+  "policy": {
+    "tier": "official",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false
+  },
+  "scopes": [
+    "global"
+  ],
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.Configuration.Secrets.VaultComponent, Kun.Configuration.Secrets",
+    "configSchema": "./schemas/config.schema.json",
+    "dbSchema": "plugin_kun_vault"
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [],
+    "metadata": {
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "kun.vault",
+        "source": "Kun.Configuration.Secrets.VaultComponent, Kun.Configuration.Secrets",
+        "sha256": "24dc3e25230eda824a1af2819b7fc263a39cc3d19c735bab027064acb585ccec",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
+}

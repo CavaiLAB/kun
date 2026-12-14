@@ -112,6 +112,8 @@ public static class ConnectionGatewayEndpoints
         if (resolved.Failure is { } failure) return failure;
         if (resolved.Member is null)
             return Results.Json(new IdentityConnectionEndpoints.ConnectionListBody([]), IdentityAccountEndpoints.JsonOptions);
+        if (!await accounts.Connections.FeatureAsync("connections.view", resolved.Member.PersonId, resolved.Member.TenantId,
+            resolved.Member.MembershipId, null, http.RequestAborted).ConfigureAwait(false)) return KunResults.Error(new Error(PlatformErrors.NotFound));
         var items = await accounts.Connections.ListMemberConnectionsAsync(resolved.Member.TenantId, resolved.Member.MembershipId, http.RequestAborted).ConfigureAwait(false);
         return Results.Json(IdentityConnectionEndpoints.RenderList(items), IdentityAccountEndpoints.JsonOptions);
     }
@@ -174,6 +176,8 @@ public static class ConnectionGatewayEndpoints
         if (Accounts(http) is not { } accounts) return NotFound();
         var resolved = await ResolveCallerAsync(http, accounts, allowPlatform: false).ConfigureAwait(false);
         if (resolved.Failure is { } failure) return failure;
+        if (!await accounts.Connections.FeatureAsync("connections.manage", resolved.Member!.PersonId, resolved.Member.TenantId,
+            resolved.Member.MembershipId, connectorId, http.RequestAborted).ConfigureAwait(false)) return NotFound();
         if (!http.Request.HasJsonContentType()) return KunResults.Error(new Error(PlatformErrors.UnsupportedMediaType));
         if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = MaxBodyBytes;
         if (http.Request.ContentLength is > MaxBodyBytes)

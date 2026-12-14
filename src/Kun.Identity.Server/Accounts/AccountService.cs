@@ -457,7 +457,7 @@ internal sealed class AccountService : IIdentityAccounts
     }
 
     // 身份与平台角色各用自己的受限连接。身份先落库；若授予前中断，只有持同一账号密码的安装者能继续该次创建。
-    internal async Task<Guid> PrepareFirstOperatorAsync(string username, AuthenticationProof password, CancellationToken ct)
+    internal async Task<Guid> PrepareFirstOperatorAsync(string username, AuthenticationProof password, CancellationToken ct, bool existingOnly = false)
     {
         var name = IdentifierRules.Normalize(IdentifierKind.Username, username, _context.AccountOptions.DefaultPhoneCountryCode) ?? throw IdentifierRules.Invalid("#/username");
         using var neutral = _context.TenantScope(null);
@@ -466,6 +466,7 @@ internal sealed class AccountService : IIdentityAccounts
         var candidate = await db.Persons.AsNoTracking().SingleOrDefaultAsync(person => person.FirstOperator, ct).ConfigureAwait(false);
         if (candidate is null)
         {
+            if (existingOnly) throw IdentityAccountContext.Error(PlatformErrors.Conflict);
             var created = await CreatePersonAsync(new CreatePerson(name, [new IdentifierInput(IdentifierKind.Username, name, true)])
             { PlatformAccess = true, InitialPassword = password, RequirePasswordChange = false }, true, ct).ConfigureAwait(false);
             return created.Id;

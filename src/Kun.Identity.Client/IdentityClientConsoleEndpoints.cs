@@ -29,6 +29,7 @@ namespace Kun.Identity.Client;
 /// </summary>
 internal static partial class IdentityClientConsoleEndpoints
 {
+    private static readonly string[] ProbeCookies = ["kun.probe.postgres", "kun.probe.redis"];
     private const int MaxBodyBytes = 16 * 1024;
     private const string UpstreamPrefix = "/api/identity";
     private const string ChangePasswordPath = UpstreamPrefix + "/login/password";
@@ -43,6 +44,8 @@ internal static partial class IdentityClientConsoleEndpoints
         endpoints.MapGet(prefix + "/csrf", (RequestDelegate)CsrfAsync).AllowAnonymous().WithMetadata(mark);
         endpoints.MapGet(prefix + "/setup", (RequestDelegate)(http => ForwardGetAsync(http, UpstreamPrefix + "/setup", preserveClientOrigin: true))).AllowAnonymous().WithMetadata(mark);
         endpoints.MapPost(prefix + "/setup", (RequestDelegate)(http => ForwardPostAsync(http, UpstreamPrefix + "/setup", injectClientId: false, completeSignIn: false, preserveClientOrigin: true))).AllowAnonymous().WithMetadata(mark);
+        endpoints.MapPost(prefix + "/setup/probe", (RequestDelegate)(http => ForwardPostAsync(http, UpstreamPrefix + "/setup/probe", injectClientId: false, completeSignIn: false, preserveClientOrigin: true))).AllowAnonymous().WithMetadata(mark);
+        endpoints.MapPost(prefix + "/setup/directories", (RequestDelegate)(http => ForwardPostAsync(http, UpstreamPrefix + "/setup/directories", injectClientId: false, completeSignIn: false, preserveClientOrigin: true))).AllowAnonymous().WithMetadata(mark);
         endpoints.MapGet(prefix + "/login-methods", (RequestDelegate)LoginMethodsAsync).AllowAnonymous().WithMetadata(mark);
         endpoints.MapGet(prefix + "/captcha", (RequestDelegate)(http => ForwardGetAsync(http, UpstreamPrefix + "/captcha"))).AllowAnonymous().WithMetadata(mark);
         endpoints.MapGet(prefix + "/connectors", (RequestDelegate)(http => ForwardGetAsync(http, UpstreamPrefix + "/connectors" + OptionalSingleQuery(http.Request.Query, "tenant")))).AllowAnonymous().WithMetadata(mark);
@@ -430,6 +433,10 @@ internal static partial class IdentityClientConsoleEndpoints
             };
             postReq.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
             AttachClientHeaders(http, postReq, preserveClientOrigin);
+            if (relativePath == UpstreamPrefix + "/setup")
+                foreach (var name in ProbeCookies)
+                    if (http.Request.Cookies[name] is { Length: > 0 and <= 1024 } proof &&
+                        proof.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) jar[name] = proof;
             AttachCookies(postReq, jar);
             postReq.Headers.TryAddWithoutValidation(
                 string.IsNullOrEmpty(upstreamCsrf.Header) ? IdentityClientDefaults.AntiforgeryHeader : upstreamCsrf.Header,
@@ -438,6 +445,18 @@ internal static partial class IdentityClientConsoleEndpoints
             using (upstreamResponse)
             {
                 CaptureCookies(upstreamResponse, jar);
+                // 只转运受保护的短时探测凭证；上游账号、防伪 Cookie 永不透传。
+                if (relativePath == UpstreamPrefix + "/setup/probe")
+                    foreach (var name in ProbeCookies)
+                        if (jar.TryGetValue(name, out var proof))
+                            http.Response.Cookies.Append(name, proof, new CookieOptions
+                            {
+                                Path = options.PathPrefix + "/identity/setup",
+                                HttpOnly = true,
+                                Secure = http.Request.IsHttps,
+                                SameSite = SameSiteMode.Strict,
+                                MaxAge = TimeSpan.FromMinutes(5)
+                            });
                 responseBytes = await upstreamResponse.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
                 if (!completeSignIn || upstreamResponse.StatusCode != HttpStatusCode.OK || !IsAuthenticatedStatus(responseBytes))
                 {

@@ -1,1 +1,38 @@
 #nullable enable
+Kun.Registry.FeatureAdoption
+Kun.Registry.FeatureAdoption.Committed(Kun.Registry.FeatureSetting! target, bool narrowing, bool allPathsBounded) -> void
+Kun.Registry.FeatureAdoption.FeatureAdoption(System.TimeProvider! time) -> void
+Kun.Registry.FeatureAdoption.Inspect(long authoritativeRevision, System.Collections.Generic.IReadOnlyCollection<Kun.Registry.FeatureObservation!>? serving) -> Kun.Registry.FeaturePublication!
+Kun.Registry.FeatureDelivery
+Kun.Registry.FeatureDelivery.Contains(string! pluginId, string? version = null) -> bool
+Kun.Registry.FeatureDelivery.Deployment.get -> string!
+Kun.Registry.FeatureDelivery.RemotePermission(string! service, string! operation, Kun.Plugin.Sdk.FeatureBinding! binding) -> string?
+Kun.Registry.FeatureDelivery.Rules(string! pluginId, string! version) -> System.Collections.Generic.IReadOnlyList<Kun.Registry.FeatureRule!>!
+Kun.Registry.FeatureObservation
+Kun.Registry.FeatureObservation.<Clone>$() -> Kun.Registry.FeatureObservation!
+Kun.Registry.FeatureObservation.Deconstruct(out string! Instance, out long? Revision) -> void
+Kun.Registry.FeatureObservation.Equals(Kun.Registry.FeatureObservation? other) -> bool
+Kun.Registry.FeatureObservation.FeatureObservation(string! Instance, long? Revision) -> void
+Kun.Registry.FeatureObservation.Instance.get -> string!
+Kun.Registry.FeatureObservation.Instance.init -> void
+Kun.Registry.FeatureObservation.Revision.get -> long?
+Kun.Registry.FeatureObservation.Revision.init -> void
+Kun.Registry.IFeatureAdoptionSource
+Kun.Registry.IFeatureAdoptionSource.Serving(string! deployment, string? tenantId, Kun.Registry.FeatureKey! key) -> System.Collections.Generic.IReadOnlyCollection<Kun.Registry.FeatureObservation!>!
+Kun.Registry.RegistryFeatures
+Kun.Registry.RegistryFeatures.BindingFor(string! operation) -> Kun.Plugin.Sdk.FeatureBinding?
+Kun.Registry.RegistryFeatures.CheckAsync(Kun.Plugin.Sdk.FeatureRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Plugin.Sdk.FeatureDecision!>
+Kun.Registry.RegistryFeatures.CheckForCommitAsync(Kun.Plugin.Sdk.FeatureRequest! request, System.Data.Common.DbTransaction! transaction, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Plugin.Sdk.FeatureDecision!>
+Kun.Registry.RegistryFeatures.PublishPlatformAsync(Kun.Registry.FeatureKey! key, Kun.Registry.FeatureSetting! change, Kun.Identity.Abstractions.ICurrentUser! user, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Registry.FeaturePublication!>
+Kun.Registry.RegistryFeatures.PublishTenantAsync(Kun.Registry.FeatureKey! key, Kun.Registry.FeatureSetting! change, Kun.Identity.Abstractions.ICurrentUser! user, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Registry.FeaturePublication!>
+Kun.Registry.RegistryFeatures.PurgeAsync(string! tenantId, string! pluginId, System.Data.Common.DbTransaction! transaction, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Kun.Registry.RegistryFeatures.ReadPlatformAsync(Kun.Registry.FeatureKey! key, Kun.Identity.Abstractions.ICurrentUser! user, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Registry.FeatureSetting!>
+Kun.Registry.RegistryFeatures.ReadTenantAsync(Kun.Registry.FeatureKey! key, Kun.Identity.Abstractions.ICurrentUser! user, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Registry.FeatureSetting!>
+Kun.Registry.RegistryFeatures.RegistryFeatures(Kun.Registry.FeatureDelivery! delivery, System.Func<Kun.Runtime.IPluginContext!>! source, System.Func<Kun.Plugin.Sdk.FeatureSubject?>! current, System.Func<string!, string!, bool>! globalReady, System.TimeProvider? time = null) -> void
+Kun.Registry.RegistryFeatures.StatusAsync(Kun.Registry.FeatureKey! key, long revision, Kun.Identity.Abstractions.ICurrentUser! user, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Registry.FeaturePublication!>
+override Kun.Registry.FeatureObservation.Equals(object? obj) -> bool
+override Kun.Registry.FeatureObservation.GetHashCode() -> int
+override Kun.Registry.FeatureObservation.ToString() -> string!
+static Kun.Registry.FeatureDelivery.Parse(string! expectedDeployment, System.ReadOnlyMemory<byte> document, System.Collections.Generic.IReadOnlyCollection<(string! PluginId, string! Version)>! providers) -> Kun.Registry.FeatureDelivery!
+static Kun.Registry.FeatureObservation.operator !=(Kun.Registry.FeatureObservation? left, Kun.Registry.FeatureObservation? right) -> bool
+static Kun.Registry.FeatureObservation.operator ==(Kun.Registry.FeatureObservation? left, Kun.Registry.FeatureObservation? right) -> bool

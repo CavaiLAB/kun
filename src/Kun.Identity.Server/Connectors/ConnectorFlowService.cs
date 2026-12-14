@@ -52,7 +52,8 @@ internal sealed partial class ConnectorFlowService
     internal async Task<TenantDescriptor?> FindTenantAsync(string? code, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(code) || code.Length > 64 || code.Any(char.IsControl)) return null;
-        return await _context.Directory.GetAsync(code.Trim(), ct).ConfigureAwait(false);
+        var tenant = await _context.Directory.GetAsync(code.Trim(), ct).ConfigureAwait(false);
+        return tenant is not null && await _context.AllowsWorkspaceAsync(tenant.Id, ct).ConfigureAwait(false) ? tenant : null;
     }
 
     /// <summary>回调处理后 302 回到的界面落点模板（含 {connectorId}）。</summary>
@@ -156,7 +157,8 @@ internal sealed partial class ConnectorFlowService
         subject = subject with { ClientId = flow.ClientId };
         var tenantId = TenantOf(flow);
         // 发起之后连接器在该租户被卸载或过滤：与「不存在」同一响应。
-        if (_registry.ConnectorsIn(tenantId).Find(connectorId) is not { } connector)
+        if (!await _context.AllowsWorkspaceAsync(tenantId, ct).ConfigureAwait(false) ||
+            _registry.ConnectorsIn(tenantId).Find(connectorId) is not { } connector)
         {
             await _signIn.WriteAuditAsync(SignInPipelineService.NewAudit(subject, "failure", "connector_unavailable", _context.Now, tenantId: tenantId), ct).ConfigureAwait(false);
             return new(null, new Error(PlatformErrors.NotFound), null);

@@ -7,6 +7,10 @@ namespace Kun.Identity.Server;
 /// <summary>宿主组合参数；私钥与客户端密钥由宿主经密钥引用装入，不写入组件清单。</summary>
 public sealed class IdentityServerOptions
 {
+    /// <summary>部署限定为一个企业。没有完成持久绑定时不签发工作区会话。</summary>
+    public bool SingleEnterprise { get; init; }
+    /// <summary>多企业存量库首次认领时由部署人明确指定，绑定后不可重新指定。</summary>
+    public Guid? DefaultEnterpriseId { get; init; }
     /// <summary>每环境唯一的规范 HTTPS issuer。</summary>
     public required Uri Issuer { get; init; }
     /// <summary>当前及轮换中的签名证书；调用方负责证书的生命周期。</summary>

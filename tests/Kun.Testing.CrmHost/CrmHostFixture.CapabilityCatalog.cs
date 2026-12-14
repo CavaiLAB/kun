@@ -165,8 +165,9 @@ public abstract partial class CrmHostFixture
         if (identity is not null)
         {
             var component = new Kun.Identity.Server.IdentityServerComponent();
-            var metadata = ((IComponentCodeMetadataFactory)Activator.CreateInstance(typeof(Kun.Identity.Server.IdentityServerComponent).Assembly
-                .GetCustomAttributes(typeof(KunCodeMetadataAttribute), false).Cast<KunCodeMetadataAttribute>().Single().FactoryType)!).Create();
+            var metadata = typeof(Kun.Identity.Server.IdentityServerComponent).Assembly.GetCustomAttributes(typeof(KunCodeMetadataAttribute), false).Cast<KunCodeMetadataAttribute>()
+                .Select(item => ((IComponentCodeMetadataFactory)Activator.CreateInstance(item.FactoryType)!).Create())
+                .Single(item => item.ComponentId == "kun.identity.server");
             Add(identity.Id, identity.Plugin, component, metadata.Provides.Select(name => new ServiceKey(name)).ToArray(), identity.Config);
             var artifact = Path.Combine(RepositoryRoot(), "plugins/kun.identity.server");
             foreach (var file in Directory.EnumerateFiles(artifact, "*", SearchOption.AllDirectories))

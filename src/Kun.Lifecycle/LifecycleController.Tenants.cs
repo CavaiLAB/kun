@@ -82,10 +82,12 @@ internal sealed partial class LifecycleController
         {
             var install = await session.Context.Installs.SingleAsync(item => item.PluginId == pluginId, cancellationToken).ConfigureAwait(false);
             if (install.State != TenantInstallStates.Provisioning || install.TargetVersion != plan.Version) return (install.View(), (AuditRecord?)null);
+            var baseline = await RecordInitialFeaturesAsync(session.Context, install, plan.Version!, actor, cancellationToken).ConfigureAwait(false);
             install.State = TenantInstallStates.Installed; install.Version = plan.Version; install.TargetVersion = null; Touch(install, actor);
             await Save(session, null, cancellationToken).ConfigureAwait(false);
             return (install.View(), TenantRecord(ProvisionAuditCapability, tenantId, pluginId, plan.Version!, install.UpdatedAt,
-                LifecyclePayload(pluginId, actor, ("version", plan.Version)), plan.Version!));
+                baseline is null ? LifecyclePayload(pluginId, actor, ("version", plan.Version)) :
+                    LifecyclePayload(pluginId, actor, ("version", plan.Version), ("featureDelivery", baseline)), plan.Version!));
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -230,6 +232,7 @@ internal sealed partial class LifecycleController
         {
             var install = await session.Context.Installs.SingleAsync(item => item.PluginId == pluginId, cancellationToken).ConfigureAwait(false);
             if (install.State != TenantInstallStates.Uninstalled) return (install.View(), (AuditRecord?)null);
+            await PurgeFeaturesAsync(session.Context, tenantId, pluginId, cancellationToken).ConfigureAwait(false);
             install.State = TenantInstallStates.Purged; Touch(install, actor);
             await Save(session, null, cancellationToken).ConfigureAwait(false);
             return (install.View(), TenantRecord(PurgeAuditCapability, tenantId, pluginId, install.Version!, install.UpdatedAt,

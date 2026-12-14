@@ -171,7 +171,9 @@ public abstract partial class CrmHostFixture
     {
         var loader = app.Services.GetRequiredService<CrmCommandRuntime>().Loader;
         using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot(), "plugins/kun.identity.server/.kun-plugin/plugin.json")));
-        var code = ((IComponentCodeMetadataFactory)Activator.CreateInstance(typeof(IdentityServerComponent).Assembly.GetCustomAttribute<KunCodeMetadataAttribute>()!.FactoryType)!).Create();
+        var code = typeof(IdentityServerComponent).Assembly.GetCustomAttributes<KunCodeMetadataAttribute>()
+            .Select(item => ((IComponentCodeMetadataFactory)Activator.CreateInstance(item.FactoryType)!).Create())
+            .Single(item => item.ComponentId == "kun.identity.server");
         var type = Type.GetType(manifest.RootElement.GetProperty("runtime").GetProperty("entry").GetString()!, throwOnError: true)!;
         Assert.Equal(code.RuntimeEntry, manifest.RootElement.GetProperty("runtime").GetProperty("entry").GetString());
         Assert.Equal(code.Provides, manifest.RootElement.GetProperty("provides").EnumerateArray().Select(item => item.GetString()!));

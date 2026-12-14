@@ -1,1 +1,81 @@
 #nullable enable
+Kun.Plugin.Sdk.FeatureBinding
+Kun.Plugin.Sdk.FeatureBinding.<Clone>$() -> Kun.Plugin.Sdk.FeatureBinding!
+Kun.Plugin.Sdk.FeatureBinding.Deconstruct(out string! PluginId, out string! Version, out string! FeatureId) -> void
+Kun.Plugin.Sdk.FeatureBinding.Equals(Kun.Plugin.Sdk.FeatureBinding? other) -> bool
+Kun.Plugin.Sdk.FeatureBinding.FeatureBinding(string! PluginId, string! Version, string! FeatureId) -> void
+Kun.Plugin.Sdk.FeatureBinding.FeatureId.get -> string!
+Kun.Plugin.Sdk.FeatureBinding.FeatureId.init -> void
+Kun.Plugin.Sdk.FeatureBinding.PluginId.get -> string!
+Kun.Plugin.Sdk.FeatureBinding.PluginId.init -> void
+Kun.Plugin.Sdk.FeatureBinding.Version.get -> string!
+Kun.Plugin.Sdk.FeatureBinding.Version.init -> void
+Kun.Plugin.Sdk.FeatureDecision
+Kun.Plugin.Sdk.FeatureDecision.<Clone>$() -> Kun.Plugin.Sdk.FeatureDecision!
+Kun.Plugin.Sdk.FeatureDecision.Allowed.get -> bool
+Kun.Plugin.Sdk.FeatureDecision.Allowed.init -> void
+Kun.Plugin.Sdk.FeatureDecision.Deconstruct(out bool Allowed, out string! Reason, out string! Deployment, out long? PlatformRevision, out long? TenantRevision, out string! TraceId) -> void
+Kun.Plugin.Sdk.FeatureDecision.Deployment.get -> string!
+Kun.Plugin.Sdk.FeatureDecision.Deployment.init -> void
+Kun.Plugin.Sdk.FeatureDecision.Equals(Kun.Plugin.Sdk.FeatureDecision? other) -> bool
+Kun.Plugin.Sdk.FeatureDecision.FeatureDecision(bool Allowed, string! Reason, string! Deployment, long? PlatformRevision, long? TenantRevision, string! TraceId) -> void
+Kun.Plugin.Sdk.FeatureDecision.PlatformRevision.get -> long?
+Kun.Plugin.Sdk.FeatureDecision.PlatformRevision.init -> void
+Kun.Plugin.Sdk.FeatureDecision.Reason.get -> string!
+Kun.Plugin.Sdk.FeatureDecision.Reason.init -> void
+Kun.Plugin.Sdk.FeatureDecision.TenantRevision.get -> long?
+Kun.Plugin.Sdk.FeatureDecision.TenantRevision.init -> void
+Kun.Plugin.Sdk.FeatureDecision.TraceId.get -> string!
+Kun.Plugin.Sdk.FeatureDecision.TraceId.init -> void
+Kun.Plugin.Sdk.FeatureRequest
+Kun.Plugin.Sdk.FeatureRequest.<Clone>$() -> Kun.Plugin.Sdk.FeatureRequest!
+Kun.Plugin.Sdk.FeatureRequest.Binding.get -> Kun.Plugin.Sdk.FeatureBinding?
+Kun.Plugin.Sdk.FeatureRequest.Binding.init -> void
+Kun.Plugin.Sdk.FeatureRequest.Deconstruct(out string! Operation, out Kun.Plugin.Sdk.FeatureBinding? Binding, out Kun.Plugin.Sdk.FeatureSubject? Subject, out string? ResourceId) -> void
+Kun.Plugin.Sdk.FeatureRequest.Equals(Kun.Plugin.Sdk.FeatureRequest? other) -> bool
+Kun.Plugin.Sdk.FeatureRequest.FeatureRequest(string! Operation, Kun.Plugin.Sdk.FeatureBinding? Binding, Kun.Plugin.Sdk.FeatureSubject? Subject, string? ResourceId = null) -> void
+Kun.Plugin.Sdk.FeatureRequest.Operation.get -> string!
+Kun.Plugin.Sdk.FeatureRequest.Operation.init -> void
+Kun.Plugin.Sdk.FeatureRequest.ResourceId.get -> string?
+Kun.Plugin.Sdk.FeatureRequest.ResourceId.init -> void
+Kun.Plugin.Sdk.FeatureRequest.Subject.get -> Kun.Plugin.Sdk.FeatureSubject?
+Kun.Plugin.Sdk.FeatureRequest.Subject.init -> void
+Kun.Plugin.Sdk.FeatureSubject
+Kun.Plugin.Sdk.FeatureSubject.<Clone>$() -> Kun.Plugin.Sdk.FeatureSubject!
+Kun.Plugin.Sdk.FeatureSubject.Deconstruct(out string! Id, out string? TenantId, out string! Kind, out string? MembershipId) -> void
+Kun.Plugin.Sdk.FeatureSubject.Equals(Kun.Plugin.Sdk.FeatureSubject? other) -> bool
+Kun.Plugin.Sdk.FeatureSubject.FeatureSubject(string! Id, string? TenantId, string! Kind, string? MembershipId = null) -> void
+Kun.Plugin.Sdk.FeatureSubject.Id.get -> string!
+Kun.Plugin.Sdk.FeatureSubject.Id.init -> void
+Kun.Plugin.Sdk.FeatureSubject.Kind.get -> string!
+Kun.Plugin.Sdk.FeatureSubject.Kind.init -> void
+Kun.Plugin.Sdk.FeatureSubject.MembershipId.get -> string?
+Kun.Plugin.Sdk.FeatureSubject.MembershipId.init -> void
+Kun.Plugin.Sdk.FeatureSubject.TenantId.get -> string?
+Kun.Plugin.Sdk.FeatureSubject.TenantId.init -> void
+Kun.Plugin.Sdk.IExecutableCapability.Feature.get -> Kun.Plugin.Sdk.FeatureBinding?
+Kun.Plugin.Sdk.IFeatureGate
+Kun.Plugin.Sdk.IFeatureGate.BindingFor(string! operation) -> Kun.Plugin.Sdk.FeatureBinding?
+Kun.Plugin.Sdk.IFeatureGate.CheckAsync(Kun.Plugin.Sdk.FeatureRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Plugin.Sdk.FeatureDecision!>
+Kun.Plugin.Sdk.IFeatureGate.CheckForCommitAsync(Kun.Plugin.Sdk.FeatureRequest! request, System.Data.Common.DbTransaction! transaction, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Plugin.Sdk.FeatureDecision!>
+override Kun.Plugin.Sdk.FeatureBinding.Equals(object? obj) -> bool
+override Kun.Plugin.Sdk.FeatureBinding.GetHashCode() -> int
+override Kun.Plugin.Sdk.FeatureBinding.ToString() -> string!
+override Kun.Plugin.Sdk.FeatureDecision.Equals(object? obj) -> bool
+override Kun.Plugin.Sdk.FeatureDecision.GetHashCode() -> int
+override Kun.Plugin.Sdk.FeatureDecision.ToString() -> string!
+override Kun.Plugin.Sdk.FeatureRequest.Equals(object? obj) -> bool
+override Kun.Plugin.Sdk.FeatureRequest.GetHashCode() -> int
+override Kun.Plugin.Sdk.FeatureRequest.ToString() -> string!
+override Kun.Plugin.Sdk.FeatureSubject.Equals(object? obj) -> bool
+override Kun.Plugin.Sdk.FeatureSubject.GetHashCode() -> int
+override Kun.Plugin.Sdk.FeatureSubject.ToString() -> string!
+static Kun.Plugin.Sdk.CapabilityBindingRegistration.ProvideCapability<TRequest, TResponse>(this Kun.Runtime.IPluginContext! context, string? featureId) -> System.IDisposable!
+static Kun.Plugin.Sdk.FeatureBinding.operator !=(Kun.Plugin.Sdk.FeatureBinding? left, Kun.Plugin.Sdk.FeatureBinding? right) -> bool
+static Kun.Plugin.Sdk.FeatureBinding.operator ==(Kun.Plugin.Sdk.FeatureBinding? left, Kun.Plugin.Sdk.FeatureBinding? right) -> bool
+static Kun.Plugin.Sdk.FeatureDecision.operator !=(Kun.Plugin.Sdk.FeatureDecision? left, Kun.Plugin.Sdk.FeatureDecision? right) -> bool
+static Kun.Plugin.Sdk.FeatureDecision.operator ==(Kun.Plugin.Sdk.FeatureDecision? left, Kun.Plugin.Sdk.FeatureDecision? right) -> bool
+static Kun.Plugin.Sdk.FeatureRequest.operator !=(Kun.Plugin.Sdk.FeatureRequest? left, Kun.Plugin.Sdk.FeatureRequest? right) -> bool
+static Kun.Plugin.Sdk.FeatureRequest.operator ==(Kun.Plugin.Sdk.FeatureRequest? left, Kun.Plugin.Sdk.FeatureRequest? right) -> bool
+static Kun.Plugin.Sdk.FeatureSubject.operator !=(Kun.Plugin.Sdk.FeatureSubject? left, Kun.Plugin.Sdk.FeatureSubject? right) -> bool
+static Kun.Plugin.Sdk.FeatureSubject.operator ==(Kun.Plugin.Sdk.FeatureSubject? left, Kun.Plugin.Sdk.FeatureSubject? right) -> bool

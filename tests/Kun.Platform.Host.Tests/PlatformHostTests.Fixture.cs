@@ -98,7 +98,7 @@ public sealed partial class PlatformHostTests
     // Registry、Capabilities 和 Lifecycle 经宿主的 IDataMigrator 以迁移属主执行（与 --migrate-only 同一入口），之后才授权、启动。
     // extend 在参考应用之后再加扩展登记（用例自己的扩展端点等）。
     private async Task<PlatformHostRun> StartPlatformHost(RunningApp business, Uri jwks, LoopbackPort.Reservation? port = null, ConcurrentQueue<string>? seen = null,
-        Action<PlatformHostComposition>? extend = null)
+        Action<PlatformHostComposition>? extend = null, bool bindCustomerCreation = false)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
         string app = "kun_plat_app_" + suffix, writer = "kun_plat_fn_" + suffix, authz = "kun_plat_az_" + suffix, audit = "kun_plat_au_" + suffix, migrator = "kun_plat_mig_" + suffix;
@@ -151,7 +151,7 @@ public sealed partial class PlatformHostTests
             {
                 composition
                     .AddComponentDirectory(components).AddPatch(modules)
-                    .AddComponent(new PlatformComponent("kun.sample.crm", "Kun.Sample.Crm.CrmPlugin, Kun.Sample.Crm", _ => new CrmPlugin(),
+                    .AddComponent(new PlatformComponent("kun.sample.crm", "Kun.Sample.Crm.CrmPlugin, Kun.Sample.Crm", _ => new CrmPlugin { GateCustomerCreation = bindCustomerCreation },
                         services => services.AddAppData<CrmDbContext>(CrmDbContext.Schema)))
                     .AddEvents(registrar => registrar.RegisterCrmEvents())
                     .AddMediator(mediator => mediator

@@ -69,7 +69,7 @@ S1-CFG-010 的服务端一半（已有）：按引用写入、轮换、删除，
 ### 宿主装配
 
 1. 迁移：部署时用有建 schema 权限并能绕过行级安全的独立迁移连接调 `SecretStoreStorage.MigrateAsync(connection, tenantRole, platformRole)`，可以重复执行。它建 schema、表、索引与 RLS 策略，只给两个登录授权（SELECT、INSERT、DELETE 与 `key_id`、`wrapped_key` 两列的 UPDATE，重新包裹用）；两个受限登录（LOGIN、NOINHERIT、不属于任何角色）与口令由部署方建和管，在线的密钥库不执行 DDL。用 `RegisterMasterKeysAsync` 登记或核验所有仍有密文的主密钥编号以及当前编号；每个输入以相应编号为当前编号。缺少任一现存编号或核验失败，保持停写，修正后重跑。旧库首次登记会逐条在内存中验证包裹的数据密钥并清零。
-2. NativeData：登记两条绑定，租户绑定用租户登录，平台绑定用平台登录；在 `SecretStoreStorage.Schema` 下声明密文表 `Table` 与水位表 `secret_heads`，守卫策略 `GuardPolicy`，期望表达式 `ExpectedGuard(tenantRole, platformRole)`，NativeData 挂载与开会话时逐字核对。
+2. NativeData：登记两条绑定，租户绑定用租户登录，平台绑定用平台登录；在 `SecretStoreStorage.Schema` 下声明密文表 `Table`、水位表 `secret_heads` 与操作回执表 `operation_receipts`，守卫策略 `GuardPolicy`，期望表达式 `ExpectedGuard(tenantRole, platformRole)`，NativeData 挂载与开会话时逐字核对。
 3. 构造 `EncryptedSecretStore(owner, options, masterKey, observer)`：`owner` 返回挂在 global、能注入 NativeData 的可信组件上下文（平台会话以它作调用方）；`observer` 用 `SecretAuditChainObserver`，没有审计不能写。
 4. 交给解析器：`SecretResolverOptions.Store = store`。挂载文件与密钥库并存：离线登记、写端与解析端的挂载清单必须一致，已登记的引用只能从挂载文件读，权限（声明与审批取交集、租户、开发引用开关）与审计照旧。不配 `Store` 时行为与以前相同，没有绑定的引用一律拒绝。只用密钥库时 `MountRoot` 仍要指向一个存在的目录，空目录即可。
 
@@ -84,3 +84,5 @@ S1-CFG-010 的服务端一半（已有）：按引用写入、轮换、删除，
 即使没有 Schema，敏感键名、JWT/私钥形状、含凭据的 URL/连接字符串、疑似高熵值也会拒绝；诊断仅含规则与位置。启发式扫描不能证明任意字符串都不含秘密，插件仍须正确标注敏感属性。普通参数、无凭据 URL、规范引用和带 `sha256:` 前缀的摘要可以通过。Apollo 的默认检查不能由额外宿主校验回调关闭；K8s Secret 文件作为高优先级秘密来源，不纳入 Apollo 非敏感快照。
 
 配置分工见 [配置开发与运行手册](../../docs/ops/configuration-runbook.md)。本任务不替代后续审计链、审批持久化、Schema 自动收集或完整 platform 的联调验收。
+
+独立保险箱的部署、审批、受控引用与跨故障恢复见 [kun.vault](../../plugins/kun.vault/README.md)。

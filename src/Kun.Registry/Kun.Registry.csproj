@@ -2,6 +2,8 @@
   <PropertyGroup><IsPackable>true</IsPackable><Description>平台注册表制品目录、租户 scope patch 与 PostgreSQL 持久化。</Description></PropertyGroup>
   <PropertyGroup Label="档位"><KunTier>platform</KunTier><KunRole>provider</KunRole></PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Kun.Audit.Abstractions/Kun.Audit.Abstractions.csproj" />
+    <ProjectReference Include="../Kun.Tenancy.Abstractions/Kun.Tenancy.Abstractions.csproj" />
     <ProjectReference Include="../Kun.Lifecycle.Abstractions/Kun.Lifecycle.Abstractions.csproj" />
     <ProjectReference Include="../Kun.Registry.Abstractions/Kun.Registry.Abstractions.csproj" />
     <ProjectReference Include="../Kun.Profiles.Abstractions/Kun.Profiles.Abstractions.csproj" />

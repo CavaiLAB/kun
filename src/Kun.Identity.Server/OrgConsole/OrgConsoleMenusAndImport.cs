@@ -45,16 +45,6 @@ internal sealed partial class OrgConsoleService
             SysPage("app-center", "dir-workbench", "应用中心", "app-center", "AppWindow", "admin/?section=app-center", 2,
                 Btn("btn_add", "新建应用", 1), Btn("btn_edit", "编辑应用", 2), Btn("btn_remove", "删除应用", 3)),
 
-            SysDir("dir-intelligence", "智能中心", "intelligence", "Bot", 10),
-            SysPage("agent-services", "dir-intelligence", "智能服务", "agent-services", "Bot", "admin/?section=agent-services", 1,
-                Btn("btn_add", "新建服务", 1), Btn("btn_edit", "编辑服务", 2), Btn("btn_remove", "删除服务", 3)),
-            SysPage("models", "dir-intelligence", "模型服务", "models", "Boxes", "admin/?section=models", 2,
-                Btn("btn_add", "接入供应商", 1), Btn("btn_edit", "配置模型", 2), Btn("btn_remove", "移除模型", 3)),
-            SysPage("mcp-services", "dir-intelligence", "MCP 服务", "mcp-services", "Plug", "admin/?section=mcp-services", 3,
-                Btn("btn_add", "登记服务", 1), Btn("btn_edit", "策略锁定", 2), Btn("btn_remove", "删除服务", 3)),
-            SysPage("plugins", "dir-intelligence", "插件市场", "plugins", "Puzzle", "admin/?section=plugins", 4,
-                Btn("btn_import", "导入插件", 1), Btn("btn_approve", "审核上架", 2), Btn("btn_edit", "分发策略", 3)),
-
             SysDir("dir-permissions", "系统权限", "permission", "ShieldCheck", 20),
             SysPage("org-directory", "dir-permissions", "组织管理", "org.create", "Building2", "admin/?section=org-directory", 1,
                 Btn("org.create", "新建组织", 1), Btn("org.edit", "编辑组织", 2), Btn("btn_remove", "删除组织", 3), Btn("btn_import", "导入", 4), Btn("btn_export", "导出", 5)),
@@ -146,9 +136,45 @@ internal sealed partial class OrgConsoleService
                 [Btn("btn_add", "提交报工", 1)], [], [], [])
         ]);
 
+        PruneLegacyMainSystemIntelligenceMenus(doc);
         EnsureBuiltinConsoleMenus(doc);
         EnsureDshClientMenus(doc);
         EnsureNativeMenus(doc);
+    }
+
+    internal static void PruneLegacyMainSystemIntelligenceMenus(OrgRbacDocument doc)
+    {
+        static bool IsLegacyMainSystemIntelMenu(OrgMenuItem m) =>
+            string.Equals(m.AppCode, "mainSystem", StringComparison.OrdinalIgnoreCase) &&
+            (m.Id is "dir-intelligence" or "agent-services" or "models" or "mcp-services" or "plugins" ||
+             string.Equals(m.ParentId, "dir-intelligence", StringComparison.Ordinal));
+
+        var removed = doc.Menus.Where(IsLegacyMainSystemIntelMenu).ToArray();
+        if (removed.Length == 0) return;
+
+        var removedMenuIds = removed.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+        var removedButtonIds = removed.SelectMany(m => m.Buttons).Select(b => b.Id.ToString("D")).ToHashSet(StringComparer.Ordinal);
+        doc.Menus.RemoveAll(IsLegacyMainSystemIntelMenu);
+
+        for (var i = 0; i < doc.Roles.Count; i++)
+        {
+            var r = doc.Roles[i];
+            if (r.MenuIds.Any(removedMenuIds.Contains))
+            {
+                doc.Roles[i] = r with { MenuIds = r.MenuIds.Where(id => !removedMenuIds.Contains(id)).ToArray() };
+            }
+        }
+
+        foreach (var key in doc.Grants.Keys.ToArray())
+        {
+            var g = doc.Grants[key];
+            var nextMenus = (g.MenuIds ?? []).Where(id => !removedMenuIds.Contains(id)).ToArray();
+            var nextButtons = (g.ButtonIds ?? []).Where(id => !removedButtonIds.Contains(id)).ToArray();
+            if (nextMenus.Length != (g.MenuIds?.Length ?? 0) || nextButtons.Length != (g.ButtonIds?.Length ?? 0))
+            {
+                doc.Grants[key] = g with { MenuIds = nextMenus, ButtonIds = nextButtons };
+            }
+        }
     }
 
     private static void EnsureBuiltinConsoleMenus(OrgRbacDocument doc)
@@ -200,6 +226,22 @@ internal sealed partial class OrgConsoleService
                 var existing = doc.Menus.FirstOrDefault(m =>
                     string.Equals(m.AppCode, app.Code, StringComparison.OrdinalIgnoreCase) &&
                     (m.Id == spec.Id || string.Equals(m.Code, spec.Code, StringComparison.OrdinalIgnoreCase)));
+                // 只移动已知旧内置菜单，复用原菜单、按钮 GUID 和授权引用，不自动开通新应用。
+                if (existing is null && app.Code == "ai_gateway")
+                {
+                    var source = spec.Id switch
+                    {
+                        "models" or "models-playground" or "vault" or "inference-usage" or "inference-limits" => "compute_inference",
+                        "ai-usage-analytics" or "usage-quotas" => "intelligence_center",
+                        _ => null
+                    };
+                    var prior = doc.Menus.FindIndex(m => m.AppCode == source && m.Id == spec.Id && m.Code == spec.Code);
+                    if (source is not null && prior >= 0)
+                    {
+                        existing = doc.Menus[prior] with { AppCode = app.Code, AppName = app.Name, SortOrder = index + 1 };
+                        doc.Menus[prior] = existing;
+                    }
+                }
                 if (existing is null && doc.Menus.Any(m => m.Id == spec.Id))
                     throw new InvalidOperationException("应用页面标识与已有菜单冲突。");
 
@@ -243,6 +285,7 @@ internal sealed partial class OrgConsoleService
                 var cur = doc.Applications[idx];
                 var lockedEnabled = seed.Code is "mainSystem" or "dsh_client" ? true : cur.Enabled;
                 var upgradedEntryUrl = string.IsNullOrWhiteSpace(cur.EntryUrl) ||
+                    cur.EntryUrl == "/admin/?app=compute_inference&section=models" ||
                     (NativeApplications.Contains(seed.Code) && Uri.TryCreate(cur.EntryUrl, UriKind.Absolute, out var old) &&
                      old.Scheme is "http" or "https")
                     ? seed.EntryUrl : cur.EntryUrl;

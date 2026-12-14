@@ -45,7 +45,7 @@ internal static class OrgConsoleEndpoints
                 .AuthorizeAsync(new SuperadminAccess(new AuthorizationSubject(principal.Subject, null, "user"),
                     "kun.identity.server:integration:read", null, http.Request.Path, "api"), ct).ConfigureAwait(false);
             var requestedTenant = http.Request.Query["tenantId"].FirstOrDefault();
-            return Results.Json(await Service(http).EvaluatePlatformConsoleAccessAsync(decision.Allow, requestedTenant, ct).ConfigureAwait(false), OrgConsoleService.Json);
+            return Results.Json(await Service(http).EvaluatePlatformConsoleAccessAsync(decision.Allow, principal.Subject, principal.IdentityRevision ?? 0, requestedTenant, ct).ConfigureAwait(false), OrgConsoleService.Json);
         });
 
         selfRoutes.MapGet("/apps/{appCode}/me/permissions", async (HttpContext http, string appCode, CancellationToken ct) =>
@@ -227,6 +227,10 @@ internal static class OrgConsoleEndpoints
             Service(http).SaveAppAsync(tenantId, Caller(http).Subject, Caller(http).Tenant is null, code, input, ct));
         org.MapDelete("/apps/{code}", (HttpContext http, Guid tenantId, string code, CancellationToken ct) =>
             NoContent(Service(http).DeleteAppAsync(tenantId, Caller(http).Subject, Caller(http).Tenant is null, code, ct)));
+        org.MapGet("/apps/{code}/grants", (HttpContext http, Guid tenantId, string code, CancellationToken ct) =>
+            Service(http).AppGrantsAsync(tenantId, code, ct));
+        org.MapPut("/apps/{code}/grants", (HttpContext http, Guid tenantId, string code, SaveAppRoleGrantInput input, CancellationToken ct) =>
+            Service(http).SaveAppRoleGrantAsync(tenantId, Caller(http).Subject, code, input, ct));
 
         MapRbac(org.MapGroup("/rbac"));
 
@@ -364,6 +368,12 @@ internal static class OrgConsoleEndpoints
             Service(http).LoginAuditAsync(AuditTenant(http, tenantId), q, status, offset ?? 0, limit ?? 30, ct));
         routes.MapGet("/audit/operations", (HttpContext http, string? tenantId, string? category, string? q, int? offset, int? limit, CancellationToken ct) =>
             Service(http).OperationAuditAsync(AuditTenant(http, tenantId), category, q, offset ?? 0, limit ?? 30, ct));
+        routes.MapGet("/audit/runtime-logs", (HttpContext http, string? level, string? service, string? traceId, string? q, int? limit) =>
+        {
+            // 此缓冲区属于整个进程。日志行没有受信租户归属，不能用请求指定的服务名或追踪号替代租户隔离。
+            if (Caller(http).Tenant is not null) throw Denied();
+            return Results.Json(Service(http).RuntimeLogs(level, service, traceId, q, limit ?? 100), OrgConsoleService.Json);
+        });
         var push = routes.MapGroup("/notifications");
         push.MapGet("", (HttpContext http, string? category, bool? unreadOnly, int? limit, CancellationToken ct) =>
             Service(http).NotificationsAsync(Caller(http).Tenant, Caller(http).PersonId, category, unreadOnly ?? false, limit ?? 50, ct));

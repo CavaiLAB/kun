@@ -31,6 +31,10 @@ public sealed class IntegrationMailTransportTests(PostgresFixture postgres, Redi
         await store.EditAsync(0, doc => store.SaveTemplate(doc, t.Id, t), ct);
         await store.EditAsync(1, doc => store.Bind(doc, "email-register", t.Id), ct);
         await store.EditAsync(2, doc => store.Bind(doc, "email-login", null), ct);
+        // 本用例需要实际可用的共享缓存。先等待一次往返，排除临时 Redis 首次握手尚未就绪的窗口。
+        await host.Redis!.GetDatabase().PingAsync().WaitAsync(ct);
+        Assert.True(host.Redis.IsConnected);
+        Assert.True(await host.Services.GetRequiredService<ConfiguredDelivery>().IsAvailableAsync("email", "register", ct));
         var browser = host.NewBrowser();
         var methods = await browser.Json(HttpMethod.Get, "api/identity/login-methods");
         Assert.True(methods.Body.GetProperty("registration").GetBoolean());

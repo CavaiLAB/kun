@@ -1,11 +1,102 @@
 #nullable enable
+Kun.Identity.Server.ClusterSetupProfileComponent
+Kun.Identity.Server.ClusterSetupProfileComponent.ApplyAsync(Kun.Runtime.IPluginContext! ctx, System.Text.Json.JsonElement config, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Kun.Identity.Server.ClusterSetupProfileComponent.ClusterSetupProfileComponent() -> void
+Kun.Identity.Server.ClusterSetupProfileComponent.Inject.get -> System.Collections.Generic.IReadOnlyList<Kun.Runtime.ServiceKey>!
 Kun.Identity.Server.ConnectionGatewayEndpoints
 Kun.Identity.Server.ConnectionSecretAccess
 Kun.Identity.Server.ConnectionSecretAccess.ConnectionSecretAccess(System.Func<Kun.Core.MultiTenancy.ITenantContext!, Kun.Configuration.ISecretStore!>! createStore, System.Func<Kun.Core.MultiTenancy.ITenantContext!, Kun.Configuration.ISecretResolver!>! createResolver) -> void
+Kun.Identity.Server.EmailAuthChannelComponent
+Kun.Identity.Server.EmailAuthChannelComponent.ApplyAsync(Kun.Runtime.IPluginContext! ctx, System.Text.Json.JsonElement config, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Kun.Identity.Server.EmailAuthChannelComponent.EmailAuthChannelComponent() -> void
+Kun.Identity.Server.EmailAuthChannelComponent.Inject.get -> System.Collections.Generic.IReadOnlyList<Kun.Runtime.ServiceKey>!
+Kun.Identity.Server.IIdentityBootstrapCoordinator
+Kun.Identity.Server.IIdentityBootstrapCoordinator.BootstrapAsync(Kun.Identity.Abstractions.IdentityBootstrapPayload? bootstrap, string! username, Kun.Identity.Abstractions.AuthenticationProof! password, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<bool>!
+Kun.Identity.Server.IIdentityBootstrapCoordinator.DefaultProfile.get -> string!
+Kun.Identity.Server.IIdentityBootstrapCoordinator.IsCompleted.get -> bool
+Kun.Identity.Server.IIdentityBootstrapCoordinator.IsDatabaseConfigured.get -> bool
+Kun.Identity.Server.IIdentityBootstrapCoordinator.SupportedProfiles.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Kun.Identity.Server.IdentityBootstrapEndpoints
 Kun.Identity.Server.IdentityServerComponent.IdentityServerComponent(System.Func<Kun.Runtime.IPluginContext!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<Kun.Identity.Server.ConnectionSecretAccess!>>! connections) -> void
 Kun.Identity.Server.IdentityServerPlugin.IdentityServerPlugin(System.Func<Kun.Runtime.IPluginContext!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask<Kun.Identity.Server.ConnectionSecretAccess!>>! connections) -> void
+Kun.Identity.Server.IdentitySetupComponent
+Kun.Identity.Server.IdentitySetupComponent.ApplyAsync(Kun.Runtime.IPluginContext! ctx, System.Text.Json.JsonElement config, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Kun.Identity.Server.IdentitySetupComponent.IdentitySetupComponent() -> void
+Kun.Identity.Server.IdentitySetupComponent.Inject.get -> System.Collections.Generic.IReadOnlyList<Kun.Runtime.ServiceKey>!
+Kun.Identity.Server.IdentitySetupProbeInput
+Kun.Identity.Server.IdentitySetupProbeInput.<Clone>$() -> Kun.Identity.Server.IdentitySetupProbeInput!
+Kun.Identity.Server.IdentitySetupProbeInput.Deconstruct(out string? Target, out string? SetupKey, out Kun.Identity.Abstractions.IdentityBootstrapPostgres? Postgres, out Kun.Identity.Abstractions.IdentityBootstrapRedis? Redis, out Kun.Identity.Abstractions.IdentityBootstrapObjectStorage? Storage, out string? K3sApiServerUrl) -> void
+Kun.Identity.Server.IdentitySetupProbeInput.Equals(Kun.Identity.Server.IdentitySetupProbeInput? other) -> bool
+Kun.Identity.Server.IdentitySetupProbeInput.IdentitySetupProbeInput(string? Target, string? SetupKey = null, Kun.Identity.Abstractions.IdentityBootstrapPostgres? Postgres = null, Kun.Identity.Abstractions.IdentityBootstrapRedis? Redis = null, Kun.Identity.Abstractions.IdentityBootstrapObjectStorage? Storage = null, string? K3sApiServerUrl = null) -> void
+Kun.Identity.Server.IdentitySetupProbeInput.K3sApiServerUrl.get -> string?
+Kun.Identity.Server.IdentitySetupProbeInput.K3sApiServerUrl.init -> void
+Kun.Identity.Server.IdentitySetupProbeInput.Postgres.get -> Kun.Identity.Abstractions.IdentityBootstrapPostgres?
+Kun.Identity.Server.IdentitySetupProbeInput.Postgres.init -> void
+Kun.Identity.Server.IdentitySetupProbeInput.Redis.get -> Kun.Identity.Abstractions.IdentityBootstrapRedis?
+Kun.Identity.Server.IdentitySetupProbeInput.Redis.init -> void
+Kun.Identity.Server.IdentitySetupProbeInput.SetupKey.get -> string?
+Kun.Identity.Server.IdentitySetupProbeInput.SetupKey.init -> void
+Kun.Identity.Server.IdentitySetupProbeInput.Storage.get -> Kun.Identity.Abstractions.IdentityBootstrapObjectStorage?
+Kun.Identity.Server.IdentitySetupProbeInput.Storage.init -> void
+Kun.Identity.Server.IdentitySetupProbeInput.Target.get -> string?
+Kun.Identity.Server.IdentitySetupProbeInput.Target.init -> void
+Kun.Identity.Server.IdentitySetupProbeResult
+Kun.Identity.Server.IdentitySetupProbeResult.<Clone>$() -> Kun.Identity.Server.IdentitySetupProbeResult!
+Kun.Identity.Server.IdentitySetupProbeResult.Deconstruct(out bool Ok, out string! Target, out long LatencyMs, out string! Detail) -> void
+Kun.Identity.Server.IdentitySetupProbeResult.Detail.get -> string!
+Kun.Identity.Server.IdentitySetupProbeResult.Detail.init -> void
+Kun.Identity.Server.IdentitySetupProbeResult.Equals(Kun.Identity.Server.IdentitySetupProbeResult? other) -> bool
+Kun.Identity.Server.IdentitySetupProbeResult.IdentitySetupProbeResult(bool Ok, string! Target, long LatencyMs, string! Detail) -> void
+Kun.Identity.Server.IdentitySetupProbeResult.LatencyMs.get -> long
+Kun.Identity.Server.IdentitySetupProbeResult.LatencyMs.init -> void
+Kun.Identity.Server.IdentitySetupProbeResult.Ok.get -> bool
+Kun.Identity.Server.IdentitySetupProbeResult.Ok.init -> void
+Kun.Identity.Server.IdentitySetupProbeResult.Target.get -> string!
+Kun.Identity.Server.IdentitySetupProbeResult.Target.init -> void
+Kun.Identity.Server.IdentitySetupProber
 Kun.Identity.Server.MarketplaceGatewayEndpoints
+Kun.Identity.Server.PasswordAuthChannelComponent
+Kun.Identity.Server.PasswordAuthChannelComponent.ApplyAsync(Kun.Runtime.IPluginContext! ctx, System.Text.Json.JsonElement config, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Kun.Identity.Server.PasswordAuthChannelComponent.Inject.get -> System.Collections.Generic.IReadOnlyList<Kun.Runtime.ServiceKey>!
+Kun.Identity.Server.PasswordAuthChannelComponent.PasswordAuthChannelComponent() -> void
+Kun.Identity.Server.SmsAuthChannelComponent
+Kun.Identity.Server.SmsAuthChannelComponent.ApplyAsync(Kun.Runtime.IPluginContext! ctx, System.Text.Json.JsonElement config, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Kun.Identity.Server.SmsAuthChannelComponent.Inject.get -> System.Collections.Generic.IReadOnlyList<Kun.Runtime.ServiceKey>!
+Kun.Identity.Server.SmsAuthChannelComponent.SmsAuthChannelComponent() -> void
+Kun.Identity.Server.SsoAuthChannelComponent
+Kun.Identity.Server.SsoAuthChannelComponent.ApplyAsync(Kun.Runtime.IPluginContext! ctx, System.Text.Json.JsonElement config, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Kun.Identity.Server.SsoAuthChannelComponent.Inject.get -> System.Collections.Generic.IReadOnlyList<Kun.Runtime.ServiceKey>!
+Kun.Identity.Server.SsoAuthChannelComponent.SsoAuthChannelComponent() -> void
+Kun.Identity.Server.StandaloneSetupProfileComponent
+Kun.Identity.Server.StandaloneSetupProfileComponent.ApplyAsync(Kun.Runtime.IPluginContext! ctx, System.Text.Json.JsonElement config, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Kun.Identity.Server.StandaloneSetupProfileComponent.Inject.get -> System.Collections.Generic.IReadOnlyList<Kun.Runtime.ServiceKey>!
+Kun.Identity.Server.StandaloneSetupProfileComponent.StandaloneSetupProfileComponent() -> void
+Kun.Identity.Server.WechatAuthChannelComponent
+Kun.Identity.Server.WechatAuthChannelComponent.ApplyAsync(Kun.Runtime.IPluginContext! ctx, System.Text.Json.JsonElement config, System.Threading.CancellationToken ct) -> System.Threading.Tasks.ValueTask
+Kun.Identity.Server.WechatAuthChannelComponent.Inject.get -> System.Collections.Generic.IReadOnlyList<Kun.Runtime.ServiceKey>!
+Kun.Identity.Server.WechatAuthChannelComponent.WechatAuthChannelComponent() -> void
 const Kun.Identity.Server.ConnectionGatewayEndpoints.ManagePermission = "kun.identity.server:connection:manage" -> string!
 const Kun.Identity.Server.ConnectionGatewayEndpoints.ReadPermission = "kun.identity.server:connection:read" -> string!
+override Kun.Identity.Server.IdentitySetupProbeInput.Equals(object? obj) -> bool
+override Kun.Identity.Server.IdentitySetupProbeInput.GetHashCode() -> int
+override Kun.Identity.Server.IdentitySetupProbeInput.ToString() -> string!
+override Kun.Identity.Server.IdentitySetupProbeResult.Equals(object? obj) -> bool
+override Kun.Identity.Server.IdentitySetupProbeResult.GetHashCode() -> int
+override Kun.Identity.Server.IdentitySetupProbeResult.ToString() -> string!
 static Kun.Identity.Server.ConnectionGatewayEndpoints.MapKunConnections(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints, System.Action<Microsoft.AspNetCore.Builder.RouteHandlerBuilder!, string!>! requirePermission) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
+static Kun.Identity.Server.IdentityBootstrapEndpoints.MapKunIdentityBootstrap(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
+static Kun.Identity.Server.IdentityBootstrapEndpoints.PrepareFirstOperatorAsync(System.IServiceProvider! services, string! username, Kun.Identity.Abstractions.AuthenticationProof! password, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Guid>!
+static Kun.Identity.Server.IdentitySetupProbeInput.operator !=(Kun.Identity.Server.IdentitySetupProbeInput? left, Kun.Identity.Server.IdentitySetupProbeInput? right) -> bool
+static Kun.Identity.Server.IdentitySetupProbeInput.operator ==(Kun.Identity.Server.IdentitySetupProbeInput? left, Kun.Identity.Server.IdentitySetupProbeInput? right) -> bool
+static Kun.Identity.Server.IdentitySetupProbeResult.operator !=(Kun.Identity.Server.IdentitySetupProbeResult? left, Kun.Identity.Server.IdentitySetupProbeResult? right) -> bool
+static Kun.Identity.Server.IdentitySetupProbeResult.operator ==(Kun.Identity.Server.IdentitySetupProbeResult? left, Kun.Identity.Server.IdentitySetupProbeResult? right) -> bool
+static Kun.Identity.Server.IdentitySetupProber.BuildPostgresConnectionString(Kun.Identity.Abstractions.IdentityBootstrapPostgres! pg, bool pooling = true) -> string!
+static Kun.Identity.Server.IdentitySetupProber.BuildRedisConnectionString(Kun.Identity.Abstractions.IdentityBootstrapRedis! redis) -> string!
+static Kun.Identity.Server.IdentitySetupProber.ProbeAsync(Kun.Identity.Server.IdentitySetupProbeInput! input, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Kun.Identity.Server.IdentitySetupProbeResult?>!
 static Kun.Identity.Server.MarketplaceGatewayEndpoints.MapKunMarketplace(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.IEndpointRouteBuilder!
+Kun.Identity.Server.IdentityServerOptions.SingleEnterprise.get -> bool
+Kun.Identity.Server.IdentityServerOptions.SingleEnterprise.init -> void
+Kun.Identity.Server.IdentityServerOptions.DefaultEnterpriseId.get -> System.Guid?
+Kun.Identity.Server.IdentityServerOptions.DefaultEnterpriseId.init -> void
+static Kun.Identity.Server.IdentityBootstrapEndpoints.BindEnterpriseAsync(System.IServiceProvider! services, System.Guid? firstOperator, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Guid?>!
+static Kun.Identity.Server.IdentityBootstrapEndpoints.ConfirmFirstOperatorAsync(System.IServiceProvider! services, string! username, Kun.Identity.Abstractions.AuthenticationProof! password, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!

@@ -1,0 +1,56 @@
+{
+  "$schema": "https://kun.dev/schemas/plugin/v2",
+  "id": "kun.identity.auth.sms",
+  "version": "1.0.0",
+  "description": "手机短信验证码登录渠道组件（配对前端 @jx/auth-sms）。",
+  "author": {
+    "name": "Kun"
+  },
+  "license": "MIT",
+  "interface": {
+    "displayName": "identity.auth.sms",
+    "category": "platform"
+  },
+  "inject": [
+    "Identity"
+  ],
+  "provides": [
+    "Identity.AuthChannels:sms"
+  ],
+  "policy": {
+    "tier": "official",
+    "sandbox": "none",
+    "authentication": "ON_INSTALL",
+    "required": false
+  },
+  "scopes": [
+    "global"
+  ],
+  "runtime": {
+    "form": "module",
+    "entry": "Kun.Identity.Server.SmsAuthChannelComponent, Kun.Identity.Server",
+    "configSchema": "./schemas/config.schema.json"
+  },
+  "x-kun-generated": {
+    "$generated": true,
+    "fields": [
+      "/inject",
+      "/provides",
+      "/runtime/form",
+      "/runtime/entry",
+      "/runtime/configSchema"
+    ],
+    "tools": [],
+    "metadata": {
+      "schemas/config.schema.json": {
+        "$generated": true,
+        "component": "kun.identity.auth.sms",
+        "source": "Kun.Identity.Server.SmsAuthChannelComponent, Kun.Identity.Server",
+        "sha256": "24dc3e25230eda824a1af2819b7fc263a39cc3d19c735bab027064acb585ccec",
+        "fields": [
+          ""
+        ]
+      }
+    }
+  }
+}

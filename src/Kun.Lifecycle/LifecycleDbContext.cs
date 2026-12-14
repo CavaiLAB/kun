@@ -14,6 +14,7 @@ public sealed class LifecycleDbContext(DbContextOptions<LifecycleDbContext> opti
     internal DbSet<TenantInstallRow> Installs => Set<TenantInstallRow>();
     internal DbSet<LifecycleRunRow> Runs => Set<LifecycleRunRow>();
     internal DbSet<MountFailureRow> MountFailures => Set<MountFailureRow>();
+    internal DbSet<FeatureApprovalRow> FeatureApprovals => Set<FeatureApprovalRow>();
     internal DbSet<PermissionApprovalRow> PermissionApprovals => Set<PermissionApprovalRow>();
 
     /// <inheritdoc />
@@ -88,6 +89,24 @@ public sealed class LifecycleDbContext(DbContextOptions<LifecycleDbContext> opti
             entity.Property(row => row.Plugin).HasMaxLength(330);
             entity.Property(row => row.ReasonCode).HasMaxLength(64).IsRequired();
             entity.Property(row => row.OccurredAt).HasColumnType("timestamp with time zone");
+        });
+        // 每一份决定独立版本化，不能从反向权限批准推断；Sequence 在安装锁内分配。
+        modelBuilder.Entity<FeatureApprovalRow>(entity =>
+        {
+            entity.ToTable("feature_approvals");
+            entity.HasKey(row => new { row.TenantId, row.PluginId, row.Version, row.FeatureId });
+            entity.HasIndex(row => new { row.TenantId, row.PluginId, row.FeatureId, row.Sequence }).IsUnique();
+            entity.Property(row => row.TenantId).HasMaxLength(200);
+            entity.Property(row => row.PluginId).HasMaxLength(128);
+            entity.Property(row => row.Version).HasMaxLength(200);
+            entity.Property(row => row.SourceVersion).HasMaxLength(200);
+            entity.Property(row => row.FeatureId).HasMaxLength(128);
+            entity.Property(row => row.Meaning).HasMaxLength(128);
+            entity.Property(row => row.Basis).HasMaxLength(256);
+            entity.Property(row => row.DecidedBy).HasMaxLength(200);
+            entity.Property(row => row.DecidedVia).HasMaxLength(16);
+            entity.Property(row => row.DecidedAt).HasColumnType("timestamp with time zone");
+            entity.Property(row => row.Sequence).IsConcurrencyToken();
         });
         // 租户对组件版本的反向权限批准（D7 逐项批准、升级新增即重批）：一个版本一行，整份替换；与权益（Entitled）是两道门，不合并。
         modelBuilder.Entity<PermissionApprovalRow>(entity =>
@@ -191,4 +210,26 @@ internal sealed class PermissionApprovalRow : IMultiTenant
     public DateTimeOffset ApprovedAt { get; set; }
     public int RowVersion { get; set; }
     internal PermissionApprovalView View() => new(TenantId, PluginId, Version, PermissionSet.Parse(Approved).ToGrants(), ApprovedBy, ApprovedVia, ApprovedAt);
+}
+
+internal sealed class FeatureApprovalRow : IMultiTenant
+{
+    public string TenantId { get; set; } = "";
+    public string PluginId { get; set; } = "";
+    public string Version { get; set; } = "";
+    public string FeatureId { get; set; } = "";
+    public string Meaning { get; set; } = "";
+    public string? SourceVersion { get; set; }
+    public int? SourceRevision { get; set; }
+    public int TargetRevision { get; set; }
+    public bool Required { get; set; }
+    public bool Default { get; set; }
+    public bool Platform { get; set; }
+    public bool Tenant { get; set; }
+    public bool? Approved { get; set; }
+    public string Basis { get; set; } = "";
+    public string DecidedBy { get; set; } = "";
+    public string DecidedVia { get; set; } = "";
+    public DateTimeOffset DecidedAt { get; set; }
+    public long Sequence { get; set; }
 }

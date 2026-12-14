@@ -1,1 +1,67 @@
 #nullable enable
+Kun.Lifecycle.FeatureApproval
+Kun.Lifecycle.FeatureApproval.<Clone>$() -> Kun.Lifecycle.FeatureApproval!
+Kun.Lifecycle.FeatureApproval.Approved.get -> bool?
+Kun.Lifecycle.FeatureApproval.Approved.init -> void
+Kun.Lifecycle.FeatureApproval.Basis.get -> string!
+Kun.Lifecycle.FeatureApproval.Basis.init -> void
+Kun.Lifecycle.FeatureApproval.DecidedAt.get -> System.DateTimeOffset
+Kun.Lifecycle.FeatureApproval.DecidedAt.init -> void
+Kun.Lifecycle.FeatureApproval.DecidedBy.get -> string!
+Kun.Lifecycle.FeatureApproval.DecidedBy.init -> void
+Kun.Lifecycle.FeatureApproval.DecidedVia.get -> string!
+Kun.Lifecycle.FeatureApproval.DecidedVia.init -> void
+Kun.Lifecycle.FeatureApproval.Deconstruct(out string! TenantId, out string! PluginId, out string! Version, out string! FeatureId, out bool? Approved, out string! Meaning, out bool Required, out bool Default, out bool Platform, out bool Tenant, out string? SourceVersion, out int? SourceRevision, out int TargetRevision, out string! DecidedBy, out string! DecidedVia, out System.DateTimeOffset DecidedAt, out string! Basis, out long Sequence) -> void
+Kun.Lifecycle.FeatureApproval.Default.get -> bool
+Kun.Lifecycle.FeatureApproval.Default.init -> void
+Kun.Lifecycle.FeatureApproval.Equals(Kun.Lifecycle.FeatureApproval? other) -> bool
+Kun.Lifecycle.FeatureApproval.FeatureApproval(string! TenantId, string! PluginId, string! Version, string! FeatureId, bool? Approved, string! Meaning, bool Required, bool Default, bool Platform, bool Tenant, string? SourceVersion, int? SourceRevision, int TargetRevision, string! DecidedBy, string! DecidedVia, System.DateTimeOffset DecidedAt, string! Basis, long Sequence) -> void
+Kun.Lifecycle.FeatureApproval.FeatureId.get -> string!
+Kun.Lifecycle.FeatureApproval.FeatureId.init -> void
+Kun.Lifecycle.FeatureApproval.Meaning.get -> string!
+Kun.Lifecycle.FeatureApproval.Meaning.init -> void
+Kun.Lifecycle.FeatureApproval.Platform.get -> bool
+Kun.Lifecycle.FeatureApproval.Platform.init -> void
+Kun.Lifecycle.FeatureApproval.PluginId.get -> string!
+Kun.Lifecycle.FeatureApproval.PluginId.init -> void
+Kun.Lifecycle.FeatureApproval.Required.get -> bool
+Kun.Lifecycle.FeatureApproval.Required.init -> void
+Kun.Lifecycle.FeatureApproval.Sequence.get -> long
+Kun.Lifecycle.FeatureApproval.Sequence.init -> void
+Kun.Lifecycle.FeatureApproval.SourceRevision.get -> int?
+Kun.Lifecycle.FeatureApproval.SourceRevision.init -> void
+Kun.Lifecycle.FeatureApproval.SourceVersion.get -> string?
+Kun.Lifecycle.FeatureApproval.SourceVersion.init -> void
+Kun.Lifecycle.FeatureApproval.TargetRevision.get -> int
+Kun.Lifecycle.FeatureApproval.TargetRevision.init -> void
+Kun.Lifecycle.FeatureApproval.Tenant.get -> bool
+Kun.Lifecycle.FeatureApproval.Tenant.init -> void
+Kun.Lifecycle.FeatureApproval.TenantId.get -> string!
+Kun.Lifecycle.FeatureApproval.TenantId.init -> void
+Kun.Lifecycle.FeatureApproval.Version.get -> string!
+Kun.Lifecycle.FeatureApproval.Version.init -> void
+Kun.Lifecycle.FeatureChoice
+Kun.Lifecycle.FeatureChoice.<Clone>$() -> Kun.Lifecycle.FeatureChoice!
+Kun.Lifecycle.FeatureChoice.Approved.get -> bool?
+Kun.Lifecycle.FeatureChoice.Approved.init -> void
+Kun.Lifecycle.FeatureChoice.Basis.get -> string!
+Kun.Lifecycle.FeatureChoice.Basis.init -> void
+Kun.Lifecycle.FeatureChoice.Deconstruct(out string! FeatureId, out bool? Approved, out string! Basis, out long ExpectedSequence) -> void
+Kun.Lifecycle.FeatureChoice.Equals(Kun.Lifecycle.FeatureChoice? other) -> bool
+Kun.Lifecycle.FeatureChoice.ExpectedSequence.get -> long
+Kun.Lifecycle.FeatureChoice.ExpectedSequence.init -> void
+Kun.Lifecycle.FeatureChoice.FeatureChoice(string! FeatureId, bool? Approved, string! Basis, long ExpectedSequence) -> void
+Kun.Lifecycle.FeatureChoice.FeatureId.get -> string!
+Kun.Lifecycle.FeatureChoice.FeatureId.init -> void
+Kun.Lifecycle.IPluginLifecycleController.DecideFeatureAsync(string! tenantId, string! pluginId, string! version, Kun.Lifecycle.FeatureChoice! choice, Kun.Identity.Abstractions.ICurrentUser! user, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Lifecycle.FeatureApproval!>
+Kun.Lifecycle.IPluginLifecycleController.GetFeatureApprovalAsync(string! tenantId, string! pluginId, string! version, string! featureId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Kun.Lifecycle.FeatureApproval?>
+override Kun.Lifecycle.FeatureApproval.Equals(object? obj) -> bool
+override Kun.Lifecycle.FeatureApproval.GetHashCode() -> int
+override Kun.Lifecycle.FeatureApproval.ToString() -> string!
+override Kun.Lifecycle.FeatureChoice.Equals(object? obj) -> bool
+override Kun.Lifecycle.FeatureChoice.GetHashCode() -> int
+override Kun.Lifecycle.FeatureChoice.ToString() -> string!
+static Kun.Lifecycle.FeatureApproval.operator !=(Kun.Lifecycle.FeatureApproval? left, Kun.Lifecycle.FeatureApproval? right) -> bool
+static Kun.Lifecycle.FeatureApproval.operator ==(Kun.Lifecycle.FeatureApproval? left, Kun.Lifecycle.FeatureApproval? right) -> bool
+static Kun.Lifecycle.FeatureChoice.operator !=(Kun.Lifecycle.FeatureChoice? left, Kun.Lifecycle.FeatureChoice? right) -> bool
+static Kun.Lifecycle.FeatureChoice.operator ==(Kun.Lifecycle.FeatureChoice? left, Kun.Lifecycle.FeatureChoice? right) -> bool

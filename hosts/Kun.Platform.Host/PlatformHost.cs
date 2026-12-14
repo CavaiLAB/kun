@@ -34,6 +34,16 @@ public static class PlatformHost
         ArgumentNullException.ThrowIfNull(args);
         try
         {
+            var probeBuilder = CreateBuilder(args);
+            configure?.Invoke(probeBuilder);
+            PlatformBootstrapMode.ApplyPersistedConfiguration(probeBuilder.Configuration);
+            if (PlatformBootstrapMode.ShouldEnterColdStart(probeBuilder.Configuration, args))
+            {
+                var transitioned = await PlatformBootstrapMode.RunColdStartSetupAsync(args, extend, configure).ConfigureAwait(false);
+                if (!transitioned)
+                    return 0;
+            }
+
             await using var app = Build(args, extend, configure);
             if (KunDataMigrationExtensions.IsMigrateOnly(args))
             {
@@ -69,6 +79,7 @@ public static class PlatformHost
     {
         var builder = CreateBuilder(args);
         configure?.Invoke(builder);
+        PlatformBootstrapMode.ApplyPersistedConfiguration(builder.Configuration);
         var composition = builder.AddKunPlatform(args, extend);
         var app = builder.Build();
         try
@@ -101,6 +112,7 @@ public static class PlatformHost
         builder.Configuration.SetBasePath(AppContext.BaseDirectory).AddJsonFile("appsettings.json", optional: true, reloadOnChange: false)
             .AddJsonFile("appsettings." + builder.Environment.EnvironmentName + ".json", optional: true, reloadOnChange: false)
             .AddEnvironmentVariables("KUN_").AddCommandLine(settings);
+        PlatformBootstrapMode.ApplyPersistedConfiguration(builder.Configuration);
         return builder;
     }
 
@@ -110,6 +122,7 @@ public static class PlatformHost
         ArgumentNullException.ThrowIfNull(builder); ArgumentNullException.ThrowIfNull(args);
         var composition = new PlatformHostComposition(builder, PlatformHostSettings.Read(builder.Configuration, args));
         foreach (var module in PlatformComponents.Modules) module.Configure(composition);
+        composition.Vault = PlatformVault.Configure(composition);
         extend?.Invoke(composition);
         composition.Compose();
         return composition;
@@ -141,6 +154,7 @@ public static class PlatformHost
         app.MapGet("/healthz", () => Results.Text("ok")).AllowAnonymous().ExcludeFromDescription();
         app.MapGet("/readyz", () => runtime.IsReady ? Results.Text("ready") : Results.Text("starting", statusCode: StatusCodes.Status503ServiceUnavailable))
             .AllowAnonymous().ExcludeFromDescription();
+        PlatformFeatures.Map(app, runtime);
         foreach (var map in composition.Endpoints) map(app, runtime);
         // 运营端点组：不加路由前缀，只给组里每个端点加运营受众元数据，认证按匹配到的端点选方案（GatewayS2s.Select）。
         var operations = app.MapGroup("").WithMetadata(OperationsAudience.Instance);

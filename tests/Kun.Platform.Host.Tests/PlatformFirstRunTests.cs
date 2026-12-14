@@ -13,6 +13,24 @@ namespace Kun.Platform.Host.Tests;
 
 public sealed class PlatformFirstRunTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
+    internal static async Task SwitchToPlatformAsync(HttpClient browser, Uri issuer, CancellationToken ct)
+    {
+        async Task<JsonElement> SubmitAsync(string path, object body)
+        {
+            var csrf = await browser.GetFromJsonAsync<JsonElement>(new Uri(issuer, "api/identity/csrf"), ct);
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(issuer, "api/identity/" + path)) { Content = JsonContent.Create(body) };
+            request.Headers.Add(csrf.GetProperty("header").GetString()!, csrf.GetProperty("token").GetString());
+            using var response = await browser.SendAsync(request, ct);
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        }
+        var selection = await SubmitAsync("session/switch", new { });
+        Assert.Equal("selection_required", selection.GetProperty("status").GetString());
+        Assert.Equal(2, selection.GetProperty("choices").GetArrayLength());
+        var signed = await SubmitAsync("login/select", new { ticket = selection.GetProperty("ticket").GetString(), membership_id = (Guid?)null });
+        Assert.Equal("authenticated", signed.GetProperty("status").GetString());
+    }
+
     [Fact]
     public async Task 首次引导需要安装者身份_并发只创建一人_可用账号登录_撤销后不重开()
     {
@@ -85,6 +103,7 @@ public sealed class PlatformFirstRunTests(PostgresFixture postgres) : IClassFixt
             Assert.Equal("complete", await State());
             Assert.Equal(HttpStatusCode.Conflict, await Submit("another", key));
             Assert.Equal("authenticated", await PlatformIdentityHostTests.SignIn(browser, issuer, names[winner], password, null, null));
+            await SwitchToPlatformAsync(browser, issuer, ct);
             await gateway.CompleteLogin(browser);
             using var access = await browser.GetAsync(new Uri(shell, "api/tenancy/tenants"), ct);
             Assert.Equal(HttpStatusCode.OK, access.StatusCode);

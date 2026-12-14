@@ -1,7 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json.Serialization;
 using Kun.Errors;
 using Kun.Errors.AspNetCore;
 using Kun.Identity.Abstractions;
@@ -93,7 +92,7 @@ public static class IdentityBootstrapEndpoints
     }
 }
 
-internal static class IdentityFirstRun
+internal static partial class IdentityFirstRun
 {
     internal const string Page = "/login/setup";
     private const string Api = IdentityAccountEndpoints.Prefix + "/setup";
@@ -139,6 +138,9 @@ internal static class IdentityFirstRun
         {
             state,
             databaseConfigured = coordinator?.IsDatabaseConfigured ?? true,
+            // 远程安装必须先在受保护的目录端点验证安装密钥，不能在状态页泄露主机路径。
+            defaultDataDirectory = state == "local" && profiles.Contains("standalone")
+                ? DirectoryScope.From(http).DefaultPath : null,
             defaultProfile = coordinator?.DefaultProfile ?? (profiles.Count > 0 ? profiles[0] : null),
             profiles = profiles.Count > 0 ? profiles : null,
             channels
@@ -207,157 +209,6 @@ internal static class IdentityFirstRun
     {
         public override string ToString() => "FirstRunInput(redacted)";
     }
-
-    private sealed record DirectoriesInput(
-        [property: JsonPropertyName("path")] string? Path = null,
-        [property: JsonPropertyName("createName")] string? CreateName = null,
-        [property: JsonPropertyName("setupKey")] string? SetupKey = null)
-    {
-        public override string ToString() => "SetupDirectoriesInput(redacted)";
-    }
-
-    private sealed record DirectoryPresetView(
-        [property: JsonPropertyName("label")] string Label,
-        [property: JsonPropertyName("path")] string Path);
-
-    private sealed record DirectoryItemView(
-        [property: JsonPropertyName("name")] string Name,
-        [property: JsonPropertyName("path")] string Path);
-
-    private static async Task<IResult> Directories(HttpContext http)
-    {
-        http.Response.Headers.CacheControl = "no-store";
-        if (await IdentityAccountEndpoints.Guard(http).ConfigureAwait(false) is { } denied) return denied;
-        if (!await Pending(http).ConfigureAwait(false)) return KunResults.Error(new Error(PlatformErrors.Conflict));
-        var access = Access(http);
-        var body = await IdentityAccountEndpoints.Read<DirectoriesInput>(http).ConfigureAwait(false);
-        if (body is null) return IdentityAccountEndpoints.BadInput();
-        if (access == "installer" || (access == "key" && !await ValidKey(http, body.SetupKey).ConfigureAwait(false)))
-            return KunResults.Error(new Error(PlatformErrors.AuthzDenied));
-
-        var configuration = http.RequestServices.GetRequiredService<IConfiguration>();
-        var presets = BuildDirectoryPresets(configuration);
-        var requested = string.IsNullOrWhiteSpace(body.Path)
-            ? presets.FirstOrDefault()?.Path ?? AppContext.BaseDirectory
-            : body.Path.Trim();
-        if (requested.Contains('\0', StringComparison.Ordinal) || !Path.IsPathFullyQualified(requested))
-            return KunResults.Error(new Error(PlatformErrors.InputInvalid) { Pointer = "#/path" });
-
-        var current = Path.GetFullPath(requested);
-        if (!AllowedDirectory(current, presets))
-            return KunResults.Error(new Error(PlatformErrors.InputInvalid) { Pointer = "#/path" });
-
-        while (!Directory.Exists(current))
-        {
-            var fallbackParent = Directory.GetParent(current)?.FullName;
-            if (string.IsNullOrEmpty(fallbackParent) || fallbackParent == current)
-            {
-                return KunResults.Error(new Error(PlatformErrors.InputInvalid) { Pointer = "#/path" });
-            }
-            current = fallbackParent;
-        }
-
-        if (!AllowedDirectory(current, presets)) return KunResults.Error(new Error(PlatformErrors.InputInvalid) { Pointer = "#/path" });
-        if (!string.IsNullOrWhiteSpace(body.CreateName))
-        {
-            var folderName = body.CreateName.Trim();
-            if (folderName.Length > 64 ||
-                folderName is "." or ".." ||
-                folderName.IndexOfAny(['/', '\\', '\0']) >= 0)
-            {
-                return KunResults.Error(new Error(PlatformErrors.InputInvalid) { Pointer = "#/createName" });
-            }
-            try
-            {
-                var target = Path.GetFullPath(Path.Combine(current, folderName));
-                if (!AllowedDirectory(target, presets))
-                    return KunResults.Error(new Error(PlatformErrors.InputInvalid) { Pointer = "#/createName" });
-                Directory.CreateDirectory(target);
-                current = target;
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
-            {
-                return KunResults.Error(new Error(PlatformErrors.AuthzDenied));
-            }
-        }
-
-        var items = new List<DirectoryItemView>();
-        try
-        {
-            foreach (var dir in Directory.EnumerateDirectories(current))
-            {
-                var name = Path.GetFileName(dir);
-                if (string.IsNullOrEmpty(name) || name.StartsWith('.')) continue;
-                var full = Path.GetFullPath(dir);
-                if (!AllowedDirectory(full, presets)) continue;
-                if (items.Count == 200) break;
-                items.Add(new DirectoryItemView(name, full));
-            }
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
-        {
-            // 无权限读取子目录时返回空列表，仍允许返回上级目录。
-        }
-
-        items.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
-
-
-        var parent = Directory.GetParent(current)?.FullName;
-        if (parent is not null && !AllowedDirectory(parent, presets)) parent = null;
-        return Results.Json(new
-        {
-            current,
-            parent,
-            presets,
-            directories = items
-        }, IdentityAccountEndpoints.JsonOptions);
-    }
-
-    private static List<DirectoryPresetView> BuildDirectoryPresets(IConfiguration configuration)
-    {
-        var list = new List<DirectoryPresetView>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        void AddIfExisting(string label, string? candidate)
-        {
-            if (string.IsNullOrWhiteSpace(candidate) || !Path.IsPathFullyQualified(candidate)) return;
-            var full = Path.GetFullPath(candidate);
-            if (!Directory.Exists(full) || IsPseudoFileSystem(full) || !seen.Add(full)) return;
-            list.Add(new DirectoryPresetView(label, full));
-        }
-
-        foreach (var root in configuration.GetSection("Bootstrap:DataRoots").GetChildren())
-            AddIfExisting("数据目录", root.Value);
-        if (list.Count == 0 && configuration["Bootstrap:Directory"] is { Length: > 0 } bootstrap && Path.IsPathFullyQualified(bootstrap))
-            AddIfExisting("引导数据目录", bootstrap);
-        return list;
-    }
-
-    // 只允许部署配置的绝对根之内的真实目录。目录链接、隐藏目录和上跳都不跟随。
-    private static bool AllowedDirectory(string path, List<DirectoryPresetView> roots)
-    {
-        if (IsPseudoFileSystem(path)) return false;
-        foreach (var root in roots)
-        {
-            var relative = Path.GetRelativePath(root.Path, path);
-            if (Path.IsPathFullyQualified(relative)) continue;
-            var cursor = new DirectoryInfo(root.Path);
-            if (cursor.LinkTarget is not null || cursor.Parent is null) continue;
-            if (relative == ".") return true;
-            var allowed = true;
-            foreach (var segment in relative.Split(Path.DirectorySeparatorChar))
-            {
-                cursor = new DirectoryInfo(Path.Combine(cursor.FullName, segment));
-                if (segment.StartsWith('.') || cursor.LinkTarget is not null) { allowed = false; break; }
-            }
-            if (allowed) return true;
-        }
-        return false;
-    }
-
-    private static bool IsPseudoFileSystem(string fullPath) =>
-        fullPath.Equals("/proc", StringComparison.Ordinal) || fullPath.StartsWith("/proc/", StringComparison.Ordinal) ||
-        fullPath.Equals("/sys", StringComparison.Ordinal) || fullPath.StartsWith("/sys/", StringComparison.Ordinal) ||
-        fullPath.Equals("/dev", StringComparison.Ordinal) || fullPath.StartsWith("/dev/", StringComparison.Ordinal);
 
     private static async Task<IResult> Probe(HttpContext http)
     {
@@ -428,6 +279,9 @@ internal static class IdentityFirstRun
             try
             {
                 ValidateBootstrapProfile(http, coordinator, body.Bootstrap);
+                if (body.Bootstrap is { Profile: "standalone", Site.DataDirectory: { Length: > 0 } path } &&
+                    !DirectoryScope.From(http).AllowsSelection(path))
+                    return KunResults.Error(new Error(PlatformErrors.InputInvalid) { Pointer = "#/bootstrap/site/dataDirectory" });
                 if (coordinator?.IsDatabaseConfigured == false &&
                     (!Confirmed(http, "postgres", body.Bootstrap) ||
                      body.Bootstrap.Redis is { Enabled: true } && !Confirmed(http, "redis", body.Bootstrap)))

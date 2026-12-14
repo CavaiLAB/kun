@@ -189,7 +189,42 @@ public sealed class AuthPluginsAndProbingTests(PostgresFixture postgres, RedisFi
         var tempRoot = Directory.CreateTempSubdirectory("kun-setup-dir-");
         try
         {
-            host.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()["Bootstrap:DataRoots:0"] = tempRoot.FullName;
+            var configuration = host.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>();
+            var address = "api/identity/setup/directories";
+            var product = Directory.CreateDirectory(Path.Combine(tempRoot.FullName, ".jiangxin"));
+            var data = Directory.CreateDirectory(Path.Combine(product.FullName, "data"));
+            Directory.CreateDirectory(Path.Combine(tempRoot.FullName, ".unrelated"));
+            configuration["Bootstrap:DefaultDataDirectory"] = data.FullName;
+            var defaults = await browser.Json(HttpMethod.Post, address, new { }, csrf: true);
+            defaults.Raw.Dispose();
+            Assert.Equal(HttpStatusCode.OK, defaults.Status);
+            Assert.Equal(data.FullName, defaults.Body.GetProperty("current").GetString());
+            Assert.Equal(product.FullName, defaults.Body.GetProperty("parent").GetString());
+            Assert.Equal(data.FullName, defaults.Body.GetProperty("presets")[0].GetProperty("path").GetString());
+            Assert.Contains(defaults.Body.GetProperty("breadcrumbs").EnumerateArray(), p => p.GetProperty("name").GetString() == ".jiangxin");
+            var home = await browser.Json(HttpMethod.Post, address, new { path = tempRoot.FullName }, csrf: true);
+            home.Raw.Dispose();
+            Assert.Equal([".jiangxin"], home.Body.GetProperty("directories").EnumerateArray().Select(x => x.GetProperty("name").GetString()));
+            foreach (var denied in new[] { "/proc", "/sys", "/dev", "/proc/self", Path.Combine(tempRoot.FullName, ".unrelated"), "relative", data.FullName + "\0" })
+            {
+                var result = await browser.Json(HttpMethod.Post, address, new { path = denied }, csrf: true);
+                result.Raw.Dispose();
+                Assert.Equal(HttpStatusCode.BadRequest, result.Status);
+            }
+            configuration["Bootstrap:DataRoots:0:Path"] = "relative";
+            var invalid = await browser.Json(HttpMethod.Post, address, new { path = tempRoot.FullName }, csrf: true);
+            invalid.Raw.Dispose();
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.Status);
+            configuration["Bootstrap:DataRoots:0:Path"] = product.FullName;
+            configuration["Bootstrap:DataRoots:0:Label"] = "工作数据";
+            var named = await browser.Json(HttpMethod.Post, address, new { }, csrf: true);
+            named.Raw.Dispose();
+            Assert.Equal("工作数据", named.Body.GetProperty("presets")[0].GetProperty("label").GetString());
+            Assert.Single(named.Body.GetProperty("breadcrumbs").EnumerateArray());
+            Assert.False(named.Body.TryGetProperty("parent", out var parent) && parent.ValueKind != System.Text.Json.JsonValueKind.Null);
+            configuration["Bootstrap:DataRoots:0:Path"] = null;
+            configuration["Bootstrap:DataRoots:0:Label"] = null;
+            configuration["Bootstrap:DataRoots:0"] = tempRoot.FullName;
             Directory.CreateDirectory(Path.Combine(tempRoot.FullName, "existing-data"));
             Directory.CreateSymbolicLink(Path.Combine(tempRoot.FullName, "escape"), tempRoot.Parent!.FullName);
             foreach (var denied in new[] { tempRoot.Parent.FullName, Path.Combine(tempRoot.FullName, "escape"), Path.Combine(tempRoot.FullName, "..") })

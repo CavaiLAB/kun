@@ -228,7 +228,7 @@ dotnet run --project hosts/Kun.Platform.Host -c Release -- --bootstrap-operator 
 
 发布认证页时带上 `assets/first-run-v1.json`，或设置绝对路径 `Bootstrap:Directory` 使用无库安装。两者默认启用单企业模式。保留多企业部署需在首次配置时显式设置 `Identity:SingleEnterprise=false`。已绑定实例保留原配置，不要用改配置迁移数据。
 
-安装者从回环直连，或经 HTTPS 用仅部署人可读的安装密钥登录。可选的 `Bootstrap:DataRoots` 数组限定选择器可读写的绝对目录，缺省只允许引导目录，不跟随目录链接。冷启先向 `/api/identity/setup/probe` 实测 PostgreSQL 与开启的 Redis，五分钟内带同源 HttpOnly 凭证提交相同参数，服务端再次探测。提交遇到 409 时重取 setup 状态，只有 complete 才算完成。
+安装者从回环直连，或经 HTTPS 用仅部署人可读的安装密钥登录。未配置 `Bootstrap:DataRoots` 时，安装者可浏览服务进程可读的本机目录，在选中的目录内新建子目录。桌面默认使用 `~/.jiangxin/data`，Linux 系统服务默认使用 `/var/lib/jiangxin/data`。可用 `Bootstrap:DefaultDataDirectory` 指定推荐位置。容器或受限部署请显式设置 `Bootstrap:DataRoots`，可填绝对路径或含 `Path`、`Label` 的对象。仅可选这些根及其子目录，首根为默认值，无有效根时拒绝访问。选择器隐藏无关点目录，拒绝系统伪文件树和越界链接。冷启先向 `/api/identity/setup/probe` 实测 PostgreSQL 与开启的 Redis，五分钟内带同源 HttpOnly 凭证提交相同参数，服务端再次探测。提交遇到 409 时重取 setup 状态，只有 complete 才算完成。
 
 空目录使用租户状态机创建企业。存量仅认领唯一有效企业，多个候选需明确给出 `Identity:DefaultEnterpriseId`。引导在平台角色锁与部署绑定锁内保存企业、首管和成员 ID，依次建立空间、成员、根组织岗位，最后提交平台角色。中断时使用原账号凭据重试。已有角色时沿持久检查点续做，完成后不会复活已撤销成员。普通登录只进入该企业。独立平台入口在密码登录请求中显式提交 `platform_login: true`，不接受同时指定租户。账号须有平台资格，强制改密后仍核实资格，不要求持有企业成员会话。已登录者也可以通过 `session/switch` 取得选择票据后显式选择平台身份。运营权限另行核验。
 

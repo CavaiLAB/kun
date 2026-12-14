@@ -60,8 +60,11 @@ public sealed class PlatformConsoleBridgeTests
             else settings["Identity:PagesRoot"] = Path.Combine(preview, "auth");
             foreach (var key in settings.Keys.Where(k => k.StartsWith("ConnectionFiles:", StringComparison.Ordinal) ||
                 k.StartsWith("Identity:TrustedProxyNetworks:", StringComparison.Ordinal)).ToList()) settings.Remove(key);
-            var data = Directory.CreateDirectory(Path.Combine(directory.FullName, "data")).FullName;
-            settings["Bootstrap:DataRoots:0"] = data;
+            // 预览目录的生命周期由启动器负责。推荐路径与部署者显式配置的浏览根相互独立。
+            var data = preview is null ? Directory.CreateDirectory(Path.Combine(directory.FullName, "data")).FullName :
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".jiangxin", "g0-preview-data");
+            Assert.True(Directory.Exists(data));
+            settings["Bootstrap:DefaultDataDirectory"] = data;
             settings["Bootstrap:Directory"] = Path.Combine(directory.FullName, "bootstrap");
             settings["Bootstrap:DefaultProfile"] = "standalone";
             settings["Bootstrap:Issuer"] = issuer.AbsoluteUri;
@@ -94,8 +97,15 @@ public sealed class PlatformConsoleBridgeTests
                 await cold.StartAsync(ct);
                 var setup = await browser.GetFromJsonAsync<JsonElement>("auth/identity/setup", ct);
                 Assert.Equal("local", setup.GetProperty("state").GetString());
+                Assert.Equal(data, setup.GetProperty("defaultDataDirectory").GetString());
                 if (preview is null)
                 {
+                    var listing = await Post("setup/directories", new { });
+                    Assert.Equal(data, listing.GetProperty("current").GetString());
+                    Assert.Equal(directory.FullName, listing.GetProperty("parent").GetString());
+                    Assert.Equal(data, listing.GetProperty("presets")[0].GetProperty("path").GetString());
+                    var parent = await Post("setup/directories", new { path = directory.FullName });
+                    Assert.Contains(parent.GetProperty("directories").EnumerateArray(), d => d.GetProperty("path").GetString() == data);
                     var probe = await Post("setup/probe", new { target = "postgres", postgres = database });
                     Assert.True(probe.GetProperty("ok").GetBoolean());
                     Assert.NotNull(cookies.GetCookies(new Uri(shell, "auth/identity/setup"))["kun.probe.postgres"]);
